@@ -93,7 +93,7 @@ flowchart TD
 
 | № | Документ | Содержание |
 |---|---|---|
-| 01 | [Mobility](01_Mobility.md) | Ходовая часть и управление движением |
+| 01 | [Mobility](01_Chassis.md) | Ходовая часть и управление движением |
 | 02 | [Main Computer](02_Main_Computer.md) | Основная вычислительная платформа |
 | 03 | [Storage](03_Storage.md) | Хранение данных |
 | 04 | [Communication Buses](04_Communication_Buses.md) | Аппаратные интерфейсы |
