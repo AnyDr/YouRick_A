@@ -142,7 +142,7 @@ GPIO budget reference: official ESP32-S3-DevKitC-1 v1.1 N16R8, 36 exposed GPIOs.
 | Available with two / four Search PWM | 2 / 0 |
 | Total | 24 |
 
-YBMS UART is bidirectional via ESP32-S3, GPIO47/48 candidates; Pi CAN1 remains reserved. UART2 on Pi: GPIO4 TX / GPIO5 RX, 3.3 V, common AUX ground. ESP map: [13_Peripheral_Controller.md](13_Peripheral_Controller.md). Additional PWM generators are not required. External temperature sensors are not mandatory; an optional heatsink sensor and ToF connect to Pi 5. Independent hardware electrical protections are retained.
+YBMS UART is bidirectional via ESP32-S3, GPIO47/48 candidates; Pi CAN1 remains reserved. UART2 on Pi: GPIO4 TX / GPIO5 RX, 3.3 V, common AUX ground. ESP map: [13_Peripheral_Controller.md](13_Peripheral_Controller.md). No additional lighting MCU or external PWM generators are required in the baseline. External temperature sensors are not mandatory; an optional heatsink sensor and ToF connect to Pi 5 rather than occupying ESP32 GPIO. Hardware reset of Pi and peripheral power switching are not assigned to ESP32. Independent hardware electrical protections are retained.
 
 ## 6. Adaptive Inspection Lighting
 

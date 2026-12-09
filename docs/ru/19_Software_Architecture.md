@@ -476,19 +476,19 @@ flowchart TD
   APP <-->|YCL| INFO
   NAV <-->|Navigation Adapter / YCL| INFO
   NAV -->|Requests via YCL| CTRL
-  SAFE[Independent stop / local watchdog] --> HW[Actuators]
+  SAFE[Local watchdog / electrical protection] --> HW[Actuators]
   CTRL --> HW
 ```
 
 ### H.2. Потоки и владение
 
-SCH: receiver, arbitration loop (единственный владелец управляющего состояния), dispatcher, result handler, diagnostics. SSM имеет собственный контур оценки здоровья и независимый наблюдатель. Motion: CAN RX, control/kinematics, CAN TX, local watchdog, telemetry; один ответственный владелец TX, защитные реакции координируются с ним и независимой аппаратной защитой. SDH: receiver, state store, publisher, request handler, diagnostics. Это функциональные контуры, не предписание отдельного потока для каждой функции. Для периферии и камер аналогичные bounded event loops/worker pools по мере реализации.
+SCH: receiver, arbitration loop (единственный владелец управляющего состояния), dispatcher, result handler, diagnostics. SSM имеет собственный контур оценки здоровья и независимый наблюдатель. Motion: CAN RX, control/kinematics, CAN TX, local watchdog, telemetry; один ответственный владелец TX, программные защитные реакции координируются с ним; автономные электрические защиты сохраняются, независимый аппаратный запрет тяги не предусмотрен. SDH: receiver, state store, publisher, request handler, diagnostics. Это функциональные контуры, не предписание отдельного потока для каждой функции. Для периферии и камер аналогичные bounded event loops/worker pools по мере реализации.
 
 Правила: single writer, immutable snapshots, bounded queues, blocking I/O isolation, no busy waiting, controlled shutdown/join, explicit ownership, ограниченные worker pools, минимум критических секций, не удерживать locks при ожидании I/O. Контекст ZeroMQ может быть общим для потоков; обычные ROUTER/DEALER/PUB/SUB и другие не thread-safe sockets — один владелец-поток, YCL не предполагает универсальную потокобезопасность сокетов. Внутренние очереди и синхронизация C++17 выбираются по контракту. Не использовать SHM без обоснованного потока и протокола ownership/lifetime.
 
 ### H.3. Системные службы и наблюдение
 
-Нативные процессы под systemd, общий рабочий target (имя-кандидат yorik.target); Docker lifecycle контролируется одной согласованной системой, не создавать конкурирующие бесконечные restart loops systemd и Docker. GUI/login не требуются. Кандидаты Type=notify, READY=1, WatchdogSec, Restart=on-failure, StartLimitIntervalSec/StartLimitBurst, TimeoutStartSec/TimeoutStopSec. Реальные параметры и зависимости boot/shutdown — отдельный блок 19.L. Readiness процесса не означает readiness hardware и не дает разрешения движения. After задает порядок, не заменяет проверку функциональной готовности. Heartbeat отражает реальный progress критичного контура, не просто живой вспомогательный поток. systemd restart — восстановление доступности, не safety guarantee. Local actuator watchdog и independent traction STOP обязательны; конкретный физический путь остается OPEN. При crash/restart новая generation, invalidation of data/lease, safe initial state, readiness/resync и явная авторизация; не восстанавливать движение, сброшенные protections или старые операции автоматически. При повторных сбоях ограничить рестарты, зафиксировать fault и оставить зависимые функции запрещенными.
+Нативные процессы под systemd, общий рабочий target (имя-кандидат yorik.target); Docker lifecycle контролируется одной согласованной системой, не создавать конкурирующие бесконечные restart loops systemd и Docker. GUI/login не требуются. Кандидаты Type=notify, READY=1, WatchdogSec, Restart=on-failure, StartLimitIntervalSec/StartLimitBurst, TimeoutStartSec/TimeoutStopSec. Реальные параметры и зависимости boot/shutdown — отдельный блок 19.L. Readiness процесса не означает readiness hardware и не дает разрешения движения. After задает порядок, не заменяет проверку функциональной готовности. Heartbeat отражает реальный progress критичного контура, не просто живой вспомогательный поток. systemd restart — восстановление доступности, не safety guarantee. Local actuator watchdog обязателен в пределах реально доступных возможностей; независимый аппаратный traction STOP не предусмотрен. Проверить фактическую реакцию тяги при отказе Pi/CAN на защищённом стенде. При crash/restart новая generation, invalidation of data/lease, safe initial state, readiness/resync и явная авторизация; не восстанавливать движение, сброшенные protections или старые операции автоматически. При повторных сбоях ограничить рестарты, зафиксировать fault и оставить зависимые функции запрещенными.
 
 ### H.4. CPU/RAM/I/O и SRM
 
@@ -883,7 +883,7 @@ Shutdown status публикуется до завершения связи. С�
 
 | Layer | Responsibility / action |
 |---|---|
-| Command expiry / Control Lease | SCH and local executor reject expired/old-generation commands, stop authorized motion on lease loss; independent protective path |
+| Command expiry / Control Lease | SCH and local executor reject expired/old-generation commands, stop authorized motion on lease loss; local software watchdog, subject to verified DJI failure behavior |
 | Device link watchdog | Motion/Peripheral/PTZ etc. assess monotonic age, local safe behavior; MCU UART watchdog independent of Pi; DJI hardware watchdog availability OPEN |
 | Service progress watchdog | `WatchdogSec=` + `sd_notify(WATCHDOG=1)` where implemented; verify actual critical-loop progress, not heartbeat thread alone; bounded restart/backoff and fault latch |
 | System watchdog | Linux `/dev/watchdog*`, systemd `RuntimeWatchdogSec=` candidate after verifying Pi5 hardware/driver; reset OS on missed servicing, not guaranteed actuator stop |

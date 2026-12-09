@@ -53,15 +53,15 @@ The LiDAR and built-in IMU coordinate systems are calibrated relative to `base_l
 
 | P03 parameter | Value |
 |---|---:|
-| Design rail | 12 V DC, conditional pending verification |
+| Design rail | Protected VBAT (18 V nominal; range and transient qualification required) |
 | Typical consumption | 4.2 W / 0.35 A at 12 V |
 | Startup load | Approximately 14 W / 1.17 A at 12 V, about 1 s |
-| Branch capacity | 18 W / 1.5 A at 12 V |
+| Preliminary calculated branch allowance | 18 W / 1.5 A at 12 V (calculation point, not the VBAT protection rating) |
 | Energy for 25 minutes at 4.2 W | 1.75 Wh |
 
-The specified 12–27 V range applies to voltage at the sensor input. The manufacturer recommends 15 V and a higher minimum voltage at low temperatures. Nominal 12 V does not guarantee sufficient margin: verify DC/DC tolerances, harness voltage drop, cold startup, battery changeover and maximum lighting load. Do not allow voltage below the permissible minimum or transients above 27 V. Startup consumption is indicative, not a guaranteed upper limit.
+The specified 12–27 V range applies to voltage at the sensor input. The manufacturer recommends 15 V and a higher minimum voltage at low temperatures. Nominal 12 V does not guarantee sufficient margin; the currents at 12 V above are retained as calculation references. For direct VBAT, verify the full battery and YBMS protection range, harness voltage drop, cold startup, battery changeover and maximum lighting load. Do not allow voltage below the permissible minimum or transients above 27 V. Startup consumption is indicative, not a guaranteed upper limit.
 
-No new 15 V system rail is introduced. If the existing branch cannot provide stable operation, consider protected supply from the battery bus in [Power System](14_Power_System.md) only after verification of the full voltage range and transients. Final power configuration remains open.
+No new 15 V system rail is introduced. According to [Power System](14_Power_System.md), the baseline is direct supply from protected VBAT, only after verification of the full voltage range and transients. If the branch cannot provide stable operation, revisit the supply solution before assembly; suitability has not yet been confirmed.
 
 The P03 branch is protected independently of lighting and Pan-Tilt. Failure of another load must not shut down LiDAR. Protection rating, wiring and permissible transients are determined during power distribution design.
 
@@ -140,7 +140,7 @@ Additional ToF sensors remain an optional means of near-zone monitoring via Pi 5
 
 ## 8. Data storage
 
-Provide recording of raw point clouds and IMU throughout the inspection for navigation reprocessing. Store on the NVMe SSD in the corresponding inspection session; coordinate recording format and storage modes with Storage and the software architecture.
+Provide optional recording of raw point clouds and IMU throughout the inspection for navigation reprocessing. When needed, store on the NVMe SSD in the corresponding inspection session, bounded by time and size; raw cloud recording is off by default (19.J). Mandatory customer export includes inspection materials and associated navigation metadata, not raw clouds. Exact format, retention and export policy for diagnostic data remain open and are coordinated with Storage and the software architecture.
 
 | Calculation at 100,000 points/s | Volume |
 |---|---:|

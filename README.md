@@ -51,11 +51,43 @@ MANUAL provides direct remote control. AUTO is intended to automate movement, st
 
 Principles: KISS, modularity, serviceability, local operation, data integrity, fault containment and observability. A software module boundary does not necessarily require a separate process. Full Robot Logic is developed separately.
 
-## 4. Documentation
+## 4. Main functionality and design principles
+
+| Function | Purpose |
+|---|---|
+| Mobility | Travel inside the blade |
+| Manual Control | Remote operator control |
+| Automatic Inspection | Automated motion, stops, capture and return |
+| Live Video | Real-time video transmission to the operator |
+| Photo Inspection | Detailed surface photography with autofocus before each inspection image |
+| Spatial Mapping | Spatial scanning of the interior cavity |
+| Localization | Position and orientation estimation using LiDAR, IMU and odometry |
+| Inspection Lighting | Independent control of inspection lighting zones |
+| Data Recording | Local retention of original photographs, video when recording is enabled, metadata and telemetry |
+| System Diagnostics | Monitoring equipment state |
+| Power Management | Power supply and battery hot swap |
+| Safety Management | Fault and emergency handling within confirmed capabilities |
+
+| Principle | Description |
+|---|---|
+| KISS | The simplest implementation sufficient for the requirements |
+| Modularity | Independent functional subsystems with defined interfaces |
+| Serviceability | Convenient diagnostics, maintenance and component replacement |
+| Reliability | Predictable hardware and software behavior |
+| Local Operation | Full operation without Internet access |
+| Platform Independence | Web HMI on compatible tablets and computers |
+| Observability | Access to subsystem diagnostic data |
+| Scalability | Functional expansion without redesigning the entire platform |
+| Data Integrity | Preservation of original inspection materials and associated metadata |
+| Fault Isolation | Containment of faults and limitation of their impact on other subsystems |
+| Hardware Reusability | Reuse of developed subsystems in other projects |
+
+In AUTO, the operator retains access to the course view and equipment. Travel along the surface, stops based on distance or time, and return when the passage narrows are intended capabilities. Transition to manual control for detailed inspection and subsequent continuation of the interrupted mission must be supported through safe transitions; the exact sequence is defined in Robot Logic. Motion resumption requires explicit authorization and does not occur automatically after a failure or restart.
+
+## 5. Documentation
 
 | Chapter | Russian source | English |
 |---|---|---|
-<<<<<<< HEAD
 | 01 — Chassis | [RU](docs/ru/01_Chassis.md) | [EN](docs/en/01_Chassis.md) |
 | 02 — Main Computer | [RU](docs/ru/02_Main_Computer.md) | [EN](docs/en/02_Main_Computer.md) |
 | 03 — Storage | [RU](docs/ru/03_Storage.md) | [EN](docs/en/03_Storage.md) |
@@ -78,36 +110,12 @@ Principles: KISS, modularity, serviceability, local operation, data integrity, f
 | 20 — Operator HUD | [RU](docs/ru/20_Operator_HUD.md) | [EN](docs/en/20_Operator_HUD.md) |
 | 20A — Inspection Setup | [RU](docs/ru/20A_Inspection_Setup.md) | [EN](docs/en/20A_Inspection_Setup.md) |
 | 20B — System Status | [RU](docs/ru/20B_System_Status.md) | [EN](docs/en/20B_System_Status.md) |
-=======
-| 01 — Chassis | [RU](docs/ru/01_Chassis.md) | Not translated |
-| 02 — Main Computer | [RU](docs/ru/02_Main_Computer.md) | Not translated |
-| 03 — Storage | [RU](docs/ru/03_Storage.md) | Not translated |
-| 04 — Communication Buses | [RU](docs/ru/04_Communication_Buses.md) | Not translated |
-| 05 — Inspection Cameras | [RU](docs/ru/05_Inspection_Cameras.md) | Not translated |
-| 06 — Course & Zoom Camera | [RU](docs/ru/06_Course_and_Zoom_Camera.md) | Not translated |
-| 07 — Pan-Tilt | [RU](docs/ru/07_Pan_Tilt.md) | Not translated |
-| 08 — Inspection Lighting | [RU](docs/ru/08_Inspection_Lighting.md) | Not translated |
-| 09 — LiDAR | [RU](docs/ru/09_LiDAR.md) | Not translated |
-| 10 — IMU & Odometry | [RU](docs/ru/10_IMU_and_Odometry.md) | Not translated |
-| 11 — Wireless Communication | [RU](docs/ru/11_Wireless_Communication.md) | Not translated |
-| 12 — Operator Terminal | [RU](docs/ru/12_Operator_Terminal.md) | Not translated |
-| 13 — Peripheral Controller | [RU](docs/ru/13_Peripheral_Controller.md) | Not translated |
-| 14 — Power System | [RU](docs/ru/14_Power_System.md) | Not translated |
-| 15 — Battery Management System | [RU](docs/ru/15_Battery_Management_System.md) | Not translated |
-| 16 — Safety & Diagnostics | [RU](docs/ru/16_Safety_and_Diagnostics.md) | Not translated |
-| 17 — Audio System | [RU](docs/ru/17_Audio_System.md) | Not translated |
-| 18 — System Integration | [RU](docs/ru/18_System_Integration.md) | Not translated |
-| 19 — Software Architecture | [RU](docs/ru/19_Software_Architecture.md) | Not translated |
-| 20 — Operator HUD | [RU](docs/ru/20_Operator_HUD.md) | Not translated |
-| 20A — Inspection Setup | [RU](docs/ru/20A_Inspection_Setup.md) | Not translated |
-| 20B — System Status | [RU](docs/ru/20B_System_Status.md) | Not translated |
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 | 20C — Startup & Connection | [RU](docs/ru/20C_Startup_Connection.md) | [EN](docs/en/20C_Startup_Connection.md) |
 | 20D — Inspection Archive | [RU](docs/ru/20D_Inspection_Archive.md) | [EN](docs/en/20D_Inspection_Archive.md) |
 | 20E — Settings | [RU](docs/ru/20E_Settings.md) | [EN](docs/en/20E_Settings.md) |
 | 20F — HUD Editor | [RU](docs/ru/20F_HUD_Editor.md) | [EN](docs/en/20F_HUD_Editor.md) |
 
-## 5. Shared resources
+## 6. Shared resources
 
 [BOM](docs/registers/BOM.csv) · [Power Budget](docs/registers/Power_Budget.csv) · [Resource Map](docs/registers/Resource_Map.csv) · [Technical references](docs/references/README.md).
 

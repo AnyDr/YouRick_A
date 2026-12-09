@@ -307,7 +307,7 @@ Integration technical questions C01–C08 retain identifiers for traceability.
 | C07 | Historical identifiers | Verify decision index, SubS, PowS and file numbers |
 | C08 | YBMS / Hot-Swap | Architecture selected; protection and hot-swap tests TBD, no automatic YPS switch |
 | SSM-02 / SAF-01 / SAF-05 | DJI response to failures, Pi NC input, extraction conditions | Blocks unsafe motion tests, not documentation creation |
-| SAF-02 / SAF-03 | Full AUX shutdown, restart and Shutdown ACK | YPS and software detailing |
+| SAF-02 / SAF-03 | Verify manual AUX application/removal, restart and orderly Linux shutdown; no hardware Shutdown ACK | YPS and software detailing |
 | SAF-04 / SAF-06 | GPIO, signal circuits and button models | Resource map and design |
 | SAF-07 | Physical extraction and mechanical safety | Chassis, testing and Robot Logic |
 | YAS | Pi 5 audio output, GPIO, filter, speaker | SubS07 bench verification |

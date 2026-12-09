@@ -1,10 +1,6 @@
 # 20C — Startup & Connection (HUD-00)
 
-<<<<<<< HEAD
 [Русский](../ru/20C_Startup_Connection.md) · English
-=======
-[Русский](../ru/20C_Startup_Connection.md) · [English](../en/20C_Startup_Connection.md)
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 > YORIK-A · Rev. 1.0 · Local splash screen and connection recovery.
 
@@ -56,8 +52,4 @@ A connected WebSocket does not imply readiness of all devices or permission to m
 
 Within existing stage SubS06, test: tablet powered before Pi, first connection, cold start with cache, cache clearing, absent AP, AP reappearance, HTTPS/authorization failure, version mismatch, PWA update, interruption of video/telemetry/control and recovery without old commands. Confirm auto-start, local HTTPS trust, cache policy, kiosk restrictions and offline operation after reboot on actual device versions. The specific Samsung model and installation method remain TBD. Do not develop a separate native app just for the splash screen.
 
-<<<<<<< HEAD
 References: [MDN Service Worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers), [MDN PWA caching](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Caching), [Fully Kiosk Device Management](https://www.fully-kiosk.com/docs/en/configuration/device-management), [Web Content Settings](https://www.fully-kiosk.com/docs/en/configuration/web-content), [Local files](https://www.fully-kiosk.com/docs/en/faq/localfiles), [Apple: Web App on iPad](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados). Related: 12, 19, [20](20_Operator_HUD.md), [20A](20A_Inspection_Setup.md), [20B](20B_System_Status.md).
-=======
-References: [MDN Service Worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers), [MDN PWA caching](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Caching), [Fully Kiosk Device Management](https://www.fully-kiosk.com/docs/en/configuration/device-management), [Web Content Settings](https://www.fully-kiosk.com/docs/en/configuration/web-content), [Local files](https://www.fully-kiosk.com/docs/en/faq/localfiles), [Apple: Web App on iPad](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados). Related: 12, 19, [20](../ru/20_Operator_HUD.md), [20A](../ru/20A_Inspection_Setup.md), [20B](../ru/20B_System_Status.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7

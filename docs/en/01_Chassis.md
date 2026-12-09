@@ -71,7 +71,7 @@ The operator selects the installed set in the Web HMI. The profile defines permi
 
 | Physical wheel set profile | Kinematic model |
 |---|---|
-| DJI Mecanum | Mecanum |
+| DJI Mecanum | Mecanum: longitudinal, lateral, diagonal motion and rotation |
 | goBILDA GripForce Mecanum | Mecanum |
 | goBILDA GripForce Gecko | Skid Steering |
 | goBILDA All-Terrain | Skid Steering |
@@ -134,22 +134,14 @@ flowchart LR
 |---|---|
 | [Main Computer](02_Main_Computer.md) | Motion commands and telemetry |
 | [Communication Buses](04_Communication_Buses.md) | Isolated CAN |
-<<<<<<< HEAD
 | [LiDAR](09_LiDAR.md) | Navigation and obstacle detection |
 | [IMU & Odometry](10_IMU_and_Odometry.md) | Wheel speed and position, displacement estimation |
 | [Operator Terminal](12_Operator_Terminal.md) | Manual control and wheel profile selection |
 | [Power System](14_Power_System.md) | Independent traction power domain |
 | [Safety & Diagnostics](16_Safety_and_Diagnostics.md) | Status monitoring, link loss and safe stopping |
-=======
-| [LiDAR (RU)](../ru/09_LiDAR.md) | Navigation and obstacle detection |
-| [IMU & Odometry (RU)](../ru/10_IMU_and_Odometry.md) | Wheel speed and position, displacement estimation |
-| [Operator Terminal (RU)](../ru/12_Operator_Terminal.md) | Manual control and wheel profile selection |
-| [Power System (RU)](../ru/14_Power_System.md) | Independent traction power domain |
-| [Safety & Diagnostics (RU)](../ru/16_Safety_and_Diagnostics.md) | Status monitoring, link loss and safe stopping |
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 | [Robot Logic](../../Robot_Logic.md) | MANUAL and AUTO control |
 
-During integration, CAN parameters, command rate limits, watchdog, response to communication loss, braking and holding on an incline must be determined. The physical E-STOP button connects only to Pi; STOP on Pi/CAN failure is not guaranteed. No additional independent traction inhibit is specified. Until DJI response and retrieval conditions are verified, motion tests are restricted to a protected bench.
+During integration, CAN parameters, command rate limits, watchdog, response to communication loss, braking and holding on an incline must be determined. The physical E-STOP button connects only to Pi; STOP on Pi/CAN failure is not guaranteed. No additional independent traction inhibit is specified. Until DJI response and retrieval conditions are verified, motion tests are restricted to a protected bench. Design requirement: with power removed, the robot must remain manually movable and retrievable without wheel locking. On Pi/CAN failure, a safe stop must precede a verifiable means of retrieval without actuator wheel holding; the timeout, method and mechanical equipment are determined during tests. Freewheeling must not permit uncontrolled rolling.
 
 ## 8. Software reference and acknowledgements
 
@@ -157,11 +149,7 @@ During integration, CAN parameters, command rate limits, watchdog, response to c
 
 Motion and individual wheel speed control, enable and stop commands, battery, ESC, IMU and odometry telemetry are particularly important for YORIK-A. The authors recommend approximately 10–20 ms between commands to avoid overloading CAN. This is an initial reference, not a guarantee of safe behavior.
 
-<<<<<<< HEAD
 The YORIK-A project thanks the library developers for their open solution, which enables the original DJI running gear to be used as a standalone robotic platform. When using or distributing source code, copyright notices and MIT license terms are retained. Software integration details are described in [Software Architecture](19_Software_Architecture.md).
-=======
-The YORIK-A project thanks the library developers for their open solution, which enables the original DJI running gear to be used as a standalone robotic platform. When using or distributing source code, copyright notices and MIT license terms are retained. Software integration details are described in [Software Architecture (RU)](../ru/19_Software_Architecture.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 9. Documentation and catalogs
 

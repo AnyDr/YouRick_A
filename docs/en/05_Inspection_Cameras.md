@@ -10,11 +10,7 @@ Four fixed cameras face radially outward from the transverse mounting arc toward
 
 The robot's responsibility is limited to acquiring high-quality full-resolution originals, collecting and associating all accompanying telemetry with each frame, storing data locally and exporting it on operator command to an external computer or company server. Panorama processing is performed on the company server, not onboard the robot.
 
-<<<<<<< HEAD
 The course and zoom camera is addressed separately in [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md).
-=======
-The course and zoom camera is addressed separately in [06_Course_and_Zoom_Camera.md (RU)](../ru/06_Course_and_Zoom_Camera.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 2. Hardware configuration
 
@@ -241,11 +237,7 @@ The imaging system belongs to P01 Computing. Cameras are powered through CSI fro
 
 These values are a preliminary power budget, not measurement results. They are already included in P01 and must not be added again to the robot budget. Separate node supplies must prevent backfeeding through USB VBUS. Available USB current, actual peaks and supply method are verified during integration.
 
-<<<<<<< HEAD
 Details: [14_Power_System.md](14_Power_System.md).
-=======
-Details: [14_Power_System.md (RU)](../ru/14_Power_System.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 11. Diagnostics and integration checks
 
@@ -285,11 +277,7 @@ Replacing the imaging system in a future YORIK version must not invalidate the d
 
 Raspberry Pi 5, NVMe and central power system belong to their own chapters and are not duplicated in the imaging system procurement list.
 
-<<<<<<< HEAD
 **Related documents:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [10_IMU_and_Odometry.md](10_IMU_and_Odometry.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [01_Chassis.md — mechanical integration](01_Chassis.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — draft](../../Robot_Logic.md).
-=======
-**Related documents:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [08_Inspection_Lighting.md (RU)](../ru/08_Inspection_Lighting.md), [10_IMU_and_Odometry.md (RU)](../ru/10_IMU_and_Odometry.md), [12_Operator_Terminal.md (RU)](../ru/12_Operator_Terminal.md), [14_Power_System.md (RU)](../ru/14_Power_System.md), [01_Chassis.md — mechanical integration](01_Chassis.md), [19_Software_Architecture.md (RU)](../ru/19_Software_Architecture.md), [Robot_Logic.md — draft](../../Robot_Logic.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 **Primary sources:**
 

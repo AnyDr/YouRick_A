@@ -236,7 +236,7 @@ Initial CCT range 2700–6500 K for the contemplated COB CCT strip, brightness 0
 
 Light commands go through SCH to Peripheral Service. Slider changes may be coalesced/rate-limited; final value is transmitted if gesture is valid. Do not accumulate old setpoints. SDH reflects confirmed applied parameters and available measurements, distinguishing requested/applied/measured. For partial group failure, show result for each affected zone. Automatic adaptive lighting and manual settings must not overwrite each other without control; priority/return to automatic policy is defined by Robot Logic. Do not add extra screen modes without practical necessity.
 
-PTZ / Search light is illumination for the rotating camera using fixed-CCT LED modules and MID (medium beam) and FAR (narrow beam) optics, not a separate front spotlight. Two logical groups with independent ON/OFF and brightness; preferably two physical PWM outputs, up to four if necessary. Quantity, layout, optics and power drivers TBD. Both windows use the same state and permitted actions for each group. While OFF, changing brightness must not silently switch light on; retain last setpoint for explicit ON within protective limits.
+PTZ / Search light is illumination for the rotating camera using fixed-CCT LED modules and MID (medium beam) and FAR (narrow beam) optics, not a separate front spotlight. Two logical groups with independent ON/OFF and brightness; preferably two physical PWM outputs, up to four if necessary. Quantity, layout, optics and power drivers TBD. Both windows use the same state and permitted actions for each group. While OFF, changing brightness must not silently switch light on; retain last setpoint for explicit ON within protective limits. Closing the window does not reset settings. If the subsystem fails or data are invalid, display the reason.
 
 ### C.9. Popups and interaction
 
@@ -273,13 +273,9 @@ Main HUD, Detailed Inspection and Photo Viewer are created within `web/` of the 
 
 SVG mockups are editable vector sources in `../assets/20_HUD_assets/` alongside the document, with ordinary relative Markdown links for GitHub. Reference viewport 800 × 600; background, colors and readings are illustrative. In the working application, elements are implemented as HTML/CSS/SVG components, not one monolithic SVG over video. In particular touch input, actual picker, pointer capture and bindings are implemented in React; vector mockups are static.
 
-Determine during practical integration: compatible browser/library versions, video resolution and latency, touch sizes and scaling, link quality and color thresholds, actual SOC data, verified chassis range/limits, PTZ speed and angles, slider expansion and sensitivity parameters, physical zone numbering and CCT calibration. In Robot Logic determine capture interval, stop sequence, MAN pause, exact Detailed Inspection transitions according to 20.E and interaction between manual/adaptive lighting. No new mandatory test environments: at existing integration stages verify touch/release/link loss, program transitions, absence of jump during slider expansion, preservation of unselected zones, both PTZ light control points, actual data display and iPad/Android operation. Until independent traction stop is confirmed, do not consider operation inside an actual blade safe.
+Determine during practical integration: compatible browser/library versions, video resolution and latency, touch sizes and scaling, link quality and color thresholds, actual SOC data, verified chassis range/limits, PTZ speed and angles, slider expansion and sensitivity parameters, physical zone numbering and CCT calibration. In Robot Logic determine capture interval, stop sequence, MAN pause, exact Detailed Inspection transitions according to 20.E and interaction between manual/adaptive lighting. No new mandatory test environments: at existing integration stages verify touch/release/link loss, program transitions, absence of jump during slider expansion, preservation of unselected zones, both PTZ light control points, actual data display and iPad/Android operation. Do not consider operation in a real blade safe until actual safe traction response to Pi/CAN failure and physical retrieval conditions are verified. Independent hardware traction inhibition is not provided.
 
-<<<<<<< HEAD
 Related documents: [19 — Software Architecture](19_Software_Architecture.md), [16 — Safety and Diagnostics](16_Safety_and_Diagnostics.md), [15 — Battery Management](15_Battery_Management_System.md), [17 — Audio System](17_Audio_System.md), [18 — System Integration](18_System_Integration.md), chapter 05 Inspection Cameras. The specific camera chapter file in the current working package may have a version suffix. Detailed specification of HUD-01, HUD-05…HUD-08 and Robot Logic is expanded during design.
-=======
-Related documents: [19 — Software Architecture (RU)](../ru/19_Software_Architecture.md), [16 — Safety and Diagnostics (RU)](../ru/16_Safety_and_Diagnostics.md), [15 — Battery Management (RU)](../ru/15_Battery_Management_System.md), [17 — Audio System (RU)](../ru/17_Audio_System.md), [18 — System Integration (RU)](../ru/18_System_Integration.md), chapter 05 Inspection Cameras. The specific camera chapter file in the current working package may have a version suffix. Detailed specification of HUD-01, HUD-05…HUD-08 and Robot Logic is expanded during design.
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 
 ## 20.E — HUD-03 Detailed Inspection
@@ -328,13 +324,13 @@ Reduced Detailed Inspection limit is set in Settings and applies in addition to 
 
 | Element | Function |
 |---|---|
-| MID ON/OFF | Switch two LEDs with medium/near-range optics on/off |
-| MID Brightness | Group brightness 0–100%, same setpoint for both LEDs |
-| FAR ON/OFF | Switch two LEDs with long-range optics on/off |
-| FAR Brightness | Group brightness 0–100%, same setpoint for both LEDs |
+| MID ON/OFF | Switch the MID group with medium-range optics on/off |
+| MID Brightness | Group brightness 0–100%, one setpoint for the group |
+| FAR ON/OFF | Switch the FAR group with long-range optics on/off |
+| FAR Brightness | Group brightness 0–100%, one setpoint for the group |
 | × / Close | Close window; retain applied parameters of both groups |
 
-MID and FAR are independent and may operate simultaneously. Changing one group does not change the other. When off, changing brightness must not silently switch the group on; applied state and setpoint are distinct. Both windows (C.8 and E.3) use the same values and commands through SCH/Peripheral Service. No separate brightness profiles for two screens. Power and temperature limits apply on execution side; HUD shows actual result on restriction/failure. Two independent lighting control channels do not mean that two power LEDs may be directly connected in parallel: specific electrical implementation is determined from datasheets, drivers and thermal calculation. Pinout, currents and power sources are not assigned in this document.
+MID and FAR are independent and may operate simultaneously. Changing one group does not change the other. When off, changing brightness must not silently switch the group on; applied state and setpoint are distinct. Both windows (C.8 and E.3) use the same values and commands through SCH/Peripheral Service. No separate brightness profiles for two screens. Power and temperature limits apply on execution side; HUD shows actual result on restriction/failure. Two independent logical lighting groups do not mean that power LEDs may be directly connected in parallel: specific electrical implementation is determined from datasheets, drivers and thermal calculation. Pinout, currents and power sources are not assigned in this document.
 
 ### E.4. Detailed image capture
 

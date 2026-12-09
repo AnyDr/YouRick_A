@@ -135,7 +135,7 @@ Provide local controller watchdogs, service heartbeat monitoring, command/lease 
 
 ## 8. Physical E-STOP button
 
-A red mushroom button with mechanical latching and NC contact connects only to Raspberry Pi 5 GPIO. Opening on activation or cable break must initiate software movement inhibition. Exact BCM, pull-ups, input protection and interference immunity TBD. 3.3 V logic, no power voltage applied to GPIO.
+A red mushroom button with a yellow base, mechanical latching, twist release and positive-opening NC contact connects only to Raspberry Pi 5 GPIO. Opening on activation or cable break must initiate software movement inhibition. Exact BCM, pull-ups, input protection and interference immunity TBD. 3.3 V logic, no power voltage applied to GPIO. A direct NC-to-GPIO connection without circuit verification is not a finished design. Verify behavior during power loss.
 
 ```mermaid
 flowchart TD
@@ -145,7 +145,7 @@ flowchart TD
     PI --> HMI["RED / HMI / logs / YAS"]
 ```
 
-In an emergency, routine motion commands are prohibited, inspection and PTZ stop, and lighting is moved to a safe state via the available interface. Available video, telemetry and logging are preserved. Electrical protection has priority.
+In an emergency, routine motion commands are prohibited, and inspection and PTZ movement stop. Via the available interface, ESP32 receives a request for a configurable minimum lighting mode if safe; if lighting is faulty or unsafe, hardware electrical protection takes priority. Available cameras, video, telemetry and logging are preserved. YAS plays a distinctive notification if Pi is available.
 
 This is a software emergency stop with a physical button, without independent hardware traction inhibition. STOP is not guaranteed if Pi freezes or CAN fails. Do not claim a safety rating. Additional traction inhibit is not designed in this revision; actual DJI behavior on CAN/Pi loss is verified on a protected bench. Movement inside a blade is not permitted before confirming safe response and extraction conditions.
 
@@ -160,7 +160,9 @@ flowchart TD
     HUD["HUD Shutdown"] --> BLOCK["Motion inhibit / stop mission"]
     PB["Native Pi 5 power button"] --> BLOCK
     BLOCK --> STOP["Stop / verify stationary"]
-    STOP --> SAVE["Save originals / metadata / logs"]
+    STOP --> OK{"Stationary confirmed?"}
+    OK -->|Yes| SAVE["Save originals / metadata / logs"]
+    OK -->|No| FAULT["Fault / notify / hold inhibits"]
     SAVE --> PER["Peripheral safe state / Pi Zero shutdown"]
     PER --> PI["Linux poweroff Pi 5"]
     PI --> HALT["HALTED / AUX remains powered"]
@@ -198,7 +200,7 @@ Holding/braking mechanism, possibility of safe physical extraction on propulsion
 | SSM / SDH | Single data source, consistent snapshots for multiple consumers, stale/invalid not treated as normal |
 | Thresholds and hysteresis | Correct classification, no false transitions, timely emergency responses |
 | Concurrent faults | Restrictions accumulate; neither operating command nor recovery bypasses protection |
-| E-STOP / NC break | RED, movement inhibition, explicit indication; no automatic restart after reset |
+| E-STOP / NC break | RED, motion inhibition, emergency lighting when permitted, explicit indication; no auto-start after reset |
 | Pi / CAN / lease loss | Verified safe propulsion response, including software STOP failure |
 | YPS / YBMS | Autonomous hardware protection and correct diagnostics on MCU failure |
 | Cameras / NVMe / LiDAR | Prohibit unavailable operations, preserve data and accurately display restrictions |

@@ -165,7 +165,7 @@ The adapter does not regulate output voltage and passes input power to the servo
 
 Ensure permissible voltage at the adapter and both servo terminals under load: account for wiring voltage drop, ripple, inrush currents, braking transients, possible backfeeding and the effect of servos on the computing node. If voltage drops below the permissible range, the selected circuit is not accepted. The common 5 V rail must have appropriate reserve; P04 failure must not shut down Pi 5 or LiDAR. Branch protection and its selectivity are defined in the power section.
 
-Average operating power is recalculated after measurements; the old estimate for STS3032-C036 is not treated as a characteristic of the new actuators. Details: [14_Power_System.md](14_Power_System.md).
+Average operating power is recalculated after measurements; the old estimate for ST3215 (12 V) is not treated as a characteristic of the new STS3032-C036 actuators (5 V). Details: [14_Power_System.md](14_Power_System.md).
 
 ## 7. Telemetry and diagnostics
 

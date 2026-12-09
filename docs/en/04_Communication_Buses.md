@@ -103,7 +103,7 @@ Physical access to free GPIOs after HAT installation is required (suitable pass-
 | GPIO15 / RX, Pin 10 | RX according to adapter markings |
 | GND, e.g. Pin 6 | GND |
 
-Verify adapter markings, revision, STS3032-C036 protocol compatibility and 3.3 V levels on the Pi side; use level shifting if necessary. Servo power comes from a separate protected 5 V AUX branch, not Raspberry Pi GPIO. Do not connect adapter power outputs to the dedicated Pi rail.
+For this adapter the manufacturer specifies connecting identically labeled TX–TX and RX–RX contacts; this is not a universal UART rule. Before connecting, verify labeling, revision, compatibility with the STS3032-C036 protocol and 3.3 V levels on the Pi side; provide level shifting if necessary. Servo power comes from a separate protected 5 V AUX branch, not Raspberry Pi GPIO. Do not connect adapter power outputs to the dedicated Pi rail.
 
 ```mermaid
 flowchart LR
@@ -113,11 +113,7 @@ flowchart LR
     V["5 V actuator branch"] --> A
 ```
 
-<<<<<<< HEAD
 The servos receive unique addresses. Bus settings, commands and motion limits are described in [07_Pan_Tilt.md](07_Pan_Tilt.md).
-=======
-The servos receive unique addresses. Bus settings, commands and motion limits are described in [07_Pan_Tilt.md (RU)](../ru/07_Pan_Tilt.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 5. UART2 — Peripheral Controller
 
@@ -141,11 +137,7 @@ flowchart LR
     E --> L["Lighting / sensors / peripheral I/O"]
 ```
 
-<<<<<<< HEAD
 The communication protocol must support bidirectional commands and telemetry, integrity checks, heartbeat, critical command acknowledgement, reconnection and safe peripheral state on link loss. Speed, message format, ESP pin assignment and timeouts are defined in [13_Peripheral_Controller.md](13_Peripheral_Controller.md) and [19_Software_Architecture.md](19_Software_Architecture.md).
-=======
-The communication protocol must support bidirectional commands and telemetry, integrity checks, heartbeat, critical command acknowledgement, reconnection and safe peripheral state on link loss. Speed, message format, ESP pin assignment and timeouts are defined in [13_Peripheral_Controller.md (RU)](../ru/13_Peripheral_Controller.md) and [19_Software_Architecture.md (RU)](../ru/19_Software_Architecture.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 6. USB — camera nodes and communication reserve
 
@@ -160,11 +152,7 @@ Camera nodes have unique persistent identifiers and separate network connections
 
 Verify total USB power budget of Pi and hub; the hub is supplied from a separate protected 5 V branch with 3 A reserve. Prevent VBUS backfeeding from camera nodes. All four Pi ports are occupied; USB3 Hub is the only expansion. CAM05 remains on a direct USB2 link through a physical USB3 port.
 
-<<<<<<< HEAD
 See [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [11_Wireless_Communication.md](11_Wireless_Communication.md) and [14_Power_System.md](14_Power_System.md).
-=======
-See [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [06_Course_and_Zoom_Camera.md (RU)](../ru/06_Course_and_Zoom_Camera.md), [11_Wireless_Communication.md (RU)](../ru/11_Wireless_Communication.md) and [14_Power_System.md (RU)](../ru/14_Power_System.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 7. Ethernet and addressing
 
@@ -203,11 +191,7 @@ Both MIPI interfaces and external PCIe are fully allocated to the specified subs
 
 Separate power and signal wiring, mechanically secure connectors and maintain traction domain electrical isolation. During commissioning, verify concurrent operation of CAN, UART0, UART2, cameras, LiDAR and NVMe, GPIO accessibility, absence of backfeeding, behavior on link loss and interface recovery.
 
-<<<<<<< HEAD
 CAN status (including Bus-Off), transmission errors, UART state and ESP32 heartbeat, camera node and LiDAR availability and network errors are conveyed to Web HMI and system logs. Failure of a noncritical device must not automatically reboot the entire system. Loss of traction system communication is handled according to [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md) and [Robot_Logic.md — draft](../../Robot_Logic.md).
-=======
-CAN status (including Bus-Off), transmission errors, UART state and ESP32 heartbeat, camera node and LiDAR availability and network errors are conveyed to Web HMI and system logs. Failure of a noncritical device must not automatically reboot the entire system. Loss of traction system communication is handled according to [16_Safety_and_Diagnostics.md (RU)](../ru/16_Safety_and_Diagnostics.md) and [Robot_Logic.md — draft](../../Robot_Logic.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 10. Components and technical sources
 

@@ -22,7 +22,7 @@
 | Diagnostics | Collecting system telemetry and logging |
 | Peripheral Management | Exchanging commands and data with ESP32-S3 |
 
-The main computer coordinates robot operation without replacing the original low-level DJI motion controller or independent emergency protection mechanisms.
+The main computer coordinates robot operation without replacing the original low-level DJI motion controller or autonomous YPS/YBMS electrical protections. Independent hardware traction inhibition is not provided.
 
 ## 2. Hardware interface allocation
 
@@ -95,11 +95,7 @@ The computing node is powered by the YORIK auxiliary power system. Calculated pa
 
 The 8 A capacity applies to the entire computing group, not current through Raspberry Pi. The standard total USB power budget is 600 mA or 1.6 A with the appropriate power source configuration. Separate power for camera nodes is allowed, with backfeeding via USB VBUS prevented.
 
-<<<<<<< HEAD
 Pi 5 power delivery, DC/DC selection, protection and shutdown sequence are described in [14 — Power System](14_Power_System.md).
-=======
-Pi 5 power delivery, DC/DC selection, protection and shutdown sequence are described in [14 — Power System (RU)](../ru/14_Power_System.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 5. RTC — Real-Time Clock
 
@@ -155,11 +151,7 @@ Detailed layout and dimensions are determined in [01 — Chassis / Mechanical in
 | Network | Network interface and connection status |
 | System | Uptime, system time, peripheral availability |
 
-<<<<<<< HEAD
 Key indicators are conveyed to the operator through the Web HMI. Errors and emergency events are stored in the system log. General error handling logic is defined in [16 — Safety and Diagnostics](16_Safety_and_Diagnostics.md).
-=======
-Key indicators are conveyed to the operator through the Web HMI. Errors and emergency events are stored in the system log. General error handling logic is defined in [16 — Safety and Diagnostics (RU)](../ru/16_Safety_and_Diagnostics.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 8. Subsystem interaction
 
@@ -169,7 +161,6 @@ Key indicators are conveyed to the operator through the Web HMI. Errors and emer
 | [Storage](03_Storage.md) | OS, inspection data and logs |
 | [Communication Buses](04_Communication_Buses.md) | Hardware interfaces |
 | [Inspection Cameras](05_Inspection_Cameras.md) | Capture control and original image acquisition |
-<<<<<<< HEAD
 | [Course & Zoom Camera](06_Course_and_Zoom_Camera.md) | Forward view and video stream |
 | [Pan-Tilt](07_Pan_Tilt.md) | Camera positioning control |
 | [Inspection Lighting](08_Inspection_Lighting.md) | Lighting commands via peripheral MCU |
@@ -181,19 +172,6 @@ Key indicators are conveyed to the operator through the Web HMI. Errors and emer
 | [Power System](14_Power_System.md) | Power and controlled shutdown |
 | [Safety & Diagnostics](16_Safety_and_Diagnostics.md) | System telemetry and error handling |
 | [Software Architecture](19_Software_Architecture.md) | Software environment and services |
-=======
-| [Course & Zoom Camera (RU)](../ru/06_Course_and_Zoom_Camera.md) | Forward view and video stream |
-| [Pan-Tilt (RU)](../ru/07_Pan_Tilt.md) | Camera positioning control |
-| [Inspection Lighting (RU)](../ru/08_Inspection_Lighting.md) | Lighting commands via peripheral MCU |
-| [LiDAR (RU)](../ru/09_LiDAR.md) | Spatial data |
-| [IMU & Odometry (RU)](../ru/10_IMU_and_Odometry.md) | Position and orientation estimation |
-| [Wireless Communication (RU)](../ru/11_Wireless_Communication.md) | Autonomous local network |
-| [Operator Terminal (RU)](../ru/12_Operator_Terminal.md) | Web HMI and operator commands |
-| [Peripheral Controller (RU)](../ru/13_Peripheral_Controller.md) | Peripheral control and telemetry acquisition |
-| [Power System (RU)](../ru/14_Power_System.md) | Power and controlled shutdown |
-| [Safety & Diagnostics (RU)](../ru/16_Safety_and_Diagnostics.md) | System telemetry and error handling |
-| [Software Architecture (RU)](../ru/19_Software_Architecture.md) | Software environment and services |
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 | [Robot Logic](../../Robot_Logic.md) | Implementation of MANUAL and AUTO modes |
 
 ## 9. Components
@@ -215,7 +193,4 @@ Related assembly components: Pimoroni NVMe Base and 1 TB SSD are accounted for i
 - [Raspberry Pi Active Cooler](https://www.raspberrypi.com/products/active-cooler/)
 - [Raspberry Pi — hardware documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
 - [Raspberry Pi — config.txt](https://www.raspberrypi.com/documentation/computers/config_txt.html)
-<<<<<<< HEAD
 
-=======
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7

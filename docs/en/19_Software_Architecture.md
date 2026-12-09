@@ -476,19 +476,19 @@ flowchart TD
   APP <-->|YCL| INFO
   NAV <-->|Navigation Adapter / YCL| INFO
   NAV -->|Requests via YCL| CTRL
-  SAFE[Independent stop / local watchdog] --> HW[Actuators]
+  SAFE[Local watchdog / electrical protection] --> HW[Actuators]
   CTRL --> HW
 ```
 
 ### H.2. Threads and ownership
 
-SCH: receiver, arbitration loop (sole owner of control state), dispatcher, result handler, diagnostics. SSM has its own health assessment loop and independent observer. Motion: CAN RX, control/kinematics, CAN TX, local watchdog, telemetry; one responsible TX owner, protective reactions coordinated with it and independent hardware protection. SDH: receiver, state store, publisher, request handler, diagnostics. These are functional loops, not a requirement for a separate thread per function. Similar bounded event loops/worker pools for peripherals and cameras as implementation proceeds.
+SCH: receiver, arbitration loop (sole owner of control state), dispatcher, result handler, diagnostics. SSM has its own health assessment loop and independent observer. Motion: CAN RX, control/kinematics, CAN TX, local watchdog, telemetry; one responsible TX owner, software protective reactions coordinated with it; autonomous electrical protections remain, independent hardware propulsion inhibition is not provided. SDH: receiver, state store, publisher, request handler, diagnostics. These are functional loops, not a requirement for a separate thread per function. Similar bounded event loops/worker pools for peripherals and cameras as implementation proceeds.
 
 Rules: single writer, immutable snapshots, bounded queues, blocking I/O isolation, no busy waiting, controlled shutdown/join, explicit ownership, bounded worker pools, minimal critical sections, do not hold locks while waiting for I/O. ZeroMQ context may be shared among threads; ordinary ROUTER/DEALER/PUB/SUB and other non-thread-safe sockets have one owning thread; YCL does not assume universal socket thread safety. Internal queues and C++17 synchronization selected according to contract. Do not use SHM without a justified stream and ownership/lifetime protocol.
 
 ### H.3. System services and supervision
 
-Native processes under systemd, common operational target (candidate name yorik.target); Docker lifecycle controlled by one consistent system, do not create competing endless systemd and Docker restart loops. GUI/login not required. Candidates Type=notify, READY=1, WatchdogSec, Restart=on-failure, StartLimitIntervalSec/StartLimitBurst, TimeoutStartSec/TimeoutStopSec. Actual parameters and boot/shutdown dependencies in separate section 19.L. Process readiness does not mean hardware readiness or authorize motion. After specifies order, does not replace functional readiness check. Heartbeat reflects real progress of critical loop, not merely a live auxiliary thread. systemd restart restores availability, not a safety guarantee. Local actuator watchdog and independent traction STOP are mandatory; specific physical path remains OPEN. On crash/restart, new generation, invalidation of data/lease, safe initial state, readiness/resync and explicit authorization; do not automatically restore motion, reset protections or old operations. On repeated failures, limit restarts, record fault and leave dependent functions prohibited.
+Native processes under systemd, common operational target (candidate name yorik.target); Docker lifecycle controlled by one consistent system, do not create competing endless systemd and Docker restart loops. GUI/login not required. Candidates Type=notify, READY=1, WatchdogSec, Restart=on-failure, StartLimitIntervalSec/StartLimitBurst, TimeoutStartSec/TimeoutStopSec. Actual parameters and boot/shutdown dependencies in separate section 19.L. Process readiness does not mean hardware readiness or authorize motion. After specifies order, does not replace functional readiness check. Heartbeat reflects real progress of critical loop, not merely a live auxiliary thread. systemd restart restores availability, not a safety guarantee. A local actuator watchdog is required within actual supported capabilities; independent hardware traction STOP is not provided. Verify actual traction response to Pi/CAN failure on a protected bench. On crash/restart, new generation, invalidation of data/lease, safe initial state, readiness/resync and explicit authorization; do not automatically restore motion, reset protections or old operations. On repeated failures, limit restarts, record fault and leave dependent functions prohibited.
 
 ### H.4. CPU/RAM/I/O and SRM
 
@@ -883,7 +883,7 @@ Shutdown status published before connection ends. Reserve energy for normal Linu
 
 | Layer | Responsibility / action |
 |---|---|
-| Command expiry / Control Lease | SCH and local executor reject expired/old-generation commands, stop authorized motion on lease loss; independent protective path |
+| Command expiry / Control Lease | SCH and local executor reject expired/old-generation commands, stop authorized motion on lease loss; local software watchdog, subject to verified DJI failure behavior |
 | Device link watchdog | Motion/Peripheral/PTZ etc. assess monotonic age, local safe behavior; MCU UART watchdog independent of Pi; DJI hardware watchdog availability OPEN |
 | Service progress watchdog | `WatchdogSec=` + `sd_notify(WATCHDOG=1)` where implemented; verify actual critical-loop progress, not heartbeat thread alone; bounded restart/backoff and fault latch |
 | System watchdog | Linux `/dev/watchdog*`, systemd `RuntimeWatchdogSec=` candidate after verifying Pi5 hardware/driver; reset OS on missed servicing, not guaranteed actuator stop |

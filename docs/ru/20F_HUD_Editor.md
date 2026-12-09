@@ -1,10 +1,6 @@
 # 20F — HUD Editor (HUD-08)
 
-<<<<<<< HEAD
 Русский · [English](../en/20F_HUD_Editor.md)
-=======
-[Русский](../ru/20F_HUD_Editor.md) · [English](../en/20F_HUD_Editor.md)
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 > YORIK-A · Rev. 1.0 · Визуальная настройка собственного Web HUD. Функциональный минимум на основе 20.A и ранее определённых требований.
 

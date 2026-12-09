@@ -134,8 +134,4 @@ Existing Web Backend, Storage Service, SQLite, SDH/SCH and Configuration Registr
 
 Practical open parameters: list and mandatory status of additional fields, chamber profiles, Root Photos count, campaign grouping, file formats/limits and naming scheme, exact upload interface and catalog schema, camera availability/photo quality on terminals. Hardware and browser compatibility have not yet been tested. Changes to chapter 19 for the common inventory and identification photograph catalog are checked during cross-document audit; existing robot frame rules remain unchanged.
 
-<<<<<<< HEAD
 Related documents: [20 — Operator HUD](20_Operator_HUD.md), [19 — Software Architecture, J.2–J.9](19_Software_Architecture.md), [16 — Safety and Diagnostics](16_Safety_and_Diagnostics.md). Browser camera reference: [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia). Settings and archive are detailed in their own chapter 20 sections.
-=======
-Related documents: [20 — Operator HUD](20_Operator_HUD.md), [19 — Software Architecture, J.2–J.9 (RU)](../ru/19_Software_Architecture.md), [16 — Safety and Diagnostics (RU)](../ru/16_Safety_and_Diagnostics.md). Browser camera reference: [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia). Settings and archive are detailed in their own chapter 20 sections.
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7

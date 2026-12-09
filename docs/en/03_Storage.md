@@ -48,11 +48,7 @@ flowchart TD
 | Metadata | Timestamps, identifiers and capture parameters |
 | Diagnostics | System logs, telemetry and emergency events |
 
-<<<<<<< HEAD
 System and inspection data are logically separated. Filling the inspection storage area must not deprive the OS of necessary free space. Implementation using separate partitions or quotas is determined in [18 — Software Architecture](19_Software_Architecture.md).
-=======
-System and inspection data are logically separated. Filling the inspection storage area must not deprive the OS of necessary free space. Implementation using separate partitions or quotas is determined in [18 — Software Architecture (RU)](../ru/19_Software_Architecture.md).
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 ## 3. Inspection data organization
 
@@ -174,7 +170,6 @@ The Web HMI provides the following parameters:
 | [Main Computer](02_Main_Computer.md) | Drive, OS and data recording management |
 | [Communication Buses](04_Communication_Buses.md) | PCIe and USB Gadget Ethernet |
 | [Inspection Cameras](05_Inspection_Cameras.md) | Original frames, metadata and transfer acknowledgement |
-<<<<<<< HEAD
 | [Course & Zoom Camera](06_Course_and_Zoom_Camera.md) | Video materials |
 | [LiDAR](09_LiDAR.md) / [IMU & Odometry](10_IMU_and_Odometry.md) | Spatial data and trajectory |
 | [Operator Terminal](12_Operator_Terminal.md) | Storage status and data export |
@@ -182,15 +177,6 @@ The Web HMI provides the following parameters:
 | [Chassis / Mechanical integration](01_Chassis.md) | Mounting, cooling and securing PCIe FFC |
 | [Safety & Diagnostics](16_Safety_and_Diagnostics.md) | Storage errors and protective actions |
 | [Software Architecture](19_Software_Architecture.md) | Formats, filesystem, recording and backup |
-=======
-| [Course & Zoom Camera (RU)](../ru/06_Course_and_Zoom_Camera.md) | Video materials |
-| [LiDAR (RU)](../ru/09_LiDAR.md) / [IMU & Odometry (RU)](../ru/10_IMU_and_Odometry.md) | Spatial data and trajectory |
-| [Operator Terminal (RU)](../ru/12_Operator_Terminal.md) | Storage status and data export |
-| [Power System (RU)](../ru/14_Power_System.md) | Drive power and controlled shutdown |
-| [Chassis / Mechanical integration](01_Chassis.md) | Mounting, cooling and securing PCIe FFC |
-| [Safety & Diagnostics (RU)](../ru/16_Safety_and_Diagnostics.md) | Storage errors and protective actions |
-| [Software Architecture (RU)](../ru/19_Software_Architecture.md) | Formats, filesystem, recording and backup |
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 | [Robot Logic](../../Robot_Logic.md) | Inspection session lifecycle |
 
 ## 10. Components and sources

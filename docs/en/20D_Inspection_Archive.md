@@ -1,10 +1,6 @@
 # 20D — Inspection Archive (HUD-06)
 
-<<<<<<< HEAD
 [Русский](../ru/20D_Inspection_Archive.md) · English
-=======
-[Русский](../ru/20D_Inspection_Archive.md) · [English](../en/20D_Inspection_Archive.md)
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 > YORIK-A · Rev. 1.0 · Local catalog, completeness and export. Functional specification based on chapter 19.J and HUD-01–04; mockup values are illustrative.
 
@@ -50,8 +46,4 @@ Completeness is calculated from expected Capture Point × Camera slots, not the 
 
 Originals + identification photos + manifest + metadata are transferred as one package directly from Pi 5, not through the tablet. Do not transcode originals or create redundant archives solely for transmission. rsync over SSH is a candidate, not a guarantee of VERIFIED without receiver confirmation. Retain originals if interrupted; deletion is not automatic. By default perform heavy export with the robot stationary; SCH/SRM protect control operations. An external SSD is not automatically equivalent to server confirmation. Path/transport, durable ACK semantics, safe unmount and exact quality criteria remain practical integration parameters. Do not delete the archive catalog or its backup when freeing space. Shared identification photos may be referenced by multiple inspections without duplicate originals; deletion is prohibited while dependent inspections remain unexported.
 
-<<<<<<< HEAD
 Related: 19.J, [20A](20A_Inspection_Setup.md), [20](20_Operator_HUD.md), [20B](20B_System_Status.md). Verify during existing integration stages: search and continuation, spool recovery, new frames after verified export, combined tablet and robot export, hash/receipt, interruption and recovery, removal of originals without losing the index.
-=======
-Related: 19.J, [20A](../ru/20A_Inspection_Setup.md), [20](../ru/20_Operator_HUD.md), [20B](../ru/20B_System_Status.md). Verify during existing integration stages: search and continuation, spool recovery, new frames after verified export, combined tablet and robot export, hash/receipt, interruption and recovery, removal of originals without losing the index.
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7

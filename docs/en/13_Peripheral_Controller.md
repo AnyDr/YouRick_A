@@ -142,7 +142,7 @@ ESP32 receives 5 V from protected P05 power branch. Lighting power currents do n
 
 EKM014 inputs are 3.3 V compatible, active high, with internal 120 kΩ pull-downs. Common signal ground is mandatory. Driver VL supply 4.5–12 V, VH not below VL; if the 12 V rail cannot guarantee the VL upper limit, use the existing 5 V rail for VL. Confirmation of search driver electrical levels remains open.
 
-Provide external pull-downs (initial candidate 4.7–10 kΩ, final after verification). Pull-downs hold inputs during Hi-Z but do not suppress actively driven HIGH. Prevent spontaneous lighting activation during power-up, RESET, programming, brownout and watchdog reset. If safe levels cannot be ensured, hardware output inhibition until MCU readiness will be required; agree its resources and implementation separately, do not consider reserved GPIO48 already occupied.
+Provide external pull-downs (initial candidate 4.7–10 kΩ, final after verification). Pull-downs hold inputs during Hi-Z but do not suppress actively driven HIGH. Prevent spontaneous lighting activation during power-up, RESET, programming, brownout and watchdog reset. If safe levels cannot be ensured, hardware output inhibition until MCU readiness will be required; agree its resources and implementation separately, GPIO47/48 are reserved as YBMS UART2 candidates; additional pins are determined after Search Lighting selection.
 
 ## 7. Controller diagnostics
 

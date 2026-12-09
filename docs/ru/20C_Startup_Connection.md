@@ -1,10 +1,6 @@
 # 20C — Startup & Connection (HUD-00)
 
-<<<<<<< HEAD
 Русский · [English](../en/20C_Startup_Connection.md)
-=======
-[Русский](../ru/20C_Startup_Connection.md) · [English](../en/20C_Startup_Connection.md)
->>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 > YORIK-A · Rev. 1.0 · Локальная заставка и восстановление связи.
 
