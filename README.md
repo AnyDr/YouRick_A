@@ -49,7 +49,7 @@ This is a functional diagram, not a wiring schematic. DJI and AUX grounds are no
 
 MANUAL provides direct remote control. AUTO is intended to automate movement, stops, photography and return, subject to validated navigation capabilities. AF before each inspection capture is mandatory. Targets, not measurements: up to 25 min per typical inspection, at least 85 m wireless range, localization error 1 m per 100 m (permitted 2 m per 100 m), at least 1 h AUX endurance. Speed, safe traction response, localization, endurance and hardware compatibility require integration tests. Until DJI behavior on Pi/CAN loss and extraction conditions are verified, motion is restricted to a protected bench.
 
-Principles: KISS, modularity, serviceability, local operation, data integrity, fault containment and observability. A software module boundary does not necessarily require a separate process. Full Robot Logic is developed separately.
+Principles: KISS, modularity, serviceability, local operation, data integrity, fault containment and observability. A software module boundary does not necessarily require a separate process. Robot Logic is specified in chapter 21 (review draft).
 
 ## 4. Main functionality and design principles
 
@@ -114,9 +114,10 @@ In AUTO, the operator retains access to the course view and equipment. Travel al
 | 20D — Inspection Archive | [RU](docs/ru/20D_Inspection_Archive.md) | [EN](docs/en/20D_Inspection_Archive.md) |
 | 20E — Settings | [RU](docs/ru/20E_Settings.md) | [EN](docs/en/20E_Settings.md) |
 | 20F — HUD Editor | [RU](docs/ru/20F_HUD_Editor.md) | [EN](docs/en/20F_HUD_Editor.md) |
+| 21 — Robot Logic | [RU](docs/ru/21_Robot_Logic.md) | [EN](docs/en/21_Robot_Logic.md) |
 
 ## 6. Shared resources
 
 [BOM](docs/registers/BOM.csv) · [Power Budget](docs/registers/Power_Budget.csv) · [Resource Map](docs/registers/Resource_Map.csv) · [Technical references](docs/references/README.md).
 
-Registers are maintained in English only. All 32 original SVGs are in `docs/assets/`. [Robot Logic](Robot_Logic.md) is the retained draft, not a completed chapter 21.
+Registers are maintained in English only. All 32 original SVGs are in `docs/assets/`. [Robot Logic](Robot_Logic.md) links to the bilingual chapter 21 review draft.
