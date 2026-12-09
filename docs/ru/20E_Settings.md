@@ -1,0 +1,40 @@
+# 20E — Settings (HUD-07)
+
+Русский · [English](../en/20E_Settings.md)
+
+> YORIK-A · Rev. 1.0 · Настройки робота и терминала; функциональный минимум на основе 19.K, 20 и 20B. Макет не задаёт реальные физические пределы.
+
+![Settings](../assets/20E_HUD_assets/20E_01_Settings.svg)
+
+## 20E.1. Вкладки и параметры
+
+Общая оболочка 20B. Settings меняет только зарегистрированные разрешённые параметры, System Status отображает фактическое состояние. Не дублировать быстрые runtime-controls Main HUD/Detail или Wheel Profile. Использовать стандартные поля, переключатели, выбор из списка и числовые поля с единицами/диапазоном. Источник допустимых значений — Configuration Registry и действующие Hardware/Calibration/Safety profiles, а не hardcode макета.
+
+| Вкладка | Доступные настройки (по поддержке оборудования/правам) |
+|---|---|
+| Operation | Шаг съёмки по дистанции, рабочий профиль/параметры новой инспекции, default max speed m/s, detailed speed m/s, разрешённые параметры MAN/AUTO; параметры текущей миссии не менять молча |
+| Vision | Камера/режим, AF policy (обязательный AF при съёмке сохраняется), exposure/gain/white balance/anti-flicker if supported, разрешение/FPS/bitrate live stream, ограничения ресурса; оригиналы не заменять preview; PTZ course/detailed limits и sensitivity в рамках квалифицированных профилей |
+| Motion | Просмотр applied wheel profile, ссылка Change profile → 20B, настройка только разрешённых ограничений и чувствительности органов управления; калибровка диаметра/кинематики — сервисный уровень |
+| Light / Audio | Допустимые стартовые CCT/brightness presets Z1…Z8, brightness presets MID/FAR с фиксированной CCT, ручной/адаптивный режим по Robot Logic, YAS volume/mute/voice/notification mode; runtime-свет и его сохранение разные операции |
+| Network | Идентификация активного AP/adapter, разрешённая конфигурация сети в service mode, параметры адреса приёмника экспорта, повторная авторизация; изменения, прерывающие связь, только с управляемой остановкой и способом восстановления |
+| System | Язык интерфейса, тема, crosshair, активный HUD profile, единицы/подписи только в допустимом формате, версии и configuration revision, backup/import/restore, controlled shutdown; аппаратная яркость планшета только средствами ОС/kiosk если поддерживается |
+
+Точные перечни supported controls, ranges, defaults, уровни доступа и apply class задаются Configuration Registry при разработке. Не предоставлять обычному оператору произвольные GPIO, питание, safety thresholds или обход защит. Настройки не изменяют архив/оригиналы. Настройка max speed ограничивается реальным подтверждённым профилем; демонстрационные 15 m/s главы 20 не являются разрешённой скоростью.
+
+## 20E.2. Элементы и транзакция применения
+
+| Элемент | Действие / состояние |
+|---|---|
+| Tab | Выбор группы настроек |
+| Field / selector / slider | Текущее applied value, unit/range, draft, pending, unsupported/read-only, validation error |
+| Apply | Авторизованная транзакция с expected revision, schema/semantic validation и подтверждением владельцев; disabled при недопустимом состоянии |
+| Discard / Cancel | Отбросить draft, не трогать активную конфигурацию |
+| Export config | Версионируемый backup с timestamp/checksum, без секретов по умолчанию |
+| Import config | Staging, проверка schema/hardware compatibility, preview scope, затем явный Apply; несовместимость не игнорируется |
+| Restore defaults | Preview и отдельное подтверждение; qualified factory baseline/last-known-good, не сбрасывать архив и аккаунты |
+| Shutdown | Подтверждённое штатное выключение согласно 19.L; не обещать отключение всей AUX шины |
+| Back/Home/Menu | Предупреждение при несохранённом draft; движение не возобновляется |
+
+LIVE (разрешённые UI/audio), IDLE_ONLY (wheel, шаг новой инспекции, camera setup), SERVICE_RESTART (сеть/интерфейсы), REBOOT/HARDWARE (сервис) согласно 19.K. Operator/Service/Developer с правами backend; HUD только отображает доступность. После Apply показать actual revision/ACK, restart required или failure; при частичном отказе rollback/reconciliation, зависимые функции блокируются пока applied state не подтверждён. Не заявлять атомарность между устройствами. JSON versioned configuration, существующая система хранения и журнал изменений, без отдельной БД. Runtime-команда не сохраняется автоматически как default. При возврате в рабочий экран требуется новая команда управления.
+
+Проверки в рамках интеграции: валидные/невалидные диапазоны, права, active mission, конфликт ревизии, отказ применения и reconnect, безопасный shutdown, backup/import/restore без потери инспекций. Источники: 19.K/L, [20](20_Operator_HUD.md), [20B](20B_System_Status.md). Конкретные аппаратные настройки не утверждаются этим документом.

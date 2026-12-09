@@ -1,114 +1,89 @@
-# InspektoCrawler «Yorik» — YORIK-A
+# InspektoCrawler “Yorik” — YORIK-A
 
-> Мобильная роботизированная платформа для инспекции внутренних полостей лопастей ветрогенераторов.
+English · [Русский](README.ru.md)
 
-## 1. Назначение проекта
+> Mobile robotic platform for inspection of wind turbine blade interiors.
 
-YORIK-A предназначен для дистанционной и автоматизированной инспекции внутренних поверхностей лопастей: визуального обследования, детальной фотосъёмки, пространственного сканирования и сохранения инспекционных данных.
+## 1. Purpose
 
-Платформа строится на базе DJI RoboMaster S1 с сохранением штатной тяговой системы. Raspberry Pi 5 выполняет высокоуровневое управление, обработку и запись данных, а ESP32-S3 обслуживает периферийное оборудование. Управление осуществляется через локальный Web HMI без необходимости доступа к интернету.
+YORIK-A is intended for remote and automated inspection of internal blade surfaces: visual examination, detailed photography, spatial scanning, localization and inspection data retention. DJI RoboMaster S1 retains its original traction system; Raspberry Pi 5 coordinates motion, processing and recording, while ESP32-S3 controls lighting and forwards peripheral and battery telemetry. The local Web HMI requires no Internet access.
 
-## 2. Основной функционал
+## 2. Architecture
 
-| Функция | Назначение |
+| Subsystem | Configuration |
 |---|---|
-| Mobility | Перемещение внутри лопасти. |
-| Manual Control | Дистанционное управление оператором. |
-| Automatic Inspection | Автоматизированное движение, остановки, съёмка и возврат. |
-| Live Video | Передача видео оператору в реальном времени. |
-| Photo Inspection | Детальная фотосъёмка поверхностей с автофокусом перед каждым снимком. |
-| Spatial Mapping | Пространственное сканирование внутренней полости. |
-| Localization | Определение положения и ориентации по LiDAR, IMU и одометрии. |
-| Inspection Lighting | Независимое управление зонами инспекционного освещения. |
-| Data Recording | Локальное сохранение оригиналов снимков, видео, метаданных и телеметрии. |
-| System Diagnostics | Мониторинг состояния оборудования. |
-| Power Management | Управление энергоснабжением и горячей заменой аккумуляторов. |
-| Safety Management | Обработка отказов и аварийных ситуаций. |
-
-## 3. Принципы проектирования
-
-| Принцип | Содержание |
-|---|---|
-| Modularity | Независимые функциональные подсистемы с определёнными интерфейсами. |
-| Serviceability | Удобная диагностика, обслуживание и замена компонентов. |
-| Reliability | Предсказуемое поведение оборудования и программного обеспечения. |
-| Local Operation | Полноценная работа без интернета. |
-| Platform Independence | Управление через Web HMI с совместимых планшетов и компьютеров. |
-| Observability | Доступность диагностических данных основных подсистем. |
-| Scalability | Возможность расширения функционала без переработки всей платформы. |
-| Data Integrity | Сохранение оригинальных инспекционных материалов и связанных метаданных. |
-| Fault Isolation | Локализация отказов и ограничение их влияния на другие подсистемы. |
-| Hardware Reusability | Повторное использование разработанных подсистем в других проектах. |
-
-## 4. Общая архитектура
+| Propulsion | DJI RoboMaster S1, four M3508I; four interchangeable wheel profiles, Mecanum/Skid Steering, passive guide rollers |
+| Computing | Raspberry Pi 5 8 GB, Active Cooler, 1 TB NVMe, recovery microSD |
+| Vision | Four autofocus CM3 (2 CSI + 2 Pi Zero 2 W); CAM05 IADIY UVC optical zoom, 5 V PTZ |
+| Lighting | 8 CCT zones; fixed-CCT MID/FAR, brightness only |
+| Navigation | Livox Mid-360L, IMU, odometry; ROS 2 isolated in Navigation container |
+| Operator | Local Web HMI, exclusive lease, iPad mini 5 / Galaxy Tab Active |
+| Power | Full galvanic isolation of DJI/AUX; YBMS with 2× Makita LXT 18 V, autonomous protection and hot swap |
+| Data | NVMe, SQLite, CAM01–CAM05/TABLET originals, manifest, verified unified export |
+| Diagnostics | SDH, SSM and System Status; data validity, N/A for unsupported fields |
 
 ```mermaid
 flowchart TD
-    HMI[Operator Terminal / Web HMI] <-->|Wi-Fi| PI[Raspberry Pi 5]
-    PI --- SSD[NVMe SSD]
-    PI <-->|CAN| MC[DJI Motion Controller]
-    MC --> MOT[4 тяговых двигателя]
-    PI <-->|CSI / USB| CAM[Инспекционные и курсовая камеры]
-    PI <-->|Ethernet| NAV[LiDAR / IMU]
-    MC -->|Одометрия| PI
-    PI <--> PT[Pan-Tilt]
-    PI <--> MCU[ESP32-S3]
-    MCU --> LED[Многозонное освещение]
-    MCU <--> SENS[Периферийные датчики]
-    BAT1[Штатный аккумулятор DJI] --> MC
-    BAT2[Дополнительные аккумуляторы] --> PDB[Hot-Swap / Power Distribution]
-    PDB -.-> PI & CAM & NAV & PT & MCU & LED & SENS
+  HMI[Operator Terminal / Web HMI] <-->|Wi-Fi| PI[Raspberry Pi 5]
+  PI --- SSD[NVMe 1 TB]
+  PI <-->|Isolated CAN| DJI[DJI Motion Controller]
+  DJI --> MOT[4 BLDC / ESC]
+  DB[DJI Battery] --> DJI
+  PI <-->|CSI x2 / USB2 x2| CAM[CAM01–04]
+  PI <-->|UVC USB2 link| PTZCAM[CAM05]
+  PI <-->|UART| PTZ[5 V PTZ]
+  PI <-->|Ethernet| NAV[Livox Mid-360L]
+  PI <-->|USB3| HUB[USB3 Hub / GbE / SSD / Wi-Fi B]
+  PI <-->|UART| ESP[ESP32-S3]
+  ESP -->|16 PWM| INS[8 CCT zones]
+  ESP -->|2–4 PWM| SEARCH[MID / FAR]
+  ESP <-->|UART| YB[YBMS diagnostic MCU]
+  MB[2 Makita LXT] --> PDB[YBMS / AUX distribution]
+  PDB -.-> PI & CAM & PTZCAM & PTZ & NAV & HUB & ESP & INS & SEARCH
+  ES[NC E-STOP] --> PI
 ```
 
-Сплошные линии показывают функциональные связи и питание штатной тяговой системы; пунктирные — распределение дополнительного питания. Схема отражает архитектуру на уровне подсистем, а не электрические подключения.
+This is a functional diagram, not a wiring schematic. DJI and AUX grounds are not connected; CAN crosses the galvanic isolation barrier. E-STOP connects only to Pi and initiates a software stop; no independent traction inhibit is specified. Normal shutdown is via HUD or native Pi button; HALTED does not mean AUX power has been removed.
 
-Основной компьютер координирует движение, навигацию, съёмку, взаимодействие с оператором и запись данных. Периферийный контроллер обеспечивает локальное управление оборудованием. Тяговая система и дополнительное оборудование имеют независимые источники питания.
+## 3. Modes and design targets
 
-## 5. Режимы работы
+MANUAL provides direct remote control. AUTO is intended to automate movement, stops, photography and return, subject to validated navigation capabilities. AF before each inspection capture is mandatory. Targets, not measurements: up to 25 min per typical inspection, at least 85 m wireless range, localization error 1 m per 100 m (permitted 2 m per 100 m), at least 1 h AUX endurance. Speed, safe traction response, localization, endurance and hardware compatibility require integration tests. Until DJI behavior on Pi/CAN loss and extraction conditions are verified, motion is restricted to a protected bench.
 
-| Режим | Назначение |
-|---|---|
-| **MANUAL** | Непосредственное управление движением и оборудованием робота оператором. |
-| **AUTO** | Автоматизированная инспекция с движением вдоль поверхности, остановками по расстоянию или времени, фотосъёмкой и возвратом при сужении прохода. |
+Principles: KISS, modularity, serviceability, local operation, data integrity, fault containment and observability. A software module boundary does not necessarily require a separate process. Full Robot Logic is developed separately.
 
-Оператор сохраняет доступ к курсовому обзору и состоянию оборудования, может безопасно переключаться между режимами и обладает исключительным правом управления. Диагностические, сервисные и аварийные состояния описаны в [Robot Logic](19_Robot_Logic.md).
+## 4. Documentation
 
-## 6. Целевые эксплуатационные характеристики
-
-| Параметр | Проектный ориентир |
-|---|---|
-| Рабочая среда | Внутренняя полость лопасти ветрогенератора |
-| Продолжительность типовой инспекции | До 25 мин |
-| Дальность беспроводной связи | Не менее 85 м |
-| Целевая ошибка локализации | 1 м на 100 м |
-| Допустимая ошибка локализации | 2 м на 100 м |
-| Инспекционные камеры | 4 |
-| Независимые зоны освещения | 8 |
-| Интерфейс оператора | Web HMI |
-| Интернет-зависимость | Отсутствует |
-| Основное хранилище | NVMe SSD, 1 ТБ |
-| Энергоснабжение | Автономное, раздельное для тяги и периферии |
-
-## 7. Структура технической документации
-
-| № | Документ | Содержание |
+| Chapter | Russian source | English |
 |---|---|---|
-| 01 | [Schassis](01_Chassis.md) | Ходовая часть и управление движением |
-| 02 | [Main Computer](02_Main_Computer.md) | Основная вычислительная платформа |
-| 03 | [Storage](03_Storage.md) | Хранение данных |
-| 04 | [Communication Buses](04_Communication_Buses.md) | Аппаратные интерфейсы |
-| 05 | [Inspection Cameras](05_Inspection_Cameras.md) | Инспекционная фотосъёмка |
-| 06 | [Course & Zoom Camera](06_Course_and_Zoom_Camera.md) | Курсовое наблюдение и зум |
-| 07 | [Pan-Tilt](07_Pan_Tilt.md) | Позиционирование камер |
-| 08 | [Inspection Lighting](08_Inspection_Lighting.md) | Инспекционное освещение |
-| 09 | [LiDAR](09_LiDAR.md) | Пространственное сканирование |
-| 10 | [IMU & Odometry](10_IMU_and_Odometry.md) | Локализация |
-| 11 | [Wireless Communication](11_Wireless_Communication.md) | Беспроводная связь |
-| 12 | [Operator Terminal](12_Operator_Terminal.md) | Интерфейс оператора |
-| 13 | [Peripheral Controller](13_Peripheral_Controller.md) | Контроллер периферии |
-| 14 | [Power System](14_Power_System.md) | Энергоснабжение |
-| 15 | [Mechanical Integration](15_Mechanical_Integration.md) | Механическая конструкция |
-| 16 | [Safety & Diagnostics](16_Safety_and_Diagnostics.md) | Безопасность и диагностика |
-| 17 | [System Integration](17_System_Integration.md) | Интеграция подсистем |
-| 18 | [Software Architecture](18_Software_Architecture.md) | ПО, исходники и референсы |
-| 19 | [Robot Logic](19_Robot_Logic.md) | Полная функциональная логика |
+| 01 — Chassis | [RU](docs/ru/01_Chassis.md) | [EN](docs/en/01_Chassis.md) |
+| 02 — Main Computer | [RU](docs/ru/02_Main_Computer.md) | [EN](docs/en/02_Main_Computer.md) |
+| 03 — Storage | [RU](docs/ru/03_Storage.md) | [EN](docs/en/03_Storage.md) |
+| 04 — Communication Buses | [RU](docs/ru/04_Communication_Buses.md) | [EN](docs/en/04_Communication_Buses.md) |
+| 05 — Inspection Cameras | [RU](docs/ru/05_Inspection_Cameras.md) | [EN](docs/en/05_Inspection_Cameras.md) |
+| 06 — Course & Zoom Camera | [RU](docs/ru/06_Course_and_Zoom_Camera.md) | [EN](docs/en/06_Course_and_Zoom_Camera.md) |
+| 07 — Pan-Tilt | [RU](docs/ru/07_Pan_Tilt.md) | [EN](docs/en/07_Pan_Tilt.md) |
+| 08 — Inspection Lighting | [RU](docs/ru/08_Inspection_Lighting.md) | [EN](docs/en/08_Inspection_Lighting.md) |
+| 09 — LiDAR | [RU](docs/ru/09_LiDAR.md) | [EN](docs/en/09_LiDAR.md) |
+| 10 — IMU & Odometry | [RU](docs/ru/10_IMU_and_Odometry.md) | [EN](docs/en/10_IMU_and_Odometry.md) |
+| 11 — Wireless Communication | [RU](docs/ru/11_Wireless_Communication.md) | [EN](docs/en/11_Wireless_Communication.md) |
+| 12 — Operator Terminal | [RU](docs/ru/12_Operator_Terminal.md) | [EN](docs/en/12_Operator_Terminal.md) |
+| 13 — Peripheral Controller | [RU](docs/ru/13_Peripheral_Controller.md) | [EN](docs/en/13_Peripheral_Controller.md) |
+| 14 — Power System | [RU](docs/ru/14_Power_System.md) | [EN](docs/en/14_Power_System.md) |
+| 15 — Battery Management System | [RU](docs/ru/15_Battery_Management_System.md) | [EN](docs/en/15_Battery_Management_System.md) |
+| 16 — Safety & Diagnostics | [RU](docs/ru/16_Safety_and_Diagnostics.md) | [EN](docs/en/16_Safety_and_Diagnostics.md) |
+| 17 — Audio System | [RU](docs/ru/17_Audio_System.md) | [EN](docs/en/17_Audio_System.md) |
+| 18 — System Integration | [RU](docs/ru/18_System_Integration.md) | [EN](docs/en/18_System_Integration.md) |
+| 19 — Software Architecture | [RU](docs/ru/19_Software_Architecture.md) | [EN](docs/en/19_Software_Architecture.md) |
+| 20 — Operator HUD | [RU](docs/ru/20_Operator_HUD.md) | [EN](docs/en/20_Operator_HUD.md) |
+| 20A — Inspection Setup | [RU](docs/ru/20A_Inspection_Setup.md) | [EN](docs/en/20A_Inspection_Setup.md) |
+| 20B — System Status | [RU](docs/ru/20B_System_Status.md) | [EN](docs/en/20B_System_Status.md) |
+| 20C — Startup & Connection | [RU](docs/ru/20C_Startup_Connection.md) | [EN](docs/en/20C_Startup_Connection.md) |
+| 20D — Inspection Archive | [RU](docs/ru/20D_Inspection_Archive.md) | [EN](docs/en/20D_Inspection_Archive.md) |
+| 20E — Settings | [RU](docs/ru/20E_Settings.md) | [EN](docs/en/20E_Settings.md) |
+| 20F — HUD Editor | [RU](docs/ru/20F_HUD_Editor.md) | [EN](docs/en/20F_HUD_Editor.md) |
+
+## 5. Shared resources
+
+[BOM](docs/registers/BOM.csv) · [Power Budget](docs/registers/Power_Budget.csv) · [Resource Map](docs/registers/Resource_Map.csv) · [Technical references](docs/references/README.md).
+
+Registers are maintained in English only. All 32 original SVGs are in `docs/assets/`. [Robot Logic](Robot_Logic.md) is the retained draft, not a completed chapter 21.
