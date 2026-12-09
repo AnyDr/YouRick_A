@@ -177,7 +177,7 @@ The Web HMI provides the following parameters:
 | [Chassis / Mechanical integration](01_Chassis.md) | Mounting, cooling and securing PCIe FFC |
 | [Safety & Diagnostics](16_Safety_and_Diagnostics.md) | Storage errors and protective actions |
 | [Software Architecture](19_Software_Architecture.md) | Formats, filesystem, recording and backup |
-| [Robot Logic](../../Robot_Logic.md) | Inspection session lifecycle |
+| [Robot Logic](21_Robot_Logic.md) | Inspection session lifecycle |
 
 ## 10. Components and sources
 

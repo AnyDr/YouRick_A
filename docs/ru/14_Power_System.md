@@ -217,7 +217,7 @@ flowchart TD
 
 Таблица описывает рабочую комплектацию YPS, а не число закупаемых запасных модулей. Аккумуляторы и элементы YBMS, Pi 5, камеры, LiDAR, освещение и Peripheral Controller относятся к собственным разделам и повторно в BOM YPS не включаются.
 
-**Связанные документы:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [01_Chassis.md — механическая интеграция](01_Chassis.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — черновик](../../Robot_Logic.md).
+**Связанные документы:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [01_Chassis.md — механическая интеграция](01_Chassis.md), [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 **Первоисточники:**
 

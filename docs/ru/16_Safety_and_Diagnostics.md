@@ -237,7 +237,7 @@ flowchart TD
 
 Pi 5, ESP32-S3, защитные модули и аудиооборудование относятся к собственным разделам и повторно в BOM SSM не включаются.
 
-**Связанные документы:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [15_Battery_Management_System.md](15_Battery_Management_System.md), [17_Audio_System.md](17_Audio_System.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — черновик](../../Robot_Logic.md).
+**Связанные документы:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [15_Battery_Management_System.md](15_Battery_Management_System.md), [17_Audio_System.md](17_Audio_System.md), [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 **Первоисточники:**
 

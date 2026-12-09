@@ -233,7 +233,7 @@ YAS публикует собственную диагностику через 
 
 Pi 5 и YPS относятся к собственным разделам. USB Audio DAC не входит в основной BOM. Дополнительный пьезоизлучатель и ESP32-S3 для аудио не предусмотрены.
 
-**Связанные документы:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — черновик](../../Robot_Logic.md).
+**Связанные документы:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md), [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 **Первоисточники:**
 

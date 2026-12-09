@@ -154,7 +154,7 @@ flowchart TD
 
 Контролировать доступность Ethernet, свежесть данных, частоту и полноту облаков, поступление IMU, временную синхронизацию, доступные предупреждения датчика, качество локализации и состояние записи. Потери UDP оценивать по доступным меткам/счётчикам и измерениям сети; не предполагать наличие конкретного диагностического поля без проверки SDK.
 
-При утрате достоверных данных LiDAR или локализации автоматическое движение приостанавливается. Не продолжать автономную навигацию по устаревшему облаку. Возобновление — после проверки актуальности данных и состояния навигации по правилам [Safety and Diagnostics](16_Safety_and_Diagnostics.md) и [Robot Logic](../../Robot_Logic.md). Режим ручного восстановления определяется отдельно.
+При утрате достоверных данных LiDAR или локализации автоматическое движение приостанавливается. Не продолжать автономную навигацию по устаревшему облаку. Возобновление — после проверки актуальности данных и состояния навигации по правилам [Safety and Diagnostics](16_Safety_and_Diagnostics.md) и [Robot Logic](21_Robot_Logic.md). Режим ручного восстановления определяется отдельно.
 
 ## 10. Комплектация и испытания
 
@@ -182,7 +182,7 @@ flowchart TD
 
 - [Main Computer](02_Main_Computer.md), [Communication Buses](04_Communication_Buses.md), [Storage](03_Storage.md).
 - [IMU and Odometry](10_IMU_and_Odometry.md), [Power System](14_Power_System.md), [Chassis / Mechanical integration](01_Chassis.md).
-- [Software Architecture](19_Software_Architecture.md), [Robot Logic](../../Robot_Logic.md).
+- [Software Architecture](19_Software_Architecture.md), [Robot Logic](21_Robot_Logic.md).
 - [Livox Mid-360L — продукт](https://www.livoxtech.com/mid-360l), [спецификация](https://www.livoxtech.com/mid-360l/specs), [FAQ](https://www.livoxtech.com/mid-360l/faq).
 - [Документация, Viewer 2, CAD и FOV](https://www.livoxtech.com/mid-360l/downloads); User Manual v1.0, 2026.09, разделы 1.2, 2.1, 3.1–3.3.
 - [Livox SDK2](https://github.com/Livox-SDK/Livox-SDK2), [Livox ROS Driver 2](https://github.com/Livox-SDK/livox_ros_driver2), [changelog](https://github.com/Livox-SDK/livox_ros_driver2/blob/master/CHANGELOG.md).

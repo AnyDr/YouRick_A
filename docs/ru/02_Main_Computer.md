@@ -172,7 +172,7 @@ flowchart TD
 | [Power System](14_Power_System.md) | Питание и контролируемое выключение |
 | [Safety & Diagnostics](16_Safety_and_Diagnostics.md) | Системная телеметрия и обработка ошибок |
 | [Software Architecture](19_Software_Architecture.md) | Программная среда и сервисы |
-| [Robot Logic](../../Robot_Logic.md) | Реализация режимов MANUAL и AUTO |
+| [Robot Logic](21_Robot_Logic.md) | Реализация режимов MANUAL и AUTO |
 
 ## 9. Комплектация
 

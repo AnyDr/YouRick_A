@@ -120,4 +120,4 @@ MANUAL — непосредственное дистанционное упра�
 
 [BOM](docs/registers/BOM.csv) · [Power Budget](docs/registers/Power_Budget.csv) · [Resource Map](docs/registers/Resource_Map.csv) · [Technical references](docs/references/README.md).
 
-Реестры ведутся только на английском. 32 исходных SVG находятся в `docs/assets/`. [Robot Logic](Robot_Logic.md) содержит ссылки на двуязычную главу 21 для ревью.
+Реестры ведутся только на английском. 32 исходных SVG находятся в `docs/assets/`. [Глава 21 — Robot Logic](docs/ru/21_Robot_Logic.md) — проект для ревью.

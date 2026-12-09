@@ -330,4 +330,4 @@ HUD относится к SubS06, не образует новую аппара�
 
 **Связанные документы:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [15_Battery_Management_System.md](15_Battery_Management_System.md), [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md), [17_Audio_System.md](17_Audio_System.md).
 
-[Software Architecture](19_Software_Architecture.md), [Operator HUD](20_Operator_HUD.md), [Robot Logic — черновик](../../Robot_Logic.md). Первоисточники характеристик оборудования находятся в профильных разделах.
+[Software Architecture](19_Software_Architecture.md), [Operator HUD](20_Operator_HUD.md), [21 — Robot Logic](21_Robot_Logic.md). Первоисточники характеристик оборудования находятся в профильных разделах.

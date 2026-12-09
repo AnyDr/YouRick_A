@@ -120,4 +120,4 @@ In AUTO, the operator retains access to the course view and equipment. Travel al
 
 [BOM](docs/registers/BOM.csv) · [Power Budget](docs/registers/Power_Budget.csv) · [Resource Map](docs/registers/Resource_Map.csv) · [Technical references](docs/references/README.md).
 
-Registers are maintained in English only. All 32 original SVGs are in `docs/assets/`. [Robot Logic](Robot_Logic.md) links to the bilingual chapter 21 review draft.
+Registers are maintained in English only. All 32 original SVGs are in `docs/assets/`. [Chapter 21 — Robot Logic](docs/en/21_Robot_Logic.md) is the review draft.

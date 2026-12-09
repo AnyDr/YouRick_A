@@ -172,7 +172,7 @@ Key indicators are conveyed to the operator through the Web HMI. Errors and emer
 | [Power System](14_Power_System.md) | Power and controlled shutdown |
 | [Safety & Diagnostics](16_Safety_and_Diagnostics.md) | System telemetry and error handling |
 | [Software Architecture](19_Software_Architecture.md) | Software environment and services |
-| [Robot Logic](../../Robot_Logic.md) | Implementation of MANUAL and AUTO modes |
+| [Robot Logic](21_Robot_Logic.md) | Implementation of MANUAL and AUTO modes |
 
 ## 9. Components
 

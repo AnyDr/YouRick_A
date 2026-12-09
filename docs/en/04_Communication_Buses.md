@@ -191,7 +191,7 @@ Both MIPI interfaces and external PCIe are fully allocated to the specified subs
 
 Separate power and signal wiring, mechanically secure connectors and maintain traction domain electrical isolation. During commissioning, verify concurrent operation of CAN, UART0, UART2, cameras, LiDAR and NVMe, GPIO accessibility, absence of backfeeding, behavior on link loss and interface recovery.
 
-CAN status (including Bus-Off), transmission errors, UART state and ESP32 heartbeat, camera node and LiDAR availability and network errors are conveyed to Web HMI and system logs. Failure of a noncritical device must not automatically reboot the entire system. Loss of traction system communication is handled according to [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md) and [Robot_Logic.md — draft](../../Robot_Logic.md).
+CAN status (including Bus-Off), transmission errors, UART state and ESP32 heartbeat, camera node and LiDAR availability and network errors are conveyed to Web HMI and system logs. Failure of a noncritical device must not automatically reboot the entire system. Loss of traction system communication is handled according to [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md) and [21 — Robot Logic](21_Robot_Logic.md).
 
 ## 10. Components and technical sources
 

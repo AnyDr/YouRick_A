@@ -177,7 +177,7 @@ sequenceDiagram
 | [Chassis / Mechanical integration](01_Chassis.md) | Монтаж, охлаждение и фиксация PCIe FFC |
 | [Safety & Diagnostics](16_Safety_and_Diagnostics.md) | Ошибки хранения и защитные действия |
 | [Software Architecture](19_Software_Architecture.md) | Форматы, файловая система, запись и резервирование |
-| [Robot Logic](../../Robot_Logic.md) | Жизненный цикл инспекционной сессии |
+| [Robot Logic](21_Robot_Logic.md) | Жизненный цикл инспекционной сессии |
 
 ## 10. Комплектация и источники
 

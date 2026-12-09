@@ -143,7 +143,7 @@ Preparation, focusing and capture for individual channels are performed in paral
 
 Hardware shutter synchronization is not required at this stage. Instead, each frame is assigned its own capture timestamp, and all frames from one cycle are linked to a common inspection point. Software time synchronization of camera nodes and the main computer with navigation telemetry is required.
 
-Retry count, timeouts and the decision whether to continue motion with an incomplete frame set are defined in [Robot_Logic.md — draft](../../Robot_Logic.md). Continued motion is not automatically permitted after a capture error.
+Retry count, timeouts and the decision whether to continue motion with an incomplete frame set are defined in [21 — Robot Logic](21_Robot_Logic.md). Continued motion is not automatically permitted after a capture error.
 
 ## 7. Control and autofocus
 
@@ -277,7 +277,7 @@ Replacing the imaging system in a future YORIK version must not invalidate the d
 
 Raspberry Pi 5, NVMe and central power system belong to their own chapters and are not duplicated in the imaging system procurement list.
 
-**Related documents:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [10_IMU_and_Odometry.md](10_IMU_and_Odometry.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [01_Chassis.md — mechanical integration](01_Chassis.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — draft](../../Robot_Logic.md).
+**Related documents:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [10_IMU_and_Odometry.md](10_IMU_and_Odometry.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [01_Chassis.md — mechanical integration](01_Chassis.md), [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 **Primary sources:**
 

@@ -130,7 +130,7 @@ Interface design and access rules: [12_Operator_Terminal.md](12_Operator_Termina
 | Additional photographs and video recording | Yes | Yes |
 | Automatic visual navigation | No | No |
 
-During manual control, pointing the camera sideways and using high magnification limit visual monitoring of movement. The Home command allows the course view to be restored quickly. The robot's response to video stream loss and whether further movement is permissible are defined in [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md) and [Robot_Logic.md — draft](../../Robot_Logic.md).
+During manual control, pointing the camera sideways and using high magnification limit visual monitoring of movement. The Home command allows the course view to be restored quickly. The robot's response to video stream loss and whether further movement is permissible are defined in [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md) and [21 — Robot Logic](21_Robot_Logic.md).
 
 ## 8. Mechanical integration
 

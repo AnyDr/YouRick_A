@@ -113,7 +113,7 @@ flowchart TD
 
 Raspberry Pi monitors command freshness locally. If the permissible control heartbeat / command interval is exceeded, do not continue movement using the last command. Safe stopping must not depend on receiving a message through an already lost radio link. After recovery, prevent repeated execution of stale commands and spontaneous resumption of movement.
 
-Timeouts, control ownership mechanism, stopping confirmation and AUTO policy during connection loss are coordinated in [Safety and Diagnostics](16_Safety_and_Diagnostics.md) and [Robot Logic](../../Robot_Logic.md). Autonomous return on connection loss has not yet been approved. Loss of operator connection must not compromise data already recorded.
+Timeouts, control ownership mechanism, stopping confirmation and AUTO policy during connection loss are coordinated in [Safety and Diagnostics](16_Safety_and_Diagnostics.md) and [Robot Logic](21_Robot_Logic.md). Autonomous return on connection loss has not yet been approved. Loss of operator connection must not compromise data already recorded.
 
 ## 7. Diagnostics
 

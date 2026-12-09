@@ -154,7 +154,7 @@ This estimate excludes compression, metadata, IMU, file overhead and additional 
 
 Monitor Ethernet availability, data freshness, cloud rate and completeness, IMU reception, time synchronization, available sensor warnings, localization quality and recording status. Estimate UDP losses using available markers/counters and network measurements; do not assume a specific diagnostic field exists without verifying the SDK.
 
-On loss of valid LiDAR data or localization, automatic movement is suspended. Do not continue autonomous navigation using a stale cloud. Resume after checking data freshness and navigation state under the rules of [Safety and Diagnostics](16_Safety_and_Diagnostics.md) and [Robot Logic](../../Robot_Logic.md). Manual recovery mode is defined separately.
+On loss of valid LiDAR data or localization, automatic movement is suspended. Do not continue autonomous navigation using a stale cloud. Resume after checking data freshness and navigation state under the rules of [Safety and Diagnostics](16_Safety_and_Diagnostics.md) and [Robot Logic](21_Robot_Logic.md). Manual recovery mode is defined separately.
 
 ## 10. Components and testing
 
@@ -182,7 +182,7 @@ Open parameters: final supply branch, operating harness, mounting angle and cali
 
 - [Main Computer](02_Main_Computer.md), [Communication Buses](04_Communication_Buses.md), [Storage](03_Storage.md).
 - [IMU and Odometry](10_IMU_and_Odometry.md), [Power System](14_Power_System.md), [Chassis / Mechanical integration](01_Chassis.md).
-- [Software Architecture](19_Software_Architecture.md), [Robot Logic](../../Robot_Logic.md).
+- [Software Architecture](19_Software_Architecture.md), [Robot Logic](21_Robot_Logic.md).
 - [Livox Mid-360L — product](https://www.livoxtech.com/mid-360l), [specification](https://www.livoxtech.com/mid-360l/specs), [FAQ](https://www.livoxtech.com/mid-360l/faq).
 - [Documentation, Viewer 2, CAD and FOV](https://www.livoxtech.com/mid-360l/downloads); User Manual v1.0, 2026.09, sections 1.2, 2.1, 3.1–3.3.
 - [Livox SDK2](https://github.com/Livox-SDK/Livox-SDK2), [Livox ROS Driver 2](https://github.com/Livox-SDK/livox_ros_driver2), [changelog](https://github.com/Livox-SDK/livox_ros_driver2/blob/master/CHANGELOG.md).

@@ -176,7 +176,7 @@ Before implementation, document for each subsystem:
 
 In particular, define a single source of truth for brightness/CCT, MANUAL and Adaptive Lighting arbitration, atomicity of logical channel group updates, application acknowledgment and light locking until exposure of all cameras is complete. Parameters on UART loss, PWM error and restart must be explicitly agreed, not determined by incidental task startup order. Do not rely on automatic FreeRTOS workload distribution across cores.
 
-The result of this stage must be an agreed execution and fault specification, not immediate code. Transfer this requirement into [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — draft](../../Robot_Logic.md) and verify during final project review. Exact task count, core affinity and recovery policy are not yet approved.
+The result of this stage must be an agreed execution and fault specification, not immediate code. Transfer this requirement into [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md) and verify during final project review. Exact task count, core affinity and recovery policy are not yet approved.
 
 ## 9. Components and open checks
 

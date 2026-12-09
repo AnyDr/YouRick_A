@@ -211,7 +211,7 @@ flowchart TD
 
 Камера и источники освещения учитываются в своих разделах, не повторно в P04 и BOM Pan-Tilt.
 
-**Связанные документы:** [04_Communication_Buses.md](04_Communication_Buses.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [01_Chassis.md — механическая интеграция](01_Chassis.md), [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — черновик](../../Robot_Logic.md).
+**Связанные документы:** [04_Communication_Buses.md](04_Communication_Buses.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [01_Chassis.md — механическая интеграция](01_Chassis.md), [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md), [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 
 **Первоисточники:**

@@ -205,7 +205,7 @@ flowchart TD
     X -->|Retry| C
 ```
 
-For every photograph, save camera, point and lighting state identifiers, mode, WW/CW setpoints for all eight zones, requested CCT, PWM frequency, actual exposure/gain parameters, white balance, AF and telemetry. A setpoint acknowledged by ESP32 is not a measured photometric value. Originals are stored on NVMe; panorama stitching is performed on an external server, not on the rover. Details: [03_Storage.md](03_Storage.md), [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [Robot_Logic.md — draft](../../Robot_Logic.md).
+For every photograph, save camera, point and lighting state identifiers, mode, WW/CW setpoints for all eight zones, requested CCT, PWM frequency, actual exposure/gain parameters, white balance, AF and telemetry. A setpoint acknowledged by ESP32 is not a measured photometric value. Originals are stored on NVMe; panorama stitching is performed on an external server, not on the rover. Details: [03_Storage.md](03_Storage.md), [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 ## 8. Search Lighting
 

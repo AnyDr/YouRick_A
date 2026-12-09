@@ -217,7 +217,7 @@ YBMS implementation questions, including specific power path components, protect
 
 The table describes operating YPS components, not the number of spare modules to purchase. Batteries and YBMS components, Pi 5, cameras, LiDAR, lighting and Peripheral Controller belong to their own sections and are not duplicated in the YPS BOM.
 
-**Related documents:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [01_Chassis.md — mechanical integration](01_Chassis.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — draft](../../Robot_Logic.md).
+**Related documents:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [05_Inspection_Cameras.md](05_Inspection_Cameras.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [01_Chassis.md — mechanical integration](01_Chassis.md), [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 **Primary sources:**
 

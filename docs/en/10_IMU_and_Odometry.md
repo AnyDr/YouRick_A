@@ -157,7 +157,7 @@ Store raw LiDAR data, IMU, wheel telemetry, navigation estimates and profile cha
 | [Safety and Diagnostics](16_Safety_and_Diagnostics.md) | Blocking impermissible commands and invalid navigation |
 | [System Integration](18_System_Integration.md) | Testing each set and profile switching |
 | [Software Architecture](19_Software_Architecture.md) | Single profile owner, kinematics, odometry |
-| [Robot Logic](../../Robot_Logic.md) | Profile confirmation, MANUAL / AUTO, safe change |
+| [Robot Logic](21_Robot_Logic.md) | Profile confirmation, MANUAL / AUTO, safe change |
 
 Mandatory final review item: verify Wheel Type consistency across all listed sections. Physical wheel replacement must change actual control logic and odometry calculation, not just the interface label. Do not consider alternative wheel support confirmed before hardware testing.
 

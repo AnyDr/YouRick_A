@@ -139,7 +139,7 @@ flowchart LR
 | [Operator Terminal](12_Operator_Terminal.md) | Manual control and wheel profile selection |
 | [Power System](14_Power_System.md) | Independent traction power domain |
 | [Safety & Diagnostics](16_Safety_and_Diagnostics.md) | Status monitoring, link loss and safe stopping |
-| [Robot Logic](../../Robot_Logic.md) | MANUAL and AUTO control |
+| [Robot Logic](21_Robot_Logic.md) | MANUAL and AUTO control |
 
 During integration, CAN parameters, command rate limits, watchdog, response to communication loss, braking and holding on an incline must be determined. The physical E-STOP button connects only to Pi; STOP on Pi/CAN failure is not guaranteed. No additional independent traction inhibit is specified. Until DJI response and retrieval conditions are verified, motion tests are restricted to a protected bench. Design requirement: with power removed, the robot must remain manually movable and retrievable without wheel locking. On Pi/CAN failure, a safe stop must precede a verifiable means of retrieval without actuator wheel holding; the timeout, method and mechanical equipment are determined during tests. Freewheeling must not permit uncontrolled rolling.
 

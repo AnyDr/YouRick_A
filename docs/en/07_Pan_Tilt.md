@@ -211,7 +211,7 @@ During integration, test both axes with full moving mass at 5 V, holding on an i
 
 The camera and light sources are accounted for in their respective sections, not duplicated in P04 or the Pan-Tilt BOM.
 
-**Related documents:** [04_Communication_Buses.md](04_Communication_Buses.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [01_Chassis.md — mechanical integration](01_Chassis.md), [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — draft](../../Robot_Logic.md).
+**Related documents:** [04_Communication_Buses.md](04_Communication_Buses.md), [06_Course_and_Zoom_Camera.md](06_Course_and_Zoom_Camera.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [01_Chassis.md — mechanical integration](01_Chassis.md), [16_Safety_and_Diagnostics.md](16_Safety_and_Diagnostics.md), [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 
 **Primary sources:**

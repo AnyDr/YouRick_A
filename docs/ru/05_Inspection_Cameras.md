@@ -143,7 +143,7 @@ flowchart TD
 
 Аппаратная синхронизация затворов на данном этапе не требуется. Вместо неё каждому кадру присваивается собственная временная метка съёмки, а все кадры одного цикла связываются с общей точкой инспекции. При этом требуется программная синхронизация времени камерных узлов и основного компьютера с навигационной телеметрией.
 
-Количество повторов, таймауты и решение о дальнейшем движении при неполном наборе кадров определяются в [Robot_Logic.md — черновик](../../Robot_Logic.md). Продолжение движения не разрешается автоматически при ошибке съёмки.
+Количество повторов, таймауты и решение о дальнейшем движении при неполном наборе кадров определяются в [21 — Robot Logic](21_Robot_Logic.md). Продолжение движения не разрешается автоматически при ошибке съёмки.
 
 ## 7. Управление и автофокус
 
@@ -277,7 +277,7 @@ RP-CAM-01 является самостоятельной, повторно ис
 
 Raspberry Pi 5, NVMe и центральная система питания относятся к собственным разделам и повторно в закупочный состав фотосистемы не включаются.
 
-**Связанные документы:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [10_IMU_and_Odometry.md](10_IMU_and_Odometry.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [01_Chassis.md — механическая интеграция](01_Chassis.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — черновик](../../Robot_Logic.md).
+**Связанные документы:** [02_Main_Computer.md](02_Main_Computer.md), [03_Storage.md](03_Storage.md), [04_Communication_Buses.md](04_Communication_Buses.md), [08_Inspection_Lighting.md](08_Inspection_Lighting.md), [10_IMU_and_Odometry.md](10_IMU_and_Odometry.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [01_Chassis.md — механическая интеграция](01_Chassis.md), [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 **Первоисточники:**
 

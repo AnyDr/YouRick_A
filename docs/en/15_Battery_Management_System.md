@@ -322,7 +322,7 @@ The final state machine is determined during architectural design. Power channel
 
 A dedicated YBMS screen is mandatory in Web HMI with two individual battery cards: model, charge if a reliable estimate exists, voltage, current, temperature, five cell groups, imbalance, counters, protection state and diagnostic availability. The common screen area shows VBAT if reliably measured, total current, power and redundancy warnings. Hot-swap readiness must not be displayed based solely on battery presence or voltage; criteria for suitability of the second channel must be developed and verified under load.
 
-On telemetry loss, the operator receives an explicit warning. Autonomous hardware protection continues to operate. Robot stopping policy on insufficient energy or data loss is defined in [Robot_Logic.md — draft](../../Robot_Logic.md); interface in [12_Operator_Terminal.md](12_Operator_Terminal.md).
+On telemetry loss, the operator receives an explicit warning. Autonomous hardware protection continues to operate. Robot stopping policy on insufficient energy or data loss is defined in [21 — Robot Logic](21_Robot_Logic.md); interface in [12_Operator_Terminal.md](12_Operator_Terminal.md).
 
 ## 11. Mechanical integration and service
 
@@ -398,7 +398,7 @@ B01 (selection of Protect+ as Plan A) was closed by the user's decision of 08.12
 
 Plan B and Plan C are not included in Plan A procurement. The 5 V source is already included in YPS; no additional converter exclusively for YBMS is provided. Main computer, Web HMI and original DJI battery are not duplicated in the BOM.
 
-**Related documents:** [04_Communication_Buses.md](04_Communication_Buses.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [19_Software_Architecture.md](19_Software_Architecture.md), [Robot_Logic.md — draft](../../Robot_Logic.md).
+**Related documents:** [04_Communication_Buses.md](04_Communication_Buses.md), [12_Operator_Terminal.md](12_Operator_Terminal.md), [14_Power_System.md](14_Power_System.md), [19_Software_Architecture.md](19_Software_Architecture.md), [21 — Robot Logic](21_Robot_Logic.md).
 
 **Hardware primary sources:**
 
