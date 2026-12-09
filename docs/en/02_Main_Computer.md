@@ -33,7 +33,7 @@ The main computer coordinates robot operation without replacing the original low
 | USB 3.0 ×1 | Course UVC camera |
 | USB 3.0 ×1 | Raspberry Pi USB 3 Hub: Gigabit Ethernet export, ALFA Plan B, external SSD, service as ports permit |
 | Gigabit Ethernet | Dedicated Livox LiDAR connection |
-| PCIe 2.0 ×1 | Pimoroni NVMe Base and 1 TB SSD |
+| PCIe 2.0 ×1 | Pimoroni NVMe Base Duo and 1 TB SSD |
 | GPIO 40-pin | Isolated CAN HAT and peripheral interfaces |
 | Micro HDMI ×2 | Service display connection |
 | Debug UART | Low-level service diagnostics |
@@ -121,7 +121,7 @@ flowchart TD
     GAP["Mounting and airflow clearance"]
     COOL["Active Cooler"]
     PI["Raspberry Pi 5 · 8 GB"]
-    BASE["Pimoroni NVMe Base + SSD 1 TB"]
+    BASE["Pimoroni NVMe Base Duo + SSD 1 TB"]
     HAT --- GAP --- COOL --- PI --- BASE
     PI -. PCIe FFC .-> BASE
 ```
@@ -185,7 +185,7 @@ Key indicators are conveyed to the operator through the Web HMI. Errors and emer
 | Raspberry Pi USB 3 Hub | 1 | 4 downstream, separate 5 V / 3 A branch (reserve) |
 | USB3–Gigabit Ethernet adapter | 1 | Wired export, model TBD |
 
-Related assembly components: Pimoroni NVMe Base and 1 TB SSD are accounted for in Storage; the isolated CAN HAT in Communication Buses. They are not duplicated in the procurement BOM.
+Related assembly components: Pimoroni NVMe Base Duo and 1 TB SSD are accounted for in Storage; the isolated CAN HAT in Communication Buses. They are not duplicated in the procurement BOM.
 
 ## 10. Sources
 

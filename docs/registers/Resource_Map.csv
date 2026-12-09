@@ -64,7 +64,7 @@ Pi 5,USB2 #2,-,Dedicated,CAM04 Pi Zero,Vision,Bidirectional,Per interface,Assign
 Pi 5,USB3 #1,-,Dedicated,CAM05,Vision,Bidirectional,Per interface,Assigned,"USB2 link, direct"
 Pi 5,USB3 #2,-,Dedicated,Raspberry Pi USB3 Hub,Computing,Bidirectional,Per interface,Assigned,Separate 5 V / 3 A budget
 Pi 5,Ethernet,-,Dedicated,Livox Mid-360L,Navigation,Bidirectional,Per interface,Assigned,Dedicated network
-Pi 5,PCIe Gen2 x1,-,Dedicated,NVMe Base PIM699,Storage,Bidirectional,Per interface,Assigned,SSD 1 TB
+Pi 5,PCIe Gen2 x1,-,Dedicated,NVMe Base Duo PIM704,Storage,Bidirectional,Per interface,Assigned,Shared PCIe Gen2 x1; slot A SSD 1 TB; slot B reserved empty
 Pi 5,Fan,-,Dedicated,Active Cooler,Computing,Bidirectional,Per interface,Assigned,RPM where available
 Pi 5,microSD,-,Dedicated,Recovery,Computing,Bidirectional,Per interface,Assigned,Not normal data drive
 Pi 5,Native power button,-,Dedicated,Shutdown / start,SCH/systemd,Bidirectional,Per interface,Assigned,No external J2 or power controller

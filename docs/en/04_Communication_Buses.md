@@ -173,7 +173,7 @@ Non-overlapping IP subnets are used. Routing and service access are controlled b
 |---|---|
 | CAM/DISP 0 | IMX708 No. 1 |
 | CAM/DISP 1 | IMX708 No. 2 |
-| PCIe 2.0 ×1 | Pimoroni NVMe Base PIM699 / SSD 1 TB |
+| PCIe 2.0 ×1 | Pimoroni NVMe Base Duo PIM704 / SSD 1 TB |
 | I²C, GPIO2/3 (Pin 3/5) | Reserve for local diagnostics |
 
 Both MIPI interfaces and external PCIe are fully allocated to the specified subsystems. No built-in display is envisaged. I²C remains available without mandatory devices; ESP32-S3 handles the main peripherals. When connecting I²C, observe 3.3 V levels and check pull-ups. Secure FFC cables accounting for permitted bend radius and vibration.

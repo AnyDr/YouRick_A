@@ -12,7 +12,7 @@ B010,02,SubS07,RTC backup battery,TBD,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
 B011,02,SubS07,Stack mounting spacers,TBD,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,Set; verify physical stack
 B012,02,SubS07,USB3 hub,Raspberry Pi USB 3 Hub,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://www.raspberrypi.com/products/usb-3-hub/,External 5 V / 3 A branch
 B013,02,SubS07,Export Ethernet adapter,USB3 to Gigabit Ethernet,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
-B014,03,SubS07,NVMe Base,Pimoroni PIM699,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,PCIe FFC and mounting kit included; verify contents
+B014,03,SubS07,NVMe Base Duo,Pimoroni PIM704,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://shop.pimoroni.com/products/nvme-base-duo-for-raspberry-pi-5,No-disks kit; PCIe FFC and mounting kit included; slot A: existing planned B015 SSD; slot B empty for future expansion
 B015,03,SubS07,SSD,1 TB TLC NVMe,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
 B016,03,SubS07,Recovery microSD,TBD,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
 B017,03,SubS05,Camera node microSD,TBD,2,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,

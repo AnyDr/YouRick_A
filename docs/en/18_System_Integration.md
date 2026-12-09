@@ -147,7 +147,7 @@ Maps are maintained for Pi 5, ESP32-S3, YBMS controller and camera nodes. Exact 
 | Device | System interface | Note |
 |---|---|---|
 | DJI Motion Controller | CAN via Waveshare CAN HAT | Channel, protocol, termination and response to communication loss verified |
-| NVMe | PCIe | Pimoroni NVMe Base |
+| NVMe | PCIe | Pimoroni NVMe Base Duo |
 | CAM-01 / CAM-02 | Pi 5 CSI | Two local channels |
 | CAM-03 / CAM-04 | USB Gadget Ethernet | Two independent Pi Zero 2 W |
 | Course & Zoom Camera | USB UVC | Verify exact device binding and power |

@@ -1,6 +1,6 @@
 ﻿ID,Domain,SubS,Power_Group,Source,Voltage_V,Typical_W,Peak_or_Calculated_W,Design_Reserve_or_Limit_W,Reserve_or_Limit_A,Efficiency,Notes,Source_Chapter
 PB01,DJI,SubS01,Independent traction,DJI battery,10.8 nominal,TBD,TBD,TBD,TBD,TBD,25.92 Wh battery nominal; separate from AUX,01
-PB02,AUX,SubS07/SubS05/SubS01,PowS01,EKM002,5.1,TBD,TBD,25.5,5,TBD,Includes Pi5/NVMe/Active Cooler/CAN HAT/2 CSI/CAM05 if USB-powered; converter rating only,"02,03,04,05,06,14"
+PB02,AUX,SubS07/SubS05/SubS01,PowS01,EKM002,5.1,TBD,TBD,25.5,5,TBD,Includes Pi5/NVMe Base Duo (PCIe switch and one SSD)/Active Cooler/CAN HAT/2 CSI/CAM05 if USB-powered; converter rating only,"02,03,04,05,06,14"
 PB03,AUX,SubS05,PowS01,BEC01,5,TBD,TBD,TBD,TBD,TBD,2 Pi Zero + 2 CM3; all-camera estimate 8/11 W is not additive; verify VBUS,"05,14"
 PB04,AUX,SubS07/SubS06,PowS01,BEC01,5,TBD,TBD,15,3,TBD,"USB3 Hub including GbE/ALFA/SSD/service; external supply capacity, not measured load","02,04,11,19"
 PB05,AUX,SubS04,PowS04,BEC01,5,TBD,TBD,15,3,TBD,"PTZ STS3032 x2 + adapter, separately protected; verify stall/pulse current","07,14"

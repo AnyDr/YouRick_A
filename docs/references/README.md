@@ -92,7 +92,7 @@ Source index extracted from the Russian chapters; link availability and version 
 | [Source](https://react.dev/) | 20_Operator_HUD.md |
 | [Source](https://reps.openrobotics.org/rep-2000/) | 19_Software_Architecture.md |
 | [Source](https://rsync.samba.org/ftp/rsync/rsync.1.html) | 19_Software_Architecture.md |
-| [Source](https://shop.pimoroni.com/products/nvme-base) | 03_Storage.md |
+| [Source](https://shop.pimoroni.com/products/nvme-base-duo-for-raspberry-pi-5) | 03_Storage.md |
 | [Source](https://sk-led.com/led-streifen/led-streifen-12v/cob-cct-led-streifen-10-mm-608-leds-m-12v-14w-m-1490-lm-m-5m-2700-6500k-cri-90-ip33-tunable-white/22987) | 08_Inspection_Lighting.md |
 | [Source](https://support.apple.com/en-us/111795) | 12_Operator_Terminal.md |
 | [Source](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados) | 20C_Startup_Connection.md |

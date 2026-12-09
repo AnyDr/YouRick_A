@@ -103,7 +103,7 @@ Here η is the efficiency of the corresponding converter at the load considered,
 
 ## 6. Computing system and peripheral power
 
-EKM002 is dedicated exclusively to Raspberry Pi 5 and equipment powered by it. The 5 A budget includes SSD, CAN HAT, Active Cooler, CSI cameras and USB loads. Take the manufacturer's stated Raspberry Pi 5 compatibility as the basis; verify combined placement of HAT, pass-through GPIO, cooling and NVMe Base during physical assembly.
+EKM002 is dedicated exclusively to Raspberry Pi 5 and equipment powered by it. The 5 A budget includes NVMe Base Duo (including its PCIe switch), SSD, CAN HAT, Active Cooler, CSI cameras and USB loads. Take the manufacturer's stated Raspberry Pi 5 compatibility as the basis; verify combined placement of HAT, pass-through GPIO, cooling and NVMe Base Duo during physical assembly.
 
 Two Pi Zero 2 W are powered from the auxiliary 5 V rail. For USB Gadget Ethernet, prevent VBUS backfeeding. CAM05 is powered from a direct Pi port if budget is confirmed; ALFA via USB3 Hub, a separate protected 5 V / 3 A branch for hub and downstream.
 
@@ -165,7 +165,7 @@ Diagnostics are available via Web HMI. Unavailable data are explicitly indicated
 - Individual module replacement, voltage and conductor labeling, cable retention and strain relief.
 - Protection against accidental contact with live parts, adequate DC/DC cooling and no pinched cables.
 - Separate routing of power and sensitive signal wires; verify electrical separation of DJI and AUX.
-- Verify mechanical compatibility of EKM002, CAN HAT, Active Cooler and NVMe Base during assembly.
+- Verify mechanical compatibility of EKM002, CAN HAT, Active Cooler and NVMe Base Duo during assembly.
 
 The main architecture is based on ready-made replaceable modules; a custom integrated YPS PCB is not required at this stage. Final mounts, dimensions, cable lengths and cross-sections are determined in [01_Chassis.md — mechanical integration](01_Chassis.md).
 

@@ -33,7 +33,7 @@
 | USB 3.0 ×1 | Курсовая UVC-камера |
 | USB 3.0 ×1 | Raspberry Pi USB 3 Hub: Gigabit Ethernet export, ALFA Plan B, внешний SSD, сервис по доступности портов |
 | Gigabit Ethernet | Выделенное подключение Livox LiDAR |
-| PCIe 2.0 ×1 | Pimoroni NVMe Base и SSD 1 TB |
+| PCIe 2.0 ×1 | Pimoroni NVMe Base Duo и SSD 1 TB |
 | GPIO 40-pin | Изолированный CAN HAT и интерфейсы периферии |
 | Micro HDMI ×2 | Сервисное подключение дисплея |
 | Debug UART | Низкоуровневая сервисная диагностика |
@@ -121,7 +121,7 @@ flowchart TD
     GAP["Монтажный и воздушный зазор"]
     COOL["Active Cooler"]
     PI["Raspberry Pi 5 · 8 GB"]
-    BASE["Pimoroni NVMe Base + SSD 1 TB"]
+    BASE["Pimoroni NVMe Base Duo + SSD 1 TB"]
     HAT --- GAP --- COOL --- PI --- BASE
     PI -. PCIe FFC .-> BASE
 ```
@@ -185,7 +185,7 @@ flowchart TD
 | Raspberry Pi USB 3 Hub | 1 | 4 downstream, отдельная ветвь 5 V / 3 A (резерв) |
 | USB3–Gigabit Ethernet adapter | 1 | Проводной экспорт, модель TBD |
 
-Смежные компоненты сборки: Pimoroni NVMe Base и SSD 1 TB учитываются в разделе Storage, изолированный CAN HAT — в разделе Communication Buses. Повторно в закупочный BOM они не включаются.
+Смежные компоненты сборки: Pimoroni NVMe Base Duo и SSD 1 TB учитываются в разделе Storage, изолированный CAN HAT — в разделе Communication Buses. Повторно в закупочный BOM они не включаются.
 
 ## 10. Источники
 

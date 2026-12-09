@@ -6,21 +6,25 @@
 
 ## 1. Primary storage
 
-Yorik uses a single primary **1 TB NVMe SSD**, connected to Raspberry Pi 5 through **Pimoroni NVMe Base (PIM699)**. It holds the operating system, robot software and inspection data.
+Yorik uses a single primary **1 TB NVMe SSD**, connected to Raspberry Pi 5 through **Pimoroni NVMe Base Duo (PIM704)**. It holds the operating system, robot software and inspection data.
 
 | Parameter | YORIK configuration |
 |---|---|
-| Adapter | Pimoroni NVMe Base PIM699 |
-| Interface | PCIe 2.0 ×1 |
+| Adapter | Pimoroni NVMe Base Duo PIM704 |
+| Interface | PCIe 2.0 ×1 via switch; shared bandwidth between slots |
 | Drive | M.2 NVMe SSD, 1 TB |
 | Preferred form factor | 2280 |
 | Preferred memory type | TLC NAND |
 | OS boot | NVMe |
+| Slot A | 1 TB TLC NVMe: OS, software and data |
+| Slot B | Empty, reserved for expansion |
 | Mounting | Under Raspberry Pi 5 |
 
 Mounting the adapter underneath leaves the upper part of the computing assembly available for the Active Cooler and CAN HAT. The general layout is described in [02 — Main Computer](02_Main_Computer.md).
 
-SSD selection prioritizes low power consumption, moderate heat generation, write endurance (TBW), sustained write performance, NVMe Base compatibility and availability of NVMe Health/SMART. Maximum rated speed is secondary because of the PCIe interface limit. The specific SSD model is determined before procurement.
+SSD selection prioritizes low power consumption, moderate heat generation, write endurance (TBW), sustained write performance, NVMe Base Duo compatibility and availability of NVMe Health/SMART. Maximum rated speed is secondary because of the PCIe interface limit. The specific SSD model is determined before procurement.
+
+PIM704 is selected for hardware expansion headroom; the initial configuration remains single-drive. A second SSD, RAID, physical separation of OS and data between drives, and a PCIe accelerator are outside current procurement and development scope. Both M.2 slots share one upstream PCIe Gen 2 ×1 connection; Gen 3 is not used. Duo NVMe boot requires Raspberry Pi 5 EEPROM firmware dated 17 May 2024 or later. During integration verify dimensions, cooling, switch and SSD consumption, adequacy of the dedicated 5.1 V / 5 A supply, and NVMe/microSD boot. If supplementary Duo power is needed, use only the coordinated Pi 5 supply and prevent backfeeding. Install or remove SSDs only with power disconnected. Populating slot B requires separate verification.
 
 ## 2. Storage architecture
 
@@ -183,10 +187,10 @@ The Web HMI provides the following parameters:
 
 | Component | Quantity |
 |---|---:|
-| Pimoroni NVMe Base PIM699 | 1 |
+| Pimoroni NVMe Base Duo PIM704 | 1 |
 | NVMe SSD 1 TB | 1 |
 | PCIe FFC | 1, included |
-| NVMe Base mounting kit | 1 set |
+| NVMe Base Duo mounting kit | 1 set |
 | Service microSD for Raspberry Pi 5 | 1 |
 | Operating microSD for Raspberry Pi Zero 2 W | 2 |
 
@@ -194,6 +198,7 @@ The SSD model, microSD models and capacities are determined before procurement. 
 
 **Manufacturer documentation:**
 
-- [Pimoroni NVMe Base](https://shop.pimoroni.com/products/nvme-base)
+- [Pimoroni NVMe Base Duo](https://shop.pimoroni.com/products/nvme-base-duo-for-raspberry-pi-5)
+- [Pimoroni NVMe Base Duo installation guide](https://learn.pimoroni.com/article/getting-started-with-nvme-base-duo)
 - [Raspberry Pi — hardware documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
 - [Raspberry Pi — configuration and boot](https://www.raspberrypi.com/documentation/computers/configuration.html)

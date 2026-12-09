@@ -147,7 +147,7 @@ Master BOM описывает конечную конфигурацию робо
 | Устройство | Интерфейс с системой | Примечание |
 |---|---|---|
 | DJI Motion Controller | CAN через Waveshare CAN HAT | Канал, протокол, терминирование и реакция на потерю связи проверяются |
-| NVMe | PCIe | Pimoroni NVMe Base |
+| NVMe | PCIe | Pimoroni NVMe Base Duo |
 | CAM-01 / CAM-02 | CSI Pi 5 | Два локальных канала |
 | CAM-03 / CAM-04 | USB Gadget Ethernet | Два независимых Pi Zero 2 W |
 | Course & Zoom Camera | USB UVC | Точная привязка устройства и питание проверяются |
