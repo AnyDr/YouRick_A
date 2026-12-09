@@ -1,6 +1,10 @@
 # 20F — HUD Editor (HUD-08)
 
+<<<<<<< HEAD
 [Русский](../ru/20F_HUD_Editor.md) · English
+=======
+[Русский](../ru/20F_HUD_Editor.md) · [English](../en/20F_HUD_Editor.md)
+>>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 > YORIK-A · Rev. 1.0 · Visual customization of the project's Web HUD. Functional minimum based on 20.A and existing requirements.
 
@@ -37,4 +41,8 @@ Edit Mode opens after confirmed stop/pause and requires appropriate permissions.
 
 ## 20F.3. Practical implementation
 
+<<<<<<< HEAD
 Use the common configuration in 19.K, not a new database. Verify touch/pointer handling, drag/resize cancellation, scaling, absence of unintended commands, saving/transferring profiles, invalid bindings and mandatory elements, operation across resolution changes, permissions and reconnect. Exact JSON schemas, Data/Command ID naming, library versions, layout bounds and editor constraints are defined when implementing actual components. The graphical mockup illustrates layout principles rather than the final design. Related: [20](20_Operator_HUD.md), [20B](20B_System_Status.md), [20E](20E_Settings.md), 19.F/G/K.
+=======
+Use the common configuration in 19.K, not a new database. Verify touch/pointer handling, drag/resize cancellation, scaling, absence of unintended commands, saving/transferring profiles, invalid bindings and mandatory elements, operation across resolution changes, permissions and reconnect. Exact JSON schemas, Data/Command ID naming, library versions, layout bounds and editor constraints are defined when implementing actual components. The graphical mockup illustrates layout principles rather than the final design. Related: [20](../ru/20_Operator_HUD.md), [20B](../ru/20B_System_Status.md), [20E](20E_Settings.md), 19.F/G/K.
+>>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7

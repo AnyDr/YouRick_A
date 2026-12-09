@@ -275,7 +275,11 @@ SVG mockups are editable vector sources in `../assets/20_HUD_assets/` alongside 
 
 Determine during practical integration: compatible browser/library versions, video resolution and latency, touch sizes and scaling, link quality and color thresholds, actual SOC data, verified chassis range/limits, PTZ speed and angles, slider expansion and sensitivity parameters, physical zone numbering and CCT calibration. In Robot Logic determine capture interval, stop sequence, MAN pause, exact Detailed Inspection transitions according to 20.E and interaction between manual/adaptive lighting. No new mandatory test environments: at existing integration stages verify touch/release/link loss, program transitions, absence of jump during slider expansion, preservation of unselected zones, both PTZ light control points, actual data display and iPad/Android operation. Until independent traction stop is confirmed, do not consider operation inside an actual blade safe.
 
+<<<<<<< HEAD
 Related documents: [19 — Software Architecture](19_Software_Architecture.md), [16 — Safety and Diagnostics](16_Safety_and_Diagnostics.md), [15 — Battery Management](15_Battery_Management_System.md), [17 — Audio System](17_Audio_System.md), [18 — System Integration](18_System_Integration.md), chapter 05 Inspection Cameras. The specific camera chapter file in the current working package may have a version suffix. Detailed specification of HUD-01, HUD-05…HUD-08 and Robot Logic is expanded during design.
+=======
+Related documents: [19 — Software Architecture (RU)](../ru/19_Software_Architecture.md), [16 — Safety and Diagnostics (RU)](../ru/16_Safety_and_Diagnostics.md), [15 — Battery Management (RU)](../ru/15_Battery_Management_System.md), [17 — Audio System (RU)](../ru/17_Audio_System.md), [18 — System Integration (RU)](../ru/18_System_Integration.md), chapter 05 Inspection Cameras. The specific camera chapter file in the current working package may have a version suffix. Detailed specification of HUD-01, HUD-05…HUD-08 and Robot Logic is expanded during design.
+>>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 
 ## 20.E — HUD-03 Detailed Inspection

@@ -1,6 +1,10 @@
 # 20D — Inspection Archive (HUD-06)
 
+<<<<<<< HEAD
 Русский · [English](../en/20D_Inspection_Archive.md)
+=======
+[Русский](../ru/20D_Inspection_Archive.md) · [English](../en/20D_Inspection_Archive.md)
+>>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 > YORIK-A · Rev. 1.0 · Локальный каталог, комплектность и экспорт. Функциональная спецификация на основе главы 19.J и HUD-01–04; значения на макетах условные.
 

@@ -55,6 +55,7 @@ MANUAL — непосредственное дистанционное упра�
 
 | Глава | Русская версия | English |
 |---|---|---|
+<<<<<<< HEAD
 | 01 — Chassis | [RU](docs/ru/01_Chassis.md) | [EN](docs/en/01_Chassis.md) |
 | 02 — Main Computer | [RU](docs/ru/02_Main_Computer.md) | [EN](docs/en/02_Main_Computer.md) |
 | 03 — Storage | [RU](docs/ru/03_Storage.md) | [EN](docs/en/03_Storage.md) |
@@ -77,6 +78,30 @@ MANUAL — непосредственное дистанционное упра�
 | 20 — Operator HUD | [RU](docs/ru/20_Operator_HUD.md) | [EN](docs/en/20_Operator_HUD.md) |
 | 20A — Inspection Setup | [RU](docs/ru/20A_Inspection_Setup.md) | [EN](docs/en/20A_Inspection_Setup.md) |
 | 20B — System Status | [RU](docs/ru/20B_System_Status.md) | [EN](docs/en/20B_System_Status.md) |
+=======
+| 01 — Chassis | [RU](docs/ru/01_Chassis.md) | Not translated |
+| 02 — Main Computer | [RU](docs/ru/02_Main_Computer.md) | Not translated |
+| 03 — Storage | [RU](docs/ru/03_Storage.md) | Not translated |
+| 04 — Communication Buses | [RU](docs/ru/04_Communication_Buses.md) | Not translated |
+| 05 — Inspection Cameras | [RU](docs/ru/05_Inspection_Cameras.md) | Not translated |
+| 06 — Course & Zoom Camera | [RU](docs/ru/06_Course_and_Zoom_Camera.md) | Not translated |
+| 07 — Pan-Tilt | [RU](docs/ru/07_Pan_Tilt.md) | Not translated |
+| 08 — Inspection Lighting | [RU](docs/ru/08_Inspection_Lighting.md) | Not translated |
+| 09 — LiDAR | [RU](docs/ru/09_LiDAR.md) | Not translated |
+| 10 — IMU & Odometry | [RU](docs/ru/10_IMU_and_Odometry.md) | Not translated |
+| 11 — Wireless Communication | [RU](docs/ru/11_Wireless_Communication.md) | Not translated |
+| 12 — Operator Terminal | [RU](docs/ru/12_Operator_Terminal.md) | Not translated |
+| 13 — Peripheral Controller | [RU](docs/ru/13_Peripheral_Controller.md) | Not translated |
+| 14 — Power System | [RU](docs/ru/14_Power_System.md) | Not translated |
+| 15 — Battery Management System | [RU](docs/ru/15_Battery_Management_System.md) | Not translated |
+| 16 — Safety & Diagnostics | [RU](docs/ru/16_Safety_and_Diagnostics.md) | Not translated |
+| 17 — Audio System | [RU](docs/ru/17_Audio_System.md) | Not translated |
+| 18 — System Integration | [RU](docs/ru/18_System_Integration.md) | Not translated |
+| 19 — Software Architecture | [RU](docs/ru/19_Software_Architecture.md) | Not translated |
+| 20 — Operator HUD | [RU](docs/ru/20_Operator_HUD.md) | Not translated |
+| 20A — Inspection Setup | [RU](docs/ru/20A_Inspection_Setup.md) | Not translated |
+| 20B — System Status | [RU](docs/ru/20B_System_Status.md) | Not translated |
+>>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 | 20C — Startup & Connection | [RU](docs/ru/20C_Startup_Connection.md) | [EN](docs/en/20C_Startup_Connection.md) |
 | 20D — Inspection Archive | [RU](docs/ru/20D_Inspection_Archive.md) | [EN](docs/en/20D_Inspection_Archive.md) |
 | 20E — Settings | [RU](docs/ru/20E_Settings.md) | [EN](docs/en/20E_Settings.md) |

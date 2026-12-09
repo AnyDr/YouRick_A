@@ -1,6 +1,10 @@
 # 20E — Settings (HUD-07)
 
+<<<<<<< HEAD
 [Русский](../ru/20E_Settings.md) · English
+=======
+[Русский](../ru/20E_Settings.md) · [English](../en/20E_Settings.md)
+>>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
 
 > YORIK-A · Rev. 1.0 · Robot and terminal settings; functional minimum based on 19.K, 20 and 20B. The mockup does not define actual physical limits.
 
@@ -37,4 +41,8 @@ Exact supported controls, ranges, defaults, access levels and apply classes are 
 
 LIVE (permitted UI/audio), IDLE_ONLY (wheel, new inspection interval, camera setup), SERVICE_RESTART (network/interfaces), REBOOT/HARDWARE (service) according to 19.K. Operator/Service/Developer access enforced by backend; HUD only displays availability. After Apply show actual revision/ACK, restart required or failure. On partial failure perform rollback/reconciliation, blocking dependent functions until applied state is confirmed. Do not claim atomicity across devices. Versioned JSON configuration, existing storage and change log, no separate database. A runtime command is not automatically saved as default. Returning to the operating screen requires a new control command.
 
+<<<<<<< HEAD
 Integration checks: valid/invalid ranges, permissions, active mission, revision conflict, apply failure and reconnect, safe shutdown, backup/import/restore without losing inspections. References: 19.K/L, [20](20_Operator_HUD.md), [20B](20B_System_Status.md). This document does not approve specific hardware settings.
+=======
+Integration checks: valid/invalid ranges, permissions, active mission, revision conflict, apply failure and reconnect, safe shutdown, backup/import/restore without losing inspections. References: 19.K/L, [20](../ru/20_Operator_HUD.md), [20B](../ru/20B_System_Status.md). This document does not approve specific hardware settings.
+>>>>>>> 3474f91986a4a21faef329e494d88df2648f21f7
