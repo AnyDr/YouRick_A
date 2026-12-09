@@ -1,0 +1,55 @@
+# 20C — Startup & Connection (HUD-00)
+
+[Русский](../ru/20C_Startup_Connection.md) · [English](../en/20C_Startup_Connection.md)
+
+> YORIK-A · Rev. 1.0 · Local splash screen and connection recovery.
+
+## 20C.1. Appearance
+
+![Waiting for robot](../assets/20C_HUD_assets/20C_01_Waiting.svg)
+
+![Connection established](../assets/20C_HUD_assets/20C_02_Connected.svg)
+
+Full-screen futuristic YORIK-A SVG splash screen: a stylized chassis, four wheels, transverse inspection assembly, PTZ and LiDAR; BLADE INSPECTION SYSTEM title. This is a conceptual representation, not an accurate CAD model. When the enclosure is designed, the production UI should use a stylized representation of the actual construction. Gentle CSS glow, connection search indicator and smooth fade on connection; no video, 3D engine or external resources. Animation does not measure boot progress. Reduce or disable animation according to the reduced-motion preference.
+
+| Element | Function / state |
+|---|---|
+| SVG robot / logo | Static local graphic, optionally gently animated |
+| Link icon | Searching, connecting, success, error; color and text reflect actual status |
+| Connection text | Current connection phase, not presumed Pi boot progress |
+| Activity segments | Indeterminate progress; READY only after connection is confirmed |
+| Error details / retry | Brief error explanation and retry option; automatic retries with rate limiting |
+
+No motion controls. The splash screen does not replace authorization or display a green system readiness status from cache.
+
+## 20C.2. Offline startup
+
+Pi 5 serves the normal HUD files, but cannot deliver them when powered off. A local shell on the terminal is mandatory to display the splash screen before the network becomes available. Primary approach: PWA/service worker. During initial installation with the robot accessible, download and cache versioned HTML/CSS/JS, SVG and the offline app shell. On subsequent startup, the splash screen is available without a connection. Service workers require a trusted secure context (HTTPS for the robot address); do not disable certificate validation. Cache only static resources, not API commands, video, current telemetry, protected photos or secrets. Do not enqueue commands for offline execution/background sync. Update the shell as a complete version; do not mix incompatible JS/HTML. If downloading is interrupted, retain the previous working version and verify server compatibility before control. The OS or user may clear the cache, so offline boot is not unconditionally guaranteed.
+
+| Terminal | Implementation |
+|---|---|
+| iPad mini 5 (development) | Safari / Add to Home Screen; PWA after checking the actual iPadOS version; Guided Access if needed. Automatic launch after a full reboot is not guaranteed; the user can launch the icon manually |
+| Samsung Galaxy Tab Active (operation) | Fully Kiosk Browser or equivalent supported kiosk; Launch on Boot, permitted access to local files/local startup page; automatically recover loading of the Start URL/error through supported mechanisms. Verify feature licensing, Android/WebView and OS policy |
+| Desktop | Standard browser, same HUD, offline shell if supported |
+
+Android fallback: a local startup/error HTML page in Fully Kiosk app-specific storage loads independently of Pi. When a reachable HTTPS endpoint becomes available, perform normal navigation to the robot address. Do not enable unsafe unrestricted file access to test connectivity; cross-origin requests from a local page must be explicitly verified before being relied on. The OS connects to the previously saved robot Wi-Fi AP; the browser does not manage system Wi-Fi. Configure a stable server address/name and certificate trust during initial terminal provisioning. No Internet connection is required.
+
+## 20C.3. State machine
+
+| State | Text | Condition/action |
+|---|---|---|
+| WAITING | Waiting for robot | Local shell active; endpoint does not respond |
+| CONNECTING | Establishing connection | Network endpoint reachable; establishing secure session |
+| AUTHENTICATING | Authenticating operator | Verify permissions; authorize if needed |
+| INITIALIZING | Reading system status | Check version and obtain fresh snapshot/readiness |
+| CONNECTED | Connection established | Session valid and current state received; enter Inspection Setup on first connection |
+| ERROR | Connection interrupted — retrying | Connection loss/error; safe retries and explicit error on prolonged failure |
+| INCOMPATIBLE | Software version mismatch | Incompatible versions; controls unavailable, update shell/server |
+
+A connected WebSocket does not imply readiness of all devices or permission to move. After reconnection, return to the previous screen context only after synchronization; do not repeat CAPTURE/START/RESUME or old nonzero commands. Confirm the lease and protective restrictions. On first connection show HUD-01; after restart, inspection continuation may be offered. With invalid state, no control function is enabled merely because the UI has loaded successfully. Restarting the app does not automatically enable traction. If the connection is lost while viewing a photo, controls remain blocked; returning to live preview requires a new valid session.
+
+## 20C.4. Integration and references
+
+Within existing stage SubS06, test: tablet powered before Pi, first connection, cold start with cache, cache clearing, absent AP, AP reappearance, HTTPS/authorization failure, version mismatch, PWA update, interruption of video/telemetry/control and recovery without old commands. Confirm auto-start, local HTTPS trust, cache policy, kiosk restrictions and offline operation after reboot on actual device versions. The specific Samsung model and installation method remain TBD. Do not develop a separate native app just for the splash screen.
+
+References: [MDN Service Worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers), [MDN PWA caching](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Caching), [Fully Kiosk Device Management](https://www.fully-kiosk.com/docs/en/configuration/device-management), [Web Content Settings](https://www.fully-kiosk.com/docs/en/configuration/web-content), [Local files](https://www.fully-kiosk.com/docs/en/faq/localfiles), [Apple: Web App on iPad](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados). Related: 12, 19, [20](../ru/20_Operator_HUD.md), [20A](../ru/20A_Inspection_Setup.md), [20B](../ru/20B_System_Status.md).

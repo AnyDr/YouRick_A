@@ -1,0 +1,83 @@
+﻿ID,Source_Chapter,SubS,Component,Part_Number_or_Type,Required,Spare,In_Stock,To_Purchase,Selection_Status,Supplier,Unit_Price,Currency,Price_Date,Reference,Notes
+B001,01,SubS01,RoboMaster S1 chassis assembly,DJI RoboMaster S1,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://www.dji.com/robomaster-s1/downloads,"Includes MC, 4 M3508I motors/ESC, stock wheels and wiring; do not purchase separately; confirm actual stock before procurement"
+B002,01,SubS01,Traction battery,DJI Intelligent Battery 3S 2400 mAh,1,6,7,0,Existing,TBD,TBD,EUR,TBD,,"Seven available, one installed"
+B003,01,SubS01,GripForce Mecanum set,goBILDA candidate 104 mm,1,0,TBD,TBD,Deferred,TBD,TBD,EUR,TBD,,"4 wheels per set; verify fit, diameter and calibration"
+B004,01,SubS01,GripForce Gecko set,goBILDA candidate 96 mm,1,0,TBD,TBD,Deferred,TBD,TBD,EUR,TBD,,"4 wheels per set; verify fit, diameter and calibration"
+B005,01,SubS01,All-Terrain set,goBILDA model TBD,1,0,TBD,TBD,Deferred,TBD,TBD,EUR,TBD,,"4 wheels per set; verify fit, diameter and calibration"
+B006,01,SubS01,Wheel adapters / mounting,TBD,TBD,0,TBD,TBD,Deferred,TBD,TBD,EUR,TBD,,
+B007,01,SubS01,Passive guide rollers,TBD,TBD,0,TBD,TBD,Deferred,TBD,TBD,EUR,TBD,,No model or count selected
+B008,02,SubS07,Main computer,Raspberry Pi 5 8 GB,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://www.raspberrypi.com/products/raspberry-pi-5/,
+B009,02,SubS07,Active Cooler,Raspberry Pi Active Cooler,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
+B010,02,SubS07,RTC backup battery,TBD,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B011,02,SubS07,Stack mounting spacers,TBD,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,Set; verify physical stack
+B012,02,SubS07,USB3 hub,Raspberry Pi USB 3 Hub,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://www.raspberrypi.com/products/usb-3-hub/,External 5 V / 3 A branch
+B013,02,SubS07,Export Ethernet adapter,USB3 to Gigabit Ethernet,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B014,03,SubS07,NVMe Base,Pimoroni PIM699,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,PCIe FFC and mounting kit included; verify contents
+B015,03,SubS07,SSD,1 TB TLC NVMe,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B016,03,SubS07,Recovery microSD,TBD,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B017,03,SubS05,Camera node microSD,TBD,2,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B018,04,SubS01,CAN interface,Waveshare 2-CH CAN FD HAT,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://www.waveshare.com/wiki/2-CH_CAN_FD_HAT,"Mode A, isolated; CAN1 reserve"
+B019,04,SubS01,CAN alternative,Compact isolated CAN HAT TBD,0,0,TBD,TBD,Plan B,TBD,TBD,EUR,TBD,,
+B020,04,SubS07,GPIO pass-through / breakout,TBD,TBD,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B021,04,Shared,Interconnect harnesses,CAN/UART/Ethernet/USB/FFC,TBD,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,Exclude dedicated camera cables listed separately
+B022,05,SubS05,Inspection camera,Raspberry Pi Camera Module 3 Standard,4,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
+B023,05,SubS05,Remote camera node,Raspberry Pi Zero 2 W,2,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
+B024,05,SubS05,CSI cable,22-pin to 15-pin,4,0,TBD,TBD,Length TBD,TBD,TBD,EUR,TBD,,
+B025,05,SubS05,Gadget Ethernet cable,USB2 data cable,2,0,TBD,TBD,Length TBD,TBD,TBD,EUR,TBD,,
+B026,05,SubS05,Camera mount/protection,Custom,4,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,
+B027,05,SubS05,Pi Zero mount,Custom,2,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,
+B028,05,SubS05,Independent power harness,TBD,TBD,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B029,06,SubS05,Course / zoom camera,IADIY ZCM8M30M33QX10,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
+B030,06,SubS05,UVC cable,USB-A to USB-C data,1,0,TBD,TBD,Length TBD,TBD,TBD,EUR,TBD,,
+B031,06,SubS05,Camera mounting / housing,Custom,1,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,One mounting/housing assembly
+B032,07,SubS04,PTZ servo,FEETECH STS3032-C036 (ST-3032-C036),2,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://ftservo.github.io/ftservo-wiki/products/models/st-3032-c036/main/,5 V only; verify torque and current
+B033,07,SubS04,Servo adapter,Waveshare Bus Servo Adapter (A) SKU 25514,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,Validate actual protocol and 5 V servo supply
+B034,07,SubS04,PTZ platform / bearings / mount,Custom,1,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,
+B035,07,SubS04,Servo and UART harness,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Includes protected 5 V branch connection
+B036,08,SubS04,Inspection COB CCT strip,SK-LED 22987 or better equivalent,1,0,TBD,TBD,Candidate,TBD,TBD,EUR,TBD,,"5 m reel; base 1.92 m / 32 segments, 12 V, 14 W/m; segments not separate purchase"
+B037,08,SubS04,Inspection lighting driver,Electrokit EKM014 41024394,4,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://docs.electrokit.com/en/modules/EKM014/,
+B038,08,SubS04,Inspection light arc,Custom aluminum-backed,2,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,
+B039,08,SubS04,Inspection lighting harness/protection,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B040,08,SubS04,Search LED module,Fixed CCT high-intensity LED,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,"MID/FAR groups; no model, count, voltage or CCT fixed"
+B041,08,SubS04,Search optics,Medium/narrow beam,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B042,08,SubS04,Search driver/heatsink,LED current or suitable dimmable driver,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,"Prefer 2 PWM signals, up to 4"
+B043,09,SubS03,LiDAR,Livox Mid-360L,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://www.livoxtech.com/mid-360l/specs,
+B044,09,SubS03,Bench LiDAR cable,Livox M12 1-to-3 Splitter Cable,1,0,TBD,TBD,Bench,TBD,TBD,EUR,TBD,,
+B045,09,SubS03,Operational LiDAR harness,Shielded M12,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B046,09,SubS03,LiDAR mount / metal base,Custom,1,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,
+B047,11,SubS06,Wi-Fi adapter,ALFA AWUS036AXM,0,0,TBD,TBD,Plan B,TBD,TBD,EUR,TBD,,1 if Plan B needed
+B048,11,SubS06,External antenna,Compatible model TBD,0,0,TBD,TBD,Plan B,TBD,TBD,EUR,TBD,,2 if Plan B; check adapter package
+B049,11,SubS06,RF extension/mount,TBD,0,0,TBD,TBD,Plan B,TBD,TBD,EUR,TBD,,2 sets if needed
+B050,12,SubS06,Development tablet,iPad mini 5,1,0,1,0,Existing,TBD,TBD,EUR,TBD,,
+B051,12,SubS06,Production tablet,Samsung Galaxy Tab Active,1,0,TBD,TBD,Deferred,TBD,TBD,EUR,TBD,,Exact model TBD
+B052,13,SubS04,Peripheral controller,ESP32-S3-DevKitC-1 v1.1 N16R8,1,1,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,2 identical boards total
+B053,13,SubS04,Screw terminal breakout,Compatible with DevKitC-1 v1.1,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B054,13,SubS04,Spring terminal breakout,Compatible with DevKitC-1 v1.1,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B055,13,SubS04,Controller signal harness/pullups/mount,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B056,14,SubS02,Pi dedicated DC/DC,Electrokit EKM002 PowerPi V 41022175,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://docs.electrokit.com/en/modules/EKM002/,
+B057,14,SubS02,Auxiliary DC/DC,goBILDA 30A XT30 BEC 3119-2829-0030,2,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,One 5 V and one 12 V
+B058,14,SubS02,Power distribution board,goBILDA XT30 PDB 3108-2833-0802,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
+B059,14,SubS02,Branch fuses and holders,TBD,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Includes protected hub and LiDAR branches; excludes 2 YBMS slot fuses
+B060,14,SubS02,Power harness and mounts,XT30 and wiring TBD,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B061,14,SubS02,Additional 5 V PTZ converter,TBD,0,0,TBD,TBD,Conditional,TBD,TBD,EUR,TBD,,Only if needed after tests
+B062,14,SubS02,Power diagnostics sensors,TBD,0,0,TBD,TBD,Conditional,TBD,TBD,EUR,TBD,,Only if justified; do not duplicate YBMS
+B063,15,SubS02,Auxiliary battery,Makita LXT 18 V model TBD,2,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B064,15,SubS02,Full-contact battery dock,Makita LXT compatible,2,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B065,15,SubS02,Battery protection module,PN Labs Protect+ SKU 9803,2,0,TBD,TBD,Plan A candidate,TBD,TBD,EUR,TBD,,
+B066,15,SubS02,Battery V/I monitor,Matek CAN-L4-BM,2,0,TBD,TBD,Plan A candidate,TBD,TBD,EUR,TBD,,
+B067,15,SubS02,Slot fuse and holder,TBD,2,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Externally accessible
+B068,15,SubS02,Diagnostic MCU,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B069,15,SubS02,CAN transceiver/harness,TBD,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Internal DroneCAN
+B070,15,SubS02,Protected Makita diagnostic interface,DATA / ENABLE,2,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B071,15,SubS02,Temperature sensor,TBD,0,0,TBD,TBD,Conditional,TBD,TBD,EUR,TBD,,
+B072,15,SubS02,YBMS output connector,XT30,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
+B073,15,SubS02,Internal power harness,XT60 / cables / adapters,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B074,15,SubS02,5 V and UART connector,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B075,15,SubS02,Enclosure/mounting/insulation,Custom,1,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,
+B076,16,SubS01,Latching E-STOP button,"NC contact, model TBD",1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,Software stop input on Pi only; no independent traction inhibit
+B077,16,SubS01,NC input protection/harness,3.3 V interface TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B078,17,SubS07,Audio amplifier,PAM8302A Mono Class D module,1,0,1,0,Existing,TBD,TBD,EUR,TBD,,
+B079,17,SubS07,Speaker,VC-02 speaker,1,0,1,0,Existing,TBD,TBD,EUR,TBD,,Verify impedance and power
+B080,17,SubS07,Audio filter/decoupling/passives,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B081,17,SubS07,Audio wiring/mount,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
+B082,17,SubS07,USB audio DAC,TBD,0,0,TBD,TBD,Plan B,TBD,TBD,EUR,TBD,,

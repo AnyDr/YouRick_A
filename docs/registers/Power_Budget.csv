@@ -1,0 +1,14 @@
+﻿ID,Domain,SubS,Power_Group,Source,Voltage_V,Typical_W,Peak_or_Calculated_W,Design_Reserve_or_Limit_W,Reserve_or_Limit_A,Efficiency,Notes,Source_Chapter
+PB01,DJI,SubS01,Independent traction,DJI battery,10.8 nominal,TBD,TBD,TBD,TBD,TBD,25.92 Wh battery nominal; separate from AUX,01
+PB02,AUX,SubS07/SubS05/SubS01,PowS01,EKM002,5.1,TBD,TBD,25.5,5,TBD,Includes Pi5/NVMe/Active Cooler/CAN HAT/2 CSI/CAM05 if USB-powered; converter rating only,"02,03,04,05,06,14"
+PB03,AUX,SubS05,PowS01,BEC01,5,TBD,TBD,TBD,TBD,TBD,2 Pi Zero + 2 CM3; all-camera estimate 8/11 W is not additive; verify VBUS,"05,14"
+PB04,AUX,SubS07/SubS06,PowS01,BEC01,5,TBD,TBD,15,3,TBD,"USB3 Hub including GbE/ALFA/SSD/service; external supply capacity, not measured load","02,04,11,19"
+PB05,AUX,SubS04,PowS04,BEC01,5,TBD,TBD,15,3,TBD,"PTZ STS3032 x2 + adapter, separately protected; verify stall/pulse current","07,14"
+PB06,AUX,SubS04,PowS05,BEC01,5,TBD,TBD,5,1,TBD,"ESP32 board only, reserve, no LED load",13
+PB07,AUX,SubS02,YBMS diagnostics,BEC01,5,TBD,TBD,TBD,TBD,TBD,MCU and diagnostic electronics; power path protection autonomous; check Matek/Protect+ own supply,15
+PB08,AUX,SubS04,PowS02,BEC02,12,TBD,26.88 LED calculated,48,4,TBD,1.92 m * 14 W/m; driver losses and actual PWM duty TBD; not an actual peak,08
+PB09,AUX,SubS04,Search Lighting,TBD,TBD,TBD,TBD,TBD,TBD,TBD,"Fixed CCT MID/FAR; model, number, voltage and driver efficiency TBD; separate from P02/P04",08
+PB10,AUX,SubS03,PowS03,Direct VBAT,18 nominal,4.2 nominal,TBD,TBD,TBD,1 direct,"Livox Mid-360L; range 12–27 V per source, validate transients",09
+PB11,AUX,SubS07,YAS,BEC01,5,TBD,TBD,TBD,TBD,TBD,"PAM8302A and speaker, actual input power TBD",17
+PB12,AUX,Shared,Other,TBD,TBD,TBD,TBD,TBD,TBD,TBD,Optional sensors/protection/own losses only if not already counted; no assumed load,"14,15,16"
+TOTAL_AUX,AUX,All,Total input,YBMS XT30,VBAT min TBD,TBD,TBD,TBD,TBD,TBD,"Sum nonoverlapping outputs / measured efficiency + direct loads + unaccounted losses. One battery must sustain qualified working load. XT30, fuses, wiring, heat, hot swap TBD. Never sum converter limits as load.","14,15,18"

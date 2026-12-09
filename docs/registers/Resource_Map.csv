@@ -1,0 +1,81 @@
+﻿Device,Interface,GPIO_BCM_or_ESP,Physical_Pin,Signal,Owner,Direction,Logic_Level,Status,Notes
+Pi 5,SPI0,10,19,CAN0 MOSI,Motion / CAN HAT,Out,3.3 V,Assigned,Mode A; verify revision and overlays
+Pi 5,SPI0,9,21,CAN0 MISO,Motion / CAN HAT,In,3.3 V,Assigned,Mode A; verify revision and overlays
+Pi 5,SPI0,11,23,CAN0 SCLK,Motion / CAN HAT,Out,3.3 V,Assigned,Mode A; verify revision and overlays
+Pi 5,SPI0,8,24,CAN0 CE0,Motion / CAN HAT,Out,3.3 V,Assigned,Mode A; verify revision and overlays
+Pi 5,SPI0,25,22,CAN0 IRQ,Motion / CAN HAT,In,3.3 V,Assigned,Mode A; verify revision and overlays
+Pi 5,SPI1,20,38,CAN1 MOSI,CAN HAT reserve,Out,3.3 V,Reserved,Mode A; verify revision and overlays
+Pi 5,SPI1,19,35,CAN1 MISO,CAN HAT reserve,In,3.3 V,Reserved,Mode A; verify revision and overlays
+Pi 5,SPI1,21,40,CAN1 SCLK,CAN HAT reserve,Out,3.3 V,Reserved,Mode A; verify revision and overlays
+Pi 5,SPI1,18,12,CAN1 CE0,CAN HAT reserve,Out,3.3 V,Reserved,Mode A; verify revision and overlays
+Pi 5,SPI1,24,18,CAN1 IRQ,CAN HAT reserve,In,3.3 V,Reserved,Mode A; verify revision and overlays
+Pi 5,GPIO,14,8,UART0 TX,PTZ,Out,3.3 V,Assigned,Verify pinmux before wiring
+Pi 5,GPIO,15,10,UART0 RX,PTZ,In,3.3 V,Assigned,Verify pinmux before wiring
+Pi 5,GPIO,4,7,UART2 TX,Peripheral,Out,3.3 V,Assigned,Verify pinmux before wiring
+Pi 5,GPIO,5,29,UART2 RX,Peripheral,In,3.3 V,Assigned,Verify pinmux before wiring
+Pi 5,GPIO,2,3,I2C SDA,Local diagnostics,Bidirectional,3.3 V,Reserved,Verify pinmux before wiring
+Pi 5,GPIO,3,5,I2C SCL,Local diagnostics,Bidirectional,3.3 V,Reserved,Verify pinmux before wiring
+Pi 5,GPIO,12,32,PWM audio,YAS,Out,3.3 V,Candidate,Verify pinmux before wiring
+Pi 5,GPIO,13,33,PWM audio,YAS,Out,3.3 V,Candidate,Verify pinmux before wiring
+Pi 5,GPIO,6,31,Candidate reserve,Shared,TBD,3.3 V,Candidate,One of these required for E-STOP; not all remain free
+Pi 5,GPIO,7,26,Candidate reserve,Shared,TBD,3.3 V,Candidate,One of these required for E-STOP; not all remain free
+Pi 5,GPIO,16,36,Candidate reserve,Shared,TBD,3.3 V,Candidate,One of these required for E-STOP; not all remain free
+Pi 5,GPIO,17,11,Candidate reserve,Shared,TBD,3.3 V,Candidate,One of these required for E-STOP; not all remain free
+Pi 5,GPIO,22,15,Candidate reserve,Shared,TBD,3.3 V,Candidate,One of these required for E-STOP; not all remain free
+Pi 5,GPIO,23,16,Candidate reserve,Shared,TBD,3.3 V,Candidate,One of these required for E-STOP; not all remain free
+Pi 5,GPIO,26,37,Candidate reserve,Shared,TBD,3.3 V,Candidate,One of these required for E-STOP; not all remain free
+Pi 5,GPIO,27,13,Candidate reserve,Shared,TBD,3.3 V,Candidate,One of these required for E-STOP; not all remain free
+Pi 5,GPIO,TBD,TBD,NC E-STOP,SCH/SSM,In,3.3 V,TBD,"Select one candidate; pull-up, input protection; software stop only"
+Pi 5,GPIO,0,27,HAT ID,EEPROM,TBD,3.3 V,Excluded,Not general reserve
+Pi 5,GPIO,1,28,HAT ID,EEPROM,TBD,3.3 V,Excluded,Not general reserve
+ESP32-S3,LEDC,4,Header TBD,Z1 WW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,LEDC,5,Header TBD,Z1 CW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,LEDC,6,Header TBD,Z5 WW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,LEDC,7,Header TBD,Z5 CW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,LEDC,8,Header TBD,Z2 WW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,LEDC,9,Header TBD,Z2 CW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,LEDC,10,Header TBD,Z6 WW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,LEDC,11,Header TBD,Z6 CW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,MCPWM,12,Header TBD,Z3 WW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,MCPWM,13,Header TBD,Z3 CW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,MCPWM,14,Header TBD,Z7 WW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,MCPWM,15,Header TBD,Z7 CW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,MCPWM,1,Header TBD,Z4 WW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,MCPWM,2,Header TBD,Z4 CW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,MCPWM,16,Header TBD,Z8 WW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,MCPWM,21,Header TBD,Z8 CW,Inspection Lighting,Out,3.3 V,Assigned,25 kHz candidate; verify v1.1 and drivers
+ESP32-S3,MCPWM,39,Header TBD,MID,Search Lighting,Out,3.3 V,Candidate,Prefer 2 outputs; reserve all 4 until driver selection
+ESP32-S3,MCPWM,40,Header TBD,FAR,Search Lighting,Out,3.3 V,Candidate,Prefer 2 outputs; reserve all 4 until driver selection
+ESP32-S3,MCPWM,41,Header TBD,Search CH3,Search Lighting,Out,3.3 V,Reserved,Prefer 2 outputs; reserve all 4 until driver selection
+ESP32-S3,MCPWM,42,Header TBD,Search CH4,Search Lighting,Out,3.3 V,Reserved,Prefer 2 outputs; reserve all 4 until driver selection
+ESP32-S3,UART,17,Header TBD,UART1 TX to Pi,Peripheral / YBMS,Out,3.3 V,Assigned,"Cross TX/RX, GND_AUX, CRC; verify pin and backfeed"
+ESP32-S3,UART,18,Header TBD,UART1 RX from Pi,Peripheral / YBMS,In,3.3 V,Assigned,"Cross TX/RX, GND_AUX, CRC; verify pin and backfeed"
+ESP32-S3,UART,47,Header TBD,UART2 RX from YBMS,Peripheral / YBMS,In,3.3 V,Candidate,"Cross TX/RX, GND_AUX, CRC; verify pin and backfeed"
+ESP32-S3,UART,48,Header TBD,UART2 TX to YBMS,Peripheral / YBMS,Out,3.3 V,Candidate,"Cross TX/RX, GND_AUX, CRC; verify pin and backfeed"
+ESP32-S3,GPIO,35–37,See pinout,Octal PSRAM,Board,TBD,3.3 V,Excluded,Outside conservative 24-pin pool
+ESP32-S3,GPIO,0/3/45/46,See pinout,Strapping,Board,TBD,3.3 V,Excluded,Outside conservative 24-pin pool
+ESP32-S3,GPIO,19/20,See pinout,Native USB / USB-JTAG,Board,TBD,3.3 V,Excluded,Outside conservative 24-pin pool
+ESP32-S3,GPIO,43/44,See pinout,UART0 debug,Board,TBD,3.3 V,Excluded,Outside conservative 24-pin pool
+ESP32-S3,GPIO,38,See pinout,RGB LED v1.1,Board,TBD,3.3 V,Excluded,Outside conservative 24-pin pool
+Pi 5,CSI0,-,Dedicated,CAM01,Vision,Bidirectional,Per interface,Assigned,Direct CM3; exact port mapping verify
+Pi 5,CSI1,-,Dedicated,CAM02,Vision,Bidirectional,Per interface,Assigned,Direct CM3
+Pi 5,USB2 #1,-,Dedicated,CAM03 Pi Zero,Vision,Bidirectional,Per interface,Assigned,USB gadget Ethernet
+Pi 5,USB2 #2,-,Dedicated,CAM04 Pi Zero,Vision,Bidirectional,Per interface,Assigned,USB gadget Ethernet
+Pi 5,USB3 #1,-,Dedicated,CAM05,Vision,Bidirectional,Per interface,Assigned,"USB2 link, direct"
+Pi 5,USB3 #2,-,Dedicated,Raspberry Pi USB3 Hub,Computing,Bidirectional,Per interface,Assigned,Separate 5 V / 3 A budget
+Pi 5,Ethernet,-,Dedicated,Livox Mid-360L,Navigation,Bidirectional,Per interface,Assigned,Dedicated network
+Pi 5,PCIe Gen2 x1,-,Dedicated,NVMe Base PIM699,Storage,Bidirectional,Per interface,Assigned,SSD 1 TB
+Pi 5,Fan,-,Dedicated,Active Cooler,Computing,Bidirectional,Per interface,Assigned,RPM where available
+Pi 5,microSD,-,Dedicated,Recovery,Computing,Bidirectional,Per interface,Assigned,Not normal data drive
+Pi 5,Native power button,-,Dedicated,Shutdown / start,SCH/systemd,Bidirectional,Per interface,Assigned,No external J2 or power controller
+Pi 5,Wi-Fi,-,Dedicated,Operator AP,HMI,Bidirectional,Per interface,Assigned,Plan A
+USB3 Hub,Downstream,TBD,USB-A,USB3 Gigabit Ethernet,Computing,Bidirectional,USB,Assigned,Export; model TBD
+USB3 Hub,Downstream,TBD,USB-A,ALFA AWUS036AXM,Computing,Bidirectional,USB,Conditional,Plan B Wi-Fi
+USB3 Hub,Downstream,TBD,USB-A,External USB SSD,Computing,Bidirectional,USB,Conditional,Export fallback
+USB3 Hub,Downstream,TBD,USB-A,Service / USB DAC,Computing,Bidirectional,USB,Conditional,Available port only; verify 4 downstream limit
+CAN HAT,Isolated CAN0,-,TBD,DJI Motion Controller,Motion,Bidirectional,CAN,Assigned,GND_DJI isolated from GND_AUX; verify termination
+CAN HAT,Isolated CAN1,-,TBD,Reserve,Shared,Bidirectional,CAN,Reserved,Not YBMS
+YBMS MCU,UART,TBD,TBD,External diagnostic link,Battery Service,Bidirectional,3.3 V,Assigned route / pin TBD,"115200 8N1 CRC candidate, via ESP32"
+YBMS MCU,CAN,TBD,TBD,Matek internal DroneCAN x2,YBMS,Bidirectional,CAN,Design TBD,Unique Node IDs and termination; not DJI
+YBMS MCU,Makita,TBD,TBD,Slot A/B DATA/ENABLE,YBMS,Bidirectional,Verify,Design TBD,Read-only diagnostics; protect from pack voltage
+PTZ adapter,STS serial,TBD,TBD,PAN ID1 / TILT ID2,PTZ,Bidirectional,Verify,Candidate,5 V supply; verify bus level and protocol
