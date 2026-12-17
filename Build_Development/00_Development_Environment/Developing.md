@@ -1,10 +1,10 @@
-# D01 · Pi 5 and development environment
+# Pi 5 and development environment
 
-[Русский](README.ru.md) · [Plan](../README.md)
+**Progress** — Pi 5 boots from NVMe. Windows VS Code Remote SSH reconnects with a key. Headless boot verified.
 
-Check the Pi working copy and tools for the first block. Clone main if absent. Decide separately where to run Codex.
+**Next** — Confirm the working copy on the Pi (origin, main, clean status) before D02. Local Codex is optional.
 
-**Verification** — VS Code opens the project folder on the Pi. Verify path, origin, main and working tree status.
+**Bench note** — 2026-12-18: fan tachometer available, 0 RPM at 46.1 °C. Rotation under load has not been measured.
 
 [§02](../../docs/en/02_Main_Computer.md) · [§03](../../docs/en/03_Storage.md) · [§19](../../docs/en/19_Software_Architecture.md)
 
