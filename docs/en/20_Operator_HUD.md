@@ -33,7 +33,7 @@ Graphic elements are implemented as reusable React components: Indicator, Button
 
 Configurable properties: coordinates, size, layer, color, transparency, background, border, icon, label, units, font size, state display rules, allowed actions and data source. Settings are stored on Pi 5 and can be saved, copied, imported and exported. A reference profile is supplied with the application. Separate layouts are allowed for different terminal aspect ratios. Working controls must not shrink to a size unsuitable for finger operation.
 
-Use registered screens and widgets with anchors. [D02.A](../../Build_Development/01_Operator_HUD/Overview.md) governs HUD behavior where earlier SVGs differ. Integration checks are pending.
+Use registered screens and widgets with anchors. [D02.A](../../Build_Development/01_Operator_HUD/Overview.md) governs HUD behavior where earlier SVGs differ. Integration checks are pending. For visual rules and dimensions see [D02.B.01](../../Build_Development/01_Operator_HUD/DesignSystem.md).
 
 Only Developer may edit after confirmed standstill in IDLE or PAUSE (§20F). In Operation Mode, elements perform normal actions. In Edit Mode, layout and properties may be changed, while real control actions of editable elements are blocked; entering editing must not leave active motion or an autonomous program uncontrolled. Data binding uses SDH Data Registry, actions use SCH Command Registry and settings use Configuration Registry. Arbitrary scripts, direct hardware commands, bypassing protections and creating new algorithms in the editor are not envisaged. Critical messages and access to terminating the active program/protective state cannot be hidden or reassigned by arbitrary configuration. Editor details are described in HUD-08.
 

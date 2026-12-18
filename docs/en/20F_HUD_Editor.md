@@ -22,7 +22,7 @@ React/TypeScript, HTML/CSS/SVG, Interact.js for drag/resize. The editor uses the
 | Data binding | Select permitted Data ID from SDH registry; validate type/units and data validity |
 | Action binding | Select registered SCH action, typed parameters and permitted gestures; no arbitrary JS/API/hardware command |
 | Preview | Visual preview only; no motion/camera/light commands executed |
-| Save / Apply | Save a validated draft on Pi 5. Apply separately after revision and compatibility checks |
+| Save / Apply | Save drafts on Pi 5 even with layout errors. Apply separately after revision, compatibility and B.01.08 layout checks |
 | Cancel | Discard draft and restore active profile |
 | Reset layout | Restore supplied layout with confirmation |
 | Import / Export | Transfer JSON with schema version, validation and compatibility; do not run embedded scripts |
@@ -33,7 +33,7 @@ Widget Library: Indicator, Numeric Value, Gauge, Button, Slider, MotionSlider, P
 
 A profile includes schema version, identifier, viewport/orientation, screen IDs, widget IDs/type, geometry/layer, style and registered bindings. Arbitrary coordinates and dimensions within the container, permitted overlays and touch areas. Separate profiles for different aspect ratios if required; verify minimum motion control sizes and access to critical buttons. Keep the Status Tray compact, operational layout Video First; Photo Viewer follows §20.F, HUD-00 does not become a control screen. The editor does not change runtime control authority or safety. Mandatory STOP of an active program, connection-loss/critical-restriction indication and return to operating screen cannot be removed, hidden or reassigned through arbitrary JSON. Protection belongs to SCH/SSM/executors, not the editor. Do not add independent lateral control with conventional wheels: Slide appears only when the applied profile permits it.
 
-Only Developer with explicit password authentication can select, edit, apply or recover profiles, after confirmed standstill in IDLE or PAUSE. Block real actions and never queue them. Reject invalid profiles. Keep factory, working and recent revisions. Export without secrets. If the active layout fails to load, inhibit control and show an independent error/login screen. Only Developer explicitly selects a recovery profile. No automatic fallback or resume.
+Only Developer with explicit password authentication can select, edit, apply or recover profiles, after confirmed standstill in IDLE or PAUSE. Block real actions and never queue them. Reject invalid profiles on Apply. Keep factory, working and recent revisions. Export without secrets. If the active layout fails to load, inhibit control and show an independent error/login screen. Only Developer explicitly selects a recovery profile. No automatic fallback or resume.
 
 ## 20F.3. Practical implementation
 
