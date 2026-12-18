@@ -709,6 +709,8 @@ SQLite serves as embedded local catalog and structured mission/event history; no
 
 Logger queues bounded; critical events separate from bulk telemetry, preallocated/reserved capacity considered, loss counters and degraded log state. If disk unavailable, no false durable ACK, retain bounded RAM where possible; actual protection does not depend on logging. Record source, boot/session ID, UTC if valid, monotonic timestamp, event ID/severity/code, context; secrets excluded. Critical events are not guaranteed durable through SSD failure or abrupt power loss before commit. Retention for system logs/debug independent of mission originals; auto-delete only expendable data permitted by retention policy, not unexported mission materials. Diagnostic recording of continuous video/raw cloud off by default; operator enables bounded capture if needed.
 
+D02.A.07 разделяет опрос, публикацию SDH, передачу на HUD и запись по Data ID. Сочетать период, изменение, порог и событие с минимальным и максимальным интервалами либо отключать обычную историю. Движение записывать с частотой 1 Гц плюс остановки. Отдельно фиксировать конечные положения сервоприводов, изменения достоверности, сбои и метаданные на момент съёмки. Частота истории не ограничивает управление, навигацию и защиту. Для инцидентов использовать ограниченный буфер RAM с сохранением по триггеру. См. [лимиты и испытания](../../Build_Development/01_Operator_HUD/Overview.ru.md).
+
 ### J.5. Capacity, free space and load policy
 
 Capacity estimate in decimal units: 4 cameras × stops × mean bytes/frame, add optional RAW/video/cloud, metadata/history, staging/exports and filesystem overhead. Example 100 stops × 4 × 6 MB = 2.4 GB JPEG; 4 × 25 MB RAW × 100 = 10 GB additional if enabled. For 25 min, video 8 Mbit/s ≈1.5 GB; diagnostic cloud at 100k points/s × 32 B ≈4.8 GB. All assumed sizes/bitrates not measurements or camera format guarantees. Measure real size distribution and peak write/transfer/sync latency under combined load; estimate remaining capture sets from free usable bytes less reserve, expected worst-case set size and temporary overhead. Do not impose fixed shooting spacing/mission length here. SSD health, temperature, wear indicators, available capacity, write errors/latency, mount read-only state, root/data free bytes/inodes, spool/queue sizes monitored; SMART/NVMe health through tools where supported, not invented telemetry.
@@ -746,7 +748,7 @@ Manifest используется не только сервером, но и л
 
 Поиск по site/turbine/blade, датам, дистанции с допуском, камере и угловой привязке, включая предыдущие инспекции; индексы по ключам и расстоянию, диапазонные запросы. Имя файла сохраняется, но идентификатор Frame ID и SHA-256 позволяют идентифицировать оригинал даже при переименовании (если сервер сохраняет индекс/хеш). Угловая привязка требует определенных осей, единиц, extrinsics и общей точки отсчета; не обещать точное сопоставление разных миссий только по одометрии. HUD archive read-only search/export of references; не показывать отсутствующий локальный оригинал как доступный. Точный schema/index и retention OPEN.
 
-Оценка, не измерение: 400 кадров × 6 MB = 2.4 GB JPEG на миссию, при условном бюджете 2 kB на индексированную запись кадра = 0.8 MB каталога. 1000 миссий = 800 MB каталога против 2.4 TB изображений. История 10 Hz × 1500 s × 100 B = 1.5 MB/миссию полезных данных, плюс SQL overhead; размеры уточнить реальными записями. Никакого непрерывного хранения массивных потоков ради компактного архива.
+Оценка, не измерение: 400 кадров × 6 MB = 2.4 GB JPEG на миссию, при условном бюджете 2 kB на индексированную запись кадра = 0.8 MB каталога. 1000 миссий = 800 MB каталога против 2.4 TB изображений. История движения 1 Hz × 1500 s движения × 100 B = 0.15 MB/миссию без событий полезных данных, плюс SQL overhead; размеры уточнить реальными записями. Никакого непрерывного хранения массивных потоков ради компактного архива.
 
 #### J.8.3. High-Speed Data Export
 
@@ -785,9 +787,11 @@ IADIY ZCM8M30M33QX10 использует UVC USB 2.0. Pi 5 имеет два US
 | Safety Policy | Watchdog, ограничения движения, зависимости, пороги защиты | Разработчик/авторизованный сервис; без обхода защит; проверка изменений на стенде |
 | Operational Profile | Скорость в пределах разрешенного, шаг съемки, свет, параметры камер | Оператор в разрешенных пределах и состояниях |
 | Mission Profile | Object identity, capture plan, примененные ревизии | Robot Logic / оператор до старта, immutable snapshot для миссии |
-| HUD Profile | Layout, widgets, темы, bindings | Оператор/разработчик, только зарегистрированные Data/Command ID |
+| HUD Profile | Layout, widgets, темы, bindings | Только Developer, только зарегистрированные Data/Command ID |
 | Resource / System | SRM, сеть, logging, export, storage policies | Авторизованный сервис; SRM изменяет только проверенные профили |
 | Credentials | Пароли, ключи, сертификаты | Отдельное защищенное хранилище, не обычный JSON экспорта, не Git/SDH |
+
+Роли HUD — Operator, Observer и Developer. Service обозначает обслуживание, отдельной роли входа нет. Сервисные операции требуют явных прав Developer. Автоподмена профиля HUD при ошибке загрузки исключена. См. [§20F](20F_HUD_Editor.md).
 
 Предлагается единый Configuration Manager (логический модуль; отдельный процесс не обязателен) для управления ревизиями и транзакциями. Доменные валидаторы и применение остаются за владельцами. Штатные запросы изменений через SCH, конфигурационные сообщения по CONFIG/YCL; Config Manager не становится вторым арбитром. SDH публикует requested/active revision, applied status и диагностические сведения, но не хранит секреты. Аппаратные ограничения, встроенные в MCU/защиту, не отменяются конфигом Pi.
 
@@ -799,7 +803,8 @@ IADIY ZCM8M30M33QX10 использует UVC USB 2.0. Pi 5 имеет два US
 
 | Class | Примеры | Условие |
 |---|---|---|
-| LIVE | Громкость, layout HUD, разрешенные параметры интерфейса | Безопасное применение с ACK |
+| LIVE | Громкость, разрешенные параметры интерфейса | Безопасное применение с ACK |
+| HUD Layout | Применение компоновки только Developer | Подтверждённая неподвижность и IDLE или PAUSE, проверка ревизии и совместимости |
 | IDLE_ONLY | Wheel profile, camera setup, шаг новой инспекции | Остановлено; проверка active mission и ресурса, SCH разрешает |
 | SERVICE_RESTART | Baud rate, network/service configuration | Управляемая остановка зависимых функций, повторная readiness/lease |
 | REBOOT / HARDWARE | Kernel overlay, pinmux, hardware revision | Сервисный режим, backup, перезагрузка/проверка |

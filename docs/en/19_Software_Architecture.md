@@ -709,6 +709,8 @@ TABLET originals (identification photos) are registered together with CAM01–CA
 
 Logger queues bounded; critical events separate from bulk telemetry, preallocated/reserved capacity considered, loss counters and degraded log state. If disk unavailable, no false durable ACK, retain bounded RAM where possible; actual protection does not depend on logging. Record source, boot/session ID, UTC if valid, monotonic timestamp, event ID/severity/code, context; secrets excluded. Critical events are not guaranteed durable through SSD failure or abrupt power loss before commit. Retention for system logs/debug independent of mission originals; auto-delete only expendable data permitted by retention policy, not unexported mission materials. Diagnostic recording of continuous video/raw cloud off by default; operator enables bounded capture if needed.
 
+D02.A.07 separates acquisition, SDH publication, HUD delivery and logging per Data ID. Combine periodic, change, delta and event rules with min/max intervals or disable ordinary history. Motion history uses 1 Hz while moving plus stops. Record final servo positions, changes of validity, faults and capture-time metadata independently. This rate does not govern control, navigation or protection. Keep incident history in bounded RAM with triggered persistence. See [logging and test budgets](../../Build_Development/01_Operator_HUD/Overview.md).
+
 ### J.5. Capacity, free space and load policy
 
 Capacity estimate in decimal units: 4 cameras × stops × mean bytes/frame, add optional RAW/video/cloud, metadata/history, staging/exports and filesystem overhead. Example 100 stops × 4 × 6 MB = 2.4 GB JPEG; 4 × 25 MB RAW × 100 = 10 GB additional if enabled. For 25 min, video 8 Mbit/s ≈1.5 GB; diagnostic cloud at 100k points/s × 32 B ≈4.8 GB. All assumed sizes/bitrates not measurements or camera format guarantees. Measure real size distribution and peak write/transfer/sync latency under combined load; estimate remaining capture sets from free usable bytes less reserve, expected worst-case set size and temporary overhead. Do not impose fixed shooting spacing/mission length here. SSD health, temperature, wear indicators, available capacity, write errors/latency, mount read-only state, root/data free bytes/inodes, spool/queue sizes monitored; SMART/NVMe health through tools where supported, not invented telemetry.
@@ -746,7 +748,7 @@ Retain SQLite on Pi 5: compact local index without mandatory PostgreSQL server o
 
 Search by site/turbine/blade, dates, distance with tolerance, camera and angular association, including previous inspections; indexes by keys and distance, range queries. Filename retained, but Frame ID and SHA-256 identify original even after renaming (if server retains index/hash). Angular association requires defined axes, units, extrinsics and common reference point; do not promise exact matching across missions based solely on odometry. HUD archive read-only search/export of references; do not display absent local original as available. Exact schema/index and retention OPEN.
 
-Estimate, not measurement: 400 frames × 6 MB = 2.4 GB JPEG per mission, at hypothetical 2 kB budget per indexed frame record = 0.8 MB catalogue. 1000 missions = 800 MB catalogue versus 2.4 TB images. History 10 Hz × 1500 s × 100 B = 1.5 MB/mission useful data, plus SQL overhead; refine sizes with actual records. No continuous storage of massive streams for compact archive.
+Estimate, not measurement: 400 frames × 6 MB = 2.4 GB JPEG per mission, at hypothetical 2 kB budget per indexed frame record = 0.8 MB catalogue. 1000 missions = 800 MB catalogue versus 2.4 TB images. Motion history 1 Hz × 1500 s of travel × 100 B = 0.15 MB/mission excluding events useful data, plus SQL overhead; refine sizes with actual records. No continuous storage of massive streams for compact archive.
 
 #### J.8.3. High-Speed Data Export
 
@@ -785,9 +787,11 @@ Purpose: change operational settings without recompilation, without weakening ha
 | Safety Policy | Watchdog, motion restrictions, dependencies, protection thresholds | Developer/authorized service; no protection bypass; verify changes on bench |
 | Operational Profile | Speed within permitted range, capture spacing, lighting, camera parameters | Operator within permitted limits and states |
 | Mission Profile | Object identity, capture plan, applied revisions | Robot Logic / operator before start, immutable snapshot for mission |
-| HUD Profile | Layout, widgets, themes, bindings | Operator/developer, registered Data/Command ID only |
+| HUD Profile | Layout, widgets, themes, bindings | Developer only, registered Data/Command ID only |
 | Resource / System | SRM, network, logging, export, storage policies | Authorized service; SRM changes only verified profiles |
 | Credentials | Passwords, keys, certificates | Separate protected store, not ordinary export JSON, not Git/SDH |
+
+HUD roles are Operator, Observer and Developer. Service denotes a maintenance function, not a fourth login role. Service privileges require explicit Developer authorization. No automatic HUD profile substitution on load failure. See [§20F](20F_HUD_Editor.md).
 
 Unified Configuration Manager proposed (logical module; separate process not mandatory) for revision and transaction management. Domain validators and application remain with owners. Normal change requests through SCH, configuration messages through CONFIG/YCL; Config Manager does not become second arbiter. SDH publishes requested/active revision, applied status and diagnostics, but does not store secrets. Hardware limits built into MCU/protection cannot be overridden by Pi config.
 
@@ -799,7 +803,8 @@ Use JSON for human-readable configurations, JSON Schema (draft 2020-12 candidate
 
 | Class | Examples | Condition |
 |---|---|---|
-| LIVE | Volume, HUD layout, permitted interface parameters | Safe application with ACK |
+| LIVE | Volume, permitted interface parameters | Safe application with ACK |
+| HUD Layout | Developer-only layout application | Confirmed standstill and IDLE or PAUSE, revision and compatibility checks |
 | IDLE_ONLY | Wheel profile, camera setup, spacing for new inspection | Stopped; check active mission and resource, SCH permits |
 | SERVICE_RESTART | Baud rate, network/service configuration | Controlled stop of dependent functions, renewed readiness/lease |
 | REBOOT / HARDWARE | Kernel overlay, pinmux, hardware revision | Service mode, backup, reboot/check |

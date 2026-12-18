@@ -17,7 +17,7 @@ A single page with Inspections, Completeness and Export tabs, shared Status Tray
 | Mission summary | Date, identifiers, status, expected/accepted/missing/rejected slots, local bytes, verified revision, identification photo count |
 | Photo list | Combined list of originals from all robot cameras and tablet; source/category, ID, filename, local state, quality, transfer state |
 | Frame details | Frame ID, point, timestamp, camera, distance/angle/reference/validity, exposure/light/config, file size/hash, path, receipt; do not invent tablet pose |
-| View photo | Opens HUD-04 with only × and zoom/pan gestures; closing returns to archive; no motion |
+| View photo | HUD-04 returns to Archive. In RUN retain tray and mission bar, clear MAN and allow supervised AUTO under §20B. Clean IDLE/PAUSE view with critical alerts |
 | Completeness | Open slots for the selected mission |
 | Export | Open export for the currently selected mission |
 

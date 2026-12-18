@@ -123,7 +123,7 @@ Color and label reflect actual states; loss of communication does not imply zero
 
 | Event | Response |
 |---|---|
-| First connection | Inspection Setup after authorized connection is established |
+| First connection | Open Inspection Setup for the controlling Operator after synchronization. No mission changes by Observer. |
 | Confirmation | Main HUD in IDLE; registered or test context |
 | Brief Wi-Fi interruption | Draft/active mission retained; stale data marked |
 | Reconnect | Obtain current context, restore screen; do not create a new mission |

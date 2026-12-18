@@ -105,15 +105,15 @@ flowchart TD
 
 | Event | Response |
 |---|---|
-| New terminal connection | Authentication and exclusive Control Lease request |
+| New terminal | First synchronized Operator gets the exclusive terminal lease. Later clients join as read-only Observer or explicitly authenticate as Developer. |
 | Release touch joystick | Zero motion command |
 | Browser close, minimize or freeze | Command and session freshness monitoring on Pi 5 |
-| Connection loss / lease expiration | Safe stop, block stale commands |
-| Connection recovery | Reauthentication, state synchronization, new control ownership |
+| Controller background, lock, loss or lease expiry | Stop, revoke stale commands, PAUSE active mission, otherwise retain IDLE. Confirm standstill and holding independently. |
+| Reconnection | Resync and check authority again. No automatic promotion of an Observer or resumption of motion. |
 | Resume movement | Only on a new valid command |
 | Terminal replacement | Without robot software changes, with reauthentication |
 
-Software watchdog and command freshness monitoring are performed on Pi 5. Do not rely on the browser managing to send a stop command before disconnection. STOP in Web HMI is not an independent hardware emergency system. Timeouts and autonomous return policy on connection loss are coordinated in the safety and robot logic sections.
+Software watchdog and command freshness monitoring are performed on Pi 5. Do not rely on the browser managing to send a stop command before disconnection. STOP in Web HMI is not an independent hardware emergency system. Loss of control never initiates automatic return. See [§20C](20C_Startup_Connection.md) for roles and takeover.
 
 ## 7. Kiosk Mode and compatibility
 

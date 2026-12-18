@@ -70,4 +70,4 @@ Foundation requires working desktop and iPad access, registry-driven JSON, autho
 
 ## A.09 · Review against earlier chapters
 
-Use A.03 for planned changes to §20B/21 navigation and §20/20D/20F viewer behavior. Use A.06 for §19.K/20E/20F roles, layout application and manual recovery. A.07 sets motion history to 1 Hz instead of the §19.J sizing example. Verify and reconcile both languages in the original chapters during integration. D02.B starts with HUD-00 → HUD-01 → HUD-02 and HUD-05, including entry, permissions, subscriptions, loss and recovery for each view.
+D02.A takes precedence over earlier HUD text and SVG examples. Design aligned in §§12, 19, 20, 20A–F and 21. Behavior and physical performance remain unverified. D02.B.01 covers visual standards and the design system, then B.02 covers the application shell. Review HUD-00, HUD-01, HUD-02 and HUD-05 for entry, permissions, subscriptions, loss and recovery.

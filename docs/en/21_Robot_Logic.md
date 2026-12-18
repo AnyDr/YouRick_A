@@ -146,12 +146,14 @@ On transfer failure, first recover the existing original from persistent spool, 
 | AUTO RUN + INSPECT | PAUSE autonomous motion and capture, confirmed standstill and explicit lease transfer to operator |
 | PAUSE + INSPECT | Keep pause; only newly authorized manual control |
 | HUD-03 CAPTURE | Confirm chassis/PTZ standstill, AF, full-resolution frame, durable commit; then HUD-04 |
-| HUD-04 | Motion/PTZ inhibited; × returns to HUD-03 or archive according to origin |
+| HUD-04 | No manual motion/PTZ. Supervised AUTO may continue from Archive in RUN per §20B. × returns to invoking view |
 | HUD-03 NAV CAM | HOME and minimum zoom via SCH, confirm result; remain in Detailed Inspection |
 | HUD-03 × | Request HOME/minimum zoom and return to Main HUD; program remains PAUSE or IDLE |
 | HUD-03 STOP | End program and stop motion; detailed manual control only with new permission |
 
 There is no direct switch of an active program MAN↔AUTO. Transition to detailed manual inspection does not change the locked program mode. To change mode, STOP, IDLE, select mode, new START with explicit selection of the same context for continuation. Old traction/PTZ setpoints are not transferred between views and owners. Do not authorize motion if pause, standstill, ownership transfer or required camera return is unconfirmed. RESUME is initiated only by an explicit action in Main HUD.
+
+INSPECT preserves the plan, pose, direction, last fully committed point and incomplete sets. On explicit RESUME continue in place if unchanged and verified. After displacement, localize and return to the next required point only on a verified route. Otherwise guide manual return only with valid position. Block continuation if position is unknown. Reconcile incomplete sets without skipping or overwriting originals.
 
 Detailed CAM05 frame: retain the actual UVC source (still if supported, otherwise frame from the maximum supported video mode), actual AF and metadata. Without confirmed registration, keep separate test material. Optical zoom; Pan/Tilt commands rate of angular change, release stops rotation, holding only within mechanically safe behavior. Do not disable holding if dangerous. On failure show reason, no false SAVED. Recapture from HUD-03 after leaving the clean Photo Viewer. Applied MID/FAR are identical in both HUD windows. Exact limits/sensitivity and verification of UVC capabilities are in 06/07/20.E.
 
@@ -171,7 +173,7 @@ The intended automation uses isolated Navigation (ROS 2, Livox, IMU, odometry) a
 
 Proposed policy 12.P5: on obstacle or narrowing, do not proceed blindly; stop and classify the reason. Do not treat mere disappearance of LiDAR data as a free passage. Progress and return are constrained by actual stopping distance and uncertainty, not just measured distance to the wall. Automatic return is not the default response to every failure. If return is not demonstrated, hold protective state and inform the operator; MAN for retrieval only with sufficient view, traction and other permissions. Do not provide autonomous obstacle detours into unknown areas without qualification. In a baseline return pass, do not create duplicate interval points; completion follows an explicit plan of existing slots. Forward/reverse strategy, rear-space verification, path reference and clearances TBD; front LiDAR alone does not confirm safe reverse motion.
 
-Proposed policy 12.P6: loss of operator connection/lease in AUTO triggers protective stop and PAUSE, not autonomous return or unattended continuation. Link recovery does not initiate motion; explicit RESUME and renewed position/path checks are required. Without verified navigation, AUTO remains unavailable. Targets of 25 min for a typical inspection, 85 m link range, accuracy of 1 m per 100 m (acceptable 2 m per 100 m) and AUX of at least 1 h are README targets, not measured safety thresholds or a promise of autonomous operation.
+D02.A.03 (12.P6): loss of operator connection/lease in AUTO triggers protective stop and PAUSE, not autonomous return or unattended continuation. Link recovery does not initiate motion; explicit RESUME and renewed position/path checks are required. Without verified navigation, AUTO remains unavailable. Targets of 25 min for a typical inspection, 85 m link range, accuracy of 1 m per 100 m (acceptable 2 m per 100 m) and AUX of at least 1 h are README targets, not measured safety thresholds or a promise of autonomous operation.
 
 ## 10. Manifest, completion and export
 
@@ -196,7 +198,7 @@ All related CAM01–CAM05 and TABLET files belong to one export; shared identifi
 |---|---|
 | E-STOP / NC open | P0 latched inhibit, traction STOP request, inhibit new captures and PTZ, protective indication/light when permitted; not poweroff |
 | Loss of Pi, CAN, Motion or uncontrolled motion | Inhibit normal motion, available local/lower-layer reaction; do not consider stop confirmed without feedback |
-| Loss of operator/lease/reconnect | End manual commands; AUTO — proposed protective pause 12.P6; do not replay old START/RESUME |
+| Loss of controller or lease | Stop, clear manual inputs, PAUSE active mission or retain IDLE. No replay on reconnect |
 | Loss of course video | VIDEO LOST/STALE, limit/inhibit motion without sufficient view; do not show frozen frame as live |
 | Invalid distance / pose / clearance | Pause dependent program; no blind return, manual mode only with permissions |
 | AF, lighting, camera, transfer failure | Bounded retry or spool recovery, then incomplete slot and pause per 12.P3 |
@@ -211,11 +213,13 @@ Do not develop additional hardware traction inhibit; E-STOP is one NC input on P
 
 Recovery: remove cause, obtain valid data, check readiness/configuration and explicitly authorize. Releasing E-STOP does not clear all inhibits. Old leases/setpoints are invalidated; automatic continuation after failure, reboot or link recovery is prohibited. Multiple failures combine their restrictions; acknowledging a notification does not remove a physical failure. Publish STALE/OFFLINE on loss of freshness, unsupported as N/A; source, time, units and validity are mandatory. Operator gets actual status, short reason and required actions; YAS/logging do not delay protection.
 
+Evacuation uses one explicit operator activation. Pause and checkpoint the mission, confirm stop, align course camera, set retrieval lighting and inhibit traction before wheel release. No second rope prompt. Independent retrieval remains required. Compliant hold, slope behavior and loss of power/CAN require protected bench verification.
+
 Normal shutdown only via HUD Shutdown Robot or the native Pi 5 power button. Both requests initiate 19.L: inhibit new operations, revoke motion, stop and check, complete/record pending writes, put peripherals in safe state, orderly shutdown of Pi Zero and Pi 5. HALTED does not mean AUX power removed; the operator manually removes power when needed. Do not design external POWER/J2, hardware Shutdown ACK, latching supply or automatic AUX removal. Hot swap with stable power is not shutdown. Warn of low energy reserve; normal shutdown is requested by the operator. Autonomous electrical protection is separate and does not wait for Linux. Do not consider link loss proof of completed shutdown.
 
 ## 12. Proposals for confirmation and open parameters
 
-The following are proposed concretizations of previously open rules. They do not change the hardware architecture, HUD or interfaces. Until confirmed by the owner, do not treat them as approved policy or implement hazardous motion on their basis.
+Approved P6 is excepted. The following are proposed concretizations of previously open rules. They do not change the hardware architecture, HUD or interfaces. Until confirmed by the owner, do not treat them as approved policy or implement hazardous motion on their basis.
 
 | ID | Proposed decision | Reason |
 |---|---|---|
@@ -224,7 +228,7 @@ The following are proposed concretizations of previously open rules. They do not
 | P3 | After bounded retries and transfer recovery, PAUSE with INCOMPLETE; continuation with a gap only by explicit decision and recording in Manifest | Preserve evidence of insufficient coverage |
 | P4 | Manual light holds selected zone/pair, adaptive control resumes explicitly; automation does not change CCT | Prevent competing setpoints and artifacts |
 | P5 | At boundary/narrowing AUTO stops and assesses return path; return only under verified conditions, no arbitrary detour; baseline return without duplicate points | Do not treat an unknown path as safe |
-| P6 | Link loss in AUTO means protective pause, not unattended AUTO/RETURN | Operator retains control of recovery |
+| P6 | Approved in D02.A.03, excluded from open proposals | Protective stop and PAUSE on controller loss. Verification pending |
 
 | Parameters TBD | How determined |
 |---|---|

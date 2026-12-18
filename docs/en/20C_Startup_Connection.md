@@ -22,6 +22,8 @@ Full-screen futuristic YORIK-A SVG splash screen: a stylized chassis, four wheel
 
 No motion controls. The splash screen does not replace authorization or display a green system readiness status from cache.
 
+Operator is the default. First use requires a password. Remember only a revocable Operator token for subsequent automatic sign-in. Observer and Developer can be explicitly selected at first sign-in or later. A previous Observer or Developer session grants no Operator rights. Developer requires its own password each session. Backend enforces roles.
+
 ## 20C.2. Offline startup
 
 Pi 5 serves the normal HUD files, but cannot deliver them when powered off. A local shell on the terminal is mandatory to display the splash screen before the network becomes available. Primary approach: PWA/service worker. During initial installation with the robot accessible, download and cache versioned HTML/CSS/JS, SVG and the offline app shell. On subsequent startup, the splash screen is available without a connection. Service workers require a trusted secure context (HTTPS for the robot address); do not disable certificate validation. Cache only static resources, not API commands, video, current telemetry, protected photos or secrets. Do not enqueue commands for offline execution/background sync. Update the shell as a complete version; do not mix incompatible JS/HTML. If downloading is interrupted, retain the previous working version and verify server compatibility before control. The OS or user may clear the cache, so offline boot is not unconditionally guaranteed.
@@ -42,11 +44,13 @@ Android fallback: a local startup/error HTML page in Fully Kiosk app-specific st
 | CONNECTING | Establishing connection | Network endpoint reachable; establishing secure session |
 | AUTHENTICATING | Authenticating operator | Verify permissions; authorize if needed |
 | INITIALIZING | Reading system status | Check version and obtain fresh snapshot/readiness |
-| CONNECTED | Connection established | Session valid and current state received; enter Inspection Setup on first connection |
+| CONNECTED | Connection established | Valid session and fresh state. First controlling Operator enters HUD-01. Enforce the assigned role before exposing actions. |
 | ERROR | Connection interrupted — retrying | Connection loss/error; safe retries and explicit error on prolonged failure |
 | INCOMPATIBLE | Software version mismatch | Incompatible versions; controls unavailable, update shell/server |
 
-A connected WebSocket does not imply readiness of all devices or permission to move. After reconnection, return to the previous screen context only after synchronization; do not repeat CAPTURE/START/RESUME or old nonzero commands. Confirm the lease and protective restrictions. On first connection show HUD-01; after restart, inspection continuation may be offered. With invalid state, no control function is enabled merely because the UI has loaded successfully. Restarting the app does not automatically enable traction. If the connection is lost while viewing a photo, controls remain blocked; returning to live preview requires a new valid session.
+A connected WebSocket does not imply readiness of all devices or permission to move. After reconnection, return to the previous screen context only after synchronization; do not repeat CAPTURE/START/RESUME or old nonzero commands. Confirm the lease and protective restrictions. On first Operator connection show HUD-01; after restart, inspection continuation may be offered. With invalid state, no control function is enabled merely because the UI has loaded successfully. Restarting the app does not automatically enable traction. If the connection is lost while viewing a photo, controls remain blocked; returning to live preview requires a new valid session.
+
+First synchronized Operator holds the terminal lease. If occupied, another Operator credential yields Observer only. Observer may navigate locally but cannot ACK events or change robot state. No automatic handover. Request Control requires explicit action and valid Operator authorization. Developer INHIBIT revokes authority, invalidates old commands and requests a protective stop. TAKE CONTROL requires confirmed standstill, readiness and a new lease. Notify clients and log both actions. Reconnect cannot clear an inhibit. Losing a viewing client alone does not interrupt the mission.
 
 ## 20C.4. Integration and references
 

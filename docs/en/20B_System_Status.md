@@ -18,17 +18,21 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 | System Status | Diagnostics, Overview by default |
 | Inspection Archive | Archive and export |
 | Settings | Settings |
-| HUD Editor | Visual editor |
+| HUD Editor | Developer only, confirmed standstill in IDLE or PAUSE |
 | Help | Simple local operator instructions; no separate application |
 | Back | Previous page/context; close top overlay before navigating |
 | Home | Directly to Main HUD |
 | Current menu item | Highlighted; does not change program mode |
-| Status Tray | Compact device windows according to chapter 20; navigate to corresponding tab via card/details; SYS opens Overview |
+| Status Tray | SYS opens active Events, device cards link to their tabs. System Status menu opens Overview |
 | Tabs | Change contents of one page, highlight active tab |
 
-HUD-00 opens on startup/recovery and is absent from the menu. HUD-03 opens via INSPECT, HUD-04 via CAPTURE or viewing a stored original from the archive; closing returns to the invoking view. Photo Viewer has no Status Tray, menu or Back/Home; only ×. Parameter popups are not separate pages. Do not use swipes across the working screen for navigation. Menu side, width, opacity, item order and appearance are configurable within permitted limits; access to Main HUD and critical functions is not hidden.
+HUD-00 opens on startup/recovery and is absent from the menu. HUD-03 opens via INSPECT, HUD-04 via CAPTURE or viewing a stored original from the archive; closing returns to the invoking view. Photo Viewer follows §20.F for tray visibility. Parameter popups are not separate pages. Do not use swipes across the working screen for navigation. Menu side, width, opacity, item order and appearance are configurable within permitted limits; access to Main HUD and critical functions is not hidden.
 
-Opening the menu terminates current manual gestures and does not transmit old nonzero commands. Transition to an auxiliary screen requires PAUSE of the active program and confirmed stopping; pending/error is displayed until confirmation, and motion controls do not remain active behind the panel. The editor is accessible only when the robot is stopped. Working overlays (lighting, PTZ, speed) retain the working mode context; covered controls do not accept touches. Returning, closing or reconnecting does not restart previous motion; a current lease, readiness check and new command/RESUME are required. On link loss or unconfirmed stopping, STATIONARY must not be reported. The video stream may be retained during a brief overlay; when leaving FPV, transmission/decoding may be paused as necessary. A separate independent traction protective stop remains a hardware issue of chapters 16/19.
+Menu and internal navigation clear manual gestures and neutralize MAN. No program STOP on navigation. Authorized AUTO continues on permitted auxiliary screens while supervision and operating conditions remain valid. Covered controls are inactive. Retain the view context without replaying setpoints. Pause unused client video without interrupting capture. Confirm discard or cancellation before leaving unfinished work, await the result and complete protected writes.
+
+Show Mission Control Bar below the tray on auxiliary screens during RUN/PAUSE only, except the clean viewer (§20.F). Shift content only while visible. Keep STOP accessible. Verify each page with forced display in Developer debug mode without granting command rights.
+
+Controller background, screen lock or control loss triggers robot-side stop with watchdog fallback. Active mission to PAUSE, otherwise IDLE. Confirm standstill and hold separately. Never infer standstill from missing data or resume on reconnect. Independent traction protection remains subject to §§16/19.
 
 ## 20B.2. Diagnostic shell
 
@@ -165,6 +169,8 @@ The quality percentage and color in Status Tray use one indicator from a confirm
 Application event log, not all Linux stdout. Filters: source/subsystem, severity, time interval, active/history/acknowledged, text/ID search. The event card expands; Copy/Export generates a filtered diagnostic file without secrets. Auto-refresh retains viewing position; active critical events are accessible from Overview.
 
 Fields: Event ID, source/device, timestamp, severity (NORMAL/NOTICE/WARNING/DEGRADED/CRITICAL where applicable), description, parameter/value/unit, threshold, functional impact, requested system reaction, confirmed result, active/resolved/acknowledged, occurrence count. Acknowledgement does not delete the record, resolve the fault or clear a latch. Absence of a protective action result is displayed as unknown/pending, not successful.
+
+Group repeats and known dependencies. Exclude critical and emergency events from bulk ACK. Observer is read-only. See §20 for indication.
 
 ## 20B.12. Common display and implementation rules
 

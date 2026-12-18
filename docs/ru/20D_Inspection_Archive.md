@@ -17,7 +17,7 @@
 | Mission summary | Дата, идентификаторы, статус, expected/accepted/missing/rejected slots, local bytes, verified revision, identification photo count |
 | Photo list | Общий список оригиналов всех robot cameras и планшета; source/category, ID, filename, local state, quality, transfer state |
 | Frame details | Frame ID, point, timestamp, camera, distance/angle/reference/validity, exposure/light/config, file size/hash, path, receipt; для планшета не выдумывать pose |
-| View photo | Открывает HUD-04 с единственным × и жестами zoom/pan, закрытие возвращает в архив; без движения |
+| View photo | HUD-04 возвращает в архив. В RUN сохранить трей и панель программы, обнулить MAN, разрешить контролируемый AUTO по §20B. В IDLE/PAUSE полноэкранный просмотр с критическими сообщениями |
 | Completeness | Переход к слотам выбранной миссии |
 | Export | Переход к экспорту текущей выбранной миссии |
 

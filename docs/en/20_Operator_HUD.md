@@ -33,7 +33,9 @@ Graphic elements are implemented as reusable React components: Indicator, Button
 
 Configurable properties: coordinates, size, layer, color, transparency, background, border, icon, label, units, font size, state display rules, allowed actions and data source. Settings are stored on Pi 5 and can be saved, copied, imported and exported. A reference profile is supplied with the application. Separate layouts are allowed for different terminal aspect ratios. Working controls must not shrink to a size unsuitable for finger operation.
 
-In Operation Mode, elements perform normal actions. In Edit Mode, layout and properties may be changed, while real control actions of editable elements are blocked; entering editing must not leave active motion or an autonomous program uncontrolled. Data binding uses SDH Data Registry, actions use SCH Command Registry and settings use Configuration Registry. Arbitrary scripts, direct hardware commands, bypassing protections and creating new algorithms in the editor are not envisaged. Critical messages and access to terminating the active program/protective state cannot be hidden or reassigned by arbitrary configuration. Editor details are described in HUD-08.
+Use registered screens and widgets with anchors. [D02.A](../../Build_Development/01_Operator_HUD/Overview.md) governs HUD behavior where earlier SVGs differ. Integration checks are pending.
+
+Only Developer may edit after confirmed standstill in IDLE or PAUSE (§20F). In Operation Mode, elements perform normal actions. In Edit Mode, layout and properties may be changed, while real control actions of editable elements are blocked; entering editing must not leave active motion or an autonomous program uncontrolled. Data binding uses SDH Data Registry, actions use SCH Command Registry and settings use Configuration Registry. Arbitrary scripts, direct hardware commands, bypassing protections and creating new algorithms in the editor are not envisaged. Critical messages and access to terminating the active program/protective state cannot be hidden or reassigned by arbitrary configuration. Editor details are described in HUD-08.
 
 Implementation: first a working HUD with standard components and JSON layout, then visual editing as needed. Do not develop a universal website builder, separate simulation environment or digital twin.
 
@@ -44,11 +46,11 @@ Implementation: first a working HUD with standard components and JSON layout, th
 | HUD-01 | Inspection Setup | Object registration; displayed before Main HUD on initial connection |
 | HUD-02 | Main HUD | Primary FPV screen; motion, inspection start, course camera and lighting |
 | HUD-03 | Detailed Inspection | Main HUD working mode with extended PTZ, zoom, lighting and capture |
-| HUD-04 | Photo Viewer | Full-screen original viewing with return to Detailed Inspection |
+| HUD-04 | Photo Viewer | Original image, return to invoking view (§20.F) |
 | HUD-05 | System Status | Subsystem diagnostics, access from status tray and menu |
 | HUD-06 | Inspection Archive | Archive, completeness, search, repeat capture, export |
 | HUD-07 | Settings | Robot and terminal settings; subsystem tabs |
-| HUD-08 | HUD Editor | Visual interface customization |
+| HUD-08 | HUD Editor (Developer) | Visual interface customization |
 
 Six standalone screens, one working mode and one viewing window. The specification of working views HUD-02, HUD-03 and HUD-04 follows below; other views describe navigation boundaries and are detailed separately. Help can be a simple local instruction. Camera, lighting, traction and communication settings do not require separate full-screen applications.
 
@@ -66,7 +68,7 @@ Landscape orientation. Mockup reference viewport is 800 × 600 logical units (4:
 
 | Area | Elements |
 |---|---|
-| Top status tray | Wi-Fi, DJI, A, B, SYS, CAM, MEM, Audio, Menu |
+| Top status tray | Wi-Fi, DJI, A, B, SYS, Current Activity, CAM, MEM, Audio, Menu |
 | Upper left below tray | LIGHT, MAN/AUTO, IDLE/RUN/PAUSE, START/STOP, PAUSE/RESUME |
 | Upper right | Brief object identification, collapsible Course PTZ Ball |
 | Center | Live video, thin axes and crosshair |
@@ -86,13 +88,13 @@ All indicators are based on actual SDH data and communication state, not local v
 | DJI Battery | Percentage inside battery outline, DJI label; traction battery | Charge, voltage, current, temperature and status when available from original system |
 | Battery A | Percentage inside outline, A label; Makita LXT slot A | Charge, voltage, current, temperature, presence, protection and diagnostic communication via YBMS |
 | Battery B | Same as A, independent slot B | Same as A |
-| SYS | Compact symbol containing OK/WARN/ERR/LOST, SYS beside it | Overall SSM, active causes, affected functions, navigate to System Status |
+| SYS / Current Activity | Persistent triangle and current activity whenever tray is visible | Open HUD-05 Events with causes and affected functions |
 | Camera | Recognizable camera outline with lens, availability counter, e.g. 5/5 | Camera list, active camera, AF/capture readiness, video stream state, available resolution/FPS/zoom |
 | MEM | OK inside symbol, MEM beside it; storage/save status | Free/total space, queue, last commit, write errors and pending export |
 | Audio | Speaker with 1–3 arcs according to volume; crossed out in Mute | Volume, Mute, YAS voice notification mode |
-| Menu | Three horizontal lines | Setup, System Status, Archive, Settings, HUD Editor, Help; normal Shutdown Robot with confirmation |
+| Menu | Three horizontal lines | Setup, System Status, Archive, Settings, HUD Editor (Developer), Help; normal Shutdown Robot with confirmation |
 
-Overall SYS displays global SSM status, not the state of a single device. Green (OK), yellow (WARN/degraded), red (ERR/critical), gray (LOST/UNKNOWN) are used; exact cause is visible on press. Orange is permitted for local Wi-Fi/battery scales but does not add a new global SSM level. A critical restriction or E-STOP must be accompanied by an explicit message, not merely a color change.
+SYS summarizes SSM. Green OK requires fresh valid data and no active faults. Yellow ! means warning or degradation, red ! critical, gray ? unknown. Never mask an active critical restriction. New alerts pulse gently, acknowledged alerts stay steady. Escalation restarts pulse and sound. Orange stays local to Wi-Fi/battery. Show critical restrictions and E-STOP explicitly even in full screen.
 
 Initial visual scale for Wi-Fi: green 80–100%, yellow 50–79%, orange 25–49%, red 0–24% while the link is still valid; gray for SIGNAL LOST or unavailable measurements. These are display thresholds, not motion permission thresholds. Conversion of measured RSSI/link quality to percentages and indicator availability are verified on hardware. Do not confuse link rate with actual throughput or quality percentage with delivery probability. Battery charge limits and protection thresholds come from YBMS/DJI and SSM, not HUD styling. If SOC is unavailable, show `—`, not a fictitious percentage. Battery absence differs from data loss.
 
@@ -127,7 +129,7 @@ On communication loss or stale values, do not leave a green icon and present las
 
 START refers to the inspection program, not robot power or initial permission for manual testing. In MAN, motion is commanded by the operator; photographs from the four fixed cameras are taken according to the inspection algorithm after stopping, with independent autofocus before each image. Interval, stop sequence, reverse and slip behavior, completion of current set and resumption are defined in Robot Logic. AUTO is not simulated if corresponding capabilities are not implemented/ready. Full inspection START requires registered object and readiness of necessary subsystems; manual testing with incomplete registration does not imply authorization for normal mission.
 
-STOP is available in both active states. There is no additional permanent software STOP button on Main HUD. Program STOP does not replace the physical E-STOP button connected to Pi. Both paths depend on the functioning traction control. On request to terminate motion, active manual commands are zeroed; a new manual request is possible only with valid lease and SCH permission. Exact PAUSE behavior in MAN (permission for manual motion after stop/pause of photography program) is defined by Robot Logic. Until policy is defined, safe behavior is zero motion command without automatic restoration of prior setpoint. In AUTO, pause stops autonomous progress; resumption requires explicit action and condition checks.
+STOP is available in both active states. There is no additional permanent software STOP button on Main HUD. Program STOP does not replace the physical E-STOP button connected to Pi. Both paths depend on the functioning traction control. On request to terminate motion, active manual commands are zeroed; a new manual request is possible only with valid lease and SCH permission. PAUSE stops AUTO progress and clears manual setpoints. HUD-03 allows fresh restricted manual commands after confirmed standstill. RESUME requires explicit action and renewed checks.
 
 Transitions follow confirmed state of the program owner. Pending response, the button shows waiting or blocks repeated sending; STOP is not blocked by pending ordinary commands. Error/timeout is displayed as indeterminate state with refresh via SDH, not fictitious RUN/IDLE. Failure, lease loss, stale video or protective restriction must not be masked by changing color to green. Automatic repetition of old START/RESUME command after reconnect is prohibited.
 
@@ -166,7 +168,7 @@ Each control is proportional, normalized range −100…+100%, neutral at center
 | Pointer move | Update normalized setpoint within permitted range |
 | Hold | Periodically transmit current setpoint only while gesture and lease are valid |
 | Pointer up / cancel / lost capture | Immediately zero corresponding axis and collapse element |
-| Focus loss / screen change / lock | End manual control gestures, request zero motion |
+| Gesture or focus loss / navigation | Clear manual inputs. For controller background or lock apply §20B protective stop |
 | Link loss / lease expiration | Server and execution watchdogs terminate expired setpoint independently of browser zero delivery |
 
 Concurrent permitted gestures combine into a latest-value vector of longitudinal, lateral and angular velocities. Releasing one element zeros its axis; it must not cancel other valid gestures without a protective reason. Actual coordinate transformation, overall velocity normalization, wheel limits, acceleration and angular velocity are handled on the motion side. With a non-Mecanum profile, Slide is hidden; backend/SCH and execution layer prohibit lateral motion regardless of element visibility. Sliders do not take over manual control during AUTO without explicit permission and control transfer according to Robot Logic.
@@ -242,7 +244,7 @@ PTZ / Search light is illumination for the rotating camera using fixed-CCT LED m
 
 | Trigger | View | Closing rule |
 |---|---|---|
-| Wi-Fi / Battery / SYS / CAM / MEM / Audio | Compact summary; navigate to corresponding System Status section | ×, return; do not retain stale data as current |
+| Wi-Fi / Battery / CAM / MEM / Audio | Compact summary; navigate to corresponding System Status section | ×, return; do not retain stale data as current |
 | LIGHT | Lighting Control | × / Close; light retains confirmed state |
 | Max Speed | Numeric picker | APPLY on confirmation; ×/Cancel without applying |
 | Reset | Zero reference confirmation | Confirm / Cancel; no incidental data deletion |
@@ -288,7 +290,7 @@ Related documents: [19 — Software Architecture](19_Software_Architecture.md), 
 
 | Element / icon | Function | Behavior and changes |
 |---|---|---|
-| Status Tray | Wi-Fi, DJI, A/B, SYS, cameras, MEM, Audio, menu | Inherits C.2 color, values and actions; does not obscure video beyond thin strip |
+| Status Tray | Wi-Fi, DJI, A/B, SYS, Current Activity, cameras, MEM, Audio, menu | Inherits C.2 color, values and actions; does not obscure video beyond thin strip |
 | LIGHT | General lighting | Opens same Light Control (C.8), including MID/FAR |
 | MAN/AUTO + IDLE/PAUSE | Inspection program mode and state | Actual indication only; primary program start and resume occur in Main HUD |
 | STOP | Terminate paused program | Available during active/paused program; disappears after confirmed termination; not physical E-STOP |
@@ -366,17 +368,17 @@ Entry/exit must not silently change Control Lease, continue automatic motion or 
 
 ![Photo Viewer](../assets/20_HUD_assets/20_10_Photo_Viewer.svg)
 
-**Fig. 20.10.** Clean full-screen image viewer. Sole visible HUD element is close cross at upper right. Mockup background is illustrative, not an actual inspection photograph.
+**Fig. 20.10.** IDLE/PAUSE without critical alerts. Illustrative image.
 
 | Element | Function and behavior |
 |---|---|
 | Image | View stored original using maximum display area; original aspect ratio without cropping, free margins if needed |
-| × | Close image and return to Detailed Inspection; translucent button at upper right |
+| × | Close and return to invoking view |
 | Image gestures | Pinch zoom and pan enlarged image; no permanent buttons, labels or frames; viewing zoom does not change file |
 
-Status Tray, crosshair, motion controls, PTZ, lighting, indicators, metadata, FIT/1:1/RETAKE buttons and other overlays are not displayed in normal Photo Viewer. Photograph occupies maximum area and is not obscured by diagnostic elements. Metadata is available outside this view (archive). Repeat capture occurs after closing via CAPTURE in HUD-03. By default, image is fitted to screen; original resolution is accessible on zoom; browser may scale display but does not resave original. Loading image must not block robot control and protective processes. On loading error, do not present incomplete frame as original; report error instead of image with option to close. In emergency state, SSM/SCH continues to act independently of hidden HUD; physical E-STOP remains available, audio and protective logic do not depend on page. Do not leave hidden controls active.
+From HUD-03 or archive in IDLE/PAUSE show the fitted image and × with zoom to original resolution and pan. Archive in RUN retains Status Tray and Mission Control Bar (§20B). No hidden input, motion or PTZ controls. Critical messages, audio, SSM/SCH and physical E-STOP remain available. Loading must not block protection. On failure show an error and ×, never a partial original. View metadata in Archive and retake via HUD-03. Zoom and close leave the NVMe original intact.
 
-After closing, return to HUD-03 live video, previous camera orientation and applied lighting; program remains paused. Motion is possible only on new permitted command after restoring current video and checking state. Original on NVMe is not deleted when viewer closes. On reconnect, do not repeat CAPTURE or resume motion automatically.
+Return to Archive or restore HUD-03 live video, orientation and applied lighting. The viewer never issues PAUSE or RESUME on navigation. HUD-03 retains PAUSE or IDLE. Require fresh video and a new authorized gesture before manual motion. Never replay CAPTURE or motion on reconnect.
 
 ### F.1. Practical HUD-03 / HUD-04 implementation parameters
 
