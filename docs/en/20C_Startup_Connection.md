@@ -26,6 +26,8 @@ Register robots by Manual Entry only. Reconnect to the last selected profile wit
 
 ## 20C.2. Offline startup
 
+[B.03.09](../../Build_Development/01_Operator_HUD/StartupConnection.md) defines terminal requirements and G1–G3 acceptance. Offer compatible updates from Pi 5 for operator approval. Defer activation during inspection. Verify offline launch from the installed application.
+
 Pi 5 serves the normal HUD files, but cannot deliver them when powered off. A local shell on the terminal is mandatory to display the splash screen before the network becomes available. Primary approach: PWA/service worker. During initial installation with the robot accessible, download and cache versioned HTML/CSS/JS, SVG and the offline app shell. On subsequent startup, the splash screen is available without a connection. Service workers require a trusted secure context (HTTPS for the robot address); do not disable certificate validation. Cache only static resources, not API commands, video, current telemetry, protected photos or secrets. Do not enqueue commands for offline execution/background sync. Update the shell as a complete version; do not mix incompatible JS/HTML. If downloading is interrupted, retain the previous working version and verify server compatibility before control. The OS or user may clear the cache, so offline boot is not unconditionally guaranteed.
 
 | Terminal | Implementation |

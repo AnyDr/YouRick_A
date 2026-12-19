@@ -2,7 +2,7 @@
 
 [Русский](StartupConnection.ru.md) · [Application Shell](ApplicationShell.md) · [§20C](../../docs/en/20C_Startup_Connection.md) · [Progress](Developing.md)
 
-19 Dec 2026 · 01–08 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
+19 Dec 2026 · 01–09 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
 
 ## 01 · Layout and identity
 
@@ -137,3 +137,21 @@ HUD-00 area D shows the cause, next action, retry timing when applicable and ava
 - Recheck identity, session, permissions and Boot ID. Refresh snapshot, reconcile pending operations by ID, verify lease, subscriptions, video and restrictions. After backend restart reauthenticate and resync. New boot invalidates authority. Restore only permitted context. Never replay commands or auto-resume.
 
 Details · Error code, robot ID, HUD and Backend versions, failed stage, retry count, elapsed time, last successful connection and timestamp where available. Copy Diagnostics where supported using a sanitized report without identifiers tied to people, credentials, tokens or secrets.
+
+## 09 · Offline startup, dedicated terminal and acceptance
+
+Provision once per terminal with the robot reachable. Join its Wi-Fi, open the trusted HTTPS address, load the HUD, register manually, save the complete local shell, verify offline launch and add the launcher where supported. Verify the installed launch context on each platform.
+
+Cache versioned HTML, CSS, JS, fonts, icons, artwork, animations and messages. Keep local profiles, selection and preferences separately from protected credentials. Offline access includes HUD-00, profile management, connection settings, local diagnostics and HUD version. Never cache telemetry, hardware state, video, inspection photos, commands, deferred actions or control authority for offline use.
+
+Pi 5 supplies updates. Start normally on matching versions. Offer compatible updates explicitly. Require correction of the incompatible side before entry. Defer updates during inspection. Activate only a complete validated version. Retain the previous working version after interruption or corruption. Recover by reloading the shell, restoring the last available working version, then reinstalling from Pi if needed. Cleared storage can prevent offline PWA launch.
+
+Use one Web HUD. Target iPad mini 5 PWA and fullscreen, optional Guided Access. Desktop offline and fullscreen where supported. Dedicated Android requires offline launch, launch on boot, fullscreen kiosk, protected exit, landscape lock, no operational sleep, OS Wi-Fi reconnect and crash recovery without Internet. Retain the independent local fallback per §20C. Fully Kiosk Browser remains a candidate. No separate native HUD planned.
+
+| Run | Acceptance within existing grouped checks |
+|---|---|
+| G1 | Start in either order and offline with a valid shell. Verify initial and remembered login, explicit robot selection, identity mismatch, link recovery, Backend and Pi restarts, synchronization, invalid layout, compatibility and interrupted updates. No false readiness, silent target switch or loss of the working version. |
+| G2 | Check roles, drawer, denied actions, three Observers, fourth refusal and separate Developer access. Preserve context through loss without command replay. |
+| G3 | Exercise prolonged waiting, reconnect cycles, animation and static fallback, five sessions and recovery after extended loss. Measure memory, CPU and traffic. No unbounded growth. |
+
+Apply the same checks to the dedicated terminal when available, including kiosk and boot recovery. All checks NOT TESTED. Physical protection requires separate evidence.
