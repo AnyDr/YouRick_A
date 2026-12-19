@@ -10,7 +10,9 @@
 
 **HUD-02** — [Distance widget](InspectionSetup.md#hud-02-handoff) · Blade Station and Start Offset in one expandable control per §20.C.6. Travelled Distance optional if space permits.
 
-**Next** — D02.B.05 — [HUD-02 Main HUD](../../docs/en/20_Operator_HUD.md), starting with layout per B.01.08. D02.C defines implementation contracts before D02.D coding.
+**HUD-02 Main HUD** — [English](MainHUD.md) · [Русский](MainHUD.ru.md) · [§20](../../docs/en/20_Operator_HUD.md). B.05.01 in progress. Motion Joystick + Slide approved.
+
+**Next** — Review joystick placement and active area. Tune Drive and Turn independently in B.05.07 and verify under G2/G3. D02.C defines implementation contracts before D02.D coding.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../docs/en/18_System_Integration.md).
 

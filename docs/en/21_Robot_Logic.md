@@ -86,7 +86,7 @@ Before START, confirm the installed Wheel Profile, origin at the entrance, longi
 
 | Parameter | Logic |
 |---|---|
-| Drive / Turn / Slide | Normalized command from −100 to +100%; gesture starts at neutral, release zeros the corresponding axis |
+| Drive / Turn / Slide | −100 to +100%, neutral on touch. Releasing Motion Joystick zeros Drive and Turn together. Releasing Slide zeros Slide only. |
 | Speed | Longitudinal target v_x_target = u × V_max, where u is from −1 to +1; limits in m/s, angular velocity, acceleration and combined vector apply |
 | Wheel Profile | DJI Mecanum, goBILDA GripForce Mecanum, Gecko, All-Terrain; separate calibration for each set |
 | Kinematics | Mecanum: vx, vy, omega; Skid Steering: vx, omega, vy prohibited in SCH and executor |

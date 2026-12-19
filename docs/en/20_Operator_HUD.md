@@ -70,10 +70,10 @@ Landscape orientation. Mockup reference viewport is 800 × 600 logical units (4:
 |---|---|
 | Top status tray | Wi-Fi, DJI, A, B, SYS, Current Activity, CAM, MEM, Audio, Menu |
 | Upper left below tray | LIGHT, MAN/AUTO, IDLE/RUN/PAUSE, START/STOP, PAUSE/RESUME |
-| Upper right | Brief object identification, collapsible Course PTZ Ball |
+| Upper right | Brief object identification |
 | Center | Live video, thin axes and crosshair |
-| Lower left | Two horizontal sliders Turn and Slide stacked vertically |
-| Lower right | Vertical Drive; INSPECT immediately to its left near the bottom |
+| Left | Motion Joystick (Drive + Turn) and separate horizontal Slide for Mecanum |
+| Right | INSPECT and lower-right PTZ joystick |
 | Bottom center | Distance, Max Speed, Actual Speed |
 
 Status tray in the mockup is 25 of 600 units high, approximately 4.2% of screen. Outside the tray, transparent/translucent borders and backgrounds, without a permanent wide sidebar or massive bottom strip. Large elements are motion controls and clearly readable distance; other buttons and labels are compact. A visually small icon may have a larger invisible touch area. Contrast over video is provided by a soft shadow/backing as needed. Mockup dimensions and specific shades are not rigid physical parameters.
@@ -140,7 +140,7 @@ Transitions follow confirmed state of the program owner. Pending response, the b
 | Live video | IADIY PTZ camera stream in course mode. Retains maximum useful area; not transferred via SDH/JSON |
 | Crosshair | Thin translucent vertical/horizontal axes and central crosshair; visibility and appearance configurable |
 | Object ID | Brief site/turbine/blade/chamber; if unregistered, explicit brief indication without fictitious data |
-| INSPECT | Camera icon and INSPECT label, enter Detailed Inspection; located left of lower Drive section |
+| INSPECT | Camera icon and INSPECT label, enter Detailed Inspection |
 
 Course and detailed functions use the same PTZ camera. A separate NAV CAM button on Main HUD is not needed. Return to course mode occurs within Detailed Inspection; HOME in Course PTZ restores initial orientation without switching physical device. On entering Detailed Inspection, permitted motion is restricted to low speed if allowed by current mode and protections; old control gesture is not carried to new screen. Transition must not silently change Control Lease ownership between operator and automation. Entering from active MAN or AUTO pauses the program with confirmed stopping of autonomous motion and transfer of permitted manual control according to 20.E. On exit, the program remains paused.
 
@@ -152,26 +152,26 @@ On video stream freeze/loss, display explicit VIDEO LOST/STALE with invalid-fram
 
 ![Motion Slider — compact / precision](../assets/20_HUD_assets/20_07_Motion_Slider.svg)
 
-**Fig. 20.4.** Compact slider and expanded working range on touch.
+**Fig. 20.4.** Compact slider and expanded working range on touch. Only Slide retains a slider for HUD-02 motion.
 
 | Element | Geometry | Control |
 |---|---|---|
-| Turn | Horizontal, lower left above Slide, label inside | Rotation about vertical axis, negative/positive direction |
-| Slide | Horizontal, lower left below Turn, label inside | Lateral motion left/right (Mecanum) |
-| Drive | Vertical, lower right, Fwd/Rev inside | Longitudinal forward/reverse motion |
+| Turn | Left Motion Joystick, horizontal axis | Yaw |
+| Slide | Independent horizontal slider on the left | Lateral motion (Mecanum) |
+| Drive | Vertical axis of the same Motion Joystick | Forward and reverse |
 
 Each control is proportional, normalized range −100…+100%, neutral at center. An inactive element is compact. On direct touch, the slider expands, increasing effective finger travel and decreasing sensitivity per unit of travel. A nonlinear response near center is allowed after practical tuning; full travel retains the full requested range. Touch, animation, expansion and geometry changes must not cause command jumps or unintended motion: start at neutral, reference the gesture origin, do not interpret an accidental edge touch as full travel. Use browser pointer capture if necessary; verify support and touch behavior on target terminals.
 
 | Event | Response |
 |---|---|
-| Pointer down | Activate gesture, expand element, do not automatically generate nonzero command |
+| Pointer down | Begin at neutral without a nonzero command |
 | Pointer move | Update normalized setpoint within permitted range |
 | Hold | Periodically transmit current setpoint only while gesture and lease are valid |
-| Pointer up / cancel / lost capture | Immediately zero corresponding axis and collapse element |
+| Pointer up / cancel / lost capture | Immediately zero both Motion Joystick axes or just Slide for its own gesture |
 | Gesture or focus loss / navigation | Clear manual inputs. For controller background or lock apply §20B protective stop |
 | Link loss / lease expiration | Server and execution watchdogs terminate expired setpoint independently of browser zero delivery |
 
-Concurrent permitted gestures combine into a latest-value vector of longitudinal, lateral and angular velocities. Releasing one element zeros its axis; it must not cancel other valid gestures without a protective reason. Actual coordinate transformation, overall velocity normalization, wheel limits, acceleration and angular velocity are handled on the motion side. With a non-Mecanum profile, Slide is hidden; backend/SCH and execution layer prohibit lateral motion regardless of element visibility. Sliders do not take over manual control during AUTO without explicit permission and control transfer according to Robot Logic.
+Concurrent permitted gestures combine into a latest-value vector of longitudinal, lateral and angular velocities. Releasing one element zeros all axes owned by that gesture; it must not cancel other valid gestures without a protective reason. Actual coordinate transformation, overall velocity normalization, wheel limits, acceleration and angular velocity are handled on the motion side. With a non-Mecanum profile, Slide is hidden; backend/SCH and execution layer prohibit lateral motion regardless of element visibility. Motion controls do not take over manual control during AUTO without explicit permission and control transfer according to Robot Logic.
 
 Expanded elements must not obscure STOP of an active program or cause accidental control of an adjacent axis. Opening a modal settings window terminates active motion gestures; PTZ Correction is a nonmodal working overlay designed for concurrent permitted course and camera control. Browser events do not replace watchdogs on Pi and execution layer. Motion commands do not accumulate in FIFO; they have seq/TTL and current session/lease according to chapter 19.
 
@@ -203,7 +203,7 @@ Blade Station = Start Offset + signed longitudinal displacement from the start. 
 
 | Element | Function and states |
 |---|---|
-| PTZ Ball | Small translucent ball at upper right below status tray; press expands XY joystick |
+| PTZ Ball | Small translucent ball at lower right; press expands XY joystick |
 | Joystick X | Proportional horizontal Pan correction speed |
 | Joystick Y | Proportional vertical Tilt correction speed |
 | Neutral | Release terminates rotation on both axes; graphical lever returns to center, camera retains achieved angles |
@@ -271,7 +271,7 @@ After connecting, obtain fresh snapshot and capability profile. SDH validity and
 
 ## 20.D — Implementation and practical parameters
 
-Main HUD, Detailed Inspection and Photo Viewer are created within `web/` of the existing repository. Reusable components StatusTray, ModeControls, VideoSurface, MotionSlider, PTZJoystick, DistanceSpeed, LightPopup, SpeedPicker and a simple navigation container are sufficient. Names illustrate responsibility separation, not a requirement for a separate process, package or extra library for each component. Permission and mission logic remain in chapter 19 and Robot Logic.
+Main HUD, Detailed Inspection and Photo Viewer are created within `web/` of the existing repository. Reusable components StatusTray, ModeControls, VideoSurface, MotionJoystick, SlideSlider, PTZJoystick, DistanceSpeed, LightPopup, SpeedPicker and a simple navigation container are sufficient. Names illustrate responsibility separation, not a requirement for a separate process, package or extra library for each component. Permission and mission logic remain in chapter 19 and Robot Logic.
 
 SVG mockups are editable vector sources in `../assets/20_HUD_assets/` alongside the document, with ordinary relative Markdown links for GitHub. Reference viewport 800 × 600; background, colors and readings are illustrative. In the working application, elements are implemented as HTML/CSS/SVG components, not one monolithic SVG over video. In particular touch input, actual picker, pointer capture and bindings are implemented in React; vector mockups are static.
 
