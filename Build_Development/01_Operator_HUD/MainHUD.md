@@ -20,7 +20,7 @@ Both joysticks show a translucent white ball and thin X/Y arrows at rest. Touch 
 
 ### 1 · MAN / AUTO — approved
 
-Use a segmented control. Show the confirmed mode in blue with white text, available alternative in translucent fill with white text, locked alternative in grey with a padlock. One tap requests a change without a dialog. Use the Design System pending outline and rejection feedback with a reason. Keep the confirmed selection until the robot confirms the change.
+Use a segmented control. Show the confirmed mode in blue with white text, available alternative in translucent fill with white text, locked alternative in grey with a padlock. Hold to request a change without a dialog. Use the Design System pending outline and rejection feedback with a reason. Keep the confirmed selection until the robot confirms the change.
 
 A new Mission defaults to MAN. Continue Existing restores the mission's mode. Reconnect restores the robot's confirmed mode without replaying motion. Require Operator authority, control link, IDLE and confirmed standstill. Lock selection in RUN, PAUSE and Detailed Inspection. Observer is read-only. To change an active program's mode, STOP, confirm IDLE and standstill, select a mode, then START explicitly. Select the same mission context to continue it.
 
@@ -45,6 +45,14 @@ Fixed button positions. IDLE shows green START alone. RUN shows red STOP and yel
 - During an automatic series, operator PAUSE finishes only the current station under §21 Complete Current Station conditions. Show PAUSING until confirmed. STOP overrides this at any time and prevents further exposures. Preserve acquired material and flag gaps. Motion protection never waits for writes.
 - RESUME continues the same program after rechecking hardware, localization, course camera, incomplete points, SSM and control link. Require a fresh gesture in MAN or renewed automation permission in AUTO.
 - STOP immediately requests a motion stop and ends the program. Show IDLE after confirmation. Mode changes require confirmed standstill. The Mission stays open. Finish is separate.
+
+### 4 · Availability and touch safeguards
+
+All Mission Control Bar commands, including MAN/AUTO, PAUSE and program STOP, require a deliberate hold without a dialog. Only a fresh contact starting inside an enabled button can arm it. Show perimeter progress immediately. Cancel on early release, exit, lost touch, loss of authority or a change of action. Sliding into a button never arms it. At threshold, recheck eligibility and dispatch once. Require a new contact for any further action. Show pending feedback separately from hold progress.
+
+Hide inapplicable actions. Explain temporarily blocked actions on tap without dispatch. Hide controls for Observer. Developer access alone grants no control. Prevent duplicates until reconciliation. Guard newly substituted START and RESUME against repeat taps (initial 500 ms for tuning). No such guard on STOP or PAUSE. Keep applicable STOP accessible over dialogs and dispatch it with priority as soon as the hold qualifies.
+
+Only operator input on this bar changes. No delay on joystick release, protective stops, watchdogs or E-STOP. Hold times remain open. In grouped checks include swipes, rapid button changes, gloves and interruptions. Measure activation delay and additional travel before accepting settings.
 
 ## 07 · Tuning and verification pending
 

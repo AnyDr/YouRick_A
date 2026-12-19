@@ -121,6 +121,8 @@ On communication loss or stale values, do not leave a green icon and present las
 | PAUSE (RUN) | Request program pause; after confirmation — RESUME. Finish an existing series only under §21 Complete Current Station conditions. STOP overrides completion |
 | RESUME (PAUSE) | Continue same program after permission checks, without creating new mission |
 
+Hold any Mission Control Bar command within its original target until the progress outline completes. Program STOP has no additional delay after activation. Protective actions remain independent of this gesture.
+
 | Current state | Mode selector | Primary button | Secondary button |
 |---|---|---|---|
 | IDLE | Operator with control link and confirmed standstill on Main HUD | START subject to admission | Hidden |

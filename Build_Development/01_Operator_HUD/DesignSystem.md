@@ -12,7 +12,7 @@ Hybrid Layout uses an 800 × 600 reference, anchors and viewport profiles. Lands
 
 Separate visual bounds, touch bounds and separation. Minimum hit areas in CSS px are 48 × 48 for ordinary controls, menu, close and tray targets, 56 × 56 for START/PAUSE/RESUME, 64 × 56 for STOP, 64 × 64 for CAPTURE. Slider grip width 48, PTZ diameter 120–160. Gaps 6 within groups, 12 between groups, 16 for conflicts and STOP neighbors. No overlapping active targets.
 
-Discrete actions require press and release inside the same target. Leaving removes pressed feedback. STOP acts on down, never queued behind ordinary work. Prevent duplicate requests until reconciliation and duplicate navigation during transition. Latest valid parameter wins. Independent pointer capture allows concurrent motion and PTZ. Start neutral, move to command, zero the affected channel on release, cancel or capture loss.
+Discrete actions require press and release inside the same target. Leaving removes pressed feedback. Exception: [Mission Control Bar](MainHUD.md) commands fire once at the hold threshold while still inside the original target. Program STOP then bypasses ordinary work. Protective stops have no gesture delay. Prevent duplicate requests until reconciliation and duplicate navigation during transition. Latest valid parameter wins. Independent pointer capture allows concurrent motion and PTZ. Start neutral, move to command, zero the affected channel on release, cancel or capture loss.
 
 ## 03 · Colour
 
