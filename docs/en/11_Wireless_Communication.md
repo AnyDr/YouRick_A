@@ -52,6 +52,10 @@ Plan A and Plan B are alternative access point configurations. Changing the radi
 
 The operator network is separated from dedicated LiDAR Ethernet and the two camera node USB Ethernet links. Do not combine these interfaces in a common network bridge or provide the terminal with direct access to internal devices. Subnets must not overlap. See [Communication Buses](04_Communication_Buses.md), [LiDAR](09_LiDAR.md) and [Inspection Cameras](05_Inspection_Cameras.md).
 
+### Server synchronization · design candidate
+
+For [§19.J.8.4](19_Software_Architecture.md), keep the working AP on its configured radio. If ALFA operates as AP, evaluate onboard Wi-Fi as the station (STA) on the base network. If onboard Wi-Fi is the AP, evaluate a separate USB station or use service Ethernet. No mandatory adapter change. Single-radio AP+STA is experimental only. Check valid interface combinations with `iw list` on the target OS and verify shared-channel constraints and HUD continuity during association and reconnect. Do not bridge networks or expose HUD/control services on the uplink.
+
 ### Preliminary WLAN configuration
 
 | Parameter | Configuration |

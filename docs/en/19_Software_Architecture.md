@@ -760,6 +760,14 @@ Candidate transport for Linux/server: rsync over SSH with partial/resume, or agr
 
 Example 2.4 GB / 5 MB/s = 480 s (8 min), /15 MB/s = 160 s, /80 MB/s = 30 s. 1 GbE = 125 MB/s theoretical line rate, not guaranteed file speed; verify end-to-end transfer with hashes, encryption, server disk and concurrent workloads. Numbers hypothetical. Monitor transfer rate, bytes/files verified, ETA, failures and receiver identity via SDH. Integration checks: repeat capture, manifest freshness and completeness; archive after original deletion, search and recovery; wired speed, network isolation, transfer interruption and USB/ALFA influence on control. Open: exact export interface/adapter, external server workflow, physical service port, network plan and receipt semantics.
 
+#### J.8.4. Direct server synchronization
+
+19 Dec 2026 · Requested workflow, transport and radio configuration pending validation. Once the robot returns to stable coverage of a configured Wi-Fi network with internet access, an authorized Operator selects **Sync to Server** in [Archive → Export](20D_Inspection_Archive.md). Coverage alone never starts a transfer. After motion and capture finish, Pi 5 connects to the configured destination and uploads the complete inspection package directly from NVMe. Support all pending inspections and show the scope, size and receiver before starting. The tablet sends the request and monitors progress only. No background Mission Mirror or tablet relay.
+
+Reuse J.8.3 Export Service, including the service USB3→GbE link at base. Check server reachability and identity separately from Wi-Fi signal. Resume missing objects by ID and hash after interruption. Show sent versus verified totals and failures per inspection. Only the server’s durable receipt for the complete current manifest revision qualifies as VERIFIED. Retain originals until separate authorized deletion. Keep job state on Pi across HUD reconnects.
+
+Preserve the operator AP and network isolation per [§11](11_Wireless_Communication.md). Candidate Wi-Fi path uses a separate station interface on a second radio. Verify coexistence, loss of uplink, resume, receipt and HUD responsiveness in the existing export integration run. No automatic radio role changes.
+
 ### J.9. Readable image naming and USB expansion
 
 #### J.9.1. Image Filename Convention

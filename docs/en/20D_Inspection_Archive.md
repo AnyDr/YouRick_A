@@ -38,6 +38,7 @@ Completeness is calculated from expected Capture Point × Camera slots, not the 
 | Selection | Select mission/object; show size, contents, manifest revision and receiver identity |
 | Destination | Plan A USB3→GbE, Plan B external USB3 SSD, Wi-Fi fallback according to 19.J; check receiver identity/free space, availability and permissions |
 | Export / Upload new | Start authorized transfer of only missing/new materials of current revision; retry as required without duplication |
+| Sync to Server (planned) | Authorized Operator starts direct Pi → server sync for all pending inspections or selected packages. Show network, receiver, progress, resume and verified receipt per [§19.J.8.4](19_Software_Architecture.md) |
 | Progress | Bytes/files sent vs verified, MB/s, ETA if measurable, status pending/transferring/verifying/verified/error |
 | Cancel / pause | Request transfer termination, retain resume state if supported by transport |
 | Retry / resume | Resume using IDs/hashes, without restarting motion |

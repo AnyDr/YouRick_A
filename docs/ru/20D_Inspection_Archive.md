@@ -38,6 +38,7 @@
 | Selection | Выбор миссии/объекта; показ объёма, состава, manifest revision, идентификатора получателя |
 | Destination | Plan A USB3→GbE, Plan B external USB3 SSD, Wi-Fi fallback согласно 19.J; проверка receiver identity/free space, доступности и полномочий |
 | Export / Upload new | Запуск авторизованной передачи только недостающих/новых материалов текущей ревизии; повторная передача по необходимости без дублирования |
+| Sync to Server (планируется) | Уполномоченный Operator запускает прямую синхронизацию Pi → сервер для всех ожидающих инспекций или выбранных комплектов. Показать сеть, получателя, ход передачи, докачку и подтверждение по [§19.J.8.4](19_Software_Architecture.md) |
 | Progress | Bytes/files sent vs verified, MB/s, ETA if measurable, status pending/transferring/verifying/verified/error |
 | Cancel / pause | Запрос прекращения передачи, сохранение resume state при поддержке транспорта |
 | Retry / resume | Возобновление по IDs/hashes, без повторного запуска движения |
