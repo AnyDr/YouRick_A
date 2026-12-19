@@ -47,7 +47,8 @@ Android fallback: a local startup/error HTML page in Fully Kiosk app-specific st
 | CHECKING | Checking compatibility | Versions, schemas, capabilities and layout |
 | SYNCHRONIZING | Synchronizing systems | Boot ID, fresh snapshot, safety, role, lease status and mandatory subscriptions. Do not wait for all hardware. |
 | CONNECTED | Connection established | Valid session and fresh state. First controlling Operator enters HUD-01. Enforce the assigned role before exposing actions. |
-| ERROR | Connection interrupted — retrying | Connection loss/error; safe retries and explicit error on prolonged failure |
+| ERROR | Connection failed | Show cause and permitted recovery actions per B.03.08. |
+| RECOVERING | Restoring connection | Keep the working view during retries. On confirmed loss prompt the operator to move closer or restore line of sight. No delay to protection. |
 | INCOMPATIBLE | Software version mismatch | Incompatible versions; controls unavailable, update shell/server |
 
 A connected WebSocket does not imply readiness of all devices or permission to move. After reconnection, return to the previous screen context only after synchronization; do not repeat CAPTURE/START/RESUME or old nonzero commands. Confirm the lease and protective restrictions. On first Operator connection show HUD-01; after restart, inspection continuation may be offered. With invalid state, no control function is enabled merely because the UI has loaded successfully. Restarting the app does not automatically enable traction. If the connection is lost while viewing a photo, controls remain blocked; returning to live preview requires a new valid session.

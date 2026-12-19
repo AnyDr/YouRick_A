@@ -2,7 +2,7 @@
 
 [Русский](StartupConnection.ru.md) · [Application Shell](ApplicationShell.md) · [§20C](../../docs/en/20C_Startup_Connection.md) · [Progress](Developing.md)
 
-19 Dec 2026 · 01–07 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
+19 Dec 2026 · 01–08 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
 
 ## 01 · Layout and identity
 
@@ -112,3 +112,28 @@ Show confirmed states as received. Do not wait for CAM01–05, lighting, LiDAR, 
 First controlling Operator → HUD-01. Observer → read-only HUD-02. Developer elevation from Observer preserves the view. After resync restore only a permitted context. Offer explicit recovery for unfinished inspections. Never resume motion or inspection automatically. Invalid layout → independent recovery screen.
 
 Initial G1 timing targets from connection establishment, excluding the wait for the robot. Show normal progress for 3 s, identify the pending component from 3 s, warn from 10 s and report synchronization failure at 30 s. Apply B.02.09 to read-only initialization retries. NOT TESTED.
+
+## 08 · Errors and recovery
+
+HUD-00 area D shows the cause, next action, retry timing when applicable and available controls. Keep technical information in Details.
+
+| Failure | Response |
+|---|---|
+| Connection | Retry automatically per 04. Keep only one attempt active. |
+| Authentication | Request fresh credentials for an invalid token or incorrect password. |
+| Compatibility | Explain required update and block incompatible entry. |
+| Synchronization | Retry read-only initialization once automatically, then offer Retry. |
+| Configuration | Use independent Developer recovery for invalid layout. |
+| Local application | Reload local resources or restart the shell if needed. |
+| Capacity | Apply 05 without evicting clients. |
+| Identity | Show expected and detected IDs. Block entry and credential submission to a different robot. Offer Retry, Select Robot and Connection Settings. Never rebind automatically. |
+| Security | Block connection until trust is restored. No certificate bypass. |
+
+**Hybrid recovery during operation**
+
+- Degraded or intermittent link · Keep the active view. Use existing link icon, events and video adaptation. Use §11 link assessment. Weak RSSI or a single video interruption alone does not establish total link loss.
+- Confirmed link loss · Use existing alerts and an overlay on the current view. “Connection lost. Move closer or restore line of sight. Reconnecting…” Show elapsed outage, preserve critical alerts and last position, mark retained video FROZEN and old readings STALE. Allow time to improve the link while retrying automatically. No forced dismissal, countdown to HUD-00 or repeated alert on each retry. Enter HUD-00 only for full shell recovery or explicit user choice.
+- Protection runs independently per B.02.08. Controller loss immediately inhibits motion on detection. Keep command expiry and watchdogs active. Show UNKNOWN and STOP UNCONFIRMED until verified. Preserve Complete Current Station limits. Observer loss alone has no mission effect.
+- Recheck identity, session, permissions and Boot ID. Refresh snapshot, reconcile pending operations by ID, verify lease, subscriptions, video and restrictions. After backend restart reauthenticate and resync. New boot invalidates authority. Restore only permitted context. Never replay commands or auto-resume.
+
+Details · Error code, robot ID, HUD and Backend versions, failed stage, retry count, elapsed time, last successful connection and timestamp where available. Copy Diagnostics where supported using a sanitized report without identifiers tied to people, credentials, tokens or secrets.
