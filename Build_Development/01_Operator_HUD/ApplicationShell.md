@@ -2,7 +2,7 @@
 
 [Русский](ApplicationShell.ru.md) · [D02.A](Overview.md) · [B.01](DesignSystem.md) · [Progress](Developing.md)
 
-19 Dec 2026 · 01–08 approved. 09–10 proposed for review. No implementation or test results. Numerical values are initial targets, not qualified operating limits.
+19 Dec 2026 · 01–10 approved. No implementation or test results. Numerical values are initial targets, not qualified operating limits.
 
 ## 01 · Architecture
 
@@ -42,10 +42,10 @@ Bench candidates · heartbeat 500 ms, warning 1 s, link lost 2 s, active manual 
 
 **Complete Current Station** · Only after controller loss during an already started automatic series, allow remaining exposures at the same confirmed standstill if SSM permits, power and temperature allow, no critical fault exists and neither chassis nor PTZ must move. Protection and E-STOP override immediately. Preserve committed work, mark incomplete if interrupted. End in PAUSE without advancing or auto-resuming.
 
-## 09 · Internal errors · proposed
+## 09 · Internal errors
 
 Isolate failed widgets with a local placeholder and Retry. Preserve context and drafts on screen failure. Handle async and decoder errors explicitly. Retry read-only initialization once automatically, then wait for manual retry. Never retry actuator commands. A failed control surface clears affected inputs, inhibits dependent actions and requests a protective stop where control is lost. Pi watchdog remains independent. Never claim a confirmed stop from a UI error. Recover core through HUD-00 and full resync. Keep a bounded, deduplicated error log with time, component, operation ID where applicable, count and recovery outcome. No secrets.
 
-## 10 · Performance and resources · proposed
+## 10 · Performance and resources
 
 Use A.07 targets. Evaluate normal video separately from degraded profiles such as 360p15. Keep responsive working views warm. Bound caches and queues. Under pressure release unused media and hidden views, reduce decorative effects and secondary graphs, then apply B.02.07 adaptation. Never delay control or suppress critical events. Set memory budgets from tablet measurements. Require stabilization under repeated equivalent cycles. Record p95 feedback, frame intervals, video latency, queue depth, memory trend and dropped events. G1 covers widget recovery and resync, G2 control failure with dispatch disabled, G3 sustained load, degradation and recovery. No new standalone runs.

@@ -2,9 +2,9 @@
 
 **Progress** — D02.A design synchronized with earlier HUD chapters. D02.B.01 approved. [Design system](DesignSystem.md) · [Русский](DesignSystem.ru.md). [Design and grouped checks](Overview.md) · [Русский](Overview.ru.md). Implementation has not started. G1–G3 NOT TESTED.
 
-**Application Shell** — [English](ApplicationShell.md) · [Русский](ApplicationShell.ru.md). B.02.01–08 approved. B.02.09–10 drafted, awaiting owner review. No tablet Mission Mirror. [Direct server sync](../../docs/en/19_Software_Architecture.md) (§J.8.4) pending validation. 
+**Application Shell** — [English](ApplicationShell.md) · [Русский](ApplicationShell.ru.md). B.02.01–10 approved. No tablet Mission Mirror. [Direct server sync](../../docs/en/19_Software_Architecture.md) (§J.8.4) pending validation. 
 
-**Next** — Review error handling and performance proposals before B.03 HUD-00. D02.C defines implementation contracts before D02.D coding.
+**Next** — D02.B.03 — HUD-00 Startup & Connection, starting with screen layout and state transitions (§20C). D02.C defines implementation contracts before D02.D coding.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../docs/en/18_System_Integration.md).
 
