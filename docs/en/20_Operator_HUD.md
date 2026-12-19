@@ -54,7 +54,7 @@ Implementation: first a working HUD with standard components and JSON layout, th
 
 Six standalone screens, one working mode and one viewing window. The specification of working views HUD-02, HUD-03 and HUD-04 follows below; other views describe navigation boundaries and are detailed separately. Help can be a simple local instruction. Camera, lighting, traction and communication settings do not require separate full-screen applications.
 
-Inspection Setup opens on initial connection. Full registration requires identification of wind farm, turbine, blade serial number and other required fields according to chapter 19; unfilled fields are shown to the operator during confirmation. Explicit continuation with incomplete identification permits manual equipment testing without creating a full registered mission. Test images are not mixed with the regular inspection archive. Brief reconnect does not create a new mission or reset already entered data. After reconnection, control resumes only after checking state and obtaining a valid lease.
+The first controlling Operator enters HUD-01. Acknowledged omissions per §20A allow MAN and AUTO subject to valid mission registration and operational checks. Test images are not mixed with the regular inspection archive. Brief reconnect does not create a new mission or reset already entered data. After reconnection, control resumes only after checking state and obtaining a valid lease.
 
 ## 20.C — HUD-02 Main HUD
 
@@ -74,7 +74,7 @@ Landscape orientation. Mockup reference viewport is 800 × 600 logical units (4:
 | Center | Live video, thin axes and crosshair |
 | Lower left | Two horizontal sliders Turn and Slide stacked vertically |
 | Lower right | Vertical Drive; INSPECT immediately to its left near the bottom |
-| Bottom center | Distance, Reset, Max Speed, Actual Speed |
+| Bottom center | Distance, Max Speed, Actual Speed |
 
 Status tray in the mockup is 25 of 600 units high, approximately 4.2% of screen. Outside the tray, transparent/translucent borders and backgrounds, without a permanent wide sidebar or massive bottom strip. Large elements are motion controls and clearly readable distance; other buttons and labels are compact. A visually small icon may have a larger invisible touch area. Contrast over video is provided by a soft shadow/backing as needed. Mockup dimensions and specific shades are not rigid physical parameters.
 
@@ -183,8 +183,8 @@ Expanded elements must not obscure STOP of an active program or cause accidental
 
 | Element | Function |
 |---|---|
-| Distance | Large distance in meters relative to selected reference point; decimal places do not guarantee measurement accuracy |
-| Reset | Reset reference to zero after explicit confirmation, with robot stopped. Does not delete encoder history, images or coordinates of existing mission |
+| Distance | One widget in metres. Large Blade Station shows estimated distance from the root. Small Start Offset shows the initial reference. Travelled Distance is optional if space permits. |
+| Start Offset | Tap Distance to expand the editor like Max Speed. At confirmed standstill before START set the initial reference, including 0 m. Apply confirms. Tap outside or Cancel to collapse without changing it. |
 | Max Speed | Current applied user limit in m/s; press opens translucent picker |
 | Actual Speed | Actual instantaneous speed in m/s from current telemetry/motion estimate. If no valid measurement, unavailable; do not substitute target value |
 | Speed picker | Numeric scrolling wheel, step 0.25 m/s; APPLY submits request, ×/Cancel closes without change |
@@ -193,7 +193,7 @@ Normalized Drive command `u ∈ [−1, +1]`. Nominal longitudinal setpoint: `v_x
 
 Numeric range of interface mockup: 0.25…15.00 m/s in 0.25 m/s steps (60 positions). **15.00 m/s is solely the preliminary mockup upper limit, not a permitted chassis speed**; it corresponds to 54 km/h. The actual picker receives the safe range from the active profile/SCH. Do not permit an unproven limit before measurements; UI cannot increase a hardware or protective limit. If the validated permitted range requires a step smaller than 0.25 m/s, this is a separate decision during hardware platform tuning. Detailed Inspection, angular motion and PTZ speed limits are refined separately. Before APPLY the limit remains unchanged; after APPLY display applied value from feedback, not merely local selection. Changing the limit does not resume previously terminated motion.
 
-Reset changes only an allowable reference system: in an active mission, original coordinate reference must not change silently. Resetting mission distance during a pass is blocked or performed through a separate confirmed reference-reset procedure defined by Robot Logic. For repeat capture use saved Mission ID / Capture Point ID and actual reference, not merely the HUD number.
+Blade Station = Start Offset + signed longitudinal displacement from the start. Travel towards the tip increases the value, return towards the root decreases it. Accumulated path is separate. Lock the reference at START and preserve it on continuation. Do not shift local odometry, capture spacing or historical coordinates. Mark invalid localization explicitly. Verify Mission ID, Capture Point ID and actual reference for recapture.
 
 ### C.7. Course PTZ Correction
 
@@ -247,7 +247,7 @@ PTZ / Search light is illumination for the rotating camera using fixed-CCT LED m
 | Wi-Fi / Battery / CAM / MEM / Audio | Compact summary; navigate to corresponding System Status section | ×, return; do not retain stale data as current |
 | LIGHT | Lighting Control | × / Close; light retains confirmed state |
 | Max Speed | Numeric picker | APPLY on confirmation; ×/Cancel without applying |
-| Reset | Zero reference confirmation | Confirm / Cancel; no incidental data deletion |
+| Distance | Start Offset editor | Apply / Cancel, tap outside to collapse |
 | PTZ Ball | Nonmodal XY overlay | ×; zero PTZ command, retain angle |
 | INSPECT | HUD-03 | Return to Main HUD and course mode according to HUD-03 rules |
 | Menu | Compact navigation | Close after selection or cancellation |
@@ -262,7 +262,7 @@ The names below are conceptual contract groups, not a declaration of existing AP
 |---|---|---|
 | Connection | Session, lease, validity, link metrics, video freshness | Acquire/release control lease under existing rules |
 | Program | Mode, execution state, readiness, mission identity, inhibit causes | MAN/AUTO selection, START, STOP, PAUSE, RESUME |
-| Motion | Wheel profile, pose/distance validity, applied setpoint, speed estimate, limits | Latest-value longitudinal/lateral/yaw, max speed request, distance reference reset |
+| Motion | Wheel profile, pose/distance validity, applied setpoint, speed estimate, limits | Latest-value longitudinal/lateral/yaw, max speed request, pre-start offset request |
 | Camera/PTZ | Availability, camera mode, AF, stream state, actual angles/zoom if available | Course/detailed mode request, PTZ rate, HOME; capture/zoom in HUD-03 |
 | Lighting | Per-zone CCT/brightness applied, availability, fault; PTZ light status MID/FAR | Set CCT/brightness for selected IDs, separate MID/FAR ON/OFF/brightness |
 | System | SSM, battery, storage, YAS, capabilities, health | Permitted YAS settings, normal shutdown, specified recovery actions |

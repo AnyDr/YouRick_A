@@ -8,9 +8,9 @@
 
 **HUD-01 Inspection Setup** — [English](InspectionSetup.md) · [Русский](InspectionSetup.ru.md) · [§20A](../../docs/en/20A_Inspection_Setup.md). [First mockup](HUD-01_Inspection_Setup.svg) predates the matrix-only selection and revised validation.
 
-**HUD-02 backlog** — Add an operator-entered start distance alongside travelled distance. See [HUD-01 handoff](InspectionSetup.md#hud-02-handoff). §20.C.6 currently specifies zero reset only.
+**HUD-02** — [Distance widget](InspectionSetup.md#hud-02-handoff) · Blade Station and Start Offset in one expandable control per §20.C.6. Travelled Distance optional if space permits.
 
-**Next** — Resolve HUD-01 correction history, provisional identification, campaign, clock and tablet storage rules. Align §§3, 19, 20, 20A and 21 and refresh the mockup before closing D02.B.04. D02.C defines implementation contracts before D02.D coding.
+**Next** — Resolve campaign boundaries, chamber applicability, clock and tablet storage details, then refresh the HUD-01 mockup and grouped checks. D02.C defines implementation contracts before D02.D coding.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../docs/en/18_System_Integration.md).
 

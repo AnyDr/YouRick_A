@@ -71,14 +71,14 @@ After power is applied, perform normal boot, discovery, self-test, recovery of u
 | Authorization and current lease | Required for motion | Required for manual control | Program authorization and separate permission for automation |
 | Traction, wheel profile, SSM, watchdog | As required by functions | Required | Required |
 | Course view and link | Sufficient valid view and control | Same | Sufficient operator monitoring and current link under the proposed policy |
-| Object identification | Not mandatory for a test | Mandatory identification and registration | Same |
+| Object identification | Optional for tests | Mission record and acknowledgement of omissions per §20A | Same |
 | Cameras, AF, light, NVMe | Only for requested function | Readiness of expected set and capacity | Same |
 | Navigation / distance | As required by functions | Valid longitudinal distance estimate for interval capture | Qualified pose, clearance, path and return resources |
 | Energy | SSM permission and sufficiency for action | Sufficiency for pass and recovery | Verified reserve for pass and return |
 
 The matrix depends on the active Hardware Profile, SubS stage and requested operation. An absent capability blocks dependent functions and does not create fictitious readiness. Physical operation inside a blade is prohibited until DJI behavior on Pi/CAN loss and safe retrieval are verified on a bench.
 
-HUD-01: register site/turbine/blade/chamber and necessary fields; accept TABLET identification photos per 20A. If mandatory data are incomplete, only testing after explicit confirmation is permitted, not START of a registered program. Continue Existing retains Mission ID, Manifest and history; Create New creates a separate mission. After the first frame, identification cannot be silently changed. Selection in the archive alone neither changes active context nor moves the robot.
+HUD-01 registers the mission per §20A. Acknowledged documentation gaps alone do not block MAN or AUTO. Enforce authority, program parameters, mode-specific localization, storage and SSM checks. At Finish recheck critical omissions before closing the record without delaying STOP or storage. Continue Existing retains Mission ID, Manifest and history; Create New creates a separate mission. After the first frame, identification cannot be silently changed. Selection in the archive alone neither changes active context nor moves the robot.
 
 Before START, confirm the installed Wheel Profile, origin at the entrance, longitudinal axis direction, capture spacing, expected camera plan and applied revisions. For continuation verify actual position and orientation; previously saved distance is not current position. Storage Service checks reserve for the complete set, pending transfers, journal and safe completion. On failure, leave the program unauthorized and show the reason.
 
@@ -92,7 +92,7 @@ Before START, confirm the installed Wheel Profile, origin at the entrance, longi
 | Kinematics | Mecanum: vx, vy, omega; Skid Steering: vx, omega, vy prohibited in SCH and executor |
 | Actual Speed | Valid estimate of actual speed, not setpoint; otherwise N/A/STALE |
 | Max Speed | Applied operator limit, further constrained by profile, SSM, visibility and navigation |
-| Distance | Longitudinal mission coordinate in m and its validity; displayed resettable count is separate from mission history |
+| Distance | Lock Start Offset at START. Record the offset, Blade Station (offset plus signed longitudinal displacement), accumulated path and validity for robot frames. Preserve the local capture grid. |
 
 Motion input is allowed only with valid permission. View changes, gesture/focus loss, modal windows, lease loss and protective stops cancel corresponding old setpoints. Independent permitted axes combine per 20.C.5. In AUTO, manual sliders do not take traction ownership; transfer is described in section 8. The reduced detailed-inspection limit and the effect of PTZ deflection on speed are mandatory. 15.00 m/s is the HUD mockup limit, not an authorized speed.
 

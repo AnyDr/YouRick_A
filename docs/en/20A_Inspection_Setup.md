@@ -2,7 +2,7 @@
 
 [Русский](../ru/20A_Inspection_Setup.md) · English
 
-> YORIK-A · Rev. 1.0 · 08.12.2026 · Registration of the inspection object. Vector mockups define the functional layout; their readings and identifiers are illustrative.
+> YORIK-A · Object registration. SVGs are historical illustrations. See [HUD-01](../../Build_Development/01_Operator_HUD/InspectionSetup.md) for current decisions.
 
 ## 20A.1. Purpose
 
@@ -12,30 +12,31 @@ The application uses the common React/TypeScript, HTML/CSS/SVG graphics platform
 
 ![Inspection Setup — main screen](../assets/20A_HUD_assets/20A_01_Inspection_Setup.svg)
 
-The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen, this uses an opaque dark background and a full form: object parameters on the left, progress, identification photographs and operator information on the right, with clear and confirm controls below. Smaller screens may scroll the form without losing access to confirmation.
+The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen, this uses an opaque dark background and a full form: object parameters on the left, progress, identification photographs and operator information on the right, with clear and confirm controls below. Smaller screens may scroll the form without losing access to confirmation. Hide the form action bar while the on-screen keyboard is open and restore it on dismissal.
 
 ## 20A.2. Fields and autofill
 
 | Field | Control | Purpose |
 |---|---|---|
-| Inspection Date | Automatic value, confirmed by operator | Date from verified system clock; does not replace actual capture time |
+| Inspection Date * | Automatic value, confirmed by operator | Date from verified system clock; does not replace actual capture time |
 | Wind Farm * | Text and selection from history | Wind farm name |
-| Turbine ID * | Text and selection from history | Turbine identifier in selected farm |
+| Turbine Number * | Text / history | Turbine number |
+| Turbine Name * | Text / history | Turbine name |
 | Turbine Type | Text and selection from history | Turbine manufacturer and model |
 | Rotor Blade Type | Text and selection from history | Blade model |
 | Blade Serial Number * | Text | Actual blade serial number |
-| Blade Position | A / B / C | Blade position on rotor |
-| Chamber | CH1…CHn | Internal blade chamber under inspection |
-| Operator | Text / history | Name or initials; session authorization is verified separately |
+| Blade Position * | A / B / C | Blade position on rotor |
+| Chamber * | CH1–CH4 | Internal blade chamber under inspection |
+| Operator * | Text / history | Name or initials; session authorization is verified separately |
 | Notes | Multiline text | Additional comments |
 
-Asterisks mark mandatory identification fields for a registered mission. The date must be valid. Empty optional fields are listed in a warning; the operator may confirm their omission. The number of chambers and required additional information are defined for the specific blade type; exact values are refined in practical configuration. Do not substitute arbitrary serial numbers, dates or chambers as actual data.
+Asterisks mark critical fields. All three photo categories are critical. Turbine Type and Rotor Blade Type are noncritical. Optional Notes trigger no warning. Never invent missing values. Use the immutable Blade Record ID even when the serial is unknown.
 
 History and suggestions come from the existing local SQLite Inspection Archive. Selecting a wind farm filters turbines; selecting a turbine suggests known models and related information. New values may be entered manually. Autofill is a suggestion; the operator confirms the actual identification. No separate turbine model database is required. Changing the object must not transfer another object's serial number, chamber, photographs or progress without verification. An incomplete form is stored as a draft and is not considered a registered mission.
 
 ## 20A.3. Inspection matrix
 
-The matrix displays blades A/B/C and the actual number of specified chambers. Four chambers and 12 cells in the mockup are an example, not a universal design. If necessary, chamber count and labels are obtained from the object parameters. A cell selects Blade Position and Chamber; these values are synchronized with the form fields. Serial number is verified separately. A blue outline indicates the current selection regardless of the cell status.
+The A/B/C × CH1–CH4 matrix is the only blade and chamber selector. Blue selection is independent of progress. Retain the same blade context on chamber changes. Never transfer another blade’s serial or blade-specific images.
 
 | State | Representation | Basis |
 |---|---|---|
@@ -52,9 +53,9 @@ The Complete / Total counter reflects actual applicable chambers. The sources ar
 |---|---|---|
 | Turbine ID | Turbine nameplate or marking | Accepted images / required images |
 | Blade S/N | Serial number plate or marking | Same |
-| Root Photos | Additional photographs of blade root | Same; required count configurable |
+| Root Photos | Six overlapping views around the root | Accepted / 6 |
 
-Pressing a button opens image addition for the selected category: capture with the terminal's built-in camera or select an existing photograph from terminal storage. The browser's native capture/file picker mechanism is preferred, without a separate native application. If an integrated live preview is required, `navigator.mediaDevices.getUserMedia()` may be used with HTTPS, a trusted certificate and camera permission. Availability and quality of the resulting file are verified on Safari on iPad mini 5 and the future Android terminal. If permission is denied, show the reason and retain existing file selection. GPS, OCR and microphone access are not required. No mandatory cloud integration.
+For existing images use the shared viewer with Previous, Next, Close, Retake and Add Photo for incomplete sets. For a new image offer capture with the terminal's built-in camera or select an existing photograph from terminal storage. The browser's native capture/file picker mechanism is preferred, without a separate native application. If an integrated live preview is required, `navigator.mediaDevices.getUserMedia()` may be used with HTTPS, a trusted certificate and camera permission. Availability and quality of the resulting file are verified on Safari on iPad mini 5 and the future Android terminal. If permission is denied, show the reason and retain existing file selection. GPS, OCR and microphone access are not required. No mandatory cloud integration.
 
 ![Adding an identification photograph](../assets/20A_HUD_assets/20A_04_Identification_Photos.svg)
 
@@ -67,7 +68,7 @@ Pressing a button opens image addition for the selected category: capture with t
 5. **During export, all identification photographs related to the selected inspection are included in the common photograph list, common export Manifest and unified package of originals alongside robot images.** Separate SSD directories do not imply separate manual export. Category and source are retained for subsequent filtering; each photograph in the common catalog has an unambiguous ID, relative path and hash. If shared material is linked to several missions, inclusion is determined by the selected export scope; identical IDs are not duplicated within one unified package.
 6. Integrity checks and recipient confirmation apply to both material types. A missing or untransferred identification file is explicitly recorded in the inventory rather than silently lost. Deletion of a local original is allowed only according to the VERIFIED export rules of chapter 19, accounting for all associations; the index and metadata are retained.
 
-Root Photos 0/6 in the mockup is an example. The exact count and mandatory status of photographs are defined by the inspection profile. Identification photographs do not replace the expected interval frames in the Manifest or increment the counter of completed points.
+One Turbine ID photo per turbine per campaign. Capture a fresh Blade S/N ×1 and Root Photos ×6 per blade. These do not increment Manifest point counts. On Retake replace the active frame only after Pi commit. Keep the prior original as Superseded. Default reports use the active version. Keep tablet reserves separate from PWA cache. Under storage pressure discard oldest confirmed copies first, never automatically discard unconfirmed originals.
 
 ## 20A.5. Form confirmation
 
@@ -76,11 +77,11 @@ Root Photos 0/6 in the mockup is an example. The exact count and mandatory statu
 | Form state | Confirm & Continue action |
 |---|---|
 | All fields filled and valid | Register a new mission or offer continuation of an existing one; proceed to Main HUD |
-| Mandatory fields valid, optional fields omitted | List omissions; after explicit confirmation allow registered inspection |
-| Mandatory identification incomplete | List omissions; after confirmation open Main HUD for manual checks, without a registered mission |
+| Noncritical omissions only | One entry warning, Continue |
+| Any critical omission | List all omissions, then confirm critical ones explicitly. Two entry warnings total including mixed cases. |
 | Storage error or invalid data | Show error; do not claim successful registration |
 
-Return to Setup closes the warning and retains the form. Continue without data explicitly confirms transition for equipment testing; when mandatory data are present, confirming omitted optional fields does not change the mission to a test category. Manual control and test photographs are allowed in test mode; they are stored separately and not marked as a regular inspection. START of a registered program is blocked until a valid context and required readiness exist. Transition to Main HUD does not itself start motion, image capture or AUTO. Identification validity and record storage are controlled by the backend, not just the HTML form.
+Use one validation result across form exits. Return to Setup retains input. After confirmation allow MAN and AUTO subject to §21. Entry never starts motion or capture. At Finish list only remaining critical omissions with screen, fields and photo counts. Go to Setup opens HUD-01, scrolls to the first gap and highlights every affected item. Finish Inspection explicitly confirms closure with gaps. Never delay STOP or storage. Allow additions and confirmed, audited corrections per §19.
 
 Clear Fields clears only the current form after confirmation. It does not delete the archive, registered mission or stored photographs. Drafts/unassociated photographs must remain available for review until explicitly deleted under the specified policy.
 
@@ -104,7 +105,7 @@ The last stored distance is historical information, not the current coordinate a
 | Menu | Access to auxiliary screens |
 | Inspection Date | Shows date; on clock error, INVALID/warning rather than inventing a date |
 | Dropdown fields | History selection or free entry, Empty/Filled/Invalid |
-| A/B/C and CH1…CHn | Blade and chamber selection; active outline; synchronization with matrix |
+| A/B/C × CH1–CH4 | Select with one matrix cell |
 | Matrix cells | Object selection and display of actual completeness |
 | Turbine ID / Blade S/N / Root Photos | Terminal camera or existing file; counter, Pending/Saving/Saved/Error |
 | Take photo | Native capture from terminal camera |
@@ -113,7 +114,7 @@ The last stored distance is historical information, not the current coordinate a
 | Clear Fields | Clear form with confirmation |
 | Confirm & Continue | Validate, register, proceed to Main HUD |
 | Return to Setup | Correct incomplete fields |
-| Continue without data | Explicit confirmation of restricted test mode if mandatory identification is missing |
+| Continue | Acknowledge warning without bypassing operational checks |
 | Continue Existing | Continue selected mission |
 | Create New | Create independent mission |
 
@@ -132,6 +133,6 @@ Color and label reflect actual states; loss of communication does not imply zero
 
 Existing Web Backend, Storage Service, SQLite, SDH/SCH and Configuration Registry are used. No separate service or database is required just for Setup. Initial integration verifies form and validation, manual entry and history, chamber selection, loss/recovery of communication, camera permission and import on both terminal types, original file storage, counters only after commit, mission continuation and unified export of all materials with hash verification. These checks take place during actual integration, without a separate simulation environment.
 
-Practical open parameters: list and mandatory status of additional fields, chamber profiles, Root Photos count, campaign grouping, file formats/limits and naming scheme, exact upload interface and catalog schema, camera availability/photo quality on terminals. Hardware and browser compatibility have not yet been tested. Changes to chapter 19 for the common inventory and identification photograph catalog are checked during cross-document audit; existing robot frame rules remain unchanged.
+Open items include campaign grouping, chamber applicability, imports, file formats, limits, naming, transfer, catalog and terminal validation.
 
 Related documents: [20 — Operator HUD](20_Operator_HUD.md), [19 — Software Architecture, J.2–J.9](19_Software_Architecture.md), [16 — Safety and Diagnostics](16_Safety_and_Diagnostics.md). Browser camera reference: [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia). Settings and archive are detailed in their own chapter 20 sections.
