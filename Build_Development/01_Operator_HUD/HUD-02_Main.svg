@@ -124,9 +124,8 @@
 </g>
 <g id="reticle">
 <path d="M356 300h31m26 0h31M400 256v31m0 26v31" fill="none" stroke="#101820" stroke-width="3" opacity="0.75" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M356 300h31m26 0h31M400 256v31m0 26v31" fill="none" stroke="#F5F7FA" stroke-width="1.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M356 300h31m26 0h31M400 256v31m0 26v31" fill="none" stroke="#F5F7FA" stroke-width="1.2" opacity="0.82" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="400" cy="300" r="9" stroke="#22D3EE" stroke-width="1.5" fill="none" fill-opacity="1"/>
-<circle cx="400" cy="300" r="1.5" stroke="#22D3EE" stroke-width="1.5" fill="#22D3EE" fill-opacity="1"/>
 </g>
 <g id="vision">
 <rect x="724" y="136" width="60" height="56" rx="8" fill="#101820" fill-opacity="0.57"/>

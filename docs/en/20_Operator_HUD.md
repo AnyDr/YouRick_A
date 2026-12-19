@@ -150,7 +150,7 @@ Transitions follow confirmed state of the program owner. Pending response, the b
 
 Course and detailed functions use the same PTZ camera. A separate NAV CAM button on Main HUD is not needed. Return to course mode occurs within Detailed Inspection; HOME in Course PTZ restores initial orientation without switching physical device. On entering Detailed Inspection, permitted motion is restricted to low speed if allowed by current mode and protections; old control gesture is not carried to new screen. Transition must not silently change Control Lease ownership between operator and automation. Entering from active MAN or AUTO pauses the program with confirmed stopping of autonomous motion and transfer of permitted manual control according to 20.E. On exit, the program remains paused.
 
-Crosshair indicates optical axis of the displayed frame; after PTZ deflection, this is not necessarily the robot's longitudinal axis. Do not present it as a measured motion vector. Additional indication of actual direction is possible only with available valid estimate and correct coordinate transformations.
+Crosshair marks the calibrated camera axis. Display measured Pan/Tilt deviations beside HOME. Hide at confirmed HOME and show PTZ ? if feedback is missing or stale. HUD-02 has no motion direction indicator. Defer clearance guides to Navigation/LiDAR.
 
 On video stream freeze/loss, display explicit VIDEO LOST/STALE with invalid-frame indication, and restrict motion according to SSM/SCH; local HUD is not the sole protection. Do not show the last frame as live video. Video delay/loss threshold is determined by testing.
 

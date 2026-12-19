@@ -124,9 +124,8 @@
 </g>
 <g id="reticle">
 <path d="M356 300h31m26 0h31M400 256v31m0 26v31" fill="none" stroke="#101820" stroke-width="3" opacity="0.75" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M356 300h31m26 0h31M400 256v31m0 26v31" fill="none" stroke="#F5F7FA" stroke-width="1.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M356 300h31m26 0h31M400 256v31m0 26v31" fill="none" stroke="#F5F7FA" stroke-width="1.2" opacity="0.82" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="400" cy="300" r="9" stroke="#22D3EE" stroke-width="1.5" fill="none" fill-opacity="1"/>
-<circle cx="400" cy="300" r="1.5" stroke="#22D3EE" stroke-width="1.5" fill="#22D3EE" fill-opacity="1"/>
 </g>
 <g id="vision">
 <rect x="724" y="136" width="60" height="56" rx="8" fill="#101820" fill-opacity="0.57"/>
@@ -187,6 +186,12 @@
 <g id="ptz-actions">
 <rect x="642" y="280" width="76" height="48" rx="8" fill="#101820" fill-opacity="0.33"/>
 <text x="680" y="309" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">HOME</text>
+</g>
+<g id="ptz-orientation" pointer-events="none">
+<title>Example of measured orientation before touch: Pan right 15°, Tilt up 10°</title>
+<rect x="724" y="280" width="60" height="48" rx="8" fill="#101820" fill-opacity="0.4"/>
+<path d="M732 294h12m-5 -5 5 5 -5 5M738 320v-12m-5 5 5 -5 5 5" stroke="#22D3EE" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<g fill="#F5F7FA" font-size="15" font-weight="600"><text x="750" y="299">15°</text><text x="750" y="319">10°</text></g>
 </g><g id="slide" opacity=".92">
 <rect x="584" y="534" width="200" height="50" rx="24" fill="#101820" fill-opacity="0.25"/>
 <path d="M602 559H646M722 559H766" fill="none" stroke="#F5F7FA" stroke-width="1.4" opacity="0.74" stroke-linecap="round" stroke-linejoin="round"/>

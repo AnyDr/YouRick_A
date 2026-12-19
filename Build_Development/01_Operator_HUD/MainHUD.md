@@ -73,6 +73,14 @@ Use available bands for the tray and lower controls where they fit. Overlay rema
 
 Bare video ignores taps, double taps, swipes, pinches and long presses. An outside tap may dismiss an open popup without triggering another action. Use PTZ controls for orientation and INSPECT for HUD-03 Detailed Inspection. No separate full-screen video mode in HUD-02.
 
+### 2 · Crosshair and PTZ orientation — approved
+
+Crosshair ON by default. Align with the calibrated optical axis of the displayed frame. Use thin translucent white arms with a subtle contrast edge and a cyan ring with an open centre. No animation. Developer Mode controls appearance and visibility.
+
+PTZ Orientation AUTO. Show measured deviations beside HOME, with direction arrows and degrees for each displaced axis. Hide angles at confirmed HOME. Show PTZ ? when feedback is missing or stale. Use calibrated encoder feedback only. The touch sketch illustrates an existing offset, independent of the current gesture.
+
+Review vehicle clearance guides during Navigation/LiDAR design. A separate motion direction indicator is excluded from HUD-02.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
