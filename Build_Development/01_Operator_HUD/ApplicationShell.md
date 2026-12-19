@@ -1,0 +1,51 @@
+# D02.B.02 · Application Shell
+
+[Русский](ApplicationShell.ru.md) · [D02.A](Overview.md) · [B.01](DesignSystem.md) · [Progress](Developing.md)
+
+19 Dec 2026 · 01–08 approved. 09–10 proposed for review. No implementation or test results. Numerical values are initial targets, not qualified operating limits.
+
+## 01 · Architecture
+
+Persistent SPA core, global UI and switchable screen container. Share connection, session, state, subscriptions, command tracking, events, navigation, input, video, layout, audio and diagnostics. Screens use registries and one store. Pi owns actual state and authorization. Cache the PWA shell for offline startup, help and diagnostics only. Isolate platform functions for a future dedicated Android terminal.
+
+## 02 · Startup
+
+Local initialization → configured robot → connection → authentication → version and capability checks → synchronization → READY. Either device can start first. Retry initial connection every 1 s for 10 s, 3 s through 60 s, then 5 s plus manual retry. Support several registered robots with separate credentials, one active target, explicit switching only. No automatic update during inspection. Optional local animated robot artwork with static fallback never delays readiness.
+
+## 03 · Screen lifecycle
+
+UNLOADED / INITIALIZING / ACTIVE / SUSPENDED / ERROR. Keep HUD-01/02/03/05 warm when possible. Load others on demand. Preload frequent UI without hardware action or extra streams. Suspend hidden rendering and input. Preserve tabs, scroll, filters and chart ranges. Developer pinning keeps selected diagnostics collecting until unpinned or session end. Never restore gestures or permissions from cache.
+
+## 04 · Navigation
+
+Hide role-ineligible actions. Explain temporarily blocked actions. Guard entry and exit. Back unwinds keyboard, dialog, popup, menu then history (20 levels, no duplicate views or sibling tabs). Close returns to caller. Home clears history and opens Main HUD. Tray shortcuts open relevant diagnostics. Mission bar Quick Return restores the last valid working view, otherwise Main HUD with reason. Apply D02.A.03 without replaying commands.
+
+## 05 · Persistence
+
+Pi owns mission, originals, metadata, logs, configuration and layouts. Keep terminal preferences locally and credentials protected. Scope drafts to author, robot, mission and object. Offer recovery without overwriting server data, clear after confirmed save. No Mission Mirror. Use direct export per §19.J.8.4. Snapshot plus sequenced deltas, resync gaps. Separate requested, accepted, applied and measured values. Track source health independently of value changes.
+
+## 06 · Subscriptions
+
+Core / Operational / Screen / Extended / Pinned. Share each subscription at the highest permitted requested rate, count consumers, release after 3 s unless authority or session ends. Critical events independent of screens. Developer can tune delivery live within source limits. Keep acquisition, protection and history independent. Priorities P0 protection, P1 control, P2 operating data/video, P3 status, P4 diagnostics, P5 background. Measure rates, traffic, gaps, drops and resyncs per client.
+
+Initial HUD Hz · speed/attitude/moving PTZ 10, distance/current 5, voltage/power/link 2, charge/temperature/CPU/RAM 1, free SSD 0.2. Lighting and mission on change, alerts immediately.
+
+## 07 · Video
+
+Share CAM05 session and decoder across HUD-02/03. Separate live, preview, original and thumbnail. Trial profiles 360p15, 720p30, 1080p30 and custom. Shed secondary traffic before lowering bitrate, resolution and FPS. Recover with hysteresis. Mark delayed, frozen and lost video explicitly. Block dependent controls on unusable video. Vision selects CAM01–05 for supported live preview, last capture, fullscreen and diagnostics. Test capture requires Developer. Inspection wins. Snapshot PiP shows the last saved CAM01–04 image with ID, station, time, age and save state.
+
+## 08 · Recovery
+
+Track network, control, telemetry, video and session independently. Loss of Observer alone has no effect. CAM05 loss stops dependent manual motion and pauses AUTO. Controller loss inhibits movement immediately on detection. Display UNKNOWN and unconfirmed stop until verified. Check robot, credentials, Boot ID, snapshot, lease, subscriptions, video and readiness. Reconcile outstanding operations by ID. Never replay commands. New boot invalidates permissions. Verify mission integrity and localization before explicit recovery.
+
+Bench candidates · heartbeat 500 ms, warning 1 s, link lost 2 s, active manual command 20 Hz with independent 250 ms timeout. Track disconnects, RTT, downtime, freezes, gaps, recovery and confirmed watchdog trips.
+
+**Complete Current Station** · Only after controller loss during an already started automatic series, allow remaining exposures at the same confirmed standstill if SSM permits, power and temperature allow, no critical fault exists and neither chassis nor PTZ must move. Protection and E-STOP override immediately. Preserve committed work, mark incomplete if interrupted. End in PAUSE without advancing or auto-resuming.
+
+## 09 · Internal errors · proposed
+
+Isolate failed widgets with a local placeholder and Retry. Preserve context and drafts on screen failure. Handle async and decoder errors explicitly. Retry read-only initialization once automatically, then wait for manual retry. Never retry actuator commands. A failed control surface clears affected inputs, inhibits dependent actions and requests a protective stop where control is lost. Pi watchdog remains independent. Never claim a confirmed stop from a UI error. Recover core through HUD-00 and full resync. Keep a bounded, deduplicated error log with time, component, operation ID where applicable, count and recovery outcome. No secrets.
+
+## 10 · Performance and resources · proposed
+
+Use A.07 targets. Evaluate normal video separately from degraded profiles such as 360p15. Keep responsive working views warm. Bound caches and queues. Under pressure release unused media and hidden views, reduce decorative effects and secondary graphs, then apply B.02.07 adaptation. Never delay control or suppress critical events. Set memory budgets from tablet measurements. Require stabilization under repeated equivalent cycles. Record p95 feedback, frame intervals, video latency, queue depth, memory trend and dropped events. G1 covers widget recovery and resync, G2 control failure with dispatch disabled, G3 sustained load, degradation and recovery. No new standalone runs.
