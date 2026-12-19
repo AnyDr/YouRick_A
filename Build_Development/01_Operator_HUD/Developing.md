@@ -6,7 +6,9 @@
 
 **HUD-00 Startup & Connection** — [English](StartupConnection.md) · [Русский](StartupConnection.ru.md). B.03.01–09 approved. [Final robot photo session](StartupConnection.md#final-robot-photo-session) pending after final assembly.
 
-**Next** — D02.B.04 — [HUD-01 Inspection Setup](../../docs/en/20A_Inspection_Setup.md), starting with layout and entry conditions. [HUD-01 layout proposal](HUD-01_Inspection_Setup.svg) · 800 × 600, sample data, pending review. D02.C defines implementation contracts before D02.D coding.
+**HUD-01 Inspection Setup** — [English](InspectionSetup.md) · [Русский](InspectionSetup.ru.md) · [§20A](../../docs/en/20A_Inspection_Setup.md). [First mockup](HUD-01_Inspection_Setup.svg) predates the matrix-only selection and revised validation.
+
+**Next** — Resolve open HUD-01 registration, campaign, time and photo rules before closing D02.B.04. D02.C defines implementation contracts before D02.D coding.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../docs/en/18_System_Integration.md).
 
