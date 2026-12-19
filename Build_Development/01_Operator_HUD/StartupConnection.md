@@ -2,7 +2,7 @@
 
 [Русский](StartupConnection.ru.md) · [Application Shell](ApplicationShell.md) · [§20C](../../docs/en/20C_Startup_Connection.md) · [Progress](Developing.md)
 
-19 Dec 2026 · 01–03 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
+19 Dec 2026 · 01–04 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
 
 ## 01 · Layout and identity
 
@@ -62,3 +62,21 @@ Group ESP32 and Pi Zero nodes by function. Each column has five 48 px slots with
 - UNKNOWN grey question mark, INITIALIZING cyan rotating segment, READY green check, DEGRADED yellow exclamation, FAULT red cross, OFFLINE grey broken link, STALE grey clock. Hide groups outside the configured profile. Keep missing expected devices visible. Mark TEST separately in violet.
 - Show confirmed ready count over configured total where useful (e.g. 3/4 cameras). Use a check when all are ready. Keep reported severity independent of counts. Unknown availability never implies zero.
 - On successful synchronization automatically open HUD-01 for initial entry with role restrictions. Carry warnings and critical messages forward immediately. No wait for all devices and no extra confirmation. Preserve backend restrictions and B.02 recovery rules.
+
+## 04 · Startup sequence and states
+
+Record actual phases. Show the current phase without delaying startup to display short steps. Surface errors and required input immediately.
+
+| State | Text | Action |
+|---|---|---|
+| LOCAL_INIT | Starting YORIK | Load local shell, preferences and target. Check credential availability. |
+| WAITING | Waiting for robot | Wait for the selected endpoint. Keep unconfirmed hardware UNKNOWN. |
+| CONNECTING | Establishing connection | Establish secure transport and verify target identity. |
+| AUTHENTICATING | Authenticating | Validate credentials with Backend and check role and control availability. |
+| CHECKING | Checking compatibility | Check versions, schemas, capabilities and active layout. |
+| SYNCHRONIZING | Synchronizing systems | Obtain Boot ID, fresh snapshot, warnings and restrictions. Establish subscriptions and confirm role and lease status. |
+| CONNECTED | Connection established | Enter automatically according to role and startup context. |
+
+Additional states · NO_TARGET (Select robot), AUTH_REQUIRED (Authentication required), INCOMPATIBLE (Software version mismatch), ERROR (Connection failed), RECOVERING (Restoring connection). AUTH_REQUIRED indicates that user input is needed. The role choices and password policy are pending clarification in B.03.06.
+
+While initially unreachable, retry indefinitely at B.02 intervals. For the first 10 s show “Searching for” with the selected identity, then “Robot unavailable · Retrying”. After 60 s show “Check robot power and Wi-Fi” and Retry alongside automatic attempts. Never infer Pi boot progress. Follow B.02 recovery after interruption.
