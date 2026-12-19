@@ -145,7 +145,7 @@ Transitions follow confirmed state of the program owner. Pending response, the b
 |---|---|
 | Live video | CAM05 course stream outside SDH/JSON. [Contain + Adaptive HUD](../../Build_Development/01_Operator_HUD/MainHUD.md) preserves the full frame and uses spare bands for overlays. Video accepts no camera gestures. INSPECT opens HUD-03 without a separate HUD-02 full-screen mode. |
 | Crosshair | Thin translucent vertical/horizontal axes and central crosshair; visibility and appearance configurable |
-| Object ID | Brief site/turbine/blade/chamber; if unregistered, explicit brief indication without fictitious data |
+| Object ID | Wind Farm · Turbine Number above Blade Position / Chamber. [Object ID](../../Build_Development/01_Operator_HUD/MainHUD.md) uses a grey border for noncritical omissions only, yellow for critical gaps and no status border when complete. Tap for full details, photo counts and permitted access to HUD-01. Show UNREGISTERED or TEST as applicable. |
 | INSPECT | Camera icon and INSPECT label, enter Detailed Inspection |
 
 Course and detailed functions use the same PTZ camera. A separate NAV CAM button on Main HUD is not needed. Return to course mode occurs within Detailed Inspection; HOME in Course PTZ restores initial orientation without switching physical device. On entering Detailed Inspection, permitted motion is restricted to low speed if allowed by current mode and protections; old control gesture is not carried to new screen. Transition must not silently change Control Lease ownership between operator and automation. Entering from active MAN or AUTO pauses the program with confirmed stopping of autonomous motion and transfer of permitted manual control according to 20.E. On exit, the program remains paused.

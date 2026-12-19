@@ -81,6 +81,16 @@ PTZ Orientation AUTO. Show measured deviations beside HOME, with direction arrow
 
 Review vehicle clearance guides during Navigation/LiDAR design. A separate motion direction indicator is excluded from HUD-02.
 
+### 3 · Object ID — approved
+
+Upper right: Wind Farm · Turbine Number above Blade Position / Chamber. Shorten the farm name first with trailing dots. Preserve the full values in the popup. Use — for missing fields, UNREGISTERED for no mission and TEST for a test session. Acknowledged omissions do not turn a registered inspection into TEST.
+
+Reuse HUD-01 validation. No status border when complete, grey for noncritical omissions only, yellow when any critical field or required photo is missing. No extra icon. Optional Notes do not count. The border reports documentation gaps independently of inspection progress and system alarms.
+
+Tap to toggle a read-only popup. An outside tap dismisses it. Show full farm, turbine number, name and type, blade position, serial and type, chamber, inspection date and inspector. Mark missing items in text and colour. Show accepted/required counts for Turbine ID, Blade S/N and Root Photos (1, 1 and 6 required).
+
+Go to Setup preserves the mission and follows HUD-01 access and correction rules. Disable in RUN. Allow in IDLE or confirmed stationary PAUSE subject to safe access. Focus the first omission and highlight all gaps. Preserve original identification and edit history after capture. Respect Observer restrictions.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
