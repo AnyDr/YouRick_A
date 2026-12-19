@@ -143,7 +143,7 @@ Transitions follow confirmed state of the program owner. Pending response, the b
 
 | Element | Function and changes |
 |---|---|
-| Live video | IADIY PTZ camera stream in course mode. Retains maximum useful area; not transferred via SDH/JSON |
+| Live video | CAM05 course stream outside SDH/JSON. [Contain + Adaptive HUD](../../Build_Development/01_Operator_HUD/MainHUD.md) preserves the full frame and uses spare bands for overlays. Video accepts no camera gestures. INSPECT opens HUD-03 without a separate HUD-02 full-screen mode. |
 | Crosshair | Thin translucent vertical/horizontal axes and central crosshair; visibility and appearance configurable |
 | Object ID | Brief site/turbine/blade/chamber; if unregistered, explicit brief indication without fictitious data |
 | INSPECT | Camera icon and INSPECT label, enter Detailed Inspection |

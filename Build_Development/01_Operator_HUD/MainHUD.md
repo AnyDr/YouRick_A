@@ -63,6 +63,16 @@ HUD displays SDH data and requests actions through SCH, which checks authority a
 - A blocked button never starts a hold. On tap show the highest-priority reason and the number of additional reasons. Events lists all reasons.
 - On loss of reliable state show UNKNOWN, cancel gestures and resynchronize without replay. Require explicit operator action before renewed motion.
 
+## 03 · Video Surface & Navigation
+
+### 1 · Contain + Adaptive HUD — approved
+
+Fit the entire CAM05 frame to the largest available rectangle without cropping, stretching or global dimming. Centre it in the usable landscape viewport. Use the dark Design System background in unused bands. Anchor the reticle to the displayed frame accounting for the optical axis.
+
+Use available bands for the tray and lower controls where they fit. Overlay remaining controls with the approved transparency. At 800 × 600 a 16:9 frame occupies 800 × 450 with 75 units above and below. Verify 4:3, 16:10 and 16:9 profiles. Keep controls fixed within each profile during stream changes.
+
+Bare video ignores taps, double taps, swipes, pinches and long presses. An outside tap may dismiss an open popup without triggering another action. Use PTZ controls for orientation and INSPECT for HUD-03 Detailed Inspection. No separate full-screen video mode in HUD-02.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
