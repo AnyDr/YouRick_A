@@ -105,7 +105,7 @@ flowchart TD
 
 | Event | Response |
 |---|---|
-| New terminal | One controlling Operator. Passwordless Observer access is always enabled within the session limit. One Developer session through the internal menu. [Access rules](20C_Startup_Connection.md). |
+| New terminal | Per robot, at most 1 controlling Operator, 3 passwordless Observers and 1 separate Developer session. [Access rules](20C_Startup_Connection.md). |
 | Release touch joystick | Zero motion command |
 | Browser close, minimize or freeze | Command and session freshness monitoring on Pi 5 |
 | Controller background, lock, loss or lease expiry | Stop, revoke stale commands, PAUSE active mission, otherwise retain IDLE. Confirm standstill and holding independently. |

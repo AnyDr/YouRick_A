@@ -2,7 +2,7 @@
 
 [Русский](StartupConnection.ru.md) · [Application Shell](ApplicationShell.md) · [§20C](../../docs/en/20C_Startup_Connection.md) · [Progress](Developing.md)
 
-19 Dec 2026 · 01–04 and 06 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
+19 Dec 2026 · 01–06 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
 
 ## 01 · Layout and identity
 
@@ -16,7 +16,7 @@ One landscape screen. Use [B.01](DesignSystem.md) anchors and touch limits. Pres
 | D | 444–544 | Link icon (36–40 px), phase (18 px), explanation (14 px), indeterminate activity |
 | E | 544–600 | Local HUD version left, offline Connection Settings right |
 
-Platform, Configuration and Unit Number are separate fields. Numbering is per configuration. Keep the selected identity while offline. Show Select Robot if unconfigured and a selector icon for multiple registered robots. Switch explicitly. Use centred dialogs for selection, connection settings, role, password and error details. Accommodate the keyboard and pause decorative effects during dialogs.
+Platform, Configuration and Unit Number are separate fields. Numbering is per configuration. Keep the selected identity while offline. Open Add Robot if no profiles exist and a selector icon for multiple registered robots. Switch explicitly. Use centred dialogs for selection, connection settings, role, password and error details. Accommodate the keyboard and pause decorative effects during dialogs.
 
 A valid remembered Operator session can proceed without input. CONNECTED requires authentication and fresh synchronization. Hardware readiness and motion permission remain separate. Follow B.02 for entry and recovery. No tray, video or motion controls here. Keep link loss and unconfirmed stop visible during recovery.
 
@@ -81,18 +81,22 @@ Additional states · NO_TARGET (Select robot), AUTH_REQUIRED (Authentication req
 
 While initially unreachable, retry indefinitely at B.02 intervals. For the first 10 s show “Searching for” with the selected identity, then “Robot unavailable · Retrying”. After 60 s show “Check robot power and Wi-Fi” and Retry alongside automatic attempts. Never infer Pi boot progress. Follow B.02 recovery after interruption.
 
-## 05 · Robot selection and connection (in progress)
+## 05 · Robot selection and connection
 
-Manual Entry is the sole registration method. No QR scanning or automatic discovery. Explicit selection of registered targets remains available.
+Manual Entry is the sole registration method. No QR scanning or automatic discovery. Store Platform, Configuration, Unit Number, display name, connection address, credential status and last connection locally. Protect credentials separately per robot. With no profiles open Add Robot. With one connect automatically. With several use the last selected robot and require explicit switching. Never fail over to another robot.
+
+Connection Settings · Select Robot, Add Robot, Edit Connection, Forget Credentials, Remove Robot, Retry Connection. Removing a local profile leaves robot data intact.
+
+After synchronization an Observer enters HUD-02 with live video, telemetry and sensor readings only. Hide robot controls. At three Observers, show “Observer limit reached” to the next viewer with Retry and Developer Login. Use the separate Developer slot and password. Never evict clients or transfer control on login.
 
 ## 06 · Authentication and access
 
 Normal HUD-00 sign-in offers Operator (default) and Observer. Show Password and Remember this device only for Operator. AUTH_REQUIRED appears when input is needed, including a missing or revoked Operator token. Validate remembered credentials per robot. Recheck authority after restart.
 
 - **Operator** · One exclusive Control Lease. The first synchronized authorized Operator acquires it. When occupied, new clients enter as Observer within the session limit. No automatic promotion. Request Control requires explicit Operator authorization.
-- **Observer** · Always enabled, with no HUD password or disable switch. Multiple sessions with a configurable limit (initial target 5, pending load validation). Backend enforces a fixed read-only allowlist of live camera feeds, telemetry and sensor readings. No archive, saved media, export, settings changes, ACK or robot commands. Local navigation and access requests remain available.
+- **Observer** · Always enabled, with no HUD password or disable switch. At most three concurrent Observer sessions per robot. Backend enforces a fixed read-only allowlist of live camera feeds, telemetry and sensor readings. No archive, saved media, export, settings changes, ACK or robot commands. Local navigation and access requests remain available.
 - **Developer** · One active session per robot. Operator or Observer can enter through Settings → Access → Developer Mode using a separate password each session. Never remember elevation. Keep the independent protected login for invalid layout recovery. Developer access alone never transfers control. Apply B.02 and §20C takeover rules.
 
 Show the current Backend-confirmed role in the Navigation Drawer. Keep Developer Mode visible while elevated. G1/G2 cover login, token rejection, concurrent admission, access restrictions, role display and lease separation. Validate Observer load in G3. All pending.
 
-Open · Observer landing view and behavior when all Observer slots are occupied, including access to Developer Mode.
+G2 · Verify fourth Observer rejection, separate Developer admission and no eviction. G3 · Validate up to five concurrent sessions (1 Operator, 3 Observers, 1 Developer). NOT TESTED.

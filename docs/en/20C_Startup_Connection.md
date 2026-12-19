@@ -22,7 +22,7 @@ The SVGs above are historical sketches. [D02.B.03](../../Build_Development/01_Op
 
 No motion controls. The splash screen does not replace authorization or display a green system readiness status from cache.
 
-Register robots by Manual Entry only. Normal entry offers Operator (default, password or revocable token) and Observer (always enabled, no HUD password). Backend limits Observer to live camera feeds, telemetry and sensor readings. Archive and export are denied. One Developer session per robot via Settings → Access → Developer Mode requires a separate password each session. Keep protected recovery login for invalid layouts. [B.03.06 access rules](../../Build_Development/01_Operator_HUD/StartupConnection.md).
+Register robots by Manual Entry only. Reconnect to the last selected profile without automatic switching. Observers enter read-only HUD-02. At three Observers offer Retry and protected Developer Login to the next viewer without evicting anyone. Normal entry offers Operator (default, password or revocable token) and Observer (always enabled, no HUD password). Backend limits Observer to live camera feeds, telemetry and sensor readings. Archive and export are denied. One Developer session per robot via Settings → Access → Developer Mode requires a separate password each session. Keep protected recovery login for invalid layouts. [B.03.06 access rules](../../Build_Development/01_Operator_HUD/StartupConnection.md).
 
 ## 20C.2. Offline startup
 
