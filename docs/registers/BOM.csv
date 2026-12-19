@@ -8,7 +8,7 @@ B006,01,SubS01,Wheel adapters / mounting,TBD,TBD,0,TBD,TBD,Deferred,TBD,TBD,EUR,
 B007,01,SubS01,Passive guide rollers,TBD,TBD,0,TBD,TBD,Deferred,TBD,TBD,EUR,TBD,,No model or count selected
 B008,02,SubS07,Main computer,Raspberry Pi 5 8 GB,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://www.raspberrypi.com/products/raspberry-pi-5/,
 B009,02,SubS07,Active Cooler,Raspberry Pi Active Cooler,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
-B010,02,SubS07,RTC backup battery,TBD,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B010,02,SubS07,RTC backup battery,TBD,1,0,1,0,Model TBD,TBD,TBD,EUR,TBD,,Received per owner; installation pending Pi mounting; exact model and RTC retention unverified
 B011,02,SubS07,Stack mounting spacers,TBD,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,Set; verify physical stack
 B012,02,SubS07,USB3 hub,Raspberry Pi USB 3 Hub,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://www.raspberrypi.com/products/usb-3-hub/,External 5 V / 3 A branch
 B013,02,SubS07,Export Ethernet adapter,USB3 to Gigabit Ethernet,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
