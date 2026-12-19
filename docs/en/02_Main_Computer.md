@@ -99,6 +99,8 @@ Pi 5 power delivery, DC/DC selection, protection and shutdown sequence are descr
 
 ## 5. RTC — Real-Time Clock
 
+For §20A use RTC backup offline. Compare Pi and terminal clocks on a common time basis. Warn for a difference greater than 5 minutes. Do not automatically set Pi time from the terminal. B010 received, installation and power-loss retention checks pending.
+
 Backup power for the integrated clock is necessary to retain absolute time when the main batteries are disconnected and during autonomous operation without Internet access.
 
 RTC is used for timestamps of photographs, video recordings, inspection sessions, system logs and emergency events.

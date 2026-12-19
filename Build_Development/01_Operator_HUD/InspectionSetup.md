@@ -2,7 +2,7 @@
 
 [Русский](InspectionSetup.ru.md) · [Progress](Developing.md) · [§20A](../../docs/en/20A_Inspection_Setup.md)
 
-Design in progress. Accepted changes below supersede conflicting details in the [first mockup](HUD-01_Inspection_Setup.svg) and earlier chapters. No implementation or tests.
+D02.B.04.01–10 approved. [800 × 600 mockup](HUD-01_Inspection_Setup.svg) with illustrative data. Implementation and G1–G3 NOT TESTED.
 
 ## Accepted decisions
 
@@ -28,8 +28,18 @@ An immutable internal Blade Record ID links blade data, missions and photos even
 
 One Distance widget per §20.C.6. Large Blade Station, small Start Offset. Show Travelled Distance only if space permits. Tap to expand the offset editor like Max Speed. Tap outside to collapse without applying edits.
 
-## Open decisions and verification
+## Campaign, time and storage
 
-- Resolve campaign boundaries, fewer than four chambers, imports and filenames when identity fields are missing.
-- Define tablet retention capacity, recovery after interruption and storage-full behavior. No guaranteed persistence or full mission mirror.
+- Anchor each campaign to its local start date and a unique Campaign ID. Keep both when continuing the next day. A new campaign on the same turbine gets a new ID even on the same date. Preserve individual capture timestamps.
+- Mark structurally absent chambers N/A, disable selection and exclude them from the denominator. Unknown status is distinct. Three blades with three applicable chambers each give nine eligible cells.
+- Check Pi time against the RTC and terminal, accounting for time zones. Warn when the Pi and terminal differ by more than 5 minutes. Never set Pi time automatically from the tablet.
+- On reconnect to the same robot after session verification, reconcile unconfirmed operations and automatically retry missing transfers with the original Operation ID. Count only durable Pi saves. Report full storage without discarding pending photos. PWA reserve persistence is not guaranteed.
+- Substitute Blade Record ID in the filename when the serial is missing. Mark the missing serial explicitly in metadata. Later corrections never automatically rename committed originals.
+
+## Grouped checks · NOT TESTED
+
+- G1 · Continue across midnight, create a second campaign on the same date, check clock, draft, interrupted transfer without duplicates and stable frame links before and after serial correction.
+- G2 · Check matrix, N/A, keyboard, entry and Finish warnings, Go to Setup, edit history, retakes and no control transfer on navigation. No hardware commands.
+- G3 · Check repeated uploads, storage pressure, eviction order and retention of pending originals.
+
 - RTC battery B010 received per owner, awaiting Pi installation. Verify site date and hour offline, after power loss and near midnight. Check time zone, clock validity and correction workflow. Preserve capture time separately from upload time and retain telemetry precision. NOT TESTED.

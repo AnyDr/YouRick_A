@@ -8,7 +8,7 @@
 
 ![Inspection Archive](../assets/20D_HUD_assets/20D_01_Archive.svg)
 
-Единая страница с вкладками Inspections, Completeness, Export, общим Status Tray и Back/Home/Menu согласно 20B. Backend использует существующий SQLite `catalog/mission_index.sqlite3`, manifest и Storage Service; отдельной БД для HUD не требуется. Иерархия park/site → turbine → blade serial/position → chamber → mission/pass. Каталог сохраняется на протяжении службы робота и после удаления тяжёлых файлов. Тестовые снимки отдельной категорией. Поиск по парку/турбине/серийному номеру/положению/отсеку/дате/камере/дистанции с допуском/угловой привязке; история прошлых инспекций. Сортировка по дате и состоянию, фильтр local/verified/missing. Данные результатов загружаются постранично; миниатюры по необходимости, оригинал только по запросу.
+Единая страница с вкладками Inspections, Completeness, Export, общим Status Tray и Back/Home/Menu согласно 20B. Backend использует существующий SQLite `catalog/mission_index.sqlite3`, manifest и Storage Service; отдельной БД для HUD не требуется. Иерархия park/site → turbine → campaign (start date + Campaign ID) → blade (Blade Record ID, serial/position) → chamber → mission/pass. Каталог сохраняется на протяжении службы робота и после удаления тяжёлых файлов. Тестовые снимки отдельной категорией. Поиск по парку/турбине/серийному номеру/положению/отсеку/дате/камере/дистанции с допуском/угловой привязке; история прошлых инспекций. Сортировка по дате и состоянию, фильтр local/verified/missing. Данные результатов загружаются постранично; миниатюры по необходимости, оригинал только по запросу.
 
 | Элемент | Функция / изменение |
 |---|---|

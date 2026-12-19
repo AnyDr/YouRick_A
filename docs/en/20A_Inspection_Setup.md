@@ -10,7 +10,7 @@ Inspection Setup opens when an authorized operator first connects to the robot. 
 
 The application uses the common React/TypeScript, HTML/CSS/SVG graphics platform and Web Backend of [20 — Operator HUD](20_Operator_HUD.md). Actual states come from SDH and the inspection catalog on Pi 5. Registration and context changes are performed through the authorized backend in accordance with SCH and Robot Logic. This screen does not directly control equipment. Internet access is not required.
 
-![Inspection Setup — main screen](../assets/20A_HUD_assets/20A_01_Inspection_Setup.svg)
+![Current HUD-01](../../Build_Development/01_Operator_HUD/HUD-01_Inspection_Setup.svg)
 
 The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen, this uses an opaque dark background and a full form: object parameters on the left, progress, identification photographs and operator information on the right, with clear and confirm controls below. Smaller screens may scroll the form without losing access to confirmation. Hide the form action bar while the on-screen keyboard is open and restore it on dismissal.
 
@@ -44,8 +44,9 @@ The A/B/C × CH1–CH4 matrix is the only blade and chamber selector. Blue selec
 | INCOMPLETE | Yellow symbol | Unfinished or incomplete pass |
 | NOT STARTED | Gray outline | No inspection record for selected context |
 | UNKNOWN | Neutral symbol / label | Catalog unavailable or insufficient data |
+| N/A | Disabled cell | Chamber absent by design, excluded from progress |
 
-The Complete / Total counter reflects actual applicable chambers. The sources are the catalog and Manifest; file presence alone does not mean COMPLETE. Status does not depend on whether originals remain locally after verified export. Progress pertains to the selected survey of the object and does not mix independent campaigns; grouping of repeat surveys is refined together with Archive. Selecting a previously surveyed cell again does not change old records or delete images.
+The Complete / Total counter reflects actual applicable chambers. The sources are the catalog and Manifest; file presence alone does not mean COMPLETE. Status does not depend on whether originals remain locally after verified export. Progress pertains to the selected survey of the object and does not mix independent campaigns. Selecting a previously surveyed cell again does not change old records or delete images. Use a unique Campaign ID and start date. Keep both across midnight. A new campaign gets a new ID even on the same date.
 
 ## 20A.4. Identification Photos
 
@@ -68,7 +69,7 @@ For existing images use the shared viewer with Previous, Next, Close, Retake and
 5. **During export, all identification photographs related to the selected inspection are included in the common photograph list, common export Manifest and unified package of originals alongside robot images.** Separate SSD directories do not imply separate manual export. Category and source are retained for subsequent filtering; each photograph in the common catalog has an unambiguous ID, relative path and hash. If shared material is linked to several missions, inclusion is determined by the selected export scope; identical IDs are not duplicated within one unified package.
 6. Integrity checks and recipient confirmation apply to both material types. A missing or untransferred identification file is explicitly recorded in the inventory rather than silently lost. Deletion of a local original is allowed only according to the VERIFIED export rules of chapter 19, accounting for all associations; the index and metadata are retained.
 
-One Turbine ID photo per turbine per campaign. Capture a fresh Blade S/N ×1 and Root Photos ×6 per blade. These do not increment Manifest point counts. On Retake replace the active frame only after Pi commit. Keep the prior original as Superseded. Default reports use the active version. Keep tablet reserves separate from PWA cache. Under storage pressure discard oldest confirmed copies first, never automatically discard unconfirmed originals.
+One Turbine ID photo per turbine per campaign. Capture a fresh Blade S/N ×1 and Root Photos ×6 per blade. These do not increment Manifest point counts. On Retake replace the active frame only after Pi commit. Keep the prior original as Superseded. Default reports use the active version. Keep tablet reserves separate from PWA cache. Under storage pressure discard oldest confirmed copies first, never automatically discard unconfirmed originals. On reconnection verify robot, session and operation outcome. Automatically retry missing transfers with the same Operation ID.
 
 ## 20A.5. Form confirmation
 
@@ -133,6 +134,6 @@ Color and label reflect actual states; loss of communication does not imply zero
 
 Existing Web Backend, Storage Service, SQLite, SDH/SCH and Configuration Registry are used. No separate service or database is required just for Setup. Initial integration verifies form and validation, manual entry and history, chamber selection, loss/recovery of communication, camera permission and import on both terminal types, original file storage, counters only after commit, mission continuation and unified export of all materials with hash verification. These checks take place during actual integration, without a separate simulation environment.
 
-Open items include campaign grouping, chamber applicability, imports, file formats, limits, naming, transfer, catalog and terminal validation.
+D02.C will specify formats, limits, import parameters, transfer contract and catalog schema. Terminal checks are pending.
 
 Related documents: [20 — Operator HUD](20_Operator_HUD.md), [19 — Software Architecture, J.2–J.9](19_Software_Architecture.md), [16 — Safety and Diagnostics](16_Safety_and_Diagnostics.md). Browser camera reference: [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia). Settings and archive are detailed in their own chapter 20 sections.
