@@ -1,0 +1,46 @@
+# D02.B.03 · HUD-00 Startup & Connection
+
+[Русский](StartupConnection.ru.md) · [Application Shell](ApplicationShell.md) · [§20C](../../docs/en/20C_Startup_Connection.md) · [Progress](Developing.md)
+
+19 Dec 2026 · 01–02 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
+
+## 01 · Layout and identity
+
+One landscape screen. Use [B.01](DesignSystem.md) anchors and touch limits. Preserve artwork proportions on wide terminals. Keep the centre clear between two columns of subsystem icons. Icons work independently of the illustration. Detailed status rules belong to B.03.03.
+
+| Area | Reference Y at 800 × 600 | Content |
+|---|---|---|
+| A | 24–106 | YORIK (40 px Bold), BLADE INSPECTION SYSTEM (12 px Medium) |
+| B | 110–390 | Robot with subsystem icons on both sides |
+| C | 398–438 | Selected robot, e.g. YORIK-A · 001 |
+| D | 444–544 | Link icon (36–40 px), phase (18 px), explanation (14 px), indeterminate activity |
+| E | 544–600 | Local HUD version left, offline Connection Settings right |
+
+Platform, Configuration and Unit Number are separate fields. Numbering is per configuration. Keep the selected identity while offline. Show Select Robot if unconfigured and a selector icon for multiple registered robots. Switch explicitly. Use centred dialogs for selection, connection settings, role, password and error details. Accommodate the keyboard and pause decorative effects during dialogs.
+
+A valid remembered Operator session can proceed without input. CONNECTED requires authentication and fresh synchronization. Hardware readiness and motion permission remain separate. Follow B.02 for entry and recovery. No tray, video or motion controls here. Keep link loss and unconfirmed stop visible during recovery.
+
+## 02 · Photo-based Layered SVG
+
+Use a local photo of the assembled robot per configuration, with optional CAD details. A complete CAD assembly and 3D engine are unnecessary. Fixed front three-quarter view, about 30–40° off axis and 20–30° above. Static SRV Scarab is a temporary mock-up reference only. Keep status graphics independent.
+
+Layer the dark background and faint grid, ambient glow, shadow, cutout, component masks, effects and icons. Use subtle lens, light and contour highlights or a stylized LiDAR pulse only with confirmed current readiness. These cues never operate equipment or prove output. Keep wheels, PTZ and viewpoint stationary.
+
+- Local launch · Fade in over 400 ms. Hardware starts UNKNOWN.
+- Waiting · 4 s ambient pulse and link activity only.
+- Initialization · Show current states immediately. Allow 300–400 ms highlight transitions for newly ready components. Never stage or replay discovery.
+- Connected · Preserve individual statuses during the 200 ms crossfade. Never delay entry for artwork.
+
+Use static artwork for Reduced Motion, load or animation failure. Fall back to the local logo if the image fails. Stop effects on exit. Keep status indications available throughout.
+
+### Final robot photo session
+
+**OPEN — execute at project completion after final assembly.** Lock the tripod, robot position, framing, focus, exposure and white balance for aligned layers. Capture the following from the same viewpoint.
+
+- [ ] Robot fully powered off.
+- [ ] MID alone, then FAR alone.
+- [ ] Each inspection zone separately (eight exposures, zones 1–8).
+- [ ] All lighting on together.
+- [ ] Repeat inspection lighting at several CCT settings. Record zone and CCT per shot.
+
+Keep originals. Replace the temporary image with the actual robot. Check alignment of masks, reflections and light spill against the base image and check the static fallback. This photo session is independent of HUD startup.

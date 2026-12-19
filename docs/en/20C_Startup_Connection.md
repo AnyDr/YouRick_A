@@ -10,7 +10,7 @@
 
 ![Connection established](../assets/20C_HUD_assets/20C_02_Connected.svg)
 
-Full-screen futuristic YORIK-A SVG splash screen: a stylized chassis, four wheels, transverse inspection assembly, PTZ and LiDAR; BLADE INSPECTION SYSTEM title. This is a conceptual representation, not an accurate CAD model. When the enclosure is designed, the production UI should use a stylized representation of the actual construction. Gentle CSS glow, connection search indicator and smooth fade on connection; no video, 3D engine or external resources. Animation does not measure boot progress. Reduce or disable animation according to the reduced-motion preference.
+The SVGs above are historical sketches. [D02.B.03](../../Build_Development/01_Operator_HUD/StartupConnection.md) defines the approved layout and animation. Use a local photograph of the assembled robot with SVG highlights and independent subsystem icons. The final photo session is pending. No external resources, video or 3D engine.
 
 | Element | Function / state |
 |---|---|
