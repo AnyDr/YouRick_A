@@ -91,6 +91,14 @@ Tap to toggle a read-only popup. An outside tap dismisses it. Show full farm, tu
 
 Go to Setup preserves the mission and follows HUD-01 access and correction rules. Disable in RUN. Allow in IDLE or confirmed stationary PAUSE subject to safe access. Focus the first omission and highlight all gaps. Preserve original identification and edit history after capture. Respect Observer restrictions.
 
+### 4 · Video quality and latency — approved
+
+Retain the camera availability count. Use an independent border on the tray camera icon: none for NORMAL, yellow for DEGRADED or DELAYED, red for FROZEN or LOST. The Camera popup identifies the active stream and shows actual resolution, displayed FPS, bitrate, estimated video latency, frame age, dropped frames and stream status. Keep network RTT separate. Unreliable latency is UNKNOWN.
+
+Show numeric latency on the main view only above 200 ms. Initial display bands: NORMAL ≤200 ms, WARNING >200 through 400 ms, CRITICAL >400 ms. These classify the latency reading independently of stream state. They are not freeze timeouts or motion limits. Validate against measured glass-to-glass latency in G3.
+
+Follow Application Shell adaptation: reduce secondary traffic, then bitrate, resolution and FPS. Recover with hysteresis. Briefly report quality reductions and restoration with the resulting profile, suppress repeats and require no acknowledgement.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.

@@ -152,7 +152,9 @@ Course and detailed functions use the same PTZ camera. A separate NAV CAM button
 
 Crosshair marks the calibrated camera axis. Display measured Pan/Tilt deviations beside HOME. Hide at confirmed HOME and show PTZ ? if feedback is missing or stale. HUD-02 has no motion direction indicator. Defer clearance guides to Navigation/LiDAR.
 
-On video stream freeze/loss, display explicit VIDEO LOST/STALE with invalid-frame indication, and restrict motion according to SSM/SCH; local HUD is not the sole protection. Do not show the last frame as live video. Video delay/loss threshold is determined by testing.
+Keep the camera count separate from the stream status border. Show numeric video latency on Main HUD only above the provisional 200 ms target. See [HUD-02](../../Build_Development/01_Operator_HUD/MainHUD.md) for display bands and Camera popup diagnostics.
+
+On video stream freeze/loss, display explicit VIDEO LOST/STALE with invalid-frame indication, and restrict motion according to SSM/SCH; local HUD is not the sole protection. Do not show the last frame as live video. Operational delay and loss limits require testing.
 
 ### C.5. Motion controls
 

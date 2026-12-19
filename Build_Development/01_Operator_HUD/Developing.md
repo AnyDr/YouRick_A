@@ -14,7 +14,7 @@
 
 **B.05.02 · Mission Control Bar** — Design approved (5/5). Initial hold times approved for tuning only. Verify visual fit, accidental touches, activation delays and additional travel during development and protected testing. Finalize joystick dimensions, icons and visual delay during screen development. Tune Drive and Turn independently in B.05.07 and verify under G2/G3. D02.C defines implementation contracts before D02.D coding.
 
-**B.05.03 · Video Surface & Navigation** — Blocks 1–3 approved. Contain + Adaptive HUD, passive course video, INSPECT opens HUD-03. Check 4:3, 16:10 and 16:9 layouts during screen development. PTZ angles beside HOME. Defer clearance guides to Navigation/LiDAR. No motion direction indicator. Object ID uses a completeness border and read-only popup. Next review video quality and latency.
+**B.05.03 · Video Surface & Navigation** — Blocks 1–4 approved. Contain + Adaptive HUD, passive course video, INSPECT opens HUD-03. Check 4:3, 16:10 and 16:9 layouts during screen development. PTZ angles beside HOME. Defer clearance guides to Navigation/LiDAR. No motion direction indicator. Object ID uses a completeness border and read-only popup. Show latency on the main view only above the provisional target. Next review frozen video, loss and recovery.
 
 **Mission lifecycle · separate design review pending** — Reconcile HUD-01, HUD-02, Archive and §§19/21. Map ownership, switching, interrupted work, continuation and Finish. Program STOP leaves the Mission open.
 
