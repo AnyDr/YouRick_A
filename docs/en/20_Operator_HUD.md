@@ -154,7 +154,7 @@ Crosshair marks the calibrated camera axis. Display measured Pan/Tilt deviations
 
 Keep the camera count separate from the stream status border. Show numeric video latency on Main HUD only above the provisional 200 ms target. See [HUD-02](../../Build_Development/01_Operator_HUD/MainHUD.md) for display bands and Camera popup diagnostics.
 
-On video stream freeze/loss, display explicit VIDEO LOST/STALE with invalid-frame indication, and restrict motion according to SSM/SCH; local HUD is not the sole protection. Do not show the last frame as live video. Operational delay and loss limits require testing.
+Mark VIDEO FROZEN / VIDEO LOST explicitly. Show the invalid last frame dimmed in grayscale without the reticle. Offer Retry Video after failed automatic recovery. CAM05 loss alone does not lock manual return under direct sight of robot and path. AUTO pauses. Control loss and independent protections remain governed by §21. Verify detection thresholds in tests.
 
 ### C.5. Motion controls
 
@@ -304,7 +304,7 @@ Related documents: [19 — Software Architecture](19_Software_Architecture.md), 
 | MAN/AUTO + IDLE/PAUSE | Inspection program mode and state | Actual indication only; primary program start and resume occur in Main HUD |
 | STOP | Terminate paused program | Available during active/paused program; disappears after confirmed termination; not physical E-STOP |
 | SLOW DRIVE | Reduced limit indicator | Applies throughout Detailed Inspection; invalid data explicitly marked |
-| Video | Image from same IADIY PTZ camera | Separate video stream, not HUD screenshot; when stale, explicit VIDEO LOST/STALE and C.4 restrictions |
+| Video | Image from same IADIY PTZ camera | Separate video stream, not HUD screenshot; when stale, explicit VIDEO LOST/FROZEN and C.4 restrictions |
 | Crosshair / focus frame | Visual center of frame | Not measurement of chassis direction or confirmation of actual AF area if camera does not report it |
 | Pan/Tilt joystick | PTZ angular velocity control in X/Y | Full translucent joystick, both axes simultaneously; control returns to neutral, camera retains achieved angle |
 | PAN / TILT ° | Camera position | Actual feedback angles, otherwise unavailable/unknown |

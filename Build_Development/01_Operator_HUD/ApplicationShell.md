@@ -32,11 +32,11 @@ Initial HUD Hz · speed/attitude/moving PTZ 10, distance/current 5, voltage/powe
 
 ## 07 · Video
 
-Share CAM05 session and decoder across HUD-02/03. Separate live, preview, original and thumbnail. Trial profiles 360p15, 720p30, 1080p30 and custom. Shed secondary traffic before lowering bitrate, resolution and FPS. Recover with hysteresis. Mark delayed, frozen and lost video explicitly. Block dependent controls on unusable video. Vision selects CAM01–05 for supported live preview, last capture, fullscreen and diagnostics. Test capture requires Developer. Inspection wins. Snapshot PiP shows the last saved CAM01–04 image with ID, station, time, age and save state.
+Share CAM05 session and decoder across HUD-02/03. Separate live, preview, original and thumbnail. Trial profiles 360p15, 720p30, 1080p30 and custom. Shed secondary traffic before lowering bitrate, resolution and FPS. Recover with hysteresis. Mark delayed, frozen and lost video explicitly. Inhibit only functions requiring live video. Preserve authorized manual control under direct observation per §21. Vision selects CAM01–05 for supported live preview, last capture, fullscreen and diagnostics. Test capture requires Developer. Inspection wins. Snapshot PiP shows the last saved CAM01–04 image with ID, station, time, age and save state.
 
 ## 08 · Recovery
 
-Track network, control, telemetry, video and session independently. Loss of Observer alone has no effect. CAM05 loss stops dependent manual motion and pauses AUTO. Controller loss inhibits movement immediately on detection. Display UNKNOWN and unconfirmed stop until verified. Check robot, credentials, Boot ID, snapshot, lease, subscriptions, video and readiness. Reconcile outstanding operations by ID. Never replay commands. New boot invalidates permissions. Verify mission integrity and localization before explicit recovery.
+Track network, control, telemetry, video and session independently. Loss of Observer alone has no effect. CAM05 loss pauses AUTO. It does not lock manual return with direct sight of robot and path. Controller loss inhibits movement immediately on detection. Display UNKNOWN and unconfirmed stop until verified. Check robot, credentials, Boot ID, snapshot, lease, subscriptions, video and readiness. Reconcile outstanding operations by ID. Never replay commands. New boot invalidates permissions. Verify mission integrity and localization before explicit recovery.
 
 Bench candidates · heartbeat 500 ms, warning 1 s, link lost 2 s, active manual command 20 Hz with independent 250 ms timeout. Track disconnects, RTT, downtime, freezes, gaps, recovery and confirmed watchdog trips.
 

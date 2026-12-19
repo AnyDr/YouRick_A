@@ -70,7 +70,7 @@ After power is applied, perform normal boot, discovery, self-test, recovery of u
 |---|---|---|---|
 | Authorization and current lease | Required for motion | Required for manual control | Program authorization and separate permission for automation |
 | Traction, wheel profile, SSM, watchdog | As required by functions | Required | Required |
-| Course view and link | Sufficient valid view and control | Same | Sufficient operator monitoring and current link under the proposed policy |
+| Course view and link | Valid control and adequate view, including direct sight for manual return | Adequate course view, valid control and required cameras ready | Sufficient operator monitoring and current link under the proposed policy |
 | Object identification | Optional for tests | Mission record and acknowledgement of omissions per §20A | Same |
 | Cameras, AF, light, NVMe | Only for requested function | Readiness of expected set and capacity | Same |
 | Navigation / distance | As required by functions | Valid longitudinal distance estimate for interval capture | Qualified pose, clearance, path and return resources |
@@ -201,7 +201,7 @@ All related CAM01–CAM05 and TABLET files belong to one export; shared identifi
 | E-STOP / NC open | P0 latched inhibit, traction STOP request, inhibit new captures and PTZ, protective indication/light when permitted; not poweroff |
 | Loss of Pi, CAN, Motion or uncontrolled motion | Inhibit normal motion, available local/lower-layer reaction; do not consider stop confirmed without feedback |
 | Loss of controller or lease | Stop, clear manual inputs, PAUSE active mission or retain IDLE. No replay on reconnect |
-| Loss of course video | VIDEO LOST/STALE, limit/inhibit motion without sufficient view; do not show frozen frame as live |
+| Course video frozen or lost | Mark frame invalid. Pause AUTO. Preserve authorized manual return under direct sight of robot and path. Stop without sufficient view. No bypass of control lease, mode or protection checks. No automatic resume. |
 | Invalid distance / pose / clearance | Pause dependent program; no blind return, manual mode only with permissions |
 | AF, lighting, camera, transfer failure | Bounded retry or spool recovery, then incomplete slot and pause per 12.P3 |
 | Insufficient capacity / NVMe failure | Inhibit new captures when reserve is insufficient, retain pending materials; restrict mission, no automatic deletion |

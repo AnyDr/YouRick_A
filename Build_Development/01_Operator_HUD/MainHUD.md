@@ -99,6 +99,16 @@ Show numeric latency on the main view only above 200 ms. Initial display bands: 
 
 Follow Application Shell adaptation: reduce secondary traffic, then bitrate, resolution and FPS. Recover with hysteresis. Briefly report quality reductions and restoration with the resulting profile, suppress repeats and require no acknowledgement.
 
+### 5 · Video freeze, loss and recovery — approved
+
+Check source sequence, capture time and actual presentation independently. A static scene alone cannot establish a freeze. Repeated images with advancing timestamps may escape detection. Validate detection limits in G3 separately from latency display bands.
+
+For VIDEO FROZEN or VIDEO LOST, show the last valid frame in grayscale with about 40% dimming, no crosshair, a prominent warning and elapsed age when known. Use a dark background without a frame. Keep controls accessible. Never present an old frame as live.
+
+CAM05 loss alone does not lock authorized manual control. With direct sight of the robot and its path, allow manual return using Motion Joystick and applicable Slide. Keep PTZ available if independently operational. Existing mode, lease, link, SCH, SSM, watchdog and E-STOP rules still apply. Do not assume visibility from a working link. Without adequate direct sight, stop. Pause AUTO and never transfer authority implicitly. Observer video loss has no effect on the Operator.
+
+Show RECOVERING during automatic video reconnection. Discard backlog and verify fresh, advancing, stable presentation before restoring normal colour and crosshair. If automatic recovery fails, offer Retry Video for the stream only. Preserve the control session and Mission. Do not restart the camera or service. Record failure and recovery. Never replay commands or resume a paused program automatically.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
