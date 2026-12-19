@@ -105,7 +105,7 @@ flowchart TD
 
 | Event | Response |
 |---|---|
-| New terminal | First synchronized Operator gets the exclusive terminal lease. Later clients join as read-only Observer or explicitly authenticate as Developer. |
+| New terminal | One controlling Operator. Multiple Observers when admitted. One Developer session through the internal menu. [Access rules](20C_Startup_Connection.md). |
 | Release touch joystick | Zero motion command |
 | Browser close, minimize or freeze | Command and session freshness monitoring on Pi 5 |
 | Controller background, lock, loss or lease expiry | Stop, revoke stale commands, PAUSE active mission, otherwise retain IDLE. Confirm standstill and holding independently. |

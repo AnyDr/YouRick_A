@@ -4,9 +4,9 @@
 
 **Application Shell** — [English](ApplicationShell.md) · [Русский](ApplicationShell.ru.md). B.02.01–10 approved. No tablet Mission Mirror. [Direct server sync](../../docs/en/19_Software_Architecture.md) (§J.8.4) pending validation. 
 
-**HUD-00 Startup & Connection** — [English](StartupConnection.md) · [Русский](StartupConnection.ru.md). B.03.01–04 approved. [Final robot photo session](StartupConnection.md#final-robot-photo-session) pending after final assembly.
+**HUD-00 Startup & Connection** — [English](StartupConnection.md) · [Русский](StartupConnection.ru.md). B.03.01–04 and 06 approved. [Final robot photo session](StartupConnection.md#final-robot-photo-session) pending after final assembly.
 
-**Next** — D02.B.03.05 — Robot Selection & Connection (5 of 9). Clarify Observer access and Developer entry in B.03.06. D02.C defines implementation contracts before D02.D coding.
+**Next** — D02.B.03.05 — Robot Selection & Connection. Confirm the Observer landing view and access when Observer admission is disabled. D02.C defines implementation contracts before D02.D coding.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../docs/en/18_System_Integration.md).
 

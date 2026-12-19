@@ -12,6 +12,7 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 
 | Element | Action / change |
 |---|---|
+| Access level | Show the current confirmed role in the Navigation Drawer (Operator, Observer or Developer). Update on role changes. Developer privileges alone do not imply a Control Lease. |
 | Menu (three bars at right of Status Tray) | Opens a translucent right-hand drawer approximately one-third of the screen width; icon changes to × when open |
 | Main HUD | Return to FPV |
 | Inspection Setup | Register/select object |

@@ -2,7 +2,7 @@
 
 [Русский](StartupConnection.ru.md) · [Application Shell](ApplicationShell.md) · [§20C](../../docs/en/20C_Startup_Connection.md) · [Progress](Developing.md)
 
-19 Dec 2026 · 01–04 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
+19 Dec 2026 · 01–04 and 06 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
 
 ## 01 · Layout and identity
 
@@ -61,7 +61,7 @@ Group ESP32 and Pi Zero nodes by function. Each column has five 48 px slots with
 
 - UNKNOWN grey question mark, INITIALIZING cyan rotating segment, READY green check, DEGRADED yellow exclamation, FAULT red cross, OFFLINE grey broken link, STALE grey clock. Hide groups outside the configured profile. Keep missing expected devices visible. Mark TEST separately in violet.
 - Show confirmed ready count over configured total where useful (e.g. 3/4 cameras). Use a check when all are ready. Keep reported severity independent of counts. Unknown availability never implies zero.
-- On successful synchronization automatically open HUD-01 for initial entry with role restrictions. Carry warnings and critical messages forward immediately. No wait for all devices and no extra confirmation. Preserve backend restrictions and B.02 recovery rules.
+- On successful synchronization automatically open HUD-01 for the first controlling Operator. Carry warnings and critical messages forward immediately. No wait for all devices and no extra confirmation. Preserve backend restrictions and B.02 recovery rules.
 
 ## 04 · Startup sequence and states
 
@@ -77,6 +77,18 @@ Record actual phases. Show the current phase without delaying startup to display
 | SYNCHRONIZING | Synchronizing systems | Obtain Boot ID, fresh snapshot, warnings and restrictions. Establish subscriptions and confirm role and lease status. |
 | CONNECTED | Connection established | Enter automatically according to role and startup context. |
 
-Additional states · NO_TARGET (Select robot), AUTH_REQUIRED (Authentication required), INCOMPATIBLE (Software version mismatch), ERROR (Connection failed), RECOVERING (Restoring connection). AUTH_REQUIRED indicates that user input is needed. The role choices and password policy are pending clarification in B.03.06.
+Additional states · NO_TARGET (Select robot), AUTH_REQUIRED (Authentication required), INCOMPATIBLE (Software version mismatch), ERROR (Connection failed), RECOVERING (Restoring connection). AUTH_REQUIRED indicates that user input is needed. See B.03.06 for access rules.
 
 While initially unreachable, retry indefinitely at B.02 intervals. For the first 10 s show “Searching for” with the selected identity, then “Robot unavailable · Retrying”. After 60 s show “Check robot power and Wi-Fi” and Retry alongside automatic attempts. Never infer Pi boot progress. Follow B.02 recovery after interruption.
+
+## 06 · Authentication and access
+
+Normal HUD-00 sign-in offers Operator (default) and Observer when enabled. Show Password and Remember this device only for Operator. AUTH_REQUIRED appears when input is needed, including a missing or revoked Operator token. Validate remembered credentials per robot. Recheck authority after restart.
+
+- **Operator** · One exclusive Control Lease. The first synchronized authorized Operator acquires it. When occupied, new clients enter as Observer subject to admission. No automatic promotion. Request Control requires explicit Operator authorization.
+- **Observer** · Passwordless when Observer Access is enabled. Multiple sessions with a configurable limit (initial target 5, pending load validation). Backend enforces a fixed read-only allowlist of live camera feeds, telemetry and sensor readings. No archive, saved media, export, settings changes, ACK or robot commands. Local navigation and access requests remain available.
+- **Developer** · One active session per robot. Operator or Observer can enter through Settings → Access → Developer Mode using a separate password each session. Never remember elevation. Keep the independent protected login for invalid layout recovery. Developer access alone never transfers control. Apply B.02 and §20C takeover rules.
+
+Show the current Backend-confirmed role in the Navigation Drawer. Keep Developer Mode visible while elevated. G1/G2 cover login, token rejection, concurrent admission, access restrictions, role display and lease separation. Validate Observer load in G3. All pending.
+
+Open · Observer landing view and entry for a second authorized terminal when Observer Access is disabled.

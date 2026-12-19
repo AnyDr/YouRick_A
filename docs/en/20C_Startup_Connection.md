@@ -22,7 +22,7 @@ The SVGs above are historical sketches. [D02.B.03](../../Build_Development/01_Op
 
 No motion controls. The splash screen does not replace authorization or display a green system readiness status from cache.
 
-Operator is the default. First use requires a password. Remember only a revocable Operator token for subsequent automatic sign-in. Observer and Developer can be explicitly selected at first sign-in or later. A previous Observer or Developer session grants no Operator rights. Developer requires its own password each session. Backend enforces roles.
+Normal entry offers Operator (default, password or revocable token) and Observer (passwordless when Observer Access is enabled). Backend limits Observer to live camera feeds, telemetry and sensor readings. Archive and export are denied. One Developer session per robot via Settings → Access → Developer Mode requires a separate password each session. Keep protected recovery login for invalid layouts. [B.03.06 access rules](../../Build_Development/01_Operator_HUD/StartupConnection.md).
 
 ## 20C.2. Offline startup
 
@@ -50,7 +50,7 @@ Android fallback: a local startup/error HTML page in Fully Kiosk app-specific st
 
 A connected WebSocket does not imply readiness of all devices or permission to move. After reconnection, return to the previous screen context only after synchronization; do not repeat CAPTURE/START/RESUME or old nonzero commands. Confirm the lease and protective restrictions. On first Operator connection show HUD-01; after restart, inspection continuation may be offered. With invalid state, no control function is enabled merely because the UI has loaded successfully. Restarting the app does not automatically enable traction. If the connection is lost while viewing a photo, controls remain blocked; returning to live preview requires a new valid session.
 
-First synchronized Operator holds the terminal lease. If occupied, another Operator credential yields Observer only. Observer may navigate locally but cannot ACK events or change robot state. No automatic handover. Request Control requires explicit action and valid Operator authorization. Developer INHIBIT revokes authority, invalidates old commands and requests a protective stop. TAKE CONTROL requires confirmed standstill, readiness and a new lease. Notify clients and log both actions. Reconnect cannot clear an inhibit. Losing a viewing client alone does not interrupt the mission.
+First synchronized Operator holds the terminal lease. If occupied, another Operator credential yields Observer only when admission is allowed. Observer may navigate locally but cannot ACK events or change robot state. No automatic handover. Request Control requires explicit action and valid Operator authorization. Developer INHIBIT revokes authority, invalidates old commands and requests a protective stop. TAKE CONTROL requires confirmed standstill, readiness and a new lease. Notify clients and log both actions. Reconnect cannot clear an inhibit. Losing a viewing client alone does not interrupt the mission.
 
 ## 20C.4. Integration and references
 
