@@ -26,6 +26,16 @@ A new Mission defaults to MAN. Continue Existing restores the mission's mode. Re
 
 Selecting AUTO never starts motion. Keep Motion Joystick and applicable Slide visible but disabled. PTZ remains subject to its limits. If the hardware profile lacks AUTO, lock AUTO. If supported but temporarily unready, allow selection, inhibit START and report the reason through existing notifications. Tapping a blocked control explains the reason without dispatch. Recheck admission at START per §21.
 
+### 2 · Program indicator — approved
+
+Read-only, two lines beside MAN/AUTO. The first line shows confirmed program state: white ○ IDLE, green ▶ RUN or yellow Ⅱ PAUSE. RUN includes stationary capture. Program state alone never confirms chassis motion or standstill.
+
+Use the second line for the current operation (Moving, Stopping, Focusing, Capturing 2/4, Saving, Verifying, Returning, Waiting) or the confirmed PAUSE reason (Operator, Inspection, Obstacle, Camera, Storage, Navigation, Power, Safety, Link). Details remain in notifications and System Status.
+
+During a requested transition keep the confirmed state and show STARTING, PAUSING, RESUMING or STOPPING below with standard pending feedback. Keep STOP available while the program may still be active and control is available. If program state becomes unreliable, show UNKNOWN and the reason, e.g. Connection lost. Only show PAUSE / Link after confirmation on recovery. Never infer a stop or resume automatically.
+
+Check visual fit, spacing and label legibility together during screen development.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
