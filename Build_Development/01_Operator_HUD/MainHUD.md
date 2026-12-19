@@ -46,16 +46,25 @@ Fixed button positions. IDLE shows green START alone. RUN shows red STOP and yel
 - RESUME continues the same program after rechecking hardware, localization, course camera, incomplete points, SSM and control link. Require a fresh gesture in MAN or renewed automation permission in AUTO.
 - STOP immediately requests a motion stop and ends the program. Show IDLE after confirmation. Mode changes require confirmed standstill. The Mission stays open. Finish is separate.
 
-### 4 · Availability and touch safeguards
+### 4 · Availability and touch safeguards — approved
 
 All Mission Control Bar commands, including MAN/AUTO, PAUSE and program STOP, require a deliberate hold without a dialog. Only a fresh contact starting inside an enabled button can arm it. Show perimeter progress immediately. Cancel on early release, exit, lost touch, loss of authority or a change of action. Sliding into a button never arms it. At threshold, recheck eligibility and dispatch once. Require a new contact for any further action. Show pending feedback separately from hold progress.
 
 Hide inapplicable actions. Explain temporarily blocked actions on tap without dispatch. Hide controls for Observer. Developer access alone grants no control. Prevent duplicates until reconciliation. Guard newly substituted START and RESUME against repeat taps (initial 500 ms for tuning). No such guard on STOP or PAUSE. Keep applicable STOP accessible over dialogs and dispatch it with priority as soon as the hold qualifies.
 
-Only operator input on this bar changes. No delay on joystick release, protective stops, watchdogs or E-STOP. Hold times remain open. In grouped checks include swipes, rapid button changes, gloves and interruptions. Measure activation delay and additional travel before accepting settings.
+Only operator input on this bar changes. No delay on joystick release, protective stops, watchdogs or E-STOP. Initial holds for tuning: STOP and PAUSE 200 ms, MAN/AUTO selector and MAN START/RESUME 400 ms, AUTO START/RESUME 800 ms. In grouped checks include swipes, rapid button changes, gloves and interruptions. Measure activation delay and additional travel before accepting settings.
+
+### 5 · SSM and Robot Logic — approved
+
+HUD displays SDH data and requests actions through SCH, which checks authority and routes commands. Robot Logic owns program execution. SSM sets permissions, limits and protective responses.
+
+- Report minor warnings in the Status Tray. Continue only within permitted limits. SSM may lift a temporary limit when its cause clears.
+- When continuation is inhibited, show PAUSE and the cause only after confirmation. Clearing the cause may enable RESUME after checks. It never resumes the program. Prioritize emergency alerts and show active inhibits.
+- A blocked button never starts a hold. On tap show the highest-priority reason and the number of additional reasons. Events lists all reasons.
+- On loss of reliable state show UNKNOWN, cancel gestures and resynchronize without replay. Require explicit operator action before renewed motion.
 
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
 
-G2 with physical dispatch disabled · Log touch displacement, normalized Drive and Turn, unintended output on the other axis, release and cancellation. G3 · Measure local feedback under video load against the D02.A target (p95 ≤50 ms). Physical response and stopping require separate protected bench evidence. No tuning values or results approved.
+G2 with physical dispatch disabled · Log touch displacement, normalized Drive and Turn, unintended output on the other axis, release and cancellation. G3 · Measure local feedback under video load against the D02.A target (p95 ≤50 ms). Physical response and stopping require separate protected bench evidence. Final settings and test results remain pending.

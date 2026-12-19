@@ -12,7 +12,7 @@
 
 **HUD-02 Main HUD** — [English](MainHUD.md) · [Русский](MainHUD.ru.md) · [§20](../../docs/en/20_Operator_HUD.md). B.05.01 layout approved. Motion and PTZ zero immediately on release. Both rings collapse after a short visual delay. Keep HOME without a PTZ close button. Slide at bottom right, translucent joystick grips and lower readouts. [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg) · reference layouts.
 
-**B.05.02** — MAN/AUTO and two-line program indicator approved. START, STOP, PAUSE and RESUME approved. Mission Control Bar uses hold for all commands. Validate thresholds, accidental touches and additional stopping distance before physical use. Next review SSM and Robot Logic interaction. Verify visual fit during screen development. Finalize dimensions, icons and visual delay during screen development. Tune Drive and Turn independently in B.05.07 and verify under G2/G3. D02.C defines implementation contracts before D02.D coding.
+**B.05.02 · Mission Control Bar** — Design approved (5/5). Initial hold times approved for tuning only. Verify visual fit, accidental touches, activation delays and additional travel during development and protected testing. Finalize joystick dimensions, icons and visual delay during screen development. Tune Drive and Turn independently in B.05.07 and verify under G2/G3. D02.C defines implementation contracts before D02.D coding.
 
 **Mission lifecycle · separate design review pending** — Reconcile HUD-01, HUD-02, Archive and §§19/21. Map ownership, switching, interrupted work, continuation and Finish. Program STOP leaves the Mission open.
 

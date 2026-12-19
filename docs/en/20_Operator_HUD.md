@@ -123,6 +123,8 @@ On communication loss or stale values, do not leave a green icon and present las
 
 Hold any Mission Control Bar command within its original target until the progress outline completes. Program STOP has no additional delay after activation. Protective actions remain independent of this gesture.
 
+For a blocked action show the primary inhibit and count of further reasons on tap, without starting a hold. List all reasons in Events. SSM may lift a temporary limit. A paused program still requires explicit RESUME and renewed admission under §21.
+
 | Current state | Mode selector | Primary button | Secondary button |
 |---|---|---|---|
 | IDLE | Operator with control link and confirmed standstill on Main HUD | START subject to admission | Hidden |
