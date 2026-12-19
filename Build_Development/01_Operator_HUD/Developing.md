@@ -6,7 +6,7 @@
 
 **HUD-00 Startup & Connection** — [English](StartupConnection.md) · [Русский](StartupConnection.ru.md). B.03.01–04 and 06 approved. [Final robot photo session](StartupConnection.md#final-robot-photo-session) pending after final assembly.
 
-**Next** — D02.B.03.05 — Robot Selection & Connection. Confirm the Observer landing view and access when Observer admission is disabled. D02.C defines implementation contracts before D02.D coding.
+**Next** — D02.B.03.05 — Robot Selection & Connection. Manual Entry only. Passwordless Observer access is always enabled. Confirm the remaining profile workflow, Observer landing view and full-capacity behavior. D02.C defines implementation contracts before D02.D coding.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../docs/en/18_System_Integration.md).
 

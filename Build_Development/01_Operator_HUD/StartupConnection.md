@@ -81,14 +81,18 @@ Additional states · NO_TARGET (Select robot), AUTH_REQUIRED (Authentication req
 
 While initially unreachable, retry indefinitely at B.02 intervals. For the first 10 s show “Searching for” with the selected identity, then “Robot unavailable · Retrying”. After 60 s show “Check robot power and Wi-Fi” and Retry alongside automatic attempts. Never infer Pi boot progress. Follow B.02 recovery after interruption.
 
+## 05 · Robot selection and connection (in progress)
+
+Manual Entry is the sole registration method. No QR scanning or automatic discovery. Explicit selection of registered targets remains available.
+
 ## 06 · Authentication and access
 
-Normal HUD-00 sign-in offers Operator (default) and Observer when enabled. Show Password and Remember this device only for Operator. AUTH_REQUIRED appears when input is needed, including a missing or revoked Operator token. Validate remembered credentials per robot. Recheck authority after restart.
+Normal HUD-00 sign-in offers Operator (default) and Observer. Show Password and Remember this device only for Operator. AUTH_REQUIRED appears when input is needed, including a missing or revoked Operator token. Validate remembered credentials per robot. Recheck authority after restart.
 
-- **Operator** · One exclusive Control Lease. The first synchronized authorized Operator acquires it. When occupied, new clients enter as Observer subject to admission. No automatic promotion. Request Control requires explicit Operator authorization.
-- **Observer** · Passwordless when Observer Access is enabled. Multiple sessions with a configurable limit (initial target 5, pending load validation). Backend enforces a fixed read-only allowlist of live camera feeds, telemetry and sensor readings. No archive, saved media, export, settings changes, ACK or robot commands. Local navigation and access requests remain available.
+- **Operator** · One exclusive Control Lease. The first synchronized authorized Operator acquires it. When occupied, new clients enter as Observer within the session limit. No automatic promotion. Request Control requires explicit Operator authorization.
+- **Observer** · Always enabled, with no HUD password or disable switch. Multiple sessions with a configurable limit (initial target 5, pending load validation). Backend enforces a fixed read-only allowlist of live camera feeds, telemetry and sensor readings. No archive, saved media, export, settings changes, ACK or robot commands. Local navigation and access requests remain available.
 - **Developer** · One active session per robot. Operator or Observer can enter through Settings → Access → Developer Mode using a separate password each session. Never remember elevation. Keep the independent protected login for invalid layout recovery. Developer access alone never transfers control. Apply B.02 and §20C takeover rules.
 
 Show the current Backend-confirmed role in the Navigation Drawer. Keep Developer Mode visible while elevated. G1/G2 cover login, token rejection, concurrent admission, access restrictions, role display and lease separation. Validate Observer load in G3. All pending.
 
-Open · Observer landing view and entry for a second authorized terminal when Observer Access is disabled.
+Open · Observer landing view and behavior when all Observer slots are occupied, including access to Developer Mode.
