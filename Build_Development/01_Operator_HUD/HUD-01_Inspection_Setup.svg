@@ -1,0 +1,257 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" font-family="Inter, Arial, sans-serif">
+<title>YORIK-A · HUD-01 · Inspection Setup</title>
+<desc>D02.B.04.01 design proposal. Illustrative data. Fixed tray and action bar, shared scroll area at rest. Blue selection A / CH4 is independent of inspection progress. At the reference size each control group starts with its touch rectangle.</desc>
+<rect x="0" y="0" width="800" height="600" rx="0" fill="#101820" stroke="none" stroke-width="1"/>
+<g id="fixed-status-tray">
+<rect x="0" y="0" width="800" height="48" rx="0" fill="#0B121B" stroke="none" stroke-width="1"/>
+<g id="control-link">
+<rect x="8" y="0" width="76" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(30 24)" d="M-11 -4Q0 -14 11 -4M-7 0Q0 -6 7 0M-3 4Q0 1 3 4" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="30" cy="32" r="1.6" fill="#4ADE80" stroke="none" stroke-width="1.5"/>
+<text x="48" y="29" font-size="14" fill="#4ADE80" font-weight="500" text-anchor="start">92%</text>
+</g>
+<g id="control-power-DJI">
+<rect x="96" y="0" width="84" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<rect x="100" y="14" width="39" height="20" rx="4" fill="none" stroke="#4ADE80" stroke-width="1"/>
+<rect x="140" y="21" width="3" height="6" rx="1" fill="#4ADE80" stroke="none" stroke-width="1"/>
+<text x="119" y="28" font-size="12" fill="#4ADE80" font-weight="600" text-anchor="middle">91%</text>
+<text x="149" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">DJI</text>
+</g>
+<g id="control-power-A">
+<rect x="192" y="0" width="73" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<rect x="196" y="14" width="39" height="20" rx="4" fill="none" stroke="#4ADE80" stroke-width="1"/>
+<rect x="236" y="21" width="3" height="6" rx="1" fill="#4ADE80" stroke="none" stroke-width="1"/>
+<text x="215" y="28" font-size="12" fill="#4ADE80" font-weight="600" text-anchor="middle">82%</text>
+<text x="245" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">A</text>
+</g>
+<g id="control-power-B">
+<rect x="271" y="0" width="73" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<rect x="275" y="14" width="39" height="20" rx="4" fill="none" stroke="#4ADE80" stroke-width="1"/>
+<rect x="315" y="21" width="3" height="6" rx="1" fill="#4ADE80" stroke="none" stroke-width="1"/>
+<text x="294" y="28" font-size="12" fill="#4ADE80" font-weight="600" text-anchor="middle">76%</text>
+<text x="324" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">B</text>
+</g>
+<rect x="352" y="13" width="1" height="22" rx="0" fill="#475569" stroke="none" stroke-width="1"/>
+<g id="control-events">
+<rect x="365" y="0" width="76" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(385 24)" d="M0 -10L11 9H-11Z" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path transform="translate(385 24)" d="M-4 2l3 3 5 -6" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="404" y="29" font-size="14" fill="#4ADE80" font-weight="500" text-anchor="start">OK</text>
+</g>
+<g id="control-vision">
+<rect x="453" y="0" width="73" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(471 24)" d="M-9 -5h4l2 -3h6l2 3h4q2 0 2 2v8q0 2 -2 2h-18q-2 0 -2 -2v-8q0 -2 2 -2Z" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="471" cy="24" r="3.7" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="490" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">5/5</text>
+</g>
+<g id="control-storage">
+<rect x="538" y="0" width="85" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(555 24)" d="M-9 0L-6 -8H6L9 0V7H-9ZM-9 0H9M4 3.5H5" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="572" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">MEM</text>
+</g>
+<g id="control-sound">
+<rect x="635" y="0" width="48" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(659 24)" d="M-10 -4H-6L0 -9V9L-6 4H-10ZM4 -4Q8 0 4 4M7 -7Q14 0 7 7" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="713" y="12" width="1" height="24" rx="0" fill="#475569" stroke="none" stroke-width="1"/>
+<g id="control-menu">
+<rect x="733" y="0" width="56" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(761 24)" d="M-10 -7H10M-10 0H10M-10 7H10" fill="none" stroke="#F5F7FA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<g id="form-at-scroll-origin">
+<text x="16" y="82" font-size="22" fill="#F5F7FA" font-weight="600" text-anchor="start">Inspection Setup</text>
+<path transform="translate(552 74)" d="M-8 -7H8V8H-8ZM-8 -2H8M-4 -9V-5M4 -9V-5" fill="none" stroke="#CBD5E1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="570" y="79" font-size="14" fill="#CBD5E1" font-weight="500" text-anchor="start">Inspection date</text>
+<text x="784" y="79" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="end">2026-12-19</text>
+<g id="object">
+<rect x="14" y="100" width="378" height="420" rx="10" fill="#1E293B" stroke="none" stroke-width="1"/>
+<path transform="translate(41 124)" d="M0 -2L-2 9H2L0 -2M0 -2L-3 -12Q-7 -9 0 -2L-10 1Q-7 4 0 -2L10 1Q7 -3 0 -2" fill="none" stroke="#22D3EE" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="61" y="130" font-size="18" fill="#F5F7FA" font-weight="600" text-anchor="start">Turbine &amp; blade</text>
+<text x="376" y="129" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="end">* Required</text>
+<text x="30" y="155" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Wind Farm *</text>
+<g id="control-farm">
+<rect x="30" y="162" width="346" height="48" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<text x="41" y="192" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="start">Arkona</text>
+<path transform="translate(358 186)" d="M-5 -2L0 3L5 -2" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="30" y="228" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Turbine ID *</text>
+<g id="control-turbine">
+<rect x="30" y="235" width="167" height="48" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<text x="41" y="265" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="start">WTG014</text>
+<path transform="translate(179 259)" d="M-5 -2L0 3L5 -2" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="209" y="228" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Turbine Type</text>
+<g id="control-type">
+<rect x="209" y="235" width="167" height="48" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<text x="220" y="265" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="start">SWT-6.0-154</text>
+<path transform="translate(358 259)" d="M-5 -2L0 3L5 -2" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="30" y="301" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Rotor Blade Type</text>
+<g id="control-blade">
+<rect x="30" y="308" width="167" height="48" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<text x="41" y="338" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="start">B75</text>
+<path transform="translate(179 332)" d="M-5 -2L0 3L5 -2" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="209" y="301" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Blade Serial Number *</text>
+<g id="control-serial">
+<rect x="209" y="308" width="167" height="48" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<text x="220" y="338" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="start">SN782341</text>
+</g>
+<text x="30" y="374" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Blade Position</text>
+<g id="control-select-A">
+<rect x="30.0" y="381" width="110.0" height="48" rx="6" fill="#173B63" stroke="#60A5FA" stroke-width="2"/>
+<text x="85.0" y="411" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="middle">A</text>
+</g>
+<g id="control-select-B">
+<rect x="148.0" y="381" width="110.0" height="48" rx="6" fill="#334155" stroke="none" stroke-width="2"/>
+<text x="203.0" y="411" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="middle">B</text>
+</g>
+<g id="control-select-C">
+<rect x="266.0" y="381" width="110.0" height="48" rx="6" fill="#334155" stroke="none" stroke-width="2"/>
+<text x="321.0" y="411" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="middle">C</text>
+</g>
+<text x="30" y="447" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Chamber</text>
+<g id="control-select-CH1">
+<rect x="30.0" y="454" width="80.5" height="48" rx="6" fill="#334155" stroke="none" stroke-width="2"/>
+<text x="70.25" y="484" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="middle">CH1</text>
+</g>
+<g id="control-select-CH2">
+<rect x="118.5" y="454" width="80.5" height="48" rx="6" fill="#334155" stroke="none" stroke-width="2"/>
+<text x="158.75" y="484" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="middle">CH2</text>
+</g>
+<g id="control-select-CH3">
+<rect x="207.0" y="454" width="80.5" height="48" rx="6" fill="#334155" stroke="none" stroke-width="2"/>
+<text x="247.25" y="484" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="middle">CH3</text>
+</g>
+<g id="control-select-CH4">
+<rect x="295.5" y="454" width="80.5" height="48" rx="6" fill="#173B63" stroke="#60A5FA" stroke-width="2"/>
+<text x="335.75" y="484" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="middle">CH4</text>
+</g>
+</g>
+<g id="progress">
+<rect x="404" y="100" width="382" height="238" rx="10" fill="#1E293B" stroke="none" stroke-width="1"/>
+<text x="420" y="128" font-size="18" fill="#F5F7FA" font-weight="600" text-anchor="start">Turbine progress</text>
+<text x="770" y="128" font-size="16" fill="#4ADE80" font-weight="600" text-anchor="end">3 / 12</text>
+<text x="494" y="150" font-size="12" fill="#CBD5E1" font-weight="600" text-anchor="middle">CH1</text>
+<text x="572" y="150" font-size="12" fill="#CBD5E1" font-weight="600" text-anchor="middle">CH2</text>
+<text x="650" y="150" font-size="12" fill="#CBD5E1" font-weight="600" text-anchor="middle">CH3</text>
+<text x="728" y="150" font-size="12" fill="#CBD5E1" font-weight="600" text-anchor="middle">CH4</text>
+<text x="434" y="185" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="middle">A</text>
+<g id="control-cell-A1">
+<rect x="458" y="156" width="72" height="48" rx="6" fill="#163F3D" stroke="none" stroke-width="2"/>
+<circle cx="494" cy="180" r="10" fill="#4ADE80" stroke="none" stroke-width="1.5"/>
+<path transform="translate(494 180)" d="M-5 0l3.5 3.5L5 -4" fill="none" stroke="#101820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g id="control-cell-A2">
+<rect x="536" y="156" width="72" height="48" rx="6" fill="#163F3D" stroke="none" stroke-width="2"/>
+<circle cx="572" cy="180" r="10" fill="#4ADE80" stroke="none" stroke-width="1.5"/>
+<path transform="translate(572 180)" d="M-5 0l3.5 3.5L5 -4" fill="none" stroke="#101820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g id="control-cell-A3">
+<rect x="614" y="156" width="72" height="48" rx="6" fill="#163F3D" stroke="none" stroke-width="2"/>
+<circle cx="650" cy="180" r="10" fill="#4ADE80" stroke="none" stroke-width="1.5"/>
+<path transform="translate(650 180)" d="M-5 0l3.5 3.5L5 -4" fill="none" stroke="#101820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g id="control-cell-A4">
+<rect x="692" y="156" width="72" height="48" rx="6" fill="#173B63" stroke="#60A5FA" stroke-width="2"/>
+<circle cx="728" cy="180" r="9" fill="none" stroke="#FACC15" stroke-width="2"/>
+<path transform="translate(728 180)" d="M0 -5V0L4 2" fill="none" stroke="#FACC15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="434" y="239" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="middle">B</text>
+<g id="control-cell-B1">
+<rect x="458" y="210" width="72" height="48" rx="6" fill="#29374B" stroke="none" stroke-width="2"/>
+<circle cx="494" cy="234" r="8" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+</g>
+<g id="control-cell-B2">
+<rect x="536" y="210" width="72" height="48" rx="6" fill="#29374B" stroke="none" stroke-width="2"/>
+<circle cx="572" cy="234" r="8" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+</g>
+<g id="control-cell-B3">
+<rect x="614" y="210" width="72" height="48" rx="6" fill="#29374B" stroke="none" stroke-width="2"/>
+<circle cx="650" cy="234" r="8" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+</g>
+<g id="control-cell-B4">
+<rect x="692" y="210" width="72" height="48" rx="6" fill="#29374B" stroke="none" stroke-width="2"/>
+<circle cx="728" cy="234" r="8" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+</g>
+<text x="434" y="293" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="middle">C</text>
+<g id="control-cell-C1">
+<rect x="458" y="264" width="72" height="48" rx="6" fill="#29374B" stroke="none" stroke-width="2"/>
+<circle cx="494" cy="288" r="8" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+</g>
+<g id="control-cell-C2">
+<rect x="536" y="264" width="72" height="48" rx="6" fill="#29374B" stroke="none" stroke-width="2"/>
+<circle cx="572" cy="288" r="8" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+</g>
+<g id="control-cell-C3">
+<rect x="614" y="264" width="72" height="48" rx="6" fill="#29374B" stroke="none" stroke-width="2"/>
+<circle cx="650" cy="288" r="8" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+</g>
+<g id="control-cell-C4">
+<rect x="692" y="264" width="72" height="48" rx="6" fill="#29374B" stroke="none" stroke-width="2"/>
+<circle cx="728" cy="288" r="8" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+</g>
+<circle cx="433" cy="325" r="10" fill="#4ADE80" stroke="none" stroke-width="1.5"/>
+<path transform="translate(433 325)" d="M-5 0l3.5 3.5L5 -4" fill="none" stroke="#101820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="449" y="329" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Complete</text>
+<circle cx="545" cy="325" r="9" fill="none" stroke="#FACC15" stroke-width="2"/>
+<path transform="translate(545 325)" d="M0 -5V0L4 2" fill="none" stroke="#FACC15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="561" y="329" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Incomplete</text>
+<circle cx="669" cy="325" r="8" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+<text x="685" y="329" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Not started</text>
+</g>
+<g id="identification">
+<rect x="404" y="348" width="382" height="172" rx="10" fill="#1E293B" stroke="none" stroke-width="1"/>
+<text x="420" y="373" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="start">Identification photos</text>
+<g id="control-photo-0">
+<rect x="420" y="383" width="112" height="54" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<path transform="translate(454 400)" d="M-9 -5h4l2 -3h6l2 3h4q2 0 2 2v8q0 2 -2 2h-18q-2 0 -2 -2v-8q0 -2 2 -2Z" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="454" cy="400" r="3.7" fill="none" stroke="#4ADE80" stroke-width="1.5"/>
+<text x="491" y="405" font-size="14" fill="#4ADE80" font-weight="600" text-anchor="middle">1/1</text>
+<text x="476" y="429" font-size="13" fill="#F5F7FA" font-weight="500" text-anchor="middle">Turbine ID</text>
+</g>
+<g id="control-photo-1">
+<rect x="539" y="383" width="112" height="54" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<path transform="translate(573 400)" d="M-9 -5h4l2 -3h6l2 3h4q2 0 2 2v8q0 2 -2 2h-18q-2 0 -2 -2v-8q0 -2 2 -2Z" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="573" cy="400" r="3.7" fill="none" stroke="#4ADE80" stroke-width="1.5"/>
+<text x="610" y="405" font-size="14" fill="#4ADE80" font-weight="600" text-anchor="middle">1/1</text>
+<text x="595" y="429" font-size="13" fill="#F5F7FA" font-weight="500" text-anchor="middle">Blade S/N</text>
+</g>
+<g id="control-photo-2">
+<rect x="658" y="383" width="112" height="54" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<path transform="translate(692 400)" d="M-9 -5h4l2 -3h6l2 3h4q2 0 2 2v8q0 2 -2 2h-18q-2 0 -2 -2v-8q0 -2 2 -2Z" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="692" cy="400" r="3.7" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="729" y="405" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">0/6</text>
+<text x="714" y="429" font-size="13" fill="#F5F7FA" font-weight="500" text-anchor="middle">Root photos</text>
+</g>
+<text x="420" y="455" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Operator</text>
+<g id="control-operator">
+<rect x="420" y="462" width="110" height="48" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<text x="431" y="492" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="start">AN</text>
+</g>
+<text x="542" y="455" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Notes</text>
+<g id="control-notes">
+<rect x="542" y="462" width="228" height="48" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<text x="553" y="492" font-size="16" fill="#94A3B8" font-weight="500" text-anchor="start">Add notes…</text>
+</g>
+</g>
+</g>
+<g id="fixed-action-bar">
+<rect x="0" y="532" width="800" height="68" rx="0" fill="#1E293B" stroke="none" stroke-width="1"/>
+<rect x="0" y="532" width="800" height="1" rx="0" fill="#475569" stroke="none" stroke-width="1"/>
+<g id="control-clear">
+<rect x="14" y="542" width="158" height="48" rx="6" fill="#334155" stroke="none" stroke-width="1"/>
+<path transform="translate(36 566)" d="M-8 -1A8 8 0 1 1 -6 6M-8 -7V-1H-2" fill="none" stroke="#F5F7FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="55" y="572" font-size="16" fill="#F5F7FA" font-weight="500" text-anchor="start">Clear Fields</text>
+</g>
+<circle cx="232" cy="566" r="10" fill="none" stroke="#4ADE80" stroke-width="1.8"/>
+<path transform="translate(232 566)" d="M-5 0l3.5 3.5L5 -4" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="251" y="571" font-size="14" fill="#4ADE80" font-weight="500" text-anchor="start">Required fields complete</text>
+<g id="control-confirm">
+<rect x="530" y="542" width="256" height="48" rx="6" fill="#2563CB" stroke="none" stroke-width="1"/>
+<text x="550" y="572" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="start">Confirm &amp; Continue</text>
+<path transform="translate(760 566)" d="M-9 0H8M1 -7L8 0L1 7" fill="none" stroke="#F5F7FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+</svg>
