@@ -12,7 +12,7 @@
 
 **HUD-02 Main HUD** — [English](MainHUD.md) · [Русский](MainHUD.ru.md) · [§20](../../docs/en/20_Operator_HUD.md). B.05.01 layout approved. Motion and PTZ zero immediately on release. Both rings collapse after a short visual delay. Keep HOME without a PTZ close button. Slide at bottom right, translucent joystick grips and lower readouts. [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg) · reference layouts.
 
-**Next** — Continue HUD-02 detailed design. Finalize dimensions, icons and visual delay during screen development. Tune Drive and Turn independently in B.05.07 and verify under G2/G3. D02.C defines implementation contracts before D02.D coding.
+**B.05.02** — MAN/AUTO approved. Next review confirmed program state and pending transitions. Finalize dimensions, icons and visual delay during screen development. Tune Drive and Turn independently in B.05.07 and verify under G2/G3. D02.C defines implementation contracts before D02.D coding.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../docs/en/18_System_Integration.md).
 

@@ -114,7 +114,7 @@ On communication loss or stale values, do not leave a green icon and present las
 
 | Element | Function |
 |---|---|
-| MAN / AUTO | Mode selection before START. Mode is locked while program is active or paused |
+| MAN / AUTO | New Mission defaults to MAN. Continue Existing restores the saved mode. Reconnect reflects the confirmed mode without automatic motion. Selection never starts the program. |
 | IDLE / RUN / PAUSE | Brief indication of actual program state beside mode selector |
 | START (IDLE) | MAN: start inspection program with manual control and automatic photography at specified distance interval; AUTO: start full automatic cycle |
 | STOP (RUN or PAUSE) | Request termination of program and its motion; stop new automatic captures. After confirmed termination — START, PAUSE hidden |
@@ -123,9 +123,11 @@ On communication loss or stale values, do not leave a green icon and present las
 
 | Current state | Mode selector | Primary button | Secondary button |
 |---|---|---|---|
-| IDLE | Available | START | Hidden |
+| IDLE | Operator with control link and confirmed standstill on Main HUD | START subject to admission | Hidden |
 | RUN | Locked | STOP | PAUSE |
 | PAUSE | Locked | STOP | RESUME |
+
+Lock AUTO if unsupported. Temporary unavailability permits selection but blocks START. Show the reason on tap. In AUTO keep manual traction controls visible but disabled where fitted, with PTZ subject to its limits.
 
 START refers to the inspection program, not robot power or initial permission for manual testing. In MAN, motion is commanded by the operator; photographs from the four fixed cameras are taken according to the inspection algorithm after stopping, with independent autofocus before each image. Interval, stop sequence, reverse and slip behavior, completion of current set and resumption are defined in Robot Logic. AUTO is not simulated if corresponding capabilities are not implemented/ready. Full inspection START requires registered object and readiness of necessary subsystems; manual testing with incomplete registration does not imply authorization for normal mission.
 

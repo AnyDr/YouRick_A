@@ -16,6 +16,16 @@ Both joysticks show a translucent white ball and thin X/Y arrows at rest. Touch 
 
 **Approved layout** · [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg). MAN RUN, Mecanum, illustrative video. At 800 × 600 the centres are (116, 420) and (684, 420), grip diameter 52 px, touch rings 184 and 144 px. Left activation diameter 52 px, radial throw up to 40 px from contact. Both gestures start at zero even with the left offset (+16, −10) px. HOME marks the future course return icon. Finalize dimensions, icons and visual delay during screen development. Verify dimensions, simultaneous Drive + Slide and contrast on live video.
 
+## 02 · Mission Control Bar
+
+### 1 · MAN / AUTO — approved
+
+Use a segmented control. Show the confirmed mode in blue with white text, available alternative in translucent fill with white text, locked alternative in grey with a padlock. One tap requests a change without a dialog. Use the Design System pending outline and rejection feedback with a reason. Keep the confirmed selection until the robot confirms the change.
+
+A new Mission defaults to MAN. Continue Existing restores the mission's mode. Reconnect restores the robot's confirmed mode without replaying motion. Require Operator authority, control link, IDLE and confirmed standstill. Lock selection in RUN, PAUSE and Detailed Inspection. Observer is read-only. To change an active program's mode, STOP, confirm IDLE and standstill, select a mode, then START explicitly. Select the same mission context to continue it.
+
+Selecting AUTO never starts motion. Keep Motion Joystick and applicable Slide visible but disabled. PTZ remains subject to its limits. If the hardware profile lacks AUTO, lock AUTO. If supported but temporarily unready, allow selection, inhibit START and report the reason through existing notifications. Tapping a blocked control explains the reason without dispatch. Recheck admission at START per §21.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
