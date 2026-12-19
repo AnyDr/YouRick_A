@@ -172,7 +172,7 @@ Each control is proportional, normalized range −100…+100%, neutral at center
 
 | Event | Response |
 |---|---|
-| Pointer down | Hybrid Motion Joystick starts at zero. Touch in the central area sets the gesture origin. The base stays fixed while expansion and brightening preserve that origin. |
+| Pointer down | Motion Joystick starts at zero. The rest anchor is fixed. The first valid contact sets both ring centre and neutral for the entire gesture. |
 | Pointer move | Update normalized setpoint within permitted range |
 | Hold | Periodically transmit current setpoint only while gesture and lease are valid |
 | Pointer up / cancel / lost capture | Immediately zero both Motion Joystick axes or just Slide for its own gesture |

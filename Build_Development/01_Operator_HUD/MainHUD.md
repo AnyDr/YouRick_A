@@ -8,13 +8,13 @@ Approved motion scheme · Left Motion Joystick combines vertical Drive and horiz
 
 Start each gesture at zero. One pointer owns both joystick axes. Release, cancellation or lost capture clears both without disturbing independent permitted Slide or PTZ gestures. Global inhibition and loss of authority take precedence. Preserve §21 motion checks, expiry and watchdogs.
 
-**Hybrid Joystick approved.** Fixed base. A touch in the central activation area defines neutral at the contact point for that gesture. Expand and brighten without shifting the gesture origin. Only subsequent displacement can produce a command. Zero both commands immediately on release while the artwork returns smoothly to centre.
+**Hybrid Joystick approved.** Fixed rest anchor. A touch in the central activation area defines neutral at the contact point for that gesture. Expand and brighten without shifting the gesture origin. Only subsequent displacement can produce a command. Zero both commands immediately on release while the artwork returns smoothly to centre.
 
 **Release · Motion and PTZ.** Immediately zero both axes of the released joystick and return its grip to centre. Hide its ring after a short visual delay. A new touch cancels the pending collapse and starts at zero. PTZ retains its angles. Only HOME requests a return to the course position. No PTZ close button.
 
 Both joysticks show a translucent white ball and thin X/Y arrows at rest. Touch adds a thin translucent ring without a filled disc. Keep lower readouts translucent and avoid global video shading. Place Mecanum Slide at bottom right for the right thumb.
 
-**Approved layout** · [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg). MAN RUN, Mecanum, illustrative video. At 800 × 600 the centres are (116, 420) and (684, 420), grip diameter 52 px, touch rings 184 and 144 px. Left activation diameter 52 px, radial throw up to 40 px from contact. Both gestures start at zero even with the left offset (+16, −10) px. HOME marks the future course return icon. Finalize dimensions, icons and visual delay during screen development. Verify dimensions, simultaneous Drive + Slide and contrast on live video.
+**Approved layout** · [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg). MAN RUN, Mecanum, illustrative video. At 800 × 600 the centres are (116, 420) and (684, 420), grip diameters 26 and 52 px, touch rings 184 and 144 px. Both gestures start at zero even with the left offset (+16, −10) px. HOME marks the future course return icon. Finalize dimensions, icons and visual delay during screen development. Verify dimensions, simultaneous Drive + Slide and contrast on live video.
 
 ## 02 · Mission Control Bar
 
@@ -118,6 +118,14 @@ Preserve Mission ID, mode, plan, travel direction, last complete panorama statio
 On ×, end motion and PTZ commands, request course HOME and minimum zoom, restore prior lighting and applicable camera settings. Restore Max Speed only after confirmed transition within current limits. Return to HUD-02 in PAUSE or IDLE. No automatic movement.
 
 After displacement, MAN reports whether a panorama station was missed. The operator chooses the path with a fresh gesture. AUTO on explicit RESUME targets the next required station after the last complete one in plan order, subject to §21. No return to the completed station and no destination dialog.
+
+## 04 · Motion Controls
+
+### 1 · Motion Joystick geometry — approved
+
+Tune all geometry in Developer Mode per terminal profile. At 800 × 600 use a fixed rest centre (116, 420), a 26 px ball and a 10 px radial acquisition margin. The nominal 46 px start diameter is subject to the 48 CSS px touch minimum after scaling. Keep the 184 px visual ring and 40 px radial throw independently adjustable.
+
+A fresh touch inside the acquisition area centres the ring and neutral at that contact, e.g. (132, 410). Both stay fixed throughout the gesture. Clamp displayed grip travel and the normalized command to the configured radial limit. A valid captured pointer may travel beyond the ring without shifting neutral or transferring control. On release or cancellation, zero both axes immediately. Return the grip to its rest anchor. Verify centre and edge starts, overshoot, return to neutral and cancellation in grouped checks.
 
 ## 07 · Tuning and verification pending
 

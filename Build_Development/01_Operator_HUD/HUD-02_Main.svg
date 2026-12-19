@@ -137,22 +137,22 @@
 </g>
 <g id="motion" transform="translate(116 420)">
 <g transform="translate(0 0)">
-<circle r="26" fill="#ffffff" fill-opacity=".32" stroke="#ffffff" stroke-width="1.25" stroke-opacity=".78"/>
+<circle r="13" fill="#ffffff" fill-opacity=".32" stroke="#ffffff" stroke-width="1.25" stroke-opacity=".78"/>
 <g transform="rotate(0)">
-<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 <g transform="rotate(90)">
-<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 <g transform="rotate(180)">
-<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 <g transform="rotate(270)">
-<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
 <g id="ptz" transform="translate(684 420)">

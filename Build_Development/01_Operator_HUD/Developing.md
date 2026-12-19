@@ -16,6 +16,8 @@
 
 **B.05.03 · Video Surface & Navigation** — Design approved (6/6). Contain + Adaptive HUD, passive course video, INSPECT opens HUD-03. Check 4:3, 16:10 and 16:9 layouts during screen development. PTZ angles beside HOME. Defer clearance guides to Navigation/LiDAR. No motion direction indicator. Object ID uses a completeness border and read-only popup. Show latency on the main view only above the provisional target. CAM05 outage alone does not lock manual control under direct observation. INSPECT uses an animated hold without a snapshot. MAN reports missed stations. AUTO targets the next required station per §21. Hold timing and grouped checks pending.
 
+**B.05.04 · Motion Controls** — Block 1 geometry approved for tuning. Fixed rest anchor, touch-centred ring and neutral. Next review dead zones. Verify terminal profiles in B.05.07.
+
 **Mission lifecycle · separate design review pending** — Reconcile HUD-01, HUD-02, Archive and §§19/21. Map ownership, switching, interrupted work, continuation and Finish. Program STOP leaves the Mission open.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../docs/en/18_System_Integration.md).
