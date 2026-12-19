@@ -40,10 +40,12 @@ Android fallback: a local startup/error HTML page in Fully Kiosk app-specific st
 
 | State | Text | Condition/action |
 |---|---|---|
+| LOCAL_INIT | Starting YORIK | Local shell, preferences and target |
 | WAITING | Waiting for robot | Local shell active; endpoint does not respond |
 | CONNECTING | Establishing connection | Network endpoint reachable; establishing secure session |
-| AUTHENTICATING | Authenticating operator | Verify permissions; authorize if needed |
-| INITIALIZING | Reading system status | Check version and obtain fresh snapshot/readiness |
+| AUTHENTICATING | Authenticating | Verify permissions; authorize if needed |
+| CHECKING | Checking compatibility | Versions, schemas, capabilities and layout |
+| SYNCHRONIZING | Synchronizing systems | Boot ID, fresh snapshot, safety, role, lease status and mandatory subscriptions. Do not wait for all hardware. |
 | CONNECTED | Connection established | Valid session and fresh state. First controlling Operator enters HUD-01. Enforce the assigned role before exposing actions. |
 | ERROR | Connection interrupted — retrying | Connection loss/error; safe retries and explicit error on prolonged failure |
 | INCOMPATIBLE | Software version mismatch | Incompatible versions; controls unavailable, update shell/server |

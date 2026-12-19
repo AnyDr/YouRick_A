@@ -2,7 +2,7 @@
 
 [Русский](StartupConnection.ru.md) · [Application Shell](ApplicationShell.md) · [§20C](../../docs/en/20C_Startup_Connection.md) · [Progress](Developing.md)
 
-19 Dec 2026 · 01–06 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
+19 Dec 2026 · 01–07 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
 
 ## 01 · Layout and identity
 
@@ -100,3 +100,15 @@ Normal HUD-00 sign-in offers Operator (default) and Observer. Show Password and 
 Show the current Backend-confirmed role in the Navigation Drawer. Keep Developer Mode visible while elevated. G1/G2 cover login, token rejection, concurrent admission, access restrictions, role display and lease separation. Validate Observer load in G3. All pending.
 
 G2 · Verify fourth Observer rejection, separate Developer admission and no eviction. G3 · Validate up to five concurrent sessions (1 Operator, 3 Observers, 1 Developer). NOT TESTED.
+
+## 07 · Initialization and synchronization
+
+Require secure transport, matching robot identity, authenticated session, confirmed role, compatibility, Boot ID, capability profile, fresh snapshot, explicit safety status, known lease status, mandatory subscriptions and a valid working layout. An explicit UNKNOWN safety status permits viewing only where authorized. It cannot grant motion. A missing safety status is incomplete synchronization. Lease status can confirm that this client has no control.
+
+Backend filters the snapshot by role. Include permitted identity, uptime, versions, access and restrictions, hardware states, E-STOP and inhibits, mission and recovery context, motion mode, speed and standstill confirmation, power, storage and write availability, active events, configuration and layout revisions. Exclude history, photos and archive.
+
+Show confirmed states as received. Do not wait for CAM01–05, lighting, LiDAR, IMU, localization, drives, YBMS, inspection storage, video or extended diagnostics to finish starting. Backend and SSM restrictions remain in force. If already initialized, show current states together without replay.
+
+First controlling Operator → HUD-01. Observer → read-only HUD-02. Developer elevation from Observer preserves the view. After resync restore only a permitted context. Offer explicit recovery for unfinished inspections. Never resume motion or inspection automatically. Invalid layout → independent recovery screen.
+
+Initial G1 timing targets from connection establishment, excluding the wait for the robot. Show normal progress for 3 s, identify the pending component from 3 s, warn from 10 s and report synchronization failure at 30 s. Apply B.02.09 to read-only initialization retries. NOT TESTED.

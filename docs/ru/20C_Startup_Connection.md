@@ -40,10 +40,12 @@ Pi 5 обслуживает штатные файлы HUD, но выключен
 
 | State | Надпись | Условие/действие |
 |---|---|---|
+| LOCAL_INIT | Starting YORIK | Локальная оболочка, настройки и выбор робота |
 | WAITING | Waiting for robot | Локальная оболочка активна, endpoint не отвечает |
 | CONNECTING | Establishing connection | Доступен сетевой endpoint, устанавливается защищённая сессия |
-| AUTHENTICATING | Authenticating operator | Проверка полномочий, при необходимости авторизация |
-| INITIALIZING | Reading system status | Проверка версии и получение свежего snapshot/готовности |
+| AUTHENTICATING | Authenticating | Проверка полномочий, при необходимости авторизация |
+| CHECKING | Checking compatibility | Версии, схемы, профиль возможностей и компоновка |
+| SYNCHRONIZING | Synchronizing systems | Boot ID, свежий snapshot, защиты, роль, статус Lease и обязательные подписки. Не ждать готовности всего оборудования. |
 | CONNECTED | Connection established | Действующая сессия и свежие данные. При первом входе управляющего Operator открыть HUD-01. До предоставления действий проверить назначенную роль. |
 | ERROR | Connection interrupted — retrying | Потеря/ошибка связи; безопасные retry, явная ошибка при длительном отказе |
 | INCOMPATIBLE | Software version mismatch | Несовместимость версий; управление недоступно, обновить оболочку/сервер |
