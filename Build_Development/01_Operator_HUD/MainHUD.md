@@ -109,6 +109,16 @@ CAM05 loss alone does not lock authorized manual control. With direct sight of t
 
 Show RECOVERING during automatic video reconnection. Discard backlog and verify fresh, advancing, stable presentation before restoring normal colour and crosshair. If automatic recovery fails, offer Retry Video for the stream only. Preserve the control session and Mission. Do not restart the camera or service. Record failure and recovery. Never replay commands or resume a paused program automatically.
 
+### 6 · HUD-02 ↔ HUD-03 — approved
+
+Hold INSPECT with animated perimeter progress. Apply the same one-shot and cancellation rules as the Mission Control Bar. Tune duration during development. Do not capture a video snapshot. Retain the position at initial contact as Requested Position only if the hold completes. Record Actual Stop Position separately after verified standstill. Keep timestamps and validity for both.
+
+Preserve Mission ID, mode, plan, travel direction, last complete panorama station, pending work, Max Speed, PTZ orientation, zoom, lighting and applied camera settings. Cancel previous gestures. Pause a running program, preserve IDLE or PAUSE otherwise. Require confirmed standstill and authorized transfer before restricted manual control.
+
+On ×, end motion and PTZ commands, request course HOME and minimum zoom, restore prior lighting and applicable camera settings. Restore Max Speed only after confirmed transition within current limits. Return to HUD-02 in PAUSE or IDLE. No automatic movement.
+
+After displacement, MAN reports whether a panorama station was missed. The operator chooses the path with a fresh gesture. AUTO on explicit RESUME targets the next required station after the last complete one in plan order, subject to §21. No return to the completed station and no destination dialog.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
