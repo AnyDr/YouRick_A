@@ -199,7 +199,7 @@ Blade Station = Start Offset + signed longitudinal displacement from the start. 
 
 ![Course PTZ joystick](../assets/20_HUD_assets/20_04_Course_PTZ.svg)
 
-**Fig. 20.6.** Expanded translucent course camera joystick.
+**Fig. 20.6.** Historical PTZ sketch. The current [HUD-02 touch layout](../../Build_Development/01_Operator_HUD/HUD02_Touch.svg) supersedes the close button.
 
 | Element | Function and states |
 |---|---|
@@ -208,9 +208,10 @@ Blade Station = Start Offset + signed longitudinal displacement from the start. 
 | Joystick Y | Proportional vertical Tilt correction speed |
 | Neutral | Release terminates rotation on both axes; graphical lever returns to center, camera retains achieved angles |
 | HOME | Explicit return to configured course position; does not switch camera or change robot position |
-| × | Collapse joystick back into ball, terminate active PTZ command |
 
-The joystick permits simultaneous correction of both axes during motion within permitted course range. This is a PTZ rate setpoint, not an absolute position based on finger coordinates. Start at neutral on touch; terminate rotation on release, loss of touch or closing. Angles, Pan/Tilt speed limits, relationship between camera deviation and permitted chassis speed, HOME and mechanical limits are determined after assembly and calibration. If telemetry is unavailable, do not invent actual angle. Holding a command at a mechanical limit must not continue movement beyond it. HOME return is executed by Device Service through SCH; result is displayed from feedback. The command must not cause unexpected camera rotation on reconnect.
+Motion and PTZ each zero both command axes immediately on release. Only the ring hides after a short delay. A new touch cancels that pending visual change and starts at neutral.
+
+The joystick permits simultaneous correction of both axes during motion within permitted course range. This is a PTZ rate setpoint, not an absolute position based on finger coordinates. Start at neutral on touch; terminate rotation on release, cancellation or lost capture. Angles, Pan/Tilt speed limits, relationship between camera deviation and permitted chassis speed, HOME and mechanical limits are determined after assembly and calibration. If telemetry is unavailable, do not invent actual angle. Holding a command at a mechanical limit must not continue movement beyond it. HOME return is executed by Device Service through SCH; result is displayed from feedback. The command must not cause unexpected camera rotation on reconnect.
 
 ### C.8. Lighting Control
 
@@ -248,7 +249,7 @@ PTZ / Search light is illumination for the rotating camera using fixed-CCT LED m
 | LIGHT | Lighting Control | × / Close; light retains confirmed state |
 | Max Speed | Numeric picker | APPLY on confirmation; ×/Cancel without applying |
 | Distance | Start Offset editor | Apply / Cancel, tap outside to collapse |
-| PTZ Ball | Nonmodal XY overlay | ×; zero PTZ command, retain angle |
+| PTZ Ball | Nonmodal XY overlay | Release → zero PTZ command, retain angle, then hide ring |
 | INSPECT | HUD-03 | Return to Main HUD and course mode according to HUD-03 rules |
 | Menu | Compact navigation | Close after selection or cancellation |
 

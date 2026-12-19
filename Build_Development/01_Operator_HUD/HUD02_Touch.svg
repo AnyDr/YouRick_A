@@ -187,8 +187,6 @@
 <g id="ptz-actions">
 <rect x="642" y="280" width="76" height="48" rx="8" fill="#101820" fill-opacity="0.33"/>
 <text x="680" y="309" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">HOME</text>
-<rect x="734" y="280" width="50" height="48" rx="8" fill="#101820" fill-opacity="0.33"/>
-<path d="M752 297l14 14m0 -14l-14 14" fill="none" stroke="#F5F7FA" stroke-width="1.7" opacity="0.93" stroke-linecap="round" stroke-linejoin="round"/>
 </g><g id="slide" opacity=".92">
 <rect x="584" y="534" width="200" height="50" rx="24" fill="#101820" fill-opacity="0.25"/>
 <path d="M602 559H646M722 559H766" fill="none" stroke="#F5F7FA" stroke-width="1.4" opacity="0.74" stroke-linecap="round" stroke-linejoin="round"/>
