@@ -36,6 +36,16 @@ During a requested transition keep the confirmed state and show STARTING, PAUSIN
 
 Check visual fit, spacing and label legibility together during screen development.
 
+### 3 · START / STOP / PAUSE / RESUME — approved
+
+Fixed button positions. IDLE shows green START alone. RUN shows red STOP and yellow PAUSE. PAUSE shows red STOP and green RESUME. Hiding the secondary button never moves the primary one.
+
+- START checks admission and clears previous inputs. MAN starts interval capture and waits for a new drive gesture. AUTO runs the authorized plan.
+- PAUSE requests immediate standstill and preserves pose, direction, plan and progress. Inhibit ordinary driving. Allow Detailed Inspection after confirmed standstill and transfer. PTZ and lighting remain subject to permissions.
+- During an automatic series, operator PAUSE finishes only the current station under §21 Complete Current Station conditions. Show PAUSING until confirmed. STOP overrides this at any time and prevents further exposures. Preserve acquired material and flag gaps. Motion protection never waits for writes.
+- RESUME continues the same program after rechecking hardware, localization, course camera, incomplete points, SSM and control link. Require a fresh gesture in MAN or renewed automation permission in AUTO.
+- STOP immediately requests a motion stop and ends the program. Show IDLE after confirmation. Mode changes require confirmed standstill. The Mission stays open. Finish is separate.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.

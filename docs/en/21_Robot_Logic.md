@@ -130,14 +130,14 @@ Preparation, AF and capture are parallelized where possible; hardware shutter sy
 
 Adaptive lighting: per chapter 08, preliminary assessment of ROI brightness, over/underexposure with exposure time, gain and AE accounted for; smooth brightness correction of paired zones within limits. Do not automatically change CCT; preserve the selected WW/CW ratio. Proposal 12.P4: manual control of a zone/pair has priority, return to adaptive mode only explicitly; the controller does not overwrite manual targets. Freeze applied lighting before final AF/exposure; do not change it until all camera exposures finish. Protective shutdown always takes priority; mark affected frames. MID/FAR are independent fixed-CCT logical groups, brightness/ON/OFF, no unintended activation when changing brightness; search lighting does not compete with inspection. PWM and driver details are in 08/13.
 
-On transfer failure, first recover the existing original from persistent spool, do not create a new exposure. If recapture is necessary, use new Frame ID/Operation ID/attempt, new AF and actual metadata; do not modify an already stored original. Retries are bounded, count and deadlines TBD. Proposal 12.P3: after retries are exhausted, leave the point INCOMPLETE and program PAUSE until an explicit operator decision; do not conceal gaps by automatic progress. During STOP/PAUSE/E-STOP, stop new exposures, safely reconcile operations already started and preserve acquired materials where possible; motion protection does not wait for writes.
+On transfer failure, first recover the existing original from persistent spool, do not create a new exposure. If recapture is necessary, use new Frame ID/Operation ID/attempt, new AF and actual metadata; do not modify an already stored original. Retries are bounded, count and deadlines TBD. Proposal 12.P3: after retries are exhausted, leave the point INCOMPLETE and program PAUSE until an explicit operator decision; do not conceal gaps by automatic progress. On STOP, E-STOP or pause, inhibit new exposures except for the operator PAUSE case under Complete Current Station below. Safely reconcile operations already started and preserve acquired materials where possible; motion protection does not wait for writes.
 
 ## 8. Detailed Inspection and transitions
 
 | State / action | Result |
 |---|---|
 | IDLE + START | Admission check; MAN RUN or AUTO RUN according to selected mode |
-| RUN + PAUSE | Stop progress and new interval captures, confirm standstill and pause; mode locked |
+| RUN + PAUSE | Stop progress immediately. No new stations. Apply Complete Current Station to an ongoing series, confirm standstill and pause. Mode locked |
 | PAUSE + RESUME | Recheck admission, same Mission ID and plan; new gesture in MAN, newly authorized progress in AUTO |
 | RUN or PAUSE + STOP | Revoke program motion, stop new points; reconcile writes, confirm IDLE; separate permission for new manual motion |
 | IDLE + change MAN/AUTO | Select mode after standstill; this is not START |
@@ -175,7 +175,7 @@ Proposed policy 12.P5: on obstacle or narrowing, do not proceed blindly; stop an
 
 D02.A.03 (12.P6): loss of operator connection/lease in AUTO triggers protective stop and PAUSE, not autonomous return or unattended continuation. Link recovery does not initiate motion; explicit RESUME and renewed position/path checks are required. Without verified navigation, AUTO remains unavailable. Targets of 25 min for a typical inspection, 85 m link range, accuracy of 1 m per 100 m (acceptable 2 m per 100 m) and AUX of at least 1 h are README targets, not measured safety thresholds or a promise of autonomous operation.
 
-**Complete Current Station** · Only after controller loss during an already started automatic series, allow remaining exposures at the same confirmed standstill if SSM permits, power and temperature allow, no critical fault exists and neither chassis nor PTZ must move. Protection and E-STOP override immediately. Preserve committed work, mark incomplete if interrupted. End in PAUSE without advancing or auto-resuming. [B.02.08](../../Build_Development/01_Operator_HUD/ApplicationShell.md)
+**Complete Current Station** · On operator PAUSE or controller loss during an already started automatic series, finish remaining exposures at the same confirmed standstill if SSM permits, power and temperature allow, no critical fault exists and neither chassis nor PTZ must move. STOP, E-STOP and protection immediately inhibit further exposures. Preserve committed work, mark incomplete if interrupted. Unless superseded by STOP or protection, end in PAUSE without advancing or auto-resuming. [B.02.08](../../Build_Development/01_Operator_HUD/ApplicationShell.md)
 
 ## 10. Manifest, completion and export
 

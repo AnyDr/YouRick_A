@@ -40,7 +40,7 @@ Track network, control, telemetry, video and session independently. Loss of Obse
 
 Bench candidates · heartbeat 500 ms, warning 1 s, link lost 2 s, active manual command 20 Hz with independent 250 ms timeout. Track disconnects, RTT, downtime, freezes, gaps, recovery and confirmed watchdog trips.
 
-**Complete Current Station** · Only after controller loss during an already started automatic series, allow remaining exposures at the same confirmed standstill if SSM permits, power and temperature allow, no critical fault exists and neither chassis nor PTZ must move. Protection and E-STOP override immediately. Preserve committed work, mark incomplete if interrupted. End in PAUSE without advancing or auto-resuming.
+**Complete Current Station** · On operator PAUSE or controller loss during an already started automatic series, finish remaining exposures at the same confirmed standstill if SSM permits, power and temperature allow, no critical fault exists and neither chassis nor PTZ must move. STOP, E-STOP and protection immediately inhibit further exposures. Preserve committed work, mark incomplete if interrupted. Unless superseded by STOP or protection, end in PAUSE without advancing or auto-resuming.
 
 ## 09 · Internal errors
 

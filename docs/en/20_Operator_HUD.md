@@ -117,8 +117,8 @@ On communication loss or stale values, do not leave a green icon and present las
 | MAN / AUTO | New Mission defaults to MAN. Continue Existing restores the saved mode. Reconnect reflects the confirmed mode without automatic motion. Selection never starts the program. |
 | IDLE / RUN / PAUSE | Read-only [two-line indicator](../../Build_Development/01_Operator_HUD/MainHUD.md) beside MAN/AUTO. Show confirmed state above operation, pending transition or pause reason. Use UNKNOWN with a reason if state is unreliable. |
 | START (IDLE) | MAN: start inspection program with manual control and automatic photography at specified distance interval; AUTO: start full automatic cycle |
-| STOP (RUN or PAUSE) | Request termination of program and its motion; stop new automatic captures. After confirmed termination — START, PAUSE hidden |
-| PAUSE (RUN) | Request program pause; after confirmation — RESUME |
+| STOP (RUN or PAUSE) | Request termination of program and its motion; prevent further exposures and retain the open Mission. After confirmed termination — START, PAUSE hidden |
+| PAUSE (RUN) | Request program pause; after confirmation — RESUME. Finish an existing series only under §21 Complete Current Station conditions. STOP overrides completion |
 | RESUME (PAUSE) | Continue same program after permission checks, without creating new mission |
 
 | Current state | Mode selector | Primary button | Secondary button |
