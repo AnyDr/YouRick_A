@@ -10,7 +10,7 @@
 
 **HUD-02** — [Distance widget](InspectionSetup.md#hud-02-handoff) · Blade Station and Start Offset in one expandable control per §20.C.6. Travelled Distance optional if space permits.
 
-**HUD-02 Main HUD** — [English](MainHUD.md) · [Русский](MainHUD.ru.md) · [§20](../../docs/en/20_Operator_HUD.md). B.05.01 in progress. Hybrid Motion Joystick + Slide approved. [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg) · layout proposals.
+**HUD-02 Main HUD** — [English](MainHUD.md) · [Русский](MainHUD.ru.md) · [§20](../../docs/en/20_Operator_HUD.md). B.05.01 in progress. Hybrid Motion Joystick + Slide approved. Slide at bottom right, translucent joystick grips and lower readouts. [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg) · layout proposals.
 
 **Next** — Review joystick placement and active area. Tune Drive and Turn independently in B.05.07 and verify under G2/G3. D02.C defines implementation contracts before D02.D coding.
 

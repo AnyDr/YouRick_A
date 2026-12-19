@@ -72,9 +72,9 @@ Landscape orientation. Mockup reference viewport is 800 × 600 logical units (4:
 | Upper left below tray | LIGHT, MAN/AUTO, IDLE/RUN/PAUSE, START/STOP, PAUSE/RESUME |
 | Upper right | Brief object identification |
 | Center | Live video, thin axes and crosshair |
-| Left | Motion Joystick (Drive + Turn) and separate horizontal Slide for Mecanum |
-| Right | INSPECT and lower-right PTZ joystick |
-| Bottom center | Distance, Max Speed, Actual Speed |
+| Left | Motion Joystick (Drive + Turn) |
+| Right | INSPECT, PTZ joystick and separate horizontal Slide at bottom right for Mecanum |
+| Bottom center | Translucent readouts for Distance, Max Speed and Actual Speed |
 
 Status tray in the mockup is 25 of 600 units high, approximately 4.2% of screen. Outside the tray, transparent/translucent borders and backgrounds, without a permanent wide sidebar or massive bottom strip. Large elements are motion controls and clearly readable distance; other buttons and labels are compact. A visually small icon may have a larger invisible touch area. Contrast over video is provided by a soft shadow/backing as needed. Mockup dimensions and specific shades are not rigid physical parameters.
 
@@ -157,7 +157,7 @@ On video stream freeze/loss, display explicit VIDEO LOST/STALE with invalid-fram
 | Element | Geometry | Control |
 |---|---|---|
 | Turn | Left Motion Joystick, horizontal axis | Yaw |
-| Slide | Independent horizontal slider on the left | Lateral motion (Mecanum) |
+| Slide | Independent horizontal slider at bottom right | Lateral motion (Mecanum) |
 | Drive | Vertical axis of the same Motion Joystick | Forward and reverse |
 
 Each control is proportional, normalized range −100…+100%, neutral at center. An inactive element is compact. On direct touch, the slider expands, increasing effective finger travel and decreasing sensitivity per unit of travel. A nonlinear response near center is allowed after practical tuning; full travel retains the full requested range. Touch, animation, expansion and geometry changes must not cause command jumps or unintended motion: start at neutral, reference the gesture origin, do not interpret an accidental edge touch as full travel. Use browser pointer capture if necessary; verify support and touch behavior on target terminals.
@@ -203,7 +203,7 @@ Blade Station = Start Offset + signed longitudinal displacement from the start. 
 
 | Element | Function and states |
 |---|---|
-| PTZ Ball | Small translucent ball at lower right; press expands XY joystick |
+| PTZ Ball | Translucent white ball with thin X/Y arrows. Touch adds a thin translucent ring without fill, as on Motion Joystick. |
 | Joystick X | Proportional horizontal Pan correction speed |
 | Joystick Y | Proportional vertical Tilt correction speed |
 | Neutral | Release terminates rotation on both axes; graphical lever returns to center, camera retains achieved angles |

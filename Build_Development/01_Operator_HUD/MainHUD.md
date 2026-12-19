@@ -10,7 +10,9 @@ Start each gesture at zero. One pointer owns both joystick axes. Release, cancel
 
 **Hybrid Joystick approved.** Fixed base. A touch in the central activation area defines neutral at the contact point for that gesture. Expand and brighten without shifting the gesture origin. Only subsequent displacement can produce a command. Zero both commands immediately on release while the artwork returns smoothly to centre.
 
-**Layout proposal** · [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg). MAN RUN, Mecanum, expanded PTZ, illustrative video. At 800 × 600 the left centre is (116, 420), diameter 160 → 184 px, activation and grip diameters 52 px, radial throw up to 40 px from contact. PTZ centre (684, 420), diameter 144 px. In the second drawing the first contact offset (+16, −10) px produces zero command. Dimensions pending review.
+Both joysticks show a translucent white ball and thin X/Y arrows at rest. Touch adds a thin translucent ring without a filled disc. Keep lower readouts translucent and avoid global video shading. Place Mecanum Slide at bottom right for the right thumb.
+
+**Layout proposal Rev 2** · [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg). MAN RUN, Mecanum, illustrative video. At 800 × 600 the centres are (116, 420) and (684, 420), grip diameter 52 px, touch rings 184 and 144 px. Left activation diameter 52 px, radial throw up to 40 px from contact. Both gestures start at zero even with the left offset (+16, −10) px. HOME and the expanded PTZ close button are shown above PTZ. Verify dimensions, simultaneous Drive + Slide and contrast on live video.
 
 ## 07 · Tuning and verification pending
 
