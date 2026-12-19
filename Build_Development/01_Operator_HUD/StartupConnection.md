@@ -2,7 +2,7 @@
 
 [Русский](StartupConnection.ru.md) · [Application Shell](ApplicationShell.md) · [§20C](../../docs/en/20C_Startup_Connection.md) · [Progress](Developing.md)
 
-19 Dec 2026 · 01–02 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
+19 Dec 2026 · 01–03 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
 
 ## 01 · Layout and identity
 
@@ -44,3 +44,21 @@ Use static artwork for Reduced Motion, load or animation failure. Fall back to t
 - [ ] Repeat inspection lighting at several CCT settings. Record zone and CCT per shot.
 
 Keep originals. Replace the temporary image with the actual robot. Check alignment of masks, reflections and light spill against the base image and check the static fallback. This photo session is independent of HUD startup.
+
+## 03 · Hardware initialization visualization
+
+Display only. No touch targets, popups or acknowledgements on subsystem icons. Keep interaction on HUD-00 limited to connection, authentication and necessary recovery. Device details and events are available after entry in [System Status](../../docs/en/20B_System_Status.md).
+
+| Left · Platform | Right · Inspection |
+|---|---|
+| Power · YBMS, batteries, supply | Inspection Cameras · CAM01–04 |
+| Computing · Pi 5, core services | Navigation Camera · CAM05, zoom, PTZ |
+| Storage · NVMe, filesystem, write availability | Lighting · eight CCT zones, MID, FAR |
+| Communication · network and internal links | LiDAR · Livox Mid-360L |
+| Motion · DJI controller, CAN, drives | Navigation · IMU, odometry, localization |
+
+Group ESP32 and Pi Zero nodes by function. Each column has five 48 px slots with 10 px gaps, 36 px icons and 16 px lower-right badges. No permanent labels.
+
+- UNKNOWN grey question mark, INITIALIZING cyan rotating segment, READY green check, DEGRADED yellow exclamation, FAULT red cross, OFFLINE grey broken link, STALE grey clock. Hide groups outside the configured profile. Keep missing expected devices visible. Mark TEST separately in violet.
+- Show confirmed ready count over configured total where useful (e.g. 3/4 cameras). Use a check when all are ready. Keep reported severity independent of counts. Unknown availability never implies zero.
+- On successful synchronization automatically open HUD-01 for initial entry with role restrictions. Carry warnings and critical messages forward immediately. No wait for all devices and no extra confirmation. Preserve backend restrictions and B.02 recovery rules.
