@@ -17,7 +17,6 @@ Operator HUD is YORIK-A's own local browser application (SubS06). The interface 
 | Build | Vite; the robot serves compiled static files, without mandatory Node.js/Vite runtime |
 | Graphics | HTML/CSS, SVG for icons, instruments and overlays |
 | Icons | Lucide and custom SVG if necessary |
-| Layout editing | Interact.js: moving, resizing, snapping and constraints |
 | Charts | ECharts when actually needed, not a mandatory Main HUD dependency |
 | Configuration | JSON, versioned HUD profiles on Pi 5 |
 | Repository | Git, commits and push to GitHub within common YORIK-A repository |
@@ -25,19 +24,11 @@ Operator HUD is YORIK-A's own local browser application (SubS06). The interface 
 
 Pi 5 provides Web Backend, HUD files and a separate video stream. The terminal browser renders HTML/CSS/SVG. Web Backend passes requests to SCH and receives displayed data from SDH. Local Wi-Fi, HTTPS/WSS, authentication and exclusive Control Lease according to chapter 19. Internet and cloud services are not required for operation. Codec and video transport are selected during actual integration; Vite development server is not used as the regular robot server.
 
-Tool references: [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Interact.js](https://interactjs.io/), [Lucide](https://lucide.dev/). Specific versions are fixed during development after browser compatibility checks.
+Tool references: [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Lucide](https://lucide.dev/). Specific versions are fixed during development after browser compatibility checks.
 
 ### A.2. Customization
 
-Graphic elements are implemented as reusable React components: Indicator, Button, Slider, Joystick, Numeric Value, Video, Crosshair, Popup and others as needed. Component type determines supported properties; an instance receives placement, parameters and bindings from configuration. The interface is not tied to an existing ROS dashboard and requires no separate Android/iPadOS development.
-
-Configurable properties: coordinates, size, layer, color, transparency, background, border, icon, label, units, font size, state display rules, allowed actions and data source. Settings are stored on Pi 5 and can be saved, copied, imported and exported. A reference profile is supplied with the application. Separate layouts are allowed for different terminal aspect ratios. Working controls must not shrink to a size unsuitable for finger operation.
-
-Use registered screens and widgets with anchors. [D02.A](../Build_Development/01_Operator_HUD/Overview.md) governs HUD behavior where earlier SVGs differ. Integration checks are pending. For visual rules and dimensions see [D02.B.01](../Build_Development/01_Operator_HUD/DesignSystem.md).
-
-Only Developer may edit after confirmed standstill in IDLE or PAUSE (§20F). In Operation Mode, elements perform normal actions. In Edit Mode, layout and properties may be changed, while real control actions of editable elements are blocked; entering editing must not leave active motion or an autonomous program uncontrolled. Data binding uses SDH Data Registry, actions use SCH Command Registry and settings use Configuration Registry. Arbitrary scripts, direct hardware commands, bypassing protections and creating new algorithms in the editor are not envisaged. Critical messages and access to terminating the active program/protective state cannot be hidden or reassigned by arbitrary configuration. Editor details are described in HUD-08.
-
-Implementation: first a working HUD with standard components and JSON layout, then visual editing as needed. Do not develop a universal website builder, separate simulation environment or digital twin.
+Reuse React components, responsive anchors, design tokens, registered data/command bindings and supported Terminal Profile settings. Maintain layout, widget placement, properties and bindings in React/CSS/SVG and developer-maintained static configuration in the build. No runtime layout editor, arbitrary bindings, layout imports, scripts or visual builder. Retain permitted theme, font, crosshair, joystick geometry/sensitivity and other operational settings through Configuration Registry. Validate protected controls, viewport fit and source/data compatibility; a failed build inhibits control and is recovered by normal protected deployment of a known working version from Git. No automatic movement on recovery. [D02.A](../Build_Development/01_Operator_HUD/Overview.md) and [D02.B.01](../Build_Development/01_Operator_HUD/DesignSystem.md) define visual behavior.
 
 ## 20.B — View structure
 
@@ -50,10 +41,10 @@ Implementation: first a working HUD with standard components and JSON layout, th
 | HUD-05 | System Status | Subsystem diagnostics, access from status tray and menu |
 | HUD-06 | Inspection Archive | Archive, completeness, search, repeat capture, export |
 | HUD-07 | Settings | Robot and terminal settings; subsystem tabs |
-| HUD-08 | HUD Editor (Developer) | Visual interface customization |
+| — | Developer Console | Restricted service and control functions (§20F); HUD-08 retired |
 | HUD-09 | Lighting Control | Dedicated inspection and search lighting screen, LIGHT and navigation menu |
 
-Seven standalone screens, one working mode and one viewing window, excluding HUD-00 startup. The specification of working views HUD-02, HUD-03 and HUD-04 follows below; other views describe navigation boundaries and are detailed separately. Help can be a simple local instruction. Camera, traction and communication settings do not require separate full-screen applications. Lighting Control is a dedicated screen within the same SPA.
+No runtime HUD editor; Developer Console is a restricted screen. The specification of working views HUD-02, HUD-03 and HUD-04 follows below; other views describe navigation boundaries and are detailed separately. Help can be a simple local instruction. Camera, traction and communication settings do not require separate full-screen applications. Lighting Control is a dedicated screen within the same SPA.
 
 The first controlling Operator enters HUD-01. Acknowledged omissions per §20A allow MAN and AUTO subject to valid mission registration and operational checks. Test images are not mixed with the regular inspection archive. Brief reconnect does not create a new mission or reset already entered data. After reconnection, control resumes only after checking state and obtaining a valid lease.
 
@@ -93,7 +84,7 @@ All indicators are based on actual SDH data and communication state, not local v
 | Camera | Recognizable camera outline with lens, availability counter, e.g. 5/5 | Camera list, active camera, AF/capture readiness, video stream state, available resolution/FPS/zoom |
 | MEM | OK inside symbol, MEM beside it; storage/save status | Free/total space, queue, last commit, write errors and pending export |
 | Audio | Speaker with 1–3 arcs according to volume; crossed out in Mute | Volume, Mute, YAS voice notification mode |
-| Menu | Three horizontal lines | Setup, System Status, Archive, Settings, HUD Editor (Developer), Help; normal Shutdown Robot with confirmation |
+| Menu | Three horizontal lines | Setup, Lighting Control, System Status, Archive, Settings, Help, locked Developer Console, Logout, normal Shutdown Robot with confirmation |
 
 SYS summarizes SSM. Green OK requires fresh valid data and no active faults. Yellow ! means warning or degradation, red ! critical, gray ? unknown. Never mask an active critical restriction. New alerts pulse gently, acknowledged alerts stay steady. Escalation restarts pulse and sound. Orange stays local to Wi-Fi/battery. Show critical restrictions and E-STOP explicitly even in full screen.
 

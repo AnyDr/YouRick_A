@@ -6,3 +6,5 @@
 
 - [Robot Logic](Robot_Logic/Developing.md) — Behavior Trees.
 - [Navigation](Navigation/Developing.md) — Virtual Blade Simulator.
+
+- [HUD Editor](Operator_HUD/HUD_Editor.ru.md) — отклонённая концепция; настройка через исходный код.

@@ -23,7 +23,7 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 | System Status | Diagnostics, Overview by default |
 | Inspection Archive | Archive and export |
 | Settings | Settings |
-| Developer Console | Always visible, locked before authorization; tap opens PIN popup, successful entry opens Console. HUD Editor retains confirmed standstill in IDLE or PAUSE |
+| Developer Console | Always visible, locked before authorization; tap opens PIN popup, successful entry opens Console. |
 | Logout | Ends session, owner releases control safely; return HUD-00 |
 | Shutdown Robot | Inspector/Developer holding Control Lease; hold and confirm normal §19.L shutdown, manual battery removal after confirmed safe halt |
 | Help | Simple local operator instructions; no separate application |
@@ -37,7 +37,7 @@ HUD-00 opens on startup/recovery and is absent from the menu. HUD-03 opens via I
 
 Menu and internal navigation clear manual gestures and neutralize MAN. No program STOP on navigation. Authorized AUTO continues on permitted auxiliary screens while supervision and operating conditions remain valid. Covered controls are inactive. Retain the view context without replaying setpoints. Pause unused client video without interrupting capture. Confirm discard or cancellation before leaving unfinished work, await the result and complete protected writes.
 
-Show Mission Control Bar below the tray on auxiliary screens during RUN/PAUSE only, except the clean viewer (§20.F). Shift content only while visible. Keep STOP accessible. Verify each page with forced display in Developer debug mode without granting command rights.
+Show Mission Control Bar below the tray on auxiliary screens during RUN/PAUSE only, except the clean viewer (§20.F). Shift content only while visible. Keep STOP accessible. Verify each page with source-level test states without granting command rights.
 
 Controller background, screen lock or control loss triggers robot-side stop with watchdog fallback. Active mission to PAUSE, otherwise IDLE. Confirm standstill and hold separately. Never infer standstill from missing data or resume on reconnect. Independent traction protection remains subject to §§16/19.
 

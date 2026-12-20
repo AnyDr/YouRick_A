@@ -27,14 +27,14 @@
 
 - Pi owns versioned JSON. Use Data, Command, Configuration, Widget and Screen registries. Standard widgets, anchors and viewport profiles. Registered devices populate diagnostics automatically. Working screens require approved layouts. No arbitrary scripts. New widget types require code.
 - Operator by default after password or revocable remembered token. First synchronized Operator gets exclusive terminal control. Later clients enter read-only Observer or explicitly authenticate as Developer with a separate six-digit PIN via locked Console. No remembered elevation, automatic promotion or replay. Developer INHIBIT revokes control. TAKE CONTROL requires verified stop and new lease, logged without bypassing SSM.
-- Developer only for Editor, Debug, TEST configuration and recovery. Draft → Save → explicit Apply with revision, compatibility and mandatory-control checks, stationary IDLE/PAUSE for layout edits. Keep factory, working and recent revisions. Export without secrets. On invalid active layout show independent error/login, inhibit control. Only Developer selects recovery profile.
+- Developer only for restricted Console and TEST fixture maintenance. Source-built layout and registered settings; invalid build inhibits control and is recovered by protected redeployment of a known working version. Retain config revision checks; no runtime HUD Editor.
 
 ## A.07 · Measurement and logging
 
-- Measure Pi, services, Backend, network, frontend and video separately within the same run. Operational always on, Developer with movable overlay, Profiling bounded. Compare equal time windows under equivalent load. Record counts, min/mean/max, p95/p99 and deadline misses where meaningful. Separate browser timing, RTT, ACK, completion and measured glass-to-glass latency.
+- Measure Pi, services, Backend, network, frontend and video separately in the same run using standard Linux/SSH/browser tooling and existing diagnostics. Operational monitoring always on. No custom profiler or movable overlay. Compare equivalent load windows; counts, min/mean/max, p95/p99 and deadline misses where meaningful; separate browser timing, RTT, ACK, completion and measured glass-to-glass latency.
 - Provisional targets under interaction on a compatible display: 60 FPS, p95 frame interval ≤20 ms, local feedback ≤50 ms, view change ≤200 ms, local RTT ≤30 ms, ACK ≤100 ms (all timing targets p95). Video ≥25 FPS, glass-to-glass ≤200 ms. Set conditions before measuring. No unbounded queue growth, sustained leak or lost critical events in the test. These are engineering targets, not qualified motion limits.
 - Separate acquisition, SDH publication, HUD update and history policies per Data ID. PERIODIC / ON_CHANGE / ON_DELTA / ON_EVENT / DISABLED with min/max intervals and event override. Motion history 1 Hz while moving plus stops. Temperature example 1 Hz HUD, log meaningful changes at most every 5 s plus heartbeat. Record final servo positions and actual capture-time metadata independently.
-- Preserve mission originals and telemetry per §3/19.J. No automatic deletion of originals. Initial separate budgets in GB: operational 2, events 2, performance 2, journald 1, debug 5, incidents 5. Bound queues, count drops, shed trace/debug first, never block protection. Incident RAM ring candidate 30 s before and 10 s after trigger, up to 50 Hz where available, merge related triggers, allow manual save. Power loss may erase uncommitted data.
+- Preserve mission originals and telemetry per §3/19.J. No automatic deletion of originals. Retain initial ordinary log budgets in GB: operational 2, events 2, journald 1. Bound queues and storage, count drops, shed trace/debug first, never block protection. Dedicated high-rate incident RAM ring deferred until demonstrated need.
 
 ## A.08 · Development and grouped acceptance
 
@@ -42,13 +42,13 @@ D02.B Detailed Design → D02.C Implementation Design → D02.D Implementation. 
 
 - D.01–07 — VS Code Remote SSH environment, idle reference before feature load, backend and connection, shell, data/commands, configuration/registries, widgets.
 - D.08–10 — System Status first (Computing, Network, Overview, Events, then remaining tabs), Main HUD, real test camera. Include minimal setup, events, access and instrumentation early. HUD Foundation enables parallel hardware work.
-- D.11–17 — Detailed Inspection and viewer, notifications, setup, settings, archive, editor, integrated validation as dependencies mature.
+- D.11–17 — Detailed Inspection and viewer, notifications, setup, settings, archive, minimal Developer Console, integrated validation as dependencies mature.
 
 ### G1 · Start, data and recovery · T001–007, T012
 
 T001 login · T002 reauthentication · T003 Wi-Fi loss · T004 backend restart · T005 resync · T006 source loss · T007 TEST/LIVE · T012 invalid profile
 
-One continuous Pi run. Mark idle → backend → desktop → telemetry → iPad. Check first login, remembered Operator, LIVE computing and editable TEST. Change TEST values, remove a source and verify stale/unavailable without substitution. Interrupt Wi-Fi, recover, then restart Backend separately. Verify a fresh snapshot after each interruption, no replay. Try an invalid disposable layout and verify rejection or protected recovery. Add a registered test temperature through configuration without rebuilding Frontend.
+One continuous Pi run. Mark idle → backend → desktop → telemetry → iPad. Check first login, remembered Operator, LIVE computing and static TEST JSON. Change TEST fixture values, remove a source and verify stale/unavailable without substitution. Interrupt Wi-Fi, recover, then restart Backend separately. Verify a fresh snapshot after each interruption, no replay. Check invalid source-built configuration rejection or protected build recovery. Add a registered test temperature through configuration without rebuilding Frontend.
 
 ### G2 · Operator workflow and permissions · T008–011, T013
 

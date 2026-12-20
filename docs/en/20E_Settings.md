@@ -37,7 +37,7 @@ Exact supported controls, ranges, defaults, access levels and apply classes are 
 
 LIVE (permitted UI/audio), IDLE_ONLY (wheel, new inspection interval, camera setup), SERVICE_RESTART (network/interfaces), REBOOT/HARDWARE (service) according to 19.K. Operator/Observer/Developer access enforced by backend; HUD only displays availability. After Apply show actual revision/ACK, restart required or failure. On partial failure perform rollback/reconciliation, blocking dependent functions until applied state is confirmed. Do not claim atomicity across devices. Versioned JSON configuration, existing storage and change log, no separate database. A runtime command is not automatically saved as default. Returning to the operating screen requires a new control command.
 
-Observer has no Settings access. Developer Authorization is via the locked Developer Console entry in Navigation Drawer, not System settings. Layout edits, application and recovery require Developer under §20F. Layout is excluded from LIVE.
+Observer has no Settings access. Developer Authorization is via the locked Developer Console entry in Navigation Drawer, not System settings. HUD layout is maintained in the source/build; no runtime editor or arbitrary layout import. Supported appearance/Terminal Profile settings remain.
 
 Integration checks: valid/invalid ranges, permissions, active mission, revision conflict, apply failure and reconnect, safe shutdown, backup/import/restore without losing inspections. References: 19.K/L, [20](20_Operator_HUD.md), [20B](20B_System_Status.md). This document does not approve specific hardware settings.
 

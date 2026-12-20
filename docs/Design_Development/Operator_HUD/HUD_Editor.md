@@ -1,10 +1,12 @@
 # 20F — HUD Editor (HUD-08)
 
-[Русский](../ru/20F_HUD_Editor.md) · English
+**Status: REJECTED — 2026-12-21 (DEC-019). Historical concept only, not a requirement or implementation plan.** Rejected because the project owner and developer maintain the build directly in React/CSS and Git; a runtime editor doubles UI implementation and maintenance for infrequent layout changes. Current specification: [Developer Console](../../en/20F_Developer_Console.md).
+
+[Русский](HUD_Editor.ru.md) · English
 
 > YORIK-A · Rev. 1.0 · Visual customization of the project's Web HUD. Functional minimum based on 20.A and existing requirements.
 
-![HUD Editor](../assets/20F_HUD_assets/20F_01_HUD_Editor.svg)
+![HUD Editor](HUD_Editor.svg)
 
 ## 20F.1. Purpose and structure
 
@@ -37,4 +39,4 @@ Only Developer with explicit password authentication can select, edit, apply or 
 
 ## 20F.3. Practical implementation
 
-Use the common configuration in 19.K, not a new database. Verify touch/pointer handling, drag/resize cancellation, scaling, absence of unintended commands, saving/transferring profiles, invalid bindings and mandatory elements, operation across resolution changes, permissions and reconnect. Exact JSON schemas, Data/Command ID naming, library versions, layout bounds and editor constraints are defined when implementing actual components. The graphical mockup illustrates layout principles rather than the final design. Related: [20](20_Operator_HUD.md), [20B](20B_System_Status.md), [20E](20E_Settings.md), 19.F/G/K.
+Use the common configuration in 19.K, not a new database. Verify touch/pointer handling, drag/resize cancellation, scaling, absence of unintended commands, saving/transferring profiles, invalid bindings and mandatory elements, operation across resolution changes, permissions and reconnect. Exact JSON schemas, Data/Command ID naming, library versions, layout bounds and editor constraints are defined when implementing actual components. The graphical mockup illustrates layout principles rather than the final design. Related: [20](../../en/20_Operator_HUD.md), [20B](../../en/20B_System_Status.md), [20E](../../en/20E_Settings.md), 19.F/G/K.

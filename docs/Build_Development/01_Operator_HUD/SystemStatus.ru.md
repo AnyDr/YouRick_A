@@ -41,7 +41,7 @@ G1: вкладки/меню, карточки, UI ролей, invalid/stale/offl
 ## Оставшееся детальное проектирование
 - D02.B.09 — HUD-06 Inspection Archive: Inspections и Files, общий HUD-04.
 - D02.B.10 — HUD-07 Settings и Developer Authorization.
-- D02.B.11 — Developer Console и HUD Editor, включая доступ к подробной диагностике.
+- D02.B.11 — минимальная Developer Console с существующей подробной диагностикой; HUD Editor отклонён.
 - Отдельный обзор Mission lifecycle до D02.C. Не программировать до технической спецификации.
 
 [Navigation Drawer](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg) показывает меню Operator. Developer Console всегда видим, заблокированный вход открывает PIN; успех открывает Console. Меню Observer содержит допустимые живые представления и разрешённые функции сессии. Детальная структура оставшихся экранов и переходов ролей — в указанных блоках.

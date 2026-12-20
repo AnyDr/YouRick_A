@@ -6,7 +6,7 @@
 
 ## 01 · Geometry
 
-Hybrid Layout uses an 800 × 600 reference, anchors and viewport profiles. Landscape only. Cancel gestures on rotation. Preserve video aspect and center the reticle on the frame. Stream resolution never shifts controls. Developer edits profiles. Support bare hands and thin touchscreen gloves only.
+Hybrid Layout uses an 800 × 600 reference, anchors and viewport profiles. Landscape only. Cancel gestures on rotation. Preserve video aspect and center the reticle on the frame. Stream resolution never shifts controls. Developer adjusts supported terminal settings; layout changed in source. Support bare hands and thin touchscreen gloves only.
 
 ## 02 · Touch
 
@@ -58,7 +58,7 @@ Top tray, upper left navigation/mode, upper center program, upper right extras, 
 
 Protect applicable STOP, tray, link and critical messages, close and exit controls even with dialogs. One adjustment popup at a time. Toggle, outside touch or menu dismisses it subject to draft rules. No click-through, transferred gestures or old touches on new windows. Neutralize displaced continuous inputs.
 
-Validate bounds, gaps, minimum sizes, protected access, all supported states and text fit per font and language. Invalid drafts may be saved but never applied. Developer debug shows bounds, anchors, zones, layer IDs, collisions, forced bar and alerts, viewport preview. Component Gallery previews registered components, fonts and states, with repeat, slow motion, duration and effects controls. No physical dispatch.
+Validate bounds, gaps, minimum sizes, protected access, all supported states and text fit per font and language. Validate source-built UI with ordinary browser tooling and static test values; no dedicated Component Gallery or overlay. No physical dispatch in UI tests.
 
 ## 09 · Extensibility
 
@@ -66,4 +66,4 @@ Primitives → composites → screens/panels. Register ID, type and version with
 
 Device, Data, Command, Configuration, Widget, Screen and Icon registries, design tokens and localization catalogue are logical responsibilities. Bind to standard data independent of hardware. Supported devices populate diagnostics automatically. Working screens require approved layouts. No arbitrary scripts, external executable plugins, duplicate control logic or service per widget.
 
-E1 styling/placement, E2 existing parameter, E3 compatible device, E4 screen assembled within editor capabilities need no HUD code. E5 new component and E6 new protocol or technology require development where affected. Preserve IDs, never recycle retired IDs, default optional fields, version schemas, validate migrations and retain working revisions. No automatic activation of incompatible layouts.
+Styling, placement and new screens are source-level changes; supported parameters and compatible devices use registered configuration/data, new components/protocols require development where affected. Preserve IDs, never recycle retired IDs, default optional fields, version schemas, validate migrations and retain working revisions. No automatic activation of incompatible layouts.

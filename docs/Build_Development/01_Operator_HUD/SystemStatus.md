@@ -41,7 +41,7 @@ G1: tab/menu context, cards, display roles, invalid/stale/offline/TEST data, his
 ## Remaining detailed design
 - D02.B.09 — HUD-06 Inspection Archive: Inspections and Files; reuse HUD-04.
 - D02.B.10 — HUD-07 Settings and Developer Authorization.
-- D02.B.11 — Developer Console and HUD Editor, including developer access to detailed diagnostics.
+- D02.B.11 — minimal Developer Console using existing detailed diagnostics; HUD Editor rejected.
 - Review Mission lifecycle separately before D02.C. No programming before implementation specification.
 
 [Navigation Drawer reference](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg) shows the Operator menu; Developer Console is always visible with locked PIN entry; successful authorization opens Console. Observer menu contains permitted live views and authorized session functions. Detailed remaining screen contents and role/navigation transitions are reserved for the above blocks.

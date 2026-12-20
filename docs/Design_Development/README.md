@@ -6,3 +6,5 @@ Conceptual research and proposals by topic. Candidates do not change approved ar
 
 - [Robot Logic](Robot_Logic/Developing.md) — Behavior Trees.
 - [Navigation](Navigation/Developing.md) — Virtual Blade Simulator.
+
+- [HUD Editor](Operator_HUD/HUD_Editor.md) — rejected concept; source-level UI maintenance instead.

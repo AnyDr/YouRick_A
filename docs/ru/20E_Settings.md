@@ -37,7 +37,7 @@
 
 LIVE (разрешённые UI/audio), IDLE_ONLY (wheel, шаг новой инспекции, camera setup), SERVICE_RESTART (сеть/интерфейсы), REBOOT/HARDWARE (сервис) согласно 19.K. Operator/Observer/Developer с правами backend; HUD только отображает доступность. После Apply показать actual revision/ACK, restart required или failure; при частичном отказе rollback/reconciliation, зависимые функции блокируются пока applied state не подтверждён. Не заявлять атомарность между устройствами. JSON versioned configuration, существующая система хранения и журнал изменений, без отдельной БД. Runtime-команда не сохраняется автоматически как default. При возврате в рабочий экран требуется новая команда управления.
 
-Observer не имеет доступа к Settings. Developer Authorization через заблокированный Developer Console в Navigation Drawer, не System. Изменение, применение и восстановление раскладки доступны только Developer по §20F. Раскладка исключена из LIVE.
+Observer не имеет доступа к Settings. Developer Authorization через заблокированный Developer Console в Navigation Drawer, не System. Компоновка HUD поддерживается в исходниках/билде, без runtime editor и произвольного импорта. Поддерживаемые настройки внешнего вида/Terminal Profile сохраняются.
 
 Проверки в рамках интеграции: валидные/невалидные диапазоны, права, active mission, конфликт ревизии, отказ применения и reconnect, безопасный shutdown, backup/import/restore без потери инспекций. Источники: 19.K/L, [20](20_Operator_HUD.md), [20B](20B_System_Status.md). Конкретные аппаратные настройки не утверждаются этим документом.
 

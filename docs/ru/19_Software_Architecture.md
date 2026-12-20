@@ -170,7 +170,7 @@ YCL стандартизирует API сообщений, сериализац�
 | Web Backend | Python; FastAPI кандидат |
 | ESP32-S3 firmware | C преимущественно, C++ при необходимости, ESP-IDF / FreeRTOS |
 | YBMS MCU | C/C++ предполагается; конкретный MCU и SDK OPEN |
-| Operator HUD | TypeScript, HTML, CSS, SVG; возможность собственного визуального редактора |
+| Operator HUD | TypeScript, HTML, CSS, SVG; компоновка в исходниках |
 
 C++17 базовый стандарт, не жесткое ограничение для внешних библиотек. GCC/G++, CMake, Ninja, GDB, GoogleTest, clang-format, clang-tidy, ASan/UBSan/TSan в подходящих отдельных сборках; не обещать поддержку каждого sanitizer на каждой архитектуре без проверки. Debug / Sanitizer / Test / Release, CMake Presets, host/hardware/integration/regression tests. ESP-IDF version pinned при начале прошивки. Системные Picamera2/libcamera из согласованного окружения, Python venv с доступом к системным библиотекам при необходимости. Контролируемые версии SDK/компиляторов/runtime/зависимостей; лицензии и provenance фиксировать.
 
@@ -350,7 +350,7 @@ Snapshot Request + ZeroMQ PUB/SUB: subscribe → запрос полного с�
 
 Диагностика: зарегистрированные группы, active publishers/subscribers, messages/s, kB/s, invalid/sequence gaps/stale/overflows, latency (µs/ms), snapshot generation time, RAM MB, uptime s, restarts. Отдельная метрика потерь критичных данных. Точные counters и thresholds OPEN.
 
-SDH Data Explorer — read-only графический инструмент просмотра Data ID, владельца, значения, единицы, возраста, validity, provenance. Search/filter, диагностика без создания индивидуального UI для каждого поля. Data Registry используется в визуальном редакторе HUD как каталог доступных источников. Право чтения не означает право записи.
+SDH Data Explorer — read-only графический инструмент просмотра Data ID, владельца, значения, единицы, возраста, validity, provenance. Search/filter, диагностика без создания индивидуального UI для каждого поля. Data Registry используется переиспользуемыми HUD-компонентами в исходниках. Право чтения не означает право записи.
 
 ## 19.G — System Command Hub & Command Arbitration
 
@@ -399,7 +399,7 @@ P0/P1 не ждут обычную FIFO и не зависят от её зап�
 
 Аналог Data Registry для действий. Поля-кандидаты: Command ID, target, typed params/units/ranges, allowed sources/modes, required capabilities, preconditions, priority class, execution policy, timeout, confirmation policy, schema version. Рабочие примеры: motion.set_velocity, motion.stop, motion.set_wheel_profile, lighting.set_zone, camera.capture, ptz.set_position, mission.start, system.shutdown. Имена не готовый API.
 
-Command Registry предоставляет разрешенный каталог действий визуальному HUD editor. Data Registry — каталог отображаемых параметров. У элемента HUD отдельные command binding и data binding, например кнопка света с фактическим PWM, а не с локальной переменной нажатия. Backend и SCH всегда проверяют права/типы/режим, UI не защитный контур. Ограничения на доступность критичных органов управления в редакторе определяются в главе Operator HUD.
+Command Registry предоставляет разрешённый каталог действий HUD-компонентам в исходниках. Data Registry — каталог отображаемых параметров. У элемента HUD отдельные command binding и data binding, например кнопка света с фактическим PWM, а не с локальной переменной нажатия. Backend и SCH всегда проверяют права/типы/режим, UI не защитный контур. Доступность обязательных органов проверяется в HUD из исходников.
 
 ### G.5. Lifecycle, ACK и фактическое исполнение
 
@@ -709,7 +709,7 @@ SQLite serves as embedded local catalog and structured mission/event history; no
 
 Logger queues bounded; critical events separate from bulk telemetry, preallocated/reserved capacity considered, loss counters and degraded log state. If disk unavailable, no false durable ACK, retain bounded RAM where possible; actual protection does not depend on logging. Record source, boot/session ID, UTC if valid, monotonic timestamp, event ID/severity/code, context; secrets excluded. Critical events are not guaranteed durable through SSD failure or abrupt power loss before commit. Retention for system logs/debug independent of mission originals; auto-delete only expendable data permitted by retention policy, not unexported mission materials. Diagnostic recording of continuous video/raw cloud off by default; operator enables bounded capture if needed.
 
-D02.A.07 разделяет опрос, публикацию SDH, передачу на HUD и запись по Data ID. Сочетать период, изменение, порог и событие с минимальным и максимальным интервалами либо отключать обычную историю. Движение записывать с частотой 1 Гц плюс остановки. Отдельно фиксировать конечные положения сервоприводов, изменения достоверности, сбои и метаданные на момент съёмки. Частота истории не ограничивает управление, навигацию и защиту. Для инцидентов использовать ограниченный буфер RAM с сохранением по триггеру. См. [лимиты и испытания](../Build_Development/01_Operator_HUD/Overview.ru.md).
+D02.A.07 разделяет опрос, публикацию SDH, передачу на HUD и запись по Data ID. Сочетать период, изменение, порог и событие с минимальным и максимальным интервалами либо отключать обычную историю. Движение записывать с частотой 1 Гц плюс остановки. Отдельно фиксировать конечные положения сервоприводов, изменения достоверности, сбои и метаданные на момент съёмки. Частота истории не ограничивает управление, навигацию и защиту. Отдельная высокочастотная запись инцидентов отложена; сохранять обычные ограниченные логи и события. См. [лимиты и испытания](../Build_Development/01_Operator_HUD/Overview.ru.md).
 
 ### J.5. Capacity, free space and load policy
 
@@ -805,24 +805,24 @@ IADIY ZCM8M30M33QX10 использует UVC USB 2.0. Pi 5 имеет два US
 | Safety Policy | Watchdog, ограничения движения, зависимости, пороги защиты | Разработчик/авторизованный сервис; без обхода защит; проверка изменений на стенде |
 | Operational Profile | Скорость в пределах разрешенного, шаг съемки, свет, параметры камер | Оператор в разрешенных пределах и состояниях |
 | Mission Profile | Object identity, capture plan, примененные ревизии | Robot Logic / оператор до старта, immutable snapshot для миссии |
-| HUD Profile | Layout, widgets, темы, bindings | Только Developer, только зарегистрированные Data/Command ID |
+| HUD / Terminal settings | Компоновка в исходниках и поддерживаемые параметры вида/ввода | Зарегистрированные параметры по ролям; без произвольного импорта макетов |
 | Resource / System | SRM, сеть, logging, export, storage policies | Авторизованный сервис; SRM изменяет только проверенные профили |
 | Credentials | Пароли, ключи, сертификаты | Отдельное защищенное хранилище, не обычный JSON экспорта, не Git/SDH |
 
-Роли HUD — Operator, Observer и Developer. Service обозначает обслуживание, отдельной роли входа нет. Сервисные операции требуют явных прав Developer. Автоподмена профиля HUD при ошибке загрузки исключена. См. [§20F](20F_HUD_Editor.md).
+Роли HUD — Operator, Observer и Developer. Service обозначает обслуживание, отдельной роли входа нет. Сервисные операции требуют явных прав Developer. При ошибке билда управление заблокировано; восстановление штатным развёртыванием. См. [§20F](20F_Developer_Console.md).
 
 Предлагается единый Configuration Manager (логический модуль; отдельный процесс не обязателен) для управления ревизиями и транзакциями. Доменные валидаторы и применение остаются за владельцами. Штатные запросы изменений через SCH, конфигурационные сообщения по CONFIG/YCL; Config Manager не становится вторым арбитром. SDH публикует requested/active revision, applied status и диагностические сведения, но не хранит секреты. Аппаратные ограничения, встроенные в MCU/защиту, не отменяются конфигом Pi.
 
 ### K.2. Registry, files and precedence
 
-Используется JSON для человекочитаемых конфигураций, JSON Schema (draft 2020-12 кандидат) для структуры/типов, плюс проверка семантики, межполей, аппаратных capabilities и safety policy. Configuration Registry описывает ID, тип, units, range/enum, default, owner, role, apply policy, dependencies, schema version и persistence. Не все параметры доступны через HUD. Не принимать неизвестные поля/enum без явно определенной совместимости. Не подменять отсутствующие критические значения безопасностью, которую не проверили. Defaults поставляются с конкретной версией ПО; рабочие профили в `/etc/yorik/`, state/revisions в `/var/lib/yorik/` (пути кандидаты); пользовательские HUD profiles и mission snapshots отдельно; секреты отдельно. Git хранит схемы, эталонные конфиги и миграции, не рабочие пароли/inspection data. Приоритеты: квалифицированные аппаратные и защитные пределы обязательны; заводской baseline → валидированный hardware/calibration profile → рабочие настройки → разрешенные mission overrides. Нижний уровень не отменяет ограничения верхнего. Временная runtime команда не меняет persistent config без отдельного запроса сохранения. Повторный старт восстанавливает настройки, но не старые команды движения/опасные applied outputs.
+Используется JSON для человекочитаемых конфигураций, JSON Schema (draft 2020-12 кандидат) для структуры/типов, плюс проверка семантики, межполей, аппаратных capabilities и safety policy. Configuration Registry описывает ID, тип, units, range/enum, default, owner, role, apply policy, dependencies, schema version и persistence. Не все параметры доступны через HUD. Не принимать неизвестные поля/enum без явно определенной совместимости. Не подменять отсутствующие критические значения безопасностью, которую не проверили. Defaults поставляются с конкретной версией ПО; рабочие профили в `/etc/yorik/`, state/revisions в `/var/lib/yorik/` (пути кандидаты); зарегистрированные настройки терминала и mission snapshots отдельно; секреты отдельно. Git хранит схемы, эталонные конфиги и миграции, не рабочие пароли/inspection data. Приоритеты: квалифицированные аппаратные и защитные пределы обязательны; заводской baseline → валидированный hardware/calibration profile → рабочие настройки → разрешенные mission overrides. Нижний уровень не отменяет ограничения верхнего. Временная runtime команда не меняет persistent config без отдельного запроса сохранения. Повторный старт восстанавливает настройки, но не старые команды движения/опасные applied outputs.
 
 ### K.3. Apply classes and conditions
 
 | Class | Примеры | Условие |
 |---|---|---|
 | LIVE | Громкость, разрешенные параметры интерфейса | Безопасное применение с ACK |
-| HUD Layout | Применение компоновки только Developer | Подтверждённая неподвижность и IDLE или PAUSE, проверка ревизии и совместимости |
+| HUD source build | Изменения в исходниках, проверка и развёртывание рабочего билда в неподвижности | Без runtime layout editing |
 | IDLE_ONLY | Wheel profile, camera setup, шаг новой инспекции | Остановлено; проверка active mission и ресурса, SCH разрешает |
 | SERVICE_RESTART | Baud rate, network/service configuration | Управляемая остановка зависимых функций, повторная readiness/lease |
 | REBOOT / HARDWARE | Kernel overlay, pinmux, hardware revision | Сервисный режим, backup, перезагрузка/проверка |

@@ -14,7 +14,7 @@ Local initialization → configured robot → connection → authentication → 
 
 ## 03 · Screen lifecycle
 
-UNLOADED / INITIALIZING / ACTIVE / SUSPENDED / ERROR. Keep HUD-01/02/03/05 warm when possible. Load others on demand. Preload frequent UI without hardware action or extra streams. Suspend hidden rendering and input. Preserve tabs, scroll, filters and chart ranges. Developer pinning keeps selected diagnostics collecting until unpinned or session end. Never restore gestures or permissions from cache.
+UNLOADED / INITIALIZING / ACTIVE / SUSPENDED / ERROR. Keep HUD-01/02/03/05 warm when possible. Load others on demand. Preload frequent UI without hardware action or extra streams. Suspend hidden rendering and input. Preserve tabs, scroll, filters and chart ranges. Extended diagnostics subscribe on demand while visible; no separate persistent pinning feature. Never restore gestures or permissions from cache.
 
 ## 04 · Navigation
 
@@ -26,7 +26,7 @@ Pi owns mission, originals, metadata, logs, configuration and layouts. Keep term
 
 ## 06 · Subscriptions
 
-Core / Operational / Screen / Extended / Pinned. Share each subscription at the highest permitted requested rate, count consumers, release after 3 s unless authority or session ends. Critical events independent of screens. Developer can tune delivery live within source limits. Keep acquisition, protection and history independent. Priorities P0 protection, P1 control, P2 operating data/video, P3 status, P4 diagnostics, P5 background. Measure rates, traffic, gaps, drops and resyncs per client.
+Core / Operational / Screen / Extended. Share each subscription at the highest permitted requested rate, count consumers, release after 3 s unless authority or session ends. Critical events independent of screens. Delivery rates from registered configuration and source limits. Keep acquisition, protection and history independent. Priorities P0 protection, P1 control, P2 operating data/video, P3 status, P4 diagnostics, P5 background. Measure rates, traffic, gaps, drops and resyncs per client.
 
 Initial HUD Hz · speed/attitude/moving PTZ 10, distance/current 5, voltage/power/link 2, charge/temperature/CPU/RAM 1, free SSD 0.2. Lighting and mission on change, alerts immediately.
 
@@ -52,4 +52,4 @@ Use A.07 targets. Evaluate normal video separately from degraded profiles such a
 
 ## Navigation follow-up (D02.B.08)
 
-[Updated Navigation Drawer](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg): confirmed role/control owner; Developer Console always visible, locked entry opens PIN, authenticated entry opens Console; role left of menu, Logout and Shutdown at bottom. See [Settings](Settings.md) for role/lease transitions. Developer Console/HUD Editor detailed design follows B.11. See [System Status](SystemStatus.md). Detailed diagnostic tables/charts hidden outside Developer UI; no new Backend gate for telemetry reads; existing protected-command authorization remains.
+[Updated Navigation Drawer](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg): confirmed role/control owner; Developer Console always visible, locked entry opens PIN, authenticated entry opens Console; role left of menu, Logout and Shutdown at bottom. See [Settings](Settings.md) for role/lease transitions. Minimal Developer Console per [B.11](DeveloperConsole.md); no HUD Editor. See [System Status](SystemStatus.md). Detailed diagnostic tables/charts hidden outside Developer UI; no new Backend gate for telemetry reads; existing protected-command authorization remains.

@@ -34,7 +34,7 @@
 
 **D02.B.10 · HUD-07 Settings & Developer Authorization** — Design approved (10/10). [English](Settings.md) · [Русский](Settings.ru.md) · [§20E](../../en/20E_Settings.md). Six tabs and PIN/drawer SVGs; locked Console entry, permanent role near menu, separate lease, takeover warning, Logout and normal software Shutdown Robot (manual battery removal). External Wi-Fi Forget, shared Apply/Discard and versioned config. Implementation and G1–G3 pending.
 
-**Remaining D02.B** — B.11 Developer Console and HUD Editor. Detailed design and SVG reference before closing. Next B.11.
+**D02.B.11 · Developer Console** — Closed with owner-approved reduced scope (21 Dec 2026). [English](DeveloperConsole.md) · [Русский](DeveloperConsole.ru.md) · [§20F](../../en/20F_Developer_Console.md). Control, Services (necessary safe restart), Configuration (simple registered fields), System. Static TEST JSON, existing HUD-05/Logger and standard engineering tools. HUD-08 editor rejected; no dedicated profiler, signal generator, component gallery, overlay or incident recorder in current scope. Implementation and G1–G3 pending. Next separate Mission Lifecycle review before D02.C.
 
 **Mission lifecycle · separate design review pending** — Reconcile HUD-01, HUD-02, Archive and §§19/21. Map ownership, switching, interrupted work, continuation and Finish. Program STOP leaves the Mission open.
 

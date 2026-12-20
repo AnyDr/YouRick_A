@@ -95,7 +95,7 @@ Normal HUD-00 sign-in offers Operator (default) and Observer. Show Password and 
 
 - **Operator** · One exclusive Control Lease. The first synchronized authorized Operator acquires it. When occupied, new clients enter as Observer within the session limit. No automatic promotion. Request Control requires explicit Operator authorization.
 - **Observer** · Always enabled, with no HUD password or disable switch. At most three concurrent Observer sessions per robot. Backend enforces a fixed read-only allowlist of live camera feeds, telemetry and sensor readings. No archive, saved media, export, settings changes, ACK or robot commands. Local navigation and access requests remain available.
-- **Developer** · One active session per robot. Operator or Observer can enter through locked Developer Console in Navigation Drawer with a separate six-digit PIN per session. Never remember elevation. Keep the independent protected login for invalid layout recovery. Developer access alone never transfers control. Apply B.02 and §20C takeover rules.
+- **Developer** · One active session per robot. Operator or Observer can enter through locked Developer Console in Navigation Drawer with a separate six-digit PIN per session. Never remember elevation. Recover invalid source builds through protected local service access. Developer access alone never transfers control. Apply B.02 and §20C takeover rules.
 
 Show the confirmed OBSERVER / INSPECTOR / DEVELOPER left of the menu where present; Inspector is the Operator UI name. Console remains visible in locked or unlocked state. G1/G2 cover login, token rejection, concurrent admission, access restrictions, role display and lease separation. Validate Observer load in G3. All pending.
 
@@ -109,7 +109,7 @@ Backend filters the snapshot by role. Include permitted identity, uptime, versio
 
 Show confirmed states as received. Do not wait for CAM01–05, lighting, LiDAR, IMU, localization, drives, YBMS, inspection storage, video or extended diagnostics to finish starting. Backend and SSM restrictions remain in force. If already initialized, show current states together without replay.
 
-First controlling Operator → HUD-01. Observer → read-only HUD-02. Developer elevation from Observer preserves the view. After resync restore only a permitted context. Offer explicit recovery for unfinished inspections. Never resume motion or inspection automatically. Invalid layout → independent recovery screen.
+First controlling Operator → HUD-01. Observer → read-only HUD-02. Developer elevation from Observer preserves the view. After resync restore only a permitted context. Offer explicit recovery for unfinished inspections. Never resume motion or inspection automatically. Invalid build → control inhibited; protected redeployment.
 
 Initial G1 timing targets from connection establishment, excluding the wait for the robot. Show normal progress for 3 s, identify the pending component from 3 s, warn from 10 s and report synchronization failure at 30 s. Apply B.02.09 to read-only initialization retries. NOT TESTED.
 
@@ -123,7 +123,7 @@ HUD-00 area D shows the cause, next action, retry timing when applicable and ava
 | Authentication | Request fresh credentials for an invalid token or incorrect password. |
 | Compatibility | Explain required update and block incompatible entry. |
 | Synchronization | Retry read-only initialization once automatically, then offer Retry. |
-| Configuration | Use independent Developer recovery for invalid layout. |
+| Configuration | Use protected source-build recovery. |
 | Local application | Reload local resources or restart the shell if needed. |
 | Capacity | Apply 05 without evicting clients. |
 | Identity | Show expected and detected IDs. Block entry and credential submission to a different robot. Offer Retry, Select Robot and Connection Settings. Never rebind automatically. |

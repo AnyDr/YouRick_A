@@ -119,7 +119,7 @@ MANUAL — непосредственное дистанционное упра�
 | 20C — Startup & Connection | [RU](docs/ru/20C_Startup_Connection.md) | [EN](docs/en/20C_Startup_Connection.md) |
 | 20D — Inspection Archive | [RU](docs/ru/20D_Inspection_Archive.md) | [EN](docs/en/20D_Inspection_Archive.md) |
 | 20E — Settings | [RU](docs/ru/20E_Settings.md) | [EN](docs/en/20E_Settings.md) |
-| 20F — HUD Editor | [RU](docs/ru/20F_HUD_Editor.md) | [EN](docs/en/20F_HUD_Editor.md) |
+| 20F — Developer Console | [RU](docs/ru/20F_Developer_Console.md) | [EN](docs/en/20F_Developer_Console.md) |
 | 21 — Robot Logic | [RU](docs/ru/21_Robot_Logic.md) | [EN](docs/en/21_Robot_Logic.md) |
 
 ## 6. Общие ресурсы

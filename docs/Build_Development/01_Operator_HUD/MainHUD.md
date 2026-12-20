@@ -295,7 +295,7 @@ Initial holds (ms): STOP/PAUSE 200; MAN/AUTO selector, MAN START/RESUME, INSPECT
 
 ### 4 · Adaptive Layout & Terminal Profiles
 
-Landscape 4:3, 16:10, 16:9. Use existing Hybrid Layout and Contain, anchored elements, independent touch geometry, minimum hit sizes and no overlap; use extra width for observation. Automatically choose base profile from usable viewport on startup; Developer may adjust positions, sizes, transparency and working zones, persist or reset. Cancel gestures before viewport/orientation/browser display changes, recalculate layout, require fresh input; inhibit manual control if mandatory controls cannot fit without conflicts. No per-ratio SVG requirement. Dedicated Android Terminal keeps PWA; verify fullscreen/kiosk, system bars, multitouch, thin gloves, lock, offline startup, reconnect and brightness. No separate native app without need.
+Landscape 4:3, 16:10, 16:9. Use existing Hybrid Layout and Contain, anchored elements, independent touch geometry, minimum hit sizes and no overlap; use extra width for observation. Automatically choose base profile from usable viewport on startup; Developer may adjust supported sizes, transparency and touch parameters through registered Terminal settings; layout positions changed in source. Cancel gestures before viewport/orientation/browser display changes, recalculate layout, require fresh input; inhibit manual control if mandatory controls cannot fit without conflicts. No per-ratio SVG requirement. Dedicated Android Terminal keeps PWA; verify fullscreen/kiosk, system bars, multitouch, thin gloves, lock, offline startup, reconnect and brightness. No separate native app without need.
 
 ### 5 · Acceptance & grouped verification
 

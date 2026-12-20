@@ -170,7 +170,7 @@ When connecting services, verify: C++/Python exchange; one producer/multiple rea
 | Web Backend | Python; FastAPI candidate |
 | ESP32-S3 firmware | Mainly C, C++ if necessary, ESP-IDF / FreeRTOS |
 | YBMS MCU | C/C++ anticipated; specific MCU and SDK OPEN |
-| Operator HUD | TypeScript, HTML, CSS, SVG; possible custom visual editor |
+| Operator HUD | TypeScript, HTML, CSS, SVG; source-maintained layout |
 
 C++17 is the baseline standard, not a strict constraint on external libraries. GCC/G++, CMake, Ninja, GDB, GoogleTest, clang-format, clang-tidy, ASan/UBSan/TSan in suitable separate builds; do not promise support for every sanitizer on every architecture without verification. Debug / Sanitizer / Test / Release, CMake Presets, host/hardware/integration/regression tests. ESP-IDF version pinned when firmware development begins. System Picamera2/libcamera from a consistent environment, Python venv with access to system libraries as necessary. Controlled SDK/compiler/runtime/dependency versions; record licenses and provenance.
 
@@ -350,7 +350,7 @@ Reject invalid snapshot; absent source means invalid/stale/signal lost according
 
 Diagnostics: registered groups, active publishers/subscribers, messages/s, kB/s, invalid/sequence gaps/stale/overflows, latency (µs/ms), snapshot generation time, RAM MB, uptime s, restarts. Separate critical data loss metric. Exact counters and thresholds OPEN.
 
-SDH Data Explorer is a read-only graphical tool to view Data ID, owner, value, unit, age, validity, provenance. Search/filter, diagnostics without creating a separate UI for each field. Data Registry is used in the HUD visual editor as a catalogue of available sources. Read permission does not imply write permission.
+SDH Data Explorer is a read-only graphical tool to view Data ID, owner, value, unit, age, validity, provenance. Search/filter, diagnostics without creating a separate UI for each field. Data Registry is used by reusable source-built HUD components. Read permission does not imply write permission.
 
 ## 19.G — System Command Hub & Command Arbitration
 
@@ -399,7 +399,7 @@ Normal FIFO does not block the arbitration thread on overflow: reject/busy and d
 
 Equivalent of Data Registry for actions. Candidate fields: Command ID, target, typed params/units/ranges, allowed sources/modes, required capabilities, preconditions, priority class, execution policy, timeout, confirmation policy, schema version. Working examples: motion.set_velocity, motion.stop, motion.set_wheel_profile, lighting.set_zone, camera.capture, ptz.set_position, mission.start, system.shutdown. Names are not finished APIs.
 
-Command Registry provides a permitted action catalogue to the visual HUD editor. Data Registry is the catalogue of displayed parameters. A HUD element has separate command binding and data binding, e.g. a light button with actual PWM rather than local press variable. Backend and SCH always check permissions/types/mode; UI is not a protective loop. Restrictions on availability of critical controls in the editor are defined in the Operator HUD chapter.
+Command Registry provides a permitted action catalogue to source-built HUD components. Data Registry is the catalogue of displayed parameters. A HUD element has separate command binding and data binding, e.g. a light button with actual PWM rather than local press variable. Backend and SCH always check permissions/types/mode; UI is not a protective loop. Mandatory control visibility is verified in the source-built HUD.
 
 ### G.5. Lifecycle, ACK and actual execution
 
@@ -709,7 +709,7 @@ TABLET originals (identification photos) are registered together with CAM01–CA
 
 Logger queues bounded; critical events separate from bulk telemetry, preallocated/reserved capacity considered, loss counters and degraded log state. If disk unavailable, no false durable ACK, retain bounded RAM where possible; actual protection does not depend on logging. Record source, boot/session ID, UTC if valid, monotonic timestamp, event ID/severity/code, context; secrets excluded. Critical events are not guaranteed durable through SSD failure or abrupt power loss before commit. Retention for system logs/debug independent of mission originals; auto-delete only expendable data permitted by retention policy, not unexported mission materials. Diagnostic recording of continuous video/raw cloud off by default; operator enables bounded capture if needed.
 
-D02.A.07 separates acquisition, SDH publication, HUD delivery and logging per Data ID. Combine periodic, change, delta and event rules with min/max intervals or disable ordinary history. Motion history uses 1 Hz while moving plus stops. Record final servo positions, changes of validity, faults and capture-time metadata independently. This rate does not govern control, navigation or protection. Keep incident history in bounded RAM with triggered persistence. See [logging and test budgets](../Build_Development/01_Operator_HUD/Overview.md).
+D02.A.07 separates acquisition, SDH publication, HUD delivery and logging per Data ID. Combine periodic, change, delta and event rules with min/max intervals or disable ordinary history. Motion history uses 1 Hz while moving plus stops. Record final servo positions, changes of validity, faults and capture-time metadata independently. This rate does not govern control, navigation or protection. Self-contained high-frequency incident recording deferred; retain ordinary bounded logs and events. See [logging and test budgets](../Build_Development/01_Operator_HUD/Overview.md).
 
 ### J.5. Capacity, free space and load policy
 
@@ -805,24 +805,24 @@ Purpose: change operational settings without recompilation, without weakening ha
 | Safety Policy | Watchdog, motion restrictions, dependencies, protection thresholds | Developer/authorized service; no protection bypass; verify changes on bench |
 | Operational Profile | Speed within permitted range, capture spacing, lighting, camera parameters | Operator within permitted limits and states |
 | Mission Profile | Object identity, capture plan, applied revisions | Robot Logic / operator before start, immutable snapshot for mission |
-| HUD Profile | Layout, widgets, themes, bindings | Developer only, registered Data/Command ID only |
+| HUD / Terminal settings | Source-maintained layout and supported appearance/input parameters | Registered settings per role; no imported arbitrary layouts |
 | Resource / System | SRM, network, logging, export, storage policies | Authorized service; SRM changes only verified profiles |
 | Credentials | Passwords, keys, certificates | Separate protected store, not ordinary export JSON, not Git/SDH |
 
-HUD roles are Operator, Observer and Developer. Service denotes a maintenance function, not a fourth login role. Service privileges require explicit Developer authorization. No automatic HUD profile substitution on load failure. See [§20F](20F_HUD_Editor.md).
+HUD roles are Operator, Observer and Developer. Service denotes a maintenance function, not a fourth login role. Service privileges require explicit Developer authorization. Invalid builds inhibit control; recover through approved deployment. See [§20F](20F_Developer_Console.md).
 
 Unified Configuration Manager proposed (logical module; separate process not mandatory) for revision and transaction management. Domain validators and application remain with owners. Normal change requests through SCH, configuration messages through CONFIG/YCL; Config Manager does not become second arbiter. SDH publishes requested/active revision, applied status and diagnostics, but does not store secrets. Hardware limits built into MCU/protection cannot be overridden by Pi config.
 
 ### K.2. Registry, files and precedence
 
-Use JSON for human-readable configurations, JSON Schema (draft 2020-12 candidate) for structure/types, plus semantic, cross-field, hardware capability and safety policy checks. Configuration Registry describes ID, type, units, range/enum, default, owner, role, apply policy, dependencies, schema version and persistence. Not all parameters available through HUD. Do not accept unknown fields/enum without explicitly defined compatibility. Do not substitute unverified safety assumptions for missing critical values. Defaults supplied with specific software version; operational profiles in `/etc/yorik/`, state/revisions in `/var/lib/yorik/` (candidate paths); user HUD profiles and mission snapshots separately; secrets separately. Git stores schemas, reference configs and migrations, not operational passwords/inspection data. Precedence: qualified hardware and safety limits mandatory; factory baseline → validated hardware/calibration profile → operational settings → permitted mission overrides. Lower level does not override upper-level restrictions. Temporary runtime command does not change persistent config without separate save request. Restart restores settings but not old motion commands/hazardous applied outputs.
+Use JSON for human-readable configurations, JSON Schema (draft 2020-12 candidate) for structure/types, plus semantic, cross-field, hardware capability and safety policy checks. Configuration Registry describes ID, type, units, range/enum, default, owner, role, apply policy, dependencies, schema version and persistence. Not all parameters available through HUD. Do not accept unknown fields/enum without explicitly defined compatibility. Do not substitute unverified safety assumptions for missing critical values. Defaults supplied with specific software version; operational profiles in `/etc/yorik/`, state/revisions in `/var/lib/yorik/` (candidate paths); registered terminal preferences and mission snapshots separately; secrets separately. Git stores schemas, reference configs and migrations, not operational passwords/inspection data. Precedence: qualified hardware and safety limits mandatory; factory baseline → validated hardware/calibration profile → operational settings → permitted mission overrides. Lower level does not override upper-level restrictions. Temporary runtime command does not change persistent config without separate save request. Restart restores settings but not old motion commands/hazardous applied outputs.
 
 ### K.3. Apply classes and conditions
 
 | Class | Examples | Condition |
 |---|---|---|
 | LIVE | Volume, permitted interface parameters | Safe application with ACK |
-| HUD Layout | Developer-only layout application | Confirmed standstill and IDLE or PAUSE, revision and compatibility checks |
+| HUD source build | Layout changes in source, validate and deploy known working build at safe stop | No runtime layout editing |
 | IDLE_ONLY | Wheel profile, camera setup, spacing for new inspection | Stopped; check active mission and resource, SCH permits |
 | SERVICE_RESTART | Baud rate, network/service configuration | Controlled stop of dependent functions, renewed readiness/lease |
 | REBOOT / HARDWARE | Kernel overlay, pinmux, hardware revision | Service mode, backup, reboot/check |
