@@ -45,3 +45,7 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 ### DEC-007 — Scale lateral speed with Max Speed
 
 20 December 2026 · Slide is mainly for positioning, with limited side visibility from the course camera. We chose a separate fraction for each Mecanum profile so the operator can lower both speed limits with one control. The initial 50% needs physical verification. Check the change in longitudinal speed when Slide is released during combined motion. See [HUD-02](Build_Development/01_Operator_HUD/MainHUD.md).
+
+### DEC-008 — Keep touch ownership independent
+
+20 December 2026 · Slide and PTZ share the right side of the screen. A thumb crossing from one to the other must never take over a new control. We kept each gesture with its original contact and allowed lighting adjustments while driving. The [HUD-02 design](Build_Development/01_Operator_HUD/MainHUD.md) targets five contacts. Verify that system gestures do not compromise access to STOP, particularly when three controls are occupied.

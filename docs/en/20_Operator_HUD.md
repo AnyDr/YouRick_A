@@ -184,6 +184,8 @@ Each control is proportional, normalized range −100…+100%, neutral at center
 
 Concurrent permitted gestures combine into a latest-value vector of longitudinal, lateral and angular velocities. Releasing one element zeros all axes owned by that gesture; it must not cancel other valid gestures without a protective reason. Actual coordinate transformation, overall velocity normalization, wheel limits, acceleration and angular velocity are handled on the motion side. With a non-Mecanum profile, Slide is hidden; backend/SCH and execution layer prohibit lateral motion regardless of element visibility. Motion controls do not take over manual control during AUTO without explicit permission and control transfer according to Robot Logic.
 
+Each control keeps its first pointer. Crossing another target or releasing the first pointer never transfers ownership. Allow Motion Joystick, Slide and PTZ together. Unobstructed nonmodal lighting and information overlays preserve active gestures. See [HUD-02](../../Build_Development/01_Operator_HUD/MainHUD.md) for Multi-Touch requirements.
+
 Expanded elements must not obscure STOP of an active program or cause accidental control of an adjacent axis. Opening a modal settings window terminates active motion gestures; PTZ Correction is a nonmodal working overlay designed for concurrent permitted course and camera control. Browser events do not replace watchdogs on Pi and execution layer. Motion commands do not accumulate in FIFO; they have seq/TTL and current session/lease according to chapter 19.
 
 ### C.6. Distance and speed

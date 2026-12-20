@@ -159,6 +159,16 @@ Developer tuning defaults at 800 × 600: 200 × 50 px track, central 68 × 50 px
 
 Left and right follow the chassis regardless of reversing or PTZ orientation. Allow simultaneous Drive, Turn and Slide. Configure the lateral speed fraction independently per compatible wheel profile in Developer Settings, initially 50% of Max Speed. Apply the vector limit in §21. Verify both signs, combined movement, independent release and incompatible profiles in grouped checks.
 
+### 6 · Multi-Touch — approved
+
+A fresh contact acquires one available control until release or cancellation. The first pointer owns it. Ignore additional contacts on that control for their entire lifetime. Never transfer a held pointer across controls or let an ignored contact take over. Keep acquisition zones separate, especially Slide and PTZ.
+
+Allow all permitted combinations of Motion Joystick, Slide and PTZ, including all three together. Release clears only the axes of that gesture unless protection overrides. Lighting adjustments and nonmodal information popups may coexist with motion if they leave active controls unobstructed.
+
+Keep applicable STOP, PAUSE and INSPECT reachable during gestures. Once activated, STOP and PAUSE cancel chassis commands. INSPECT, opening navigation or switching views cancels chassis and PTZ gestures. Require fresh contact after cancellation. SSM restrictions take priority.
+
+Require at least three simultaneous contacts and target five. No extra HUD-wide contact cap. In G2 verify acquisition order, crossing, duplicate fingers, independent release, access to program controls and OS interruptions on iPad mini 5 and the Android terminal.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
