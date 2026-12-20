@@ -33,3 +33,5 @@ Use existing Manager/Registry, no new DB. Logical Hardware, Calibration, Safety,
 
 ## 10 · Verification
 G1 tabs, draft/apply/discard, valid/invalid ranges/unsupported fields, persistence, import/export/restore, applied vs requested. G2 PIN and role UI, throttling, single Developer, lease transfer and warning, logout, shutdown, no unsafe applies, revision conflict/recovery; no physical dispatch before bench. G3 concurrent stream/telemetry/settings, LIVE, service restart/reconnect, external network/forget/recovery, shutdown storage durability. Reuse grouped runs; verify eight static references and terminal fit. Hardware, server and actual performance pending.
+
+[Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.

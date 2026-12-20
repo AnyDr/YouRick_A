@@ -40,7 +40,7 @@ Track network, control, telemetry, video and session independently. Loss of Obse
 
 Bench candidates · heartbeat 500 ms, warning 1 s, link lost 2 s, active manual command 20 Hz with independent 250 ms timeout. Track disconnects, RTT, downtime, freezes, gaps, recovery and confirmed watchdog trips.
 
-**Complete Current Station** · On operator PAUSE or controller loss during an already started automatic series, finish remaining exposures at the same confirmed standstill if SSM permits, power and temperature allow, no critical fault exists and neither chassis nor PTZ must move. STOP, E-STOP and protection immediately inhibit further exposures. Preserve committed work, mark incomplete if interrupted. Unless superseded by STOP or protection, end in PAUSE without advancing or auto-resuming.
+**Complete Current Station** · On operator PAUSE or controller loss during an already started automatic series, finish remaining exposures at the same confirmed standstill if SSM permits, power and temperature allow, no critical fault exists and neither chassis nor PTZ must move. FINISH/internal STOP, E-STOP and protection immediately inhibit further exposures. Preserve committed work, mark incomplete if interrupted. Unless superseded by FINISH/internal STOP or protection, end in PAUSE without advancing or auto-resuming.
 
 ## 09 · Internal errors
 
@@ -53,3 +53,5 @@ Use A.07 targets. Evaluate normal video separately from degraded profiles such a
 ## Navigation follow-up (D02.B.08)
 
 [Updated Navigation Drawer](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg): confirmed role/control owner; Developer Console always visible, locked entry opens PIN, authenticated entry opens Console; role left of menu, Logout and Shutdown at bottom. See [Settings](Settings.md) for role/lease transitions. Minimal Developer Console per [B.11](DeveloperConsole.md); no HUD Editor. See [System Status](SystemStatus.md). Detailed diagnostic tables/charts hidden outside Developer UI; no new Backend gate for telemetry reads; existing protected-command authorization remains.
+
+[Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.

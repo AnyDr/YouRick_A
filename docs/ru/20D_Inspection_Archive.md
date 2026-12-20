@@ -62,3 +62,5 @@ Read-only проводник медиа в разрешённой области
 Утверждённое детальное проектирование, SVG и критерии G1–G3: [HUD-06](../Build_Development/01_Operator_HUD/InspectionArchive.ru.md). Реализация и аппаратные проверки не проводились.
 
 Связанные: 19.J, [20A](20A_Inspection_Setup.md), [20](20_Operator_HUD.md), [20B](20B_System_Status.md). Проверка в существующих этапах: поиск и продолжение, spool recovery, новые кадры после verified, общий экспорт планшета и робота, hash/receipt, прерывание и восстановление, удаление оригиналов без потери индекса.
+
+[Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.ru.md) — итоговая логика D02.B имеет приоритет.

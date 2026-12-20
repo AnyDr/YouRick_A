@@ -20,4 +20,4 @@ One explicit developer-maintained JSON fixture on Pi for registered known signal
 ## 06 · HUD source, verification and next
 No HUD-08 editor, Interact.js dependency, runtime layout composition, drag/resize, arbitrary widget bindings/scripts, user layout import or dedicated layout-profile recovery system. Change React/CSS/SVG and developer-maintained static configuration in the build; Git version history and normal protected redeployment. Supported Terminal Profile, appearance/joystick settings and approved responsive layout remain; mandatory control access, fail-closed UI on bad build, reconnect/resync and source validation remain. No automatic motion on recovery.
 G1: static Console layout, session, roles, basic parameter apply/readback, test JSON, LIVE loss without substitution, source-build error/recovery. G2: existing authorization/lease/inhibit/release, approved service restart constraints, no physical dispatch before bench. G3: ordinary resource/log limits, performance/stream under load with existing tools, no new campaigns. Runtime and hardware pending.
-Next: separate Mission Lifecycle design review before D02.C.
+Mission Lifecycle approved; D02.C next.

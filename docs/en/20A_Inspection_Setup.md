@@ -137,3 +137,7 @@ Existing Web Backend, Storage Service, SQLite, SDH/SCH and Configuration Registr
 D02.C will specify formats, limits, import parameters, transfer contract and catalog schema. Terminal checks are pending.
 
 Related documents: [20 — Operator HUD](20_Operator_HUD.md), [19 — Software Architecture, J.2–J.9](19_Software_Architecture.md), [16 — Safety and Diagnostics](16_Safety_and_Diagnostics.md). Browser camera reference: [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia). Settings and archive are detailed in their own chapter 20 sections.
+
+[Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.md) is the final D02.B policy.
+
+On turbine or blade selection, check catalogue history across campaigns, including records after verified local original removal. For a match, warn with the latest known date and matching identity and allow explicit continuation or cancellation. Do not block a new inspection or automatically activate an older Mission.

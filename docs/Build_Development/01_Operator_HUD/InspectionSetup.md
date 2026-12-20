@@ -43,3 +43,7 @@ One Distance widget per §20.C.6. Large Blade Station, small Start Offset. Show 
 - G3 · Check repeated uploads, storage pressure, eviction order and retention of pending originals.
 
 - RTC battery B010 received per owner, awaiting Pi installation. Verify site date and hour offline, after power loss and near midnight. Check time zone, clock validity and correction workflow. Preserve capture time separately from upload time and retain telemetry precision. NOT TESTED.
+
+[Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.
+
+On turbine or blade selection, check catalogue history across campaigns, including records after verified local original removal. For a match, warn with the latest known date and matching identity and allow explicit continuation or cancellation. Do not block a new inspection or automatically activate an older Mission.

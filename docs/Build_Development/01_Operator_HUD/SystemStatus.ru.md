@@ -45,3 +45,5 @@ G1: вкладки/меню, карточки, UI ролей, invalid/stale/offl
 - Отдельный обзор Mission lifecycle до D02.C. Не программировать до технической спецификации.
 
 [Navigation Drawer](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg) показывает меню Operator. Developer Console всегда видим, заблокированный вход открывает PIN; успех открывает Console. Меню Observer содержит допустимые живые представления и разрешённые функции сессии. Детальная структура оставшихся экранов и переходов ролей — в указанных блоках.
+
+[Mission Lifecycle](MissionLifecycle.ru.md) — итоговая логика D02.B имеет приоритет.

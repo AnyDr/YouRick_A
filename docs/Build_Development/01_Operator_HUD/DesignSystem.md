@@ -10,9 +10,9 @@ Hybrid Layout uses an 800 × 600 reference, anchors and viewport profiles. Lands
 
 ## 02 · Touch
 
-Separate visual bounds, touch bounds and separation. Minimum hit areas in CSS px are 48 × 48 for ordinary controls, menu, close and tray targets, 56 × 56 for START/PAUSE/RESUME, 64 × 56 for STOP, 64 × 64 for CAPTURE. Slider grip width 48, PTZ diameter 120–160. Gaps 6 within groups, 12 between groups, 16 for conflicts and STOP neighbors. No overlapping active targets.
+Separate visual bounds, touch bounds and separation. Minimum hit areas in CSS px are 48 × 48 for ordinary controls, menu, close and tray targets, 56 × 56 for START/PAUSE/RESUME, 64 × 56 for FINISH, 64 × 64 for CAPTURE. Slider grip width 48, PTZ diameter 120–160. Gaps 6 within groups, 12 between groups, 16 for conflicts and FINISH neighbors. No overlapping active targets.
 
-Discrete actions require press and release inside the same target. Leaving removes pressed feedback. Exception: [Mission Control Bar](MainHUD.md) commands and INSPECT fire once at the hold threshold while still inside the original target. Program STOP then bypasses ordinary work. Protective stops have no gesture delay. Prevent duplicate requests until reconciliation and duplicate navigation during transition. Latest valid parameter wins. Independent pointer capture allows concurrent motion and PTZ. Start neutral, move to command, zero the affected channel on release, cancel or capture loss.
+Discrete actions require press and release inside the same target. Leaving removes pressed feedback. Exception: [Mission Control Bar](MainHUD.md) commands and INSPECT fire once at the hold threshold while still inside the original target. Protective STOP bypasses ordinary work independently of UI. Protective stops have no gesture delay. Prevent duplicate requests until reconciliation and duplicate navigation during transition. Latest valid parameter wins. Independent pointer capture allows concurrent motion and PTZ. Start neutral, move to command, zero the affected channel on release, cancel or capture loss.
 
 ## 03 · Colour
 
@@ -20,7 +20,7 @@ Design tokens · background #101820 / panel #1E293B / nested #334155 / text #F5F
 
 OK #4ADE80 · WARNING #FACC15 · local scale #FB923C · CRITICAL #EF4444 · selected #60A5FA · info #22D3EE · unknown #94A3B8 · TEST #C084FC.
 
-START/RESUME green, STOP distinct red, DELETE red, PAUSE yellow, INSPECT cyan, CAPTURE white, CANCEL neutral, SAVE/APPLY and selected mode blue. Normal readings white, units and labels secondary. Use gradual scales, discrete value bands and threshold hysteresis. Pair color with symbols or text. Developer controls palette with contrast checks.
+START/RESUME green, FINISH distinct red, DELETE red, PAUSE yellow, INSPECT cyan, CAPTURE white, CANCEL neutral, SAVE/APPLY and selected mode blue. Normal readings white, units and labels secondary. Use gradual scales, discrete value bands and threshold hysteresis. Pair color with symbols or text. Developer controls palette with contrast checks.
 
 ## 04 · Readability
 
@@ -67,3 +67,5 @@ Primitives → composites → screens/panels. Register ID, type and version with
 Device, Data, Command, Configuration, Widget, Screen and Icon registries, design tokens and localization catalogue are logical responsibilities. Bind to standard data independent of hardware. Supported devices populate diagnostics automatically. Working screens require approved layouts. No arbitrary scripts, external executable plugins, duplicate control logic or service per widget.
 
 Styling, placement and new screens are source-level changes; supported parameters and compatible devices use registered configuration/data, new components/protocols require development where affected. Preserve IDs, never recycle retired IDs, default optional fields, version schemas, validate migrations and retain working revisions. No automatic activation of incompatible layouts.
+
+[Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.

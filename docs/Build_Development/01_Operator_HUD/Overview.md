@@ -13,7 +13,7 @@
 ## A.03 · Navigation and recovery
 
 - Persistent SPA shell, shared HUD-02/03 video, auxiliary views on demand. Retain tab, scroll and filters. Drop gestures and stale setpoints. Pause unused client video without interrupting capture. First connection opens HUD-01. Confirmed documentation gaps alone permit MAN and AUTO subject to all operational checks per [HUD-01](InspectionSetup.md).
-- In-app navigation neutralizes MAN. Authorized AUTO continues on permitted auxiliary views while supervision and operating conditions remain valid. Current Activity stays in the tray. On auxiliary views during RUN/PAUSE show Mission Control Bar below the tray, shifting content only while visible. Keep STOP accessible. Verify each layout under forced UI states without granting commands.
+- In-app navigation neutralizes MAN. Authorized AUTO continues on permitted auxiliary views while supervision and operating conditions remain valid. Current Activity stays in the tray. On auxiliary views during RUN/PAUSE show Mission Control Bar below the tray, shifting content only while visible. Keep PAUSE/FINISH accessible. Verify each layout under forced UI states without granting commands.
 - Archive viewer during RUN retains tray and mission controls. From Detailed Inspection or archive in PAUSE/IDLE use full screen with close and critical alerts. Closing restores context only. Leaving a draft or cancellable operation prompts for discard/cancellation. Cancel only on confirmation, await outcome and finish protected writes.
 - Background, lock, controller loss or expired lease trigger a robot-side stop with watchdog fallback. Active mission to PAUSE, otherwise IDLE. Confirm standstill and holding separately. No automatic resume. Compliant hold, slope behavior and retrieval on power/CAN loss require protected bench verification. Evacuation is one explicit operator activation, pause, checkpoint, stop, course camera, lighting and traction inhibit before release. No second rope prompt. Physical retrieval remains independent.
 - Hold INSPECT to pause a running program. Confirm standstill and restricted manual control transfer. Preserve context per [HUD-02](MainHUD.md). NAV CAM stays in HUD-03. Close returns to HUD-02 in PAUSE or IDLE. MAN reports missed stations for operator action. Explicit AUTO RESUME targets the next required station after the last complete one per §21.
@@ -71,3 +71,5 @@ Foundation requires working desktop and iPad access, registry-driven JSON, autho
 ## A.09 · Review against earlier chapters
 
 D02.A takes precedence over earlier HUD text and SVG examples. Design aligned in §§12, 19, 20, 20A–F and 21. Behavior and physical performance remain unverified. D02.B.01 covers visual standards and the design system, then B.02 covers the application shell. Review HUD-00, HUD-01, HUD-02 and HUD-05 for entry, permissions, subscriptions, loss and recovery.
+
+[Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.

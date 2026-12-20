@@ -137,3 +137,7 @@ Clear Fields очищает только текущую форму после п
 В D02.C уточнить форматы и лимиты файлов, параметры импорта, контракт передачи и схему каталога. Проверки терминалов предстоят.
 
 Связанные документы: [20 — Operator HUD](20_Operator_HUD.md), [19 — Software Architecture, J.2–J.9](19_Software_Architecture.md), [16 — Safety and Diagnostics](16_Safety_and_Diagnostics.md). Справка по браузерной камере: [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia). Настройки и архив детализируются в собственных главах 20.
+
+[Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.ru.md) — итоговая логика D02.B имеет приоритет.
+
+При выборе турбины или лопасти проверять совпадения по каталогу, включая другие Campaign и записи после выгрузки оригиналов. При совпадении показать предупреждение с последней известной датой и идентификацией, разрешить продолжение или отмену. Новая инспекция не блокируется; совпадение не меняет Mission автоматически.

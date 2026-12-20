@@ -41,3 +41,5 @@ Use existing Mission ID, Capture ID/Frame ID and Blade S/N, capture time, Blade 
 VIDEO LOST/FROZEN explicit. Existing direct-sight policy: camera loss alone does not inhibit otherwise permitted manual return with adequate direct observation; AUTO paused, protection overrides. PTZ affected axis unavailable, AF/capture failure local indicator, critical alerts visible without tray; no special diagnostics. Reconnect reconcile Mission, actual camera/light states and Capture ID (query durable outcome if ACK lost); no replay, no duplicate, fresh authorized input. Exit remains available on PTZ failure per §2.
 
 Reuse G1: recovery, context, sources. G2: entry/exit, reduced Drive/Turn/Slide, gestures, PTZ/zoom/AF and limits, shared LIGHT, one-shot capture, durable save/Viewer, no auto-resume, no duplicate, critical warnings with hidden tray. G3: latency/load and repeated transitions. Hardware separately verifies stationary confirmation, speed/stopping, camera controls, optical quality, AF and calibrated PTZ. Grouped evidence per §18; no tests claimed.
+
+[Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.

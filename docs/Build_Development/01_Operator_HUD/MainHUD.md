@@ -22,7 +22,7 @@ Both joysticks show a translucent white ball and thin X/Y arrows at rest. Touch 
 
 Use a segmented control. Show the confirmed mode in blue with white text, available alternative in translucent fill with white text, locked alternative in grey with a padlock. Hold to request a change without a dialog. Use the Design System pending outline and rejection feedback with a reason. Keep the confirmed selection until the robot confirms the change.
 
-A new Mission defaults to MAN. Continue Existing restores the mission's mode. Reconnect restores the robot's confirmed mode without replaying motion. Require Operator authority, control link, IDLE and confirmed standstill. Lock selection in RUN, PAUSE and Detailed Inspection. Observer is read-only. To change an active program's mode, STOP, confirm IDLE and standstill, select a mode, then START explicitly. Select the same mission context to continue it.
+Default MAN for new Mission; restore mode on Continue Existing. Select in IDLE or confirmed stationary PAUSE, locked in RUN and Detailed Inspection. After mode change in PAUSE require explicit RESUME with admission checks.
 
 Selecting AUTO never starts motion. Keep Motion Joystick and applicable Slide visible but disabled. PTZ remains subject to its limits. If the hardware profile lacks AUTO, lock AUTO. If supported but temporarily unready, allow selection, inhibit START and report the reason through existing notifications. Tapping a blocked control explains the reason without dispatch. Recheck admission at START per §21.
 
@@ -32,27 +32,27 @@ Read-only, two lines beside MAN/AUTO. The first line shows confirmed program sta
 
 Use the second line for the current operation (Moving, Stopping, Focusing, Capturing 2/4, Saving, Verifying, Returning, Waiting) or the confirmed PAUSE reason (Operator, Inspection, Obstacle, Camera, Storage, Navigation, Power, Safety, Link). Details remain in notifications and System Status.
 
-During a requested transition keep the confirmed state and show STARTING, PAUSING, RESUMING or STOPPING below with standard pending feedback. Keep STOP available while the program may still be active and control is available. If program state becomes unreliable, show UNKNOWN and the reason, e.g. Connection lost. Only show PAUSE / Link after confirmation on recovery. Never infer a stop or resume automatically.
+Keep confirmed state with STARTING, PAUSING, RESUMING or FINISHING. If uncertain show UNKNOWN and reason; confirm PAUSE after recovery. Link loss is not confirmed stop.
 
 Check visual fit, spacing and label legibility together during screen development.
 
-### 3 · START / STOP / PAUSE / RESUME — approved
+### 3 · START / PAUSE / RESUME / FINISH — approved
 
-Fixed button positions. IDLE shows green START alone. RUN shows red STOP and yellow PAUSE. PAUSE shows red STOP and green RESUME. Hiding the secondary button never moves the primary one.
+FINISH occupies the former STOP slot; adjacent slot START in IDLE, PAUSE in RUN and RESUME in PAUSE. FINISH available for OPEN Mission.
 
 - START checks admission and clears previous inputs. MAN starts interval capture and waits for a new drive gesture. AUTO runs the authorized plan.
 - PAUSE requests immediate standstill and preserves pose, direction, plan and progress. Inhibit ordinary driving. Allow Detailed Inspection after confirmed standstill and transfer. PTZ and lighting remain subject to permissions.
-- During an automatic series, operator PAUSE finishes only the current station under §21 Complete Current Station conditions. Show PAUSING until confirmed. STOP overrides this at any time and prevents further exposures. Preserve acquired material and flag gaps. Motion protection never waits for writes.
+- During an automatic series, operator PAUSE finishes only the current station under §21 Complete Current Station conditions. Show PAUSING until confirmed. Protective STOP overrides this at any time and prevents further exposures. Preserve acquired material and flag gaps. Motion protection never waits for writes.
 - RESUME continues the same program after rechecking hardware, localization, course camera, incomplete points, SSM and control link. Require a fresh gesture in MAN or renewed automation permission in AUTO.
-- STOP immediately requests a motion stop and ends the program. Show IDLE after confirmation. Mode changes require confirmed standstill. The Mission stays open. Finish is separate.
+- FINISH: 3000 ms hold, stop program, inhibit new exposures and check/confirm durable closure per Mission Lifecycle. Protective STOP unchanged.
 
 ### 4 · Availability and touch safeguards — approved
 
-All Mission Control Bar commands, including MAN/AUTO, PAUSE and program STOP, require a deliberate hold without a dialog. Only a fresh contact starting inside an enabled button can arm it. Show perimeter progress immediately. Cancel on early release, exit, lost touch, loss of authority or a change of action. Sliding into a button never arms it. At threshold, recheck eligibility and dispatch once. Require a new contact for any further action. Show pending feedback separately from hold progress.
+All Mission Control Bar commands, including MAN/AUTO, PAUSE and FINISH, require a deliberate hold without a dialog. Only a fresh contact starting inside an enabled button can arm it. Show perimeter progress immediately. Cancel on early release, exit, lost touch, loss of authority or a change of action. Sliding into a button never arms it. At threshold, recheck eligibility and dispatch once. Require a new contact for any further action. Show pending feedback separately from hold progress.
 
-Hide inapplicable actions. Explain temporarily blocked actions on tap without dispatch. Hide controls for Observer. Developer access alone grants no control. Prevent duplicates until reconciliation. Guard newly substituted START and RESUME against repeat taps (initial 500 ms for tuning). No such guard on STOP or PAUSE. Keep applicable STOP accessible over dialogs and dispatch it with priority as soon as the hold qualifies.
+Hide inapplicable actions; explain inhibits. Observer read-only; Developer needs lease. Prevent duplicates and guard START/RESUME repeat (500 ms initial); PAUSE remains accessible during ordinary pending request. Protection independent of UI.
 
-Only operator input on this bar changes. No delay on joystick release, protective stops, watchdogs or E-STOP. Initial holds for tuning: STOP and PAUSE 200 ms, MAN/AUTO selector and MAN START/RESUME 400 ms, AUTO START/RESUME 800 ms. In grouped checks include swipes, rapid button changes, gloves and interruptions. Measure activation delay and additional travel before accepting settings.
+Only operator input on this bar changes. No delay on joystick release, protective stops, watchdogs or E-STOP. Initial holds for tuning: PAUSE 200 ms, FINISH 3000 ms, MAN/AUTO selector and MAN START/RESUME 400 ms, AUTO START/RESUME 800 ms. In grouped checks include swipes, rapid button changes, gloves and interruptions. Measure activation delay and additional travel before accepting settings.
 
 ### 5 · SSM and Robot Logic — approved
 
@@ -165,7 +165,7 @@ A fresh contact acquires one available control until release or cancellation. Th
 
 Allow all permitted combinations of Motion Joystick, Slide and PTZ, including all three together. Release clears only the axes of that gesture unless protection overrides. Nonmodal information popups may coexist with motion if they leave active controls unobstructed. Entering full-screen Lighting Control cancels manual gestures per §06.
 
-Keep applicable STOP, PAUSE and INSPECT reachable during gestures. Once activated, STOP and PAUSE cancel chassis commands. INSPECT, opening navigation or switching views cancels chassis and PTZ gestures. Require fresh contact after cancellation. SSM restrictions take priority.
+Keep applicable FINISH, PAUSE and INSPECT reachable during gestures. Once activated, FINISH and PAUSE cancel chassis commands. INSPECT, opening navigation or switching views cancels chassis and PTZ gestures. Require fresh contact after cancellation. SSM restrictions take priority.
 
 Require at least three simultaneous contacts and target five. No extra HUD-wide contact cap. In G2 verify acquisition order, crossing, duplicate fingers, independent release, access to program controls and OS interruptions on iPad mini 5 and the Android terminal.
 
@@ -235,7 +235,7 @@ Grouped G2/G3: check independent signed rate input, dead zones, Expo, zoom facto
 
 ### 1 · Screen and layout
 
-Enter from Main HUD LIGHT or the common navigation menu; retain the existing General Lighting entry from HUD-03. Back returns to the caller, Home to Main HUD. Keep common Status Tray, confirmed program state, applicable Mission Control Bar including STOP, Back and Menu. A dark full-screen layout shows a schematic robot above-view on the left and shared brightness/CCT plus separate MID/FAR on the right. No motion/PTZ controls, video overlay or tabs. Cancel manual chassis and PTZ gestures at entry; MAN stops and waits for fresh permitted control after return, without implicitly stopping the program. AUTO may continue only while existing supervision, permissions and operating conditions remain valid. No replay or click-through. Observer/read-only access and command admission follow the existing role/lease policy.
+Enter from Main HUD LIGHT or the common navigation menu; retain the existing General Lighting entry from HUD-03. Back returns to the caller, Home to Main HUD. Keep common Status Tray, confirmed program state, applicable Mission Control Bar including PAUSE/FINISH, Back and Menu. A dark full-screen layout shows a schematic robot above-view on the left and shared brightness/CCT plus separate MID/FAR on the right. No motion/PTZ controls, video overlay or tabs. Cancel manual chassis and PTZ gestures at entry; MAN stops and waits for fresh permitted control after return, without implicitly ending the program. AUTO may continue only while existing supervision, permissions and operating conditions remain valid. No replay or click-through. Observer/read-only access and command admission follow the existing role/lease policy.
 
 Use functional schematic, not CAD or photometric rendering. The transverse arcs map Z1–Z4 in front, Z5–Z8 behind CAM01–04 respectively, so pairs are Z1/Z5, Z2/Z6, Z3/Z7, Z4/Z8. Cameras are static visual references, not commands. Use Hardware Profile mapping, adequate touch targets and existing tokens; final chassis silhouette can change after assembly.
 
@@ -291,7 +291,7 @@ At the same reference: 26 px grip, +10 px radial acquisition, 144 px visual ring
 
 ### 3 · Timing, Animation & Response
 
-Initial holds (ms): STOP/PAUSE 200; MAN/AUTO selector, MAN START/RESUME, INSPECT and HOME 400; AUTO START/RESUME 800. Existing one-shot, cancellation, pending and repeat protection rules apply. Ordinary navigation, camera selection and adjustment do not require a hold. Only Developer tuning within allowed limits. Both joysticks: ring appearance 80 ms, centre return 120 ms, dismissal delay from release 300 ms, fade 150 ms; Slide analogous return. Fresh touch interrupts animation and starts at neutral. Continuous input, release and protective cancellation never wait for animation or periodic tick. Active command updates 20 Hz (bench candidate); ordinary HUD telemetry 1 Hz with agreed per-signal exceptions. Reduce decorative effects first under load. One Timing & Animation group in Developer Settings.
+Initial holds (ms): PAUSE 200; FINISH 3000; MAN/AUTO selector, MAN START/RESUME, INSPECT and HOME 400; AUTO START/RESUME 800. Existing one-shot, cancellation, pending and repeat protection rules apply. Ordinary navigation, camera selection and adjustment do not require a hold. Only Developer tuning within allowed limits. Both joysticks: ring appearance 80 ms, centre return 120 ms, dismissal delay from release 300 ms, fade 150 ms; Slide analogous return. Fresh touch interrupts animation and starts at neutral. Continuous input, release and protective cancellation never wait for animation or periodic tick. Active command updates 20 Hz (bench candidate); ordinary HUD telemetry 1 Hz with agreed per-signal exceptions. Reduce decorative effects first under load. One Timing & Animation group in Developer Settings.
 
 ### 4 · Adaptive Layout & Terminal Profiles
 
@@ -309,3 +309,7 @@ Reuse [G1–G3](Overview.md#a08--development-and-grouped-acceptance); no new sta
 Tune in order: geometry, throw, dead zones, Expo, motion/rates, timings, combined inspection conditions. Change one parameter or related group at a time; save verified profiles. Record evidence per §18, repeat uncertain or safety-related windows. All implementation, calibration and G1–G3/physical acceptance remain pending.
 
 **D02.B.05 design complete.** The Mission lifecycle remains a separate review. Next Detailed Inspection HUD-03.
+
+[Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.
+
+Current mockups: [RUN](HUD-02_Main.svg) · [Touch](HUD02_Touch.svg) · [IDLE](HUD-02_IDLE.svg) · [PAUSE](HUD-02_PAUSE.svg) · [FINISH](HUD-02_Finish.svg).

@@ -157,3 +157,5 @@ Use one Web HUD. Target iPad mini 5 PWA and fullscreen, optional Guided Access. 
 Apply the same checks to the dedicated terminal when available, including kiosk and boot recovery. All checks NOT TESTED. Physical protection requires separate evidence.
 
 D02.B.10 follow-up: [Developer session, PIN, lease transfer and Logout/Shutdown](Settings.md#08--developer-session-and-control) is the approved detailed contract, retaining capacity and recovery exceptions. Screen changes do not reset elevation.
+
+[Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.

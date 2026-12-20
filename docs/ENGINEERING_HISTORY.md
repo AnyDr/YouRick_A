@@ -99,3 +99,9 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 ### DEC-019 — Build the inspection robot, not a second development platform
 
 21 December 2026 · During B.11 the owner questioned the growing cost of custom testing and UI editing. Removed HUD-08 runtime editor: maintain React/CSS/SVG directly with Git; supported runtime settings and failure-safe recovery remain. Archived the [rejected editor concept](Design_Development/Operator_HUD/HUD_Editor.md). Reduced [Developer Console](Build_Development/01_Operator_HUD/DeveloperConsole.md) to control authority, registered necessary service restart, simple configuration and PIN/system functions. Known static TEST JSON and existing status/logging replace custom generator/editor, profiler and overlay; high-frequency incident recorder deferred until real need. Existing inspection, authorization, safety, storage and grouped tests unchanged; implementation pending.
+
+21 December 2026 · Mission Lifecycle (5/5) and D02.B detailed design closed.
+
+Completion date — 2026-12-21
+
+ Previous turbine/blade warning even across campaigns, explicit position confirmation, FINISH 3000 ms replaces operator Program STOP; internal safety paths unchanged. Three panorama triggers share one cycle. Reopen, incomplete closure, durable recovery and AUTO recapture requirement agreed. Post-FINISH Navigation strategy pending. [Design](Build_Development/01_Operator_HUD/MissionLifecycle.md). No code or runtime/hardware tests.

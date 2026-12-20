@@ -36,7 +36,7 @@ Do not conflate the boot phase, selected mode, program state, current stage and 
 | Dimension | Values / meaning |
 |---|---|
 | Power / system | Phases from 19.L, including STANDBY, OPERATIONAL, SHUTTING_DOWN, HALTED; readiness and protection state are separate |
-| Operating mode | MAN / AUTO; selected in IDLE, locked during RUN and PAUSE |
+| Operating mode | MAN / AUTO; selected in IDLE or confirmed stationary PAUSE; locked during RUN |
 | Program | IDLE / RUN / PAUSE — confirmed state for HUD; transition pending and reasons are published separately |
 | Program phase | Preparation, progress, stopping, lighting, AF, capture, saving, verification, return, completion; working labels, not a new public API |
 | Control ownership | None, authorized operator or authorized automation; transfer via SCH |
@@ -44,7 +44,7 @@ Do not conflate the boot phase, selected mode, program state, current stage and 
 | View | Main HUD, Detailed Inspection, Media Viewer and other approved views; a screen transition does not permit motion |
 | Safety / health | Limits, severity, validity, latch, subsystem states; FAULT does not replace MAN/AUTO |
 
-IDLE does not mean that traction is de-energized or available. PAUSE does not mean motion is ready. RUN does not mean the robot is moving: during an automatic photo stop the program remains RUN. The display changes only after confirmation by the state owner. During an unresolved transition show pending or uncertain state and refresh via SDH; STOP remains available.
+IDLE does not mean that traction is de-energized or available. PAUSE does not mean motion is ready. RUN does not mean the robot is moving: during an automatic photo stop the program remains RUN. The display changes only after confirmation by the state owner. During an unresolved transition show pending or uncertain state and refresh via SDH; PAUSE remains available; protective STOP independent.
 
 ```mermaid
 stateDiagram-v2
@@ -52,8 +52,8 @@ stateDiagram-v2
     IDLE --> RUN: authorized START
     RUN --> PAUSE: confirmed pause / inhibit
     PAUSE --> RUN: explicit RESUME and checks
-    RUN --> IDLE: confirmed STOP or finish
-    PAUSE --> IDLE: confirmed STOP
+    RUN --> IDLE: confirmed internal stop or FINISH
+    PAUSE --> IDLE: confirmed internal stop or FINISH
     note right of RUN
         MAN or AUTO stays locked
         Capture stops do not end RUN
@@ -109,7 +109,7 @@ Proposed policy (12.P1–P3): a positive spacing d in m is set in Settings for a
 
 During reverse motion and course correction, do not reset the counter, create a new point every d meters of absolute path, or overwrite previously accepted frames. Return or repeat passes use existing incomplete points and an explicitly defined direction; new points outside the plan require an explicit Manifest update. If valid distance is lost, pause the interval program; manual test motion is possible only after separate permission. Do not count an incomplete point as successful.
 
-After successful capture, manual motion permission returns when conditions are met; a nonzero gesture active before the stop is not replayed. The operator starts a new gesture and the program remains RUN. In ordinary PAUSE the proposal is a zero motion command without interval capture; for maneuvering, explicitly enter Detailed Inspection or STOP the program and request new authorized motion. This prevents silently passing inspection points while paused.
+After successful capture, manual motion permission returns when conditions are met; a nonzero gesture active before the stop is not replayed. The operator starts a new gesture and the program remains RUN. In ordinary PAUSE the proposal is a zero motion command without interval capture; for maneuvering, explicitly enter Detailed Inspection and request new authorized motion. This prevents silently passing inspection points while paused.
 
 ## 7. Inspection point cycle
 
@@ -138,10 +138,10 @@ On transfer failure, first recover the existing original from persistent spool, 
 | State / action | Result |
 |---|---|
 | IDLE + START | Admission check; MAN RUN or AUTO RUN according to selected mode |
-| RUN + PAUSE | Stop progress immediately. No new stations. Apply Complete Current Station to an ongoing series, confirm standstill and pause. Mode locked |
+| RUN + PAUSE | Stop progress immediately. No new stations. Apply Complete Current Station to an ongoing series, confirm standstill and pause. Mode locked until confirmed PAUSE |
 | PAUSE + RESUME | Recheck admission, same Mission ID and plan; new gesture in MAN, newly authorized progress in AUTO |
-| RUN or PAUSE + STOP | Revoke program motion, stop new points; reconcile writes, confirm IDLE; separate permission for new manual motion |
-| IDLE + change MAN/AUTO | Select mode after standstill; this is not START |
+| IDLE/RUN/PAUSE + FINISH | End program, confirm standstill, reconcile writes and close Mission on confirmation; protective STOP independent |
+| IDLE or stationary PAUSE + change MAN/AUTO | Select mode after standstill; this is not START |
 | IDLE + INSPECT | After permission, Detailed Inspection with reduced limit |
 | MAN RUN + INSPECT | PAUSE capture program, stop and cancel old gestures; then new manual control with reduced limit |
 | AUTO RUN + INSPECT | PAUSE autonomous motion and capture, confirmed standstill and explicit lease transfer to operator |
@@ -150,9 +150,9 @@ On transfer failure, first recover the existing original from persistent spool, 
 | HUD-04 | No manual motion/PTZ. Supervised AUTO may continue from Archive in RUN per §20B. × returns to invoking view |
 | HUD-03 × | Request HOME/minimum zoom and return to Main HUD; program remains PAUSE or IDLE |
 
-HUD-03 hides the program bar; STOP/RESUME are in HUD-02. × remains accessible on PTZ return failure, reports cause and retains applicable motion restrictions. Detailed Drive ceiling is 50% of ordinary operator Max Speed, Turn 50% of ordinary Max Turn Rate, Slide profile fraction of the reduced Drive limit; existing restrictions take precedence. See §20.E.
+HUD-03 hides the program bar; FINISH/RESUME are in HUD-02. × remains accessible on PTZ return failure, reports cause and retains applicable motion restrictions. Detailed Drive ceiling is 50% of ordinary operator Max Speed, Turn 50% of ordinary Max Turn Rate, Slide profile fraction of the reduced Drive limit; existing restrictions take precedence. See §20.E.
 
-There is no direct switch of an active program MAN↔AUTO. Transition to detailed manual inspection does not change the locked program mode. To change mode, STOP, IDLE, select mode, new START with explicit selection of the same context for continuation. Old traction/PTZ setpoints are not transferred between views and owners. Do not authorize motion if pause, standstill, ownership transfer or required camera return is unconfirmed. RESUME is initiated only by an explicit action in Main HUD.
+Mode change allowed in IDLE or confirmed stationary PAUSE, not during RUN or Detailed Inspection. Stay paused with same Mission ID/plan; explicit RESUME with new mode admission. Never replay traction/PTZ setpoints.
 
 INSPECT preserves the plan, pose, direction, last fully committed panorama station and incomplete sets. Only verified complete sets recorded in the Manifest count. Retain gaps and originals. On explicit RESUME recheck admission and localization. Unknown position blocks continuation.
 
@@ -163,7 +163,7 @@ Detailed CAM05 frame: retain the actual UVC source (still if supported, otherwis
 
 ## 9. AUTO: progress and return
 
-The intended automation uses isolated Navigation (ROS 2, Livox, IMU, odometry) and the existing traction control path. Do not preselect SLAM, a path planner or new sensors. Navigation provides valid pose and traversability estimates; Robot Logic requests actions, SCH/SSM authorize them, Motion executes. The operator retains course view, PAUSE, STOP and access to INSPECT.
+The intended automation uses isolated Navigation (ROS 2, Livox, IMU, odometry) and the existing traction control path. Do not preselect SLAM, a path planner or new sensors. Navigation provides valid pose and traversability estimates; Robot Logic requests actions, SCH/SSM authorize them, Motion executes. The operator retains course view, PAUSE, FINISH and access to INSPECT.
 
 | Stage | Logic |
 |---|---|
@@ -194,7 +194,7 @@ D02.A.03 (12.P6): loss of operator connection/lease in AUTO triggers protective 
 
 Distinguish end of motion/program from material completeness. STOP does not delete the mission or turn an interrupted inspection into a successful one. At normal termination check the expected plan, missing slots and pending writes; a completed pass may have an incomplete inspection. Do not assert full surface coverage merely from the number of images. Retain planned locations of absent frames, actual telemetry, reasons and attempts. Completion does not require immediate export. Confirmed termination and continuation do not erase history.
 
-Continue Existing and Completeness allow selection of the original point/camera for manual completion. Verify location and orientation against the original reference and available estimate, not merely the previous distance. First recover available remote spool; a new exposure receives a new ID and does not replace the original. After storage and validation, update Manifest revision. Recapture can take multiple passes/sessions. Automatic return to a specific missed point is a future capability; do not allow it without qualified accuracy and safety.
+Continue Existing and Completeness allow selection of the original point/camera for manual completion. Verify location and orientation against the original reference and available estimate, not merely the previous distance. First recover available remote spool; a new exposure receives a new ID and does not replace the original. After storage and validation, update Manifest revision. Recapture can take multiple passes/sessions. AUTO travel to a selected missed point is an approved Navigation requirement; unavailable until qualified accuracy, route and safety.
 
 All related CAM01–CAM05 and TABLET files belong to one export; shared identification photos may have multiple references without copies, and one ID is not duplicated in the package. Ethernet via USB3, external SSD or Wi-Fi per 19.J/20D; do not re-encode originals or route them through the tablet. VERIFIED requires hash and revision completeness checks and acknowledgment of durable save by the receiver. On repeat export, send new/missing materials and current Manifest. An old receipt does not verify a new frame. Delete only by explicit command after VERIFIED for the relevant material and all dependent unexported inspections; never automatically delete originals. SQLite, metadata, history and receipts persist over the robot service life. Stitching is offboard; continuous video and point clouds are not stored by default. Details are in 03, 19.J, 20A and 20D.
 
@@ -230,7 +230,7 @@ Approved P4 and P6 are excepted. The following are proposed concretizations of p
 | ID | Proposed decision | Reason |
 |---|---|---|
 | P1 | Distance grid from reference, first set within initial inspection area, reverse/lateral motion/turning do not increment point number; no time trigger in baseline | Preserve spatial coverage and prevent duplicates |
-| P2 | MAN PAUSE means stop; move via explicit Detailed Inspection or STOP, new gesture after each interval | Prevent unnoticed progress and replay of old command |
+| P2 | MAN PAUSE means stop; move via explicit Detailed Inspection, new gesture after each interval | Prevent unnoticed progress and replay of old command |
 | P3 | After bounded retries and transfer recovery, PAUSE with INCOMPLETE; continuation with a gap only by explicit decision and recording in Manifest | Preserve evidence of insufficient coverage |
 | P4 | Approved in B.05.06: MAN manual, AUTO adaptive pair brightness with CCT unchanged; MID/FAR manual; no separate mode | Prevent competing setpoints and artifacts; verification pending |
 | P5 | At boundary/narrowing AUTO stops and assesses return path; return only under verified conditions, no arbitrary detour; baseline return without duplicate points | Do not treat an unknown path as safe |
@@ -271,3 +271,5 @@ Use the existing SubS sequence of chapter 18 as real hardware becomes available.
 Record conditions, hardware/software versions, applied configurations, raw observations and results. Do not assert that all functions are available before they are verified. Initial practical implementation is normal MAN and a reliable capture set, then AUTO after navigation and protection qualification. If stopping or retrieval inside a blade cannot be assured, operation there is not permitted regardless of readiness of other functions.
 
 Related chapters: [01 — Chassis](01_Chassis.md), [03 — Storage](03_Storage.md), [05 — Inspection Cameras](05_Inspection_Cameras.md), [06 — Course and Zoom Camera](06_Course_and_Zoom_Camera.md), [07 — Pan-Tilt](07_Pan_Tilt.md), [08 — Inspection Lighting](08_Inspection_Lighting.md), [09 — LiDAR](09_LiDAR.md), [10 — IMU and Odometry](10_IMU_and_Odometry.md), [14 — Power System](14_Power_System.md), [15 — Battery Management](15_Battery_Management_System.md), [16 — Safety and Diagnostics](16_Safety_and_Diagnostics.md), [18 — System Integration](18_System_Integration.md), [19 — Software Architecture](19_Software_Architecture.md), [20 — Operator HUD](20_Operator_HUD.md), [20A — Inspection Setup](20A_Inspection_Setup.md), [20B — System Status](20B_System_Status.md), [20C — Startup and Connection](20C_Startup_Connection.md), [20D — Inspection Archive](20D_Inspection_Archive.md), [20E — Settings](20E_Settings.md).
+
+[Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.md) is the final D02.B policy.

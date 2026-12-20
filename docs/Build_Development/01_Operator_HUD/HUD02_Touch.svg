@@ -96,7 +96,8 @@
 <rect x="635" y="0" width="48" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
 <path transform="translate(659 24)" d="M-10 -4H-6L0 -9V9L-6 4H-10ZM4 -4Q8 0 4 4M7 -7Q14 0 7 7" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
-<rect x="713" y="12" width="1" height="24" rx="0" fill="#475569" stroke="none" stroke-width="1"/>
+<text x="707" y="28" font-size="9" fill="#F5F7FA" font-weight="600" text-anchor="middle">INSPECTOR</text>
+<rect x="731" y="12" width="1" height="24" rx="0" fill="#475569" stroke="none" stroke-width="1"/>
 <g id="control-menu">
 <rect x="733" y="0" width="56" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
 <path transform="translate(761 24)" d="M-10 -7H10M-10 0H10M-10 7H10" fill="none" stroke="#F5F7FA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -113,8 +114,8 @@
 <circle cx="226" cy="92" r="4" stroke="#4ADE80" stroke-width="1.5" fill="#4ADE80" fill-opacity="1"/>
 <text x="254" y="97" font-size="14" fill="#4ADE80" font-weight="600" text-anchor="middle">RUN</text>
 <rect x="300" y="64" width="103" height="56" rx="8" fill="#bc252f" fill-opacity="0.97"/>
-<rect x="314" y="85" width="14" height="14" rx="2" fill="#F5F7FA" fill-opacity="1"/>
-<text x="363" y="99" font-size="18" fill="#F5F7FA" font-weight="700" text-anchor="middle">STOP</text>
+<path d="M314 92l5 5 10-12" fill="none" stroke="#F5F7FA" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="365" y="99" font-size="16" fill="#F5F7FA" font-weight="700" text-anchor="middle">FINISH</text>
 <rect x="421" y="64" width="114" height="56" rx="8" fill="#FACC15" fill-opacity="0.96"/>
 <path d="M437 85v14M444 85v14" fill="none" stroke="#101820" stroke-width="4" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="489" y="99" font-size="18" fill="#101820" font-weight="700" text-anchor="middle">PAUSE</text>
@@ -128,6 +129,7 @@
 <circle cx="400" cy="300" r="9" stroke="#22D3EE" stroke-width="1.5" fill="none" fill-opacity="1"/>
 </g>
 <g id="vision">
+<g id="panorama-capture"><title>Panorama Capture · hold</title><rect x="653" y="136" width="60" height="56" rx="8" fill="#101820" fill-opacity="0.57"/><path d="M667 153h8l3-4h10l3 4h8v23h-32z" fill="none" stroke="#f5f7fa" stroke-width="1.8" stroke-linejoin="round"/><circle cx="683" cy="164" r="6" fill="none" stroke="#f5f7fa" stroke-width="1.8"/></g>
 <rect x="724" y="136" width="60" height="56" rx="8" fill="#101820" fill-opacity="0.57"/>
 <path d="M747 165q-9 -15 7 -17q16 2 7 17l-2 4h-10ZM750 174h8M752 178h4" fill="none" stroke="#F5F7FA" stroke-width="2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="653" y="208" width="131" height="56" rx="8" fill="#101820" fill-opacity="0.57"/>

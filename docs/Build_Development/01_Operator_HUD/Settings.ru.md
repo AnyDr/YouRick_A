@@ -33,3 +33,5 @@ Logout всем, завершает сессию; владелец штатно 
 
 ## 10 · Проверки
 G1 вкладки, draft/apply/discard, диапазоны/unsupported, сохранение, import/export/restore, applied/requested. G2 PIN/роли, ограничение попыток, один Developer, Lease и предупреждение, logout, shutdown, запрет опасного Apply, конфликт/восстановление; без физической отправки до стенда. G3 поток/телеметрия/настройки, LIVE, restart/reconnect, внешняя сеть/Forget/recovery, сохранность данных при shutdown. Общие группы испытаний; восемь статических макетов и эргономика терминалов. Hardware, сервер и фактическая производительность ожидают проверки.
+
+[Mission Lifecycle](MissionLifecycle.ru.md) — итоговая логика D02.B имеет приоритет.

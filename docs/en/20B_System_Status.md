@@ -37,7 +37,7 @@ HUD-00 opens on startup/recovery and is absent from the menu. HUD-03 opens via I
 
 Menu and internal navigation clear manual gestures and neutralize MAN. No program STOP on navigation. Authorized AUTO continues on permitted auxiliary screens while supervision and operating conditions remain valid. Covered controls are inactive. Retain the view context without replaying setpoints. Pause unused client video without interrupting capture. Confirm discard or cancellation before leaving unfinished work, await the result and complete protected writes.
 
-Show Mission Control Bar below the tray on auxiliary screens during RUN/PAUSE only, except the clean viewer (§20.F). Shift content only while visible. Keep STOP accessible. Verify each page with source-level test states without granting command rights.
+Show Mission Control Bar below the tray on auxiliary screens during RUN/PAUSE only, except the clean viewer (§20.F). Shift content only while visible. Keep PAUSE/FINISH accessible. Verify each page with source-level test states without granting command rights.
 
 Controller background, screen lock or control loss triggers robot-side stop with watchdog fallback. Active mission to PAUSE, otherwise IDLE. Confirm standstill and hold separately. Never infer standstill from missing data or resume on reconnect. Independent traction protection remains subject to §§16/19.
 
@@ -202,3 +202,5 @@ Common reusable components: DeviceCard, ParameterTable, StatusIndicator, Battery
 Related documents: [20 — Operator HUD](20_Operator_HUD.md), [20A — Inspection Setup](20A_Inspection_Setup.md), chapters 14–19. Stop/recovery mechanisms, profile identification and API scheme are defined by the respective subsystem owners; mockups are not a functional HUD.
 
 Navigation follow-up: Developer Console, Logout and Shutdown Robot occupy the bottom of the drawer. No role badge/menu added to clean views without a Status Tray/menu. Role and lease independent; the old Inspector receives CONTROL OVERRIDDEN after confirmed takeover, with persistent control status and live viewing. See [settings design](../Build_Development/01_Operator_HUD/Settings.md) and §20C.
+
+[Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.md) is the final D02.B policy.

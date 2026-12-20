@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" font-family="Inter, Roboto, DejaVu Sans, Arial, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">YORIK-A Lighting Control — full-screen design mockup</title>
-<desc id="desc">Illustrative MAN RUN stationary state. Eight inspection zones in two rows Z1 to Z4 and Z5 to Z8, cameras between; selection Z1, Z2, Z5, Z6. Four light controls: selected brightness and CCT, independent MID and FAR. STOP is visible. This is a static reference, not a working interface.</desc>
+<desc id="desc">Illustrative MAN RUN stationary state. Eight inspection zones in two rows Z1 to Z4 and Z5 to Z8, cameras between; selection Z1, Z2, Z5, Z6. Four light controls: selected brightness and CCT, independent MID and FAR. FINISH and PAUSE are visible. This is a static reference, not a working interface.</desc>
 <defs><linearGradient id="cct"><stop offset="0" stop-color="#f8c784"/><stop offset=".5" stop-color="#fff5df"/><stop offset="1" stop-color="#a8d1ff"/></linearGradient><linearGradient id="body" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#455461"/><stop offset="1" stop-color="#253340"/></linearGradient><linearGradient id="beam" x1="0" x2="0" y1="1" y2="0"><stop stop-color="#f6e5ad" stop-opacity=".38"/><stop offset="1" stop-color="#f6e5ad" stop-opacity=".04"/></linearGradient></defs>
 <rect x="0" y="0" width="800" height="600" rx="0" fill="#101820" stroke="none" stroke-width="1" />
 <rect x="0" y="0" width="800" height="32" rx="0" fill="#172330" stroke="none" stroke-width="1" />
@@ -43,7 +43,7 @@
 <rect x="486" y="40" width="94" height="56" rx="8" fill="#574927" stroke="#FACC15" stroke-width="1" />
 <text x="533.0" y="73.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">PAUSE</text>
 <rect x="602" y="40" width="108" height="56" rx="8" fill="#9B292E" stroke="#EF4444" stroke-width="1" />
-<text x="656.0" y="73.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">STOP</text>
+<text x="656.0" y="73.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">FINISH</text>
 <rect x="730" y="40" width="58" height="56" rx="8" fill="#243344" stroke="#475569" stroke-width="1" />
 <text x="759.0" y="73.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle"></text>
 <path d="M746 57L772 57" stroke="#F5F7FA" stroke-width="2" fill="none" stroke-linecap="round" />

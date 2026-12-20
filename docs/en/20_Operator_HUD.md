@@ -61,7 +61,7 @@ Landscape orientation. Mockup reference viewport is 800 × 600 logical units (4:
 | Area | Elements |
 |---|---|
 | Top status tray | Wi-Fi, DJI, A, B, SYS, Current Activity, CAM, MEM, Audio, Menu |
-| Upper left below tray | LIGHT, MAN/AUTO, IDLE/RUN/PAUSE, START/STOP, PAUSE/RESUME |
+| Upper left below tray | LIGHT, MAN/AUTO, IDLE/RUN/PAUSE, FINISH, START/PAUSE/RESUME |
 | Upper right | Brief object identification |
 | Center | Live video, thin axes and crosshair |
 | Left | Motion Joystick (Drive + Turn) |
@@ -98,7 +98,7 @@ On communication loss or stale values, do not leave a green icon and present las
 
 ![Main HUD — RUN](../assets/20_HUD_assets/20_02_Main_RUN.svg)
 
-**Fig. 20.2.** Program running: START is replaced by STOP, PAUSE appears.
+**Fig. 20.2.** Program running: FINISH and PAUSE (earlier sketch historical).
 
 ![Main HUD — PAUSE](../assets/20_HUD_assets/20_03_Main_PAUSE.svg)
 
@@ -109,27 +109,27 @@ On communication loss or stale values, do not leave a green icon and present las
 | MAN / AUTO | New Mission defaults to MAN. Continue Existing restores the saved mode. Reconnect reflects the confirmed mode without automatic motion. Selection never starts the program. |
 | IDLE / RUN / PAUSE | Read-only [two-line indicator](../Build_Development/01_Operator_HUD/MainHUD.md) beside MAN/AUTO. Show confirmed state above operation, pending transition or pause reason. Use UNKNOWN with a reason if state is unreliable. |
 | START (IDLE) | MAN: start inspection program with manual control and automatic photography at specified distance interval; AUTO: start full automatic cycle |
-| STOP (RUN or PAUSE) | Request termination of program and its motion; prevent further exposures and retain the open Mission. After confirmed termination — START, PAUSE hidden |
-| PAUSE (RUN) | Request program pause; after confirmation — RESUME. Finish an existing series only under §21 Complete Current Station conditions. STOP overrides completion |
+| FINISH (OPEN Mission) | 3000 ms hold, stop program, verify completeness, confirm and durably close Mission |
+| PAUSE (RUN) | Request program pause; after confirmation — RESUME. Finish an existing series only under §21 Complete Current Station conditions. Protective STOP overrides completion |
 | RESUME (PAUSE) | Continue same program after permission checks, without creating new mission |
 
-Hold any Mission Control Bar command within its original target until the progress outline completes. Program STOP has no additional delay after activation. Protective actions remain independent of this gesture.
+Hold any Mission Control Bar command within its original target until the progress outline completes. FINISH hold is 3000 ms; PAUSE and protective stop timings are unchanged. Protective actions remain independent of this gesture.
 
 For a blocked action show the primary inhibit and count of further reasons on tap, without starting a hold. List all reasons in Events. SSM may lift a temporary limit. A paused program still requires explicit RESUME and renewed admission under §21.
 
-| Current state | Mode selector | Primary button | Secondary button |
+| Current state | Mode selector | Finish button | Program button |
 |---|---|---|---|
-| IDLE | Operator with control link and confirmed standstill on Main HUD | START subject to admission | Hidden |
-| RUN | Locked | STOP | PAUSE |
-| PAUSE | Locked | STOP | RESUME |
+| IDLE | Operator with lease and confirmed standstill | FINISH | START subject to admission |
+| RUN | Locked | FINISH | PAUSE |
+| PAUSE | After confirmed standstill | FINISH | RESUME |
 
 Lock AUTO if unsupported. Temporary unavailability permits selection but blocks START. Show the reason on tap. In AUTO keep manual traction controls visible but disabled where fitted, with PTZ subject to its limits.
 
 START refers to the inspection program, not robot power or initial permission for manual testing. In MAN, motion is commanded by the operator; photographs from the four fixed cameras are taken according to the inspection algorithm after stopping, with independent autofocus before each image. Interval, stop sequence, reverse and slip behavior, completion of current set and resumption are defined in Robot Logic. AUTO is not simulated if corresponding capabilities are not implemented/ready. Full inspection START requires registered object and readiness of necessary subsystems; manual testing with incomplete registration does not imply authorization for normal mission.
 
-STOP is available in both active states. There is no additional permanent software STOP button on Main HUD. Program STOP does not replace the physical E-STOP button connected to Pi. Both paths depend on the functioning traction control. On request to terminate motion, active manual commands are zeroed; a new manual request is possible only with valid lease and SCH permission. PAUSE stops AUTO progress and clears manual setpoints. HUD-03 allows fresh restricted manual commands after confirmed standstill. RESUME requires explicit action and renewed checks.
+Program STOP removed from UI; FINISH replaces it. PAUSE cancels motion and old setpoints; explicit RESUME with admission only. Internal protective STOP, E-STOP and watchdog unchanged. HUD-03 allows fresh restricted gestures after confirmed standstill.
 
-Transitions follow confirmed state of the program owner. Pending response, the button shows waiting or blocks repeated sending; STOP is not blocked by pending ordinary commands. Error/timeout is displayed as indeterminate state with refresh via SDH, not fictitious RUN/IDLE. Failure, lease loss, stale video or protective restriction must not be masked by changing color to green. Automatic repetition of old START/RESUME command after reconnect is prohibited.
+Transitions follow confirmed state of the program owner. Pending response, the button shows waiting or blocks repeated sending; PAUSE and protective stops are not blocked by pending ordinary commands. Error/timeout is displayed as indeterminate state with refresh via SDH, not fictitious RUN/IDLE. Failure, lease loss, stale video or protective restriction must not be masked by changing color to green. Automatic repetition of old START/RESUME command after reconnect is prohibited.
 
 ### C.4. Video and navigation
 
@@ -180,7 +180,7 @@ Control feedback uses the [approved visual states](../Build_Development/01_Opera
 
 Each control keeps its first pointer. Crossing another target or releasing the first pointer never transfers ownership. Allow Motion Joystick, Slide and PTZ together. Unobstructed nonmodal information overlays preserve active gestures. Full-screen Lighting Control cancels manual gestures. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for Multi-Touch requirements.
 
-Expanded elements must not obscure STOP of an active program or cause accidental control of an adjacent axis. Opening a modal settings window terminates active motion gestures; PTZ Correction is a nonmodal working overlay designed for concurrent permitted course and camera control. Browser events do not replace watchdogs on Pi and execution layer. Motion commands do not accumulate in FIFO; they have seq/TTL and current session/lease according to chapter 19.
+Expanded elements must not obscure PAUSE/FINISH of an active program or cause accidental control of an adjacent axis. Opening a modal settings window terminates active motion gestures; PTZ Correction is a nonmodal working overlay designed for concurrent permitted course and camera control. Browser events do not replace watchdogs on Pi and execution layer. Motion commands do not accumulate in FIFO; they have seq/TTL and current session/lease according to chapter 19.
 
 ### C.6. Distance and speed
 
@@ -226,7 +226,7 @@ The joystick permits simultaneous correction of both axes during motion within p
 
 **Fig. 20.7.** Approved reference layout, illustrative MAN RUN at standstill. The [earlier popup sketch](../assets/20_HUD_assets/20_06_Light_Control.svg) is historical, including its zone numbering. See [B.05.06](../Build_Development/01_Operator_HUD/MainHUD.md#06--lighting-control-hud-09--approved-77) for detailed design.
 
-Dedicated auxiliary screen, accessible by LIGHT from HUD-02 and common menu; LIGHT in HUD-03 uses the same screen. Back returns to caller. Cancel manual chassis/PTZ inputs and neutralize MAN; no implicit Program STOP. Authorized AUTO continues only with valid supervision and operating conditions. Keep applicable Mission Control Bar, STOP and critical state visible. Require new manual gestures after return. No separate application or new hardware interface.
+Dedicated auxiliary screen, accessible by LIGHT from HUD-02 and common menu; LIGHT in HUD-03 uses the same screen. Back returns to caller. Cancel manual chassis/PTZ inputs and neutralize MAN; no implicit Program STOP. Authorized AUTO continues only with valid supervision and operating conditions. Keep applicable Mission Control Bar, PAUSE/FINISH and critical state visible. Require new manual gestures after return. No separate application or new hardware interface.
 
 Left: functional top-view schematic, front Z1–Z4, rear Z5–Z8, CAM01–04 between; pairs follow §08. Right: shared absolute Brightness 0–100% and CCT, and separate MID/FAR ON/OFF and brightness. Checkmarks select zones, not power. Select All/Clear Selection, select all initially then preserve selection in session/robot. Mixed values show MIXED separately; no selection disables shared sliders. Changes affect only selected zones and only the adjusted parameter; no hidden ON when changing CCT on an off zone. Lock selection during gestures; rate-limit intermediate commands, valid release sends final value, no APPLY. Hardware Profile supplies calibrated limits (initial 5% and 2700–6500 K / 100 K). HUD shows applied not measured light. Confirmed MAN permits manual inspection brightness/CCT; confirmed AUTO hands pair brightness to Adaptive Lighting Manager, retains CCT, and locks manual inspection adjustment. No separate lighting-mode switch. On return to MAN retain applied values. MID/FAR manually available in both modes, except capture lock/protection; share state with HUD-03 and retain both values and ON/OFF across screens.
 
@@ -244,7 +244,7 @@ Freeze light affecting capture before final AF and through all exposures; no def
 | INSPECT | HUD-03 | Return to Main HUD and course mode according to HUD-03 rules |
 | Menu | Compact navigation | Close after selection or cancellation |
 
-Ordinary popups do not require separate routes or processes. One active modal popup at a time is sufficient; do not open chains of overlapping dialogs. Inactive/hidden controls do not accept touches. Active program and restrictions must be visible, access to program STOP must not be blocked by dialog. When a modal covers motion controls, cancel active gestures; if selected dialog requires stopping AUTO, Robot Logic/SCH does it, not a DOM change. Mockups show background through the window; working sizes/contrast are verified on target terminals.
+Ordinary popups do not require separate routes or processes. One active modal popup at a time is sufficient; do not open chains of overlapping dialogs. Inactive/hidden controls do not accept touches. Active program and restrictions must be visible, access to PAUSE must not be blocked by dialog. When a modal covers motion controls, cancel active gestures; if selected dialog requires stopping AUTO, Robot Logic/SCH does it, not a DOM change. Mockups show background through the window; working sizes/contrast are verified on target terminals.
 
 Approved initial tuning, profile ownership, holds, terminal layout and grouped acceptance: [D02.B.05.07](../Build_Development/01_Operator_HUD/MainHUD.md#07--tuning--verification--approved-55). Calibration and physical tests remain pending.
 
@@ -255,7 +255,7 @@ The names below are conceptual contract groups, not a declaration of existing AP
 | Group | SDH data / actual state | Permitted requests via Backend → SCH |
 |---|---|---|
 | Connection | Session, lease, validity, link metrics, video freshness | Acquire/release control lease under existing rules |
-| Program | Mode, execution state, readiness, mission identity, inhibit causes | MAN/AUTO selection, START, STOP, PAUSE, RESUME |
+| Program | Mode, execution state, readiness, mission identity, inhibit causes | MAN/AUTO selection, START, PAUSE, RESUME, FINISH, Panorama Capture |
 | Motion | Wheel profile, pose/distance validity, applied setpoint, speed estimate, limits | Latest-value longitudinal/lateral/yaw, max speed request, pre-start offset request |
 | Camera/PTZ | Availability, camera mode, AF, stream state, actual angles/zoom if available | Course/detailed mode request, PTZ rate, HOME; capture/zoom in HUD-03 |
 | Lighting | Per-zone CCT/brightness applied, availability, fault; PTZ light status MID/FAR | Set CCT/brightness for selected IDs, separate MID/FAR ON/OFF/brightness |
@@ -309,3 +309,7 @@ Annotation panel Marker, Rectangle, Note, optional comment. Video creation pause
 ### F.1. Practical HUD-03 / HUD-04 implementation parameters
 
 Reuse VideoSurface, MotionJoystick, SlideSlider, PTZJoystick and shared LightingControl; add ZoomSlider, CaptureButton and simple full-screen MediaViewer. Coordinate UVC AF, optical zoom, actual maximum resolution, delay to full-resolution frame acquisition and storage confirmation availability. Determine safe detailed speed limit, relationship between PTZ speed and zoom, angular limits, control method for two MID/FAR channels. Perform checks in existing camera, lighting, traction and HUD integration stages: MID/FAR independence in shared HUD-09, MAN/AUTO pause, stop before frame, AF, original and metadata storage, absence of control touches in Media Viewer, return to live video without spontaneous motion. Do not create separate simulation environment.
+
+[Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.md) is the final D02.B policy.
+
+Earlier SVGs 20_01–20_10 are historical sketches; current states: [RUN](../Build_Development/01_Operator_HUD/HUD-02_Main.svg) · [IDLE](../Build_Development/01_Operator_HUD/HUD-02_IDLE.svg) · [PAUSE](../Build_Development/01_Operator_HUD/HUD-02_PAUSE.svg) · [FINISH](../Build_Development/01_Operator_HUD/HUD-02_Finish.svg).
