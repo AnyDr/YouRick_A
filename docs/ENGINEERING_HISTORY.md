@@ -61,3 +61,5 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 ### OPT-002 — Separate research, build notes and resource tracking
 
 20 December 2026 · Consolidated documentation under `docs/`, retained the bilingual baseline and moved the two dated research candidates into thematic Design Development notes. The owner confirmed all screenshot items purchased and in stock and estimated 210 hours of robot development before today's session. The resource workbook records the aggregate estimate and provisional listed purchase prices, not invoice totals. Daily historic time and actual charge dates are unavailable; current session hours remain open.
+
+20 December 2026 · Owner follow-up: replaced the resource workbook with the approved simplified layout and owner-corrected values (215 estimated prior hours plus 3 hours for 20 December; 724.26 EUR in listed unit prices, shipping excluded). The workbook is the current record; subsequent maintenance is limited to data rows.
