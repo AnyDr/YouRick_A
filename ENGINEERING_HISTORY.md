@@ -49,3 +49,7 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 ### DEC-008 — Keep touch ownership independent
 
 20 December 2026 · Slide and PTZ share the right side of the screen. A thumb crossing from one to the other must never take over a new control. We kept each gesture with its original contact and allowed lighting adjustments while driving. The [HUD-02 design](Build_Development/01_Operator_HUD/MainHUD.md) targets five contacts. Verify that system gestures do not compromise access to STOP, particularly when three controls are occupied.
+
+### DEC-009 — Require fresh input after an interrupted gesture
+
+20 December 2026 · Repeated panorama stops during MAN inspections may make fresh touches tiring, but we kept the explicit new gesture after each series. On camera loss, cancel current chassis input once and still allow an authorized new gesture for direct-sight recovery. The watchdog and protective response remain independent of UI animation. The [HUD design](Build_Development/01_Operator_HUD/MainHUD.md) records initial timings and grouped checks; physical stopping performance is still unverified.

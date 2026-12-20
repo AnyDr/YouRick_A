@@ -154,7 +154,7 @@ Crosshair marks the calibrated camera axis. Display measured Pan/Tilt deviations
 
 Keep the camera count separate from the stream status border. Show numeric video latency on Main HUD only above the provisional 200 ms target. See [HUD-02](../../Build_Development/01_Operator_HUD/MainHUD.md) for display bands and Camera popup diagnostics.
 
-Mark VIDEO FROZEN / VIDEO LOST explicitly. Show the invalid last frame dimmed in grayscale without the reticle. Offer Retry Video after failed automatic recovery. CAM05 loss alone does not lock manual return under direct sight of robot and path. AUTO pauses. Control loss and independent protections remain governed by §21. Verify detection thresholds in tests.
+Mark VIDEO FROZEN / VIDEO LOST explicitly. Show the invalid last frame dimmed in grayscale without the reticle. Offer Retry Video after failed automatic recovery. Cancel current manual chassis gestures once per confirmed video outage. CAM05 loss alone does not lock a fresh authorized manual return gesture under direct sight of robot and path. AUTO pauses. Control loss and independent protections remain governed by §21. Verify detection thresholds in tests.
 
 ### C.5. Motion controls
 
@@ -178,7 +178,7 @@ Each control is proportional, normalized range −100…+100%, neutral at center
 | Adjustable Expo | Independent linear/cubic blend for Drive, Turn and Slide after applicable dead zones. Max Speed scales Drive after shaping. No HUD time smoothing. |
 | Pointer move | Update normalized setpoint within permitted range |
 | Hold | Periodically transmit current setpoint only while gesture and lease are valid |
-| Pointer up / cancel / lost capture | Immediately zero both Motion Joystick axes or just Slide for its own gesture |
+| Pointer up / cancel / lost capture | Immediately zero affected axes and send zero without waiting for periodic transmission; preserve independent permitted gestures |
 | Gesture or focus loss / navigation | Clear manual inputs. For controller background or lock apply §20B protective stop |
 | Link loss / lease expiration | Server and execution watchdogs terminate expired setpoint independently of browser zero delivery |
 

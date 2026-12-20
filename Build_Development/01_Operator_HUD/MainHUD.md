@@ -169,6 +169,16 @@ Keep applicable STOP, PAUSE and INSPECT reachable during gestures. Once activate
 
 Require at least three simultaneous contacts and target five. No extra HUD-wide contact cap. In G2 verify acquisition order, crossing, duplicate fingers, independent release, access to program controls and OS interruptions on iPad mini 5 and the Android terminal.
 
+### 7 · Release and cancellation — approved
+
+On release, pointer cancellation or capture loss, immediately zero the affected axes, publish the zero without waiting for a periodic tick and release ownership. A widget failure also disables that widget. Other valid gestures remain independent unless safety requires broader cancellation. Initial visual timing: return to centre 120 ms, ring dismissal delay 300 ms from release, fade 150 ms. A fresh touch interrupts the animation and starts at zero.
+
+Cancel all manual gestures on focus loss, rotation, navigation or reload. Controller background, terminal lock, loss of control link or lease and closing the application trigger the existing robot-side protective response; active programs go to PAUSE per Application Shell. Invalidate previous commands and never restore them from a held pointer. Retain the bench candidates of 20 Hz active updates, 250 ms manual command timeout, 500 ms heartbeat, 1 s link warning and 2 s link loss. Execution-side expiry is independent of session detection and animation. Verify latency and stopping distance before physical operation.
+
+At the first confirmed FROZEN or LOST event of a video outage, cancel current chassis gestures once. Do not lock manual controls solely because of CAM05 loss. A fresh gesture permits direct-sight return subject to existing mode, lease and safety permissions. Do not cancel repeatedly within the same continuous outage. AUTO pauses; Observer loss has no effect on Operator commands.
+
+In MAN retain Fresh Gesture after each successful automatic panorama series. Invalidate the prior gesture when capture stops motion. The operator must release and touch again after renewed admission. Program remains RUN. Evaluate ergonomics during grouped checks; Hold to Continue is excluded from the approved design.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.

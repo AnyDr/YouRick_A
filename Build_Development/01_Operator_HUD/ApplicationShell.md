@@ -36,7 +36,7 @@ Share CAM05 session and decoder across HUD-02/03. Separate live, preview, origin
 
 ## 08 · Recovery
 
-Track network, control, telemetry, video and session independently. Loss of Observer alone has no effect. CAM05 loss pauses AUTO. It does not lock manual return with direct sight of robot and path. Controller loss inhibits movement immediately on detection. Display UNKNOWN and unconfirmed stop until verified. Check robot, credentials, Boot ID, snapshot, lease, subscriptions, video and readiness. Reconcile outstanding operations by ID. Never replay commands. New boot invalidates permissions. Verify mission integrity and localization before explicit recovery.
+Track network, control, telemetry, video and session independently. Loss of Observer alone has no effect. CAM05 loss pauses AUTO and cancels existing manual chassis gestures once per detected outage. It does not lock fresh authorized manual return with direct sight of robot and path. Controller loss inhibits movement immediately on detection. Display UNKNOWN and unconfirmed stop until verified. Check robot, credentials, Boot ID, snapshot, lease, subscriptions, video and readiness. Reconcile outstanding operations by ID. Never replay commands. New boot invalidates permissions. Verify mission integrity and localization before explicit recovery.
 
 Bench candidates · heartbeat 500 ms, warning 1 s, link lost 2 s, active manual command 20 Hz with independent 250 ms timeout. Track disconnects, RTT, downtime, freezes, gaps, recovery and confirmed watchdog trips.
 
