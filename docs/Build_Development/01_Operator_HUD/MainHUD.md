@@ -253,7 +253,7 @@ One horizontal absolute slider with warm-to-cool white gradient and Kelvin value
 
 ### 5 · Search Lighting MID/FAR
 
-Two independent logical groups moving with CAM05, fixed CCT, each ON/OFF and Brightness 0…100%; both may be on. Routine tap of ON/OFF with existing feedback. OFF retains its brightness setting and changing that setting does not silently turn it on. At 0% light output is zero regardless of toggle. Use one shared robot state in HUD-09 and HUD-03 compact PTZ Light; navigation preserves both group values and ON/OFF rather than restoring old search-light settings. Represent MID as the wider and FAR as narrower beam; illumination drawing is illustrative, not measured optics. No extra light control groups.
+Two independent logical groups moving with CAM05, fixed CCT, each ON/OFF and Brightness 0…100%; both may be on. Routine tap of ON/OFF with existing feedback. OFF retains its brightness setting and changing that setting does not silently turn it on. At 0% light output is zero regardless of toggle. Use one shared Lighting Control HUD-09 from HUD-02 and HUD-03; navigation preserves both group values and ON/OFF rather than restoring old search-light settings. Represent MID as the wider and FAR as narrower beam; illumination drawing is illustrative, not measured optics. No extra light control groups.
 
 ### 6 · MAN / AUTO ownership
 

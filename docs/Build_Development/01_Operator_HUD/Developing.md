@@ -22,7 +22,9 @@
 
 **B.05.06 · Lighting Control** — Design approved (7/7). Dedicated HUD-09 accessible by LIGHT/menu; cancel manual input and stop MAN, authorized AUTO continues with STOP available. Correct pairs Z1/Z5 through Z4/Z8. Individual selection, remembered within session; absolute live Brightness/CCT, MIXED and exposure lock; shared independent MID/FAR across screens. Inspection MAN/AUTO owns lighting, no separate switch; in AUTO only manual search lighting. Existing status/fault/recovery. [Reference SVG](HUD-09_Lighting_Control.svg) reviewed as static layout; actual terminal checks pending.
 
-**B.05.07 · Tuning & Verification** — Design approved (5/5). Terminal/Wheel/PTZ Hardware profiles, neutral rearm of Turn on steering inversion, independent joystick geometry and curves, timing candidates, adaptive layout and G1–G3 criteria. Bench and terminal calibration pending. Next D02.B.06 HUD-03 Detailed Inspection.
+**B.05.07 · Tuning & Verification** — Design approved (5/5). Terminal/Wheel/PTZ Hardware profiles, neutral rearm of Turn on steering inversion, independent joystick geometry and curves, timing candidates, adaptive layout and G1–G3 criteria. Bench and terminal calibration pending.
+
+**D02.B.06 · HUD-03 Detailed Inspection** — Design approved (7/7). [English](DetailedInspection.md) · [Русский](DetailedInspection.ru.md) · [Reference SVG](HUD-03_Detailed_Inspection.svg). Video-first, no tray/program bar/routine popups/telemetry/HOME; critical alerts retained. Shared HUD-09 only. Drive/Turn 50% ordinary limits, Slide profile fraction of reduced Drive. One Pi context, explicit exit without resume, optical zoom/AF, hold CAPTURE, durable image + telemetry before viewer, no duplicate on recovery. Static layout reviewed; implementation, G1–G3 and hardware checks pending. Next D02.B.07 HUD-04 Photo Viewer.
 
 **Mission lifecycle · separate design review pending** — Reconcile HUD-01, HUD-02, Archive and §§19/21. Map ownership, switching, interrupted work, continuation and Finish. Program STOP leaves the Mission open.
 

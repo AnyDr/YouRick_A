@@ -149,7 +149,7 @@ Transitions follow confirmed state of the program owner. Pending response, the b
 | Object ID | Wind Farm · Turbine Number above Blade Position / Chamber. [Object ID](../Build_Development/01_Operator_HUD/MainHUD.md) uses a grey border for noncritical omissions only, yellow for critical gaps and no status border when complete. Tap for full details, photo counts and permitted access to HUD-01. Show UNREGISTERED or TEST as applicable. |
 | INSPECT | Hold with animated progress to enter HUD-03. Preserve context without a snapshot per [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md). |
 
-Course and detailed functions use the same PTZ camera. A separate NAV CAM button on Main HUD is not needed. Return to course mode occurs within Detailed Inspection; HOME in Course PTZ restores initial orientation without switching physical device. On entering Detailed Inspection, permitted motion is restricted to low speed if allowed by current mode and protections; old control gesture is not carried to new screen. Transition must not silently change Control Lease ownership between operator and automation. Entering from active MAN or AUTO pauses the program with confirmed stopping of autonomous motion and transfer of permitted manual control according to 20.E. On exit, the program remains paused.
+Course and detailed functions use the same PTZ camera. A separate NAV CAM button on Main HUD is not needed. Return to course mode on exit from Detailed Inspection; HOME in Course PTZ restores initial orientation without switching physical device. On entering Detailed Inspection, permitted motion is restricted to low speed if allowed by current mode and protections; old control gesture is not carried to new screen. Transition must not silently change Control Lease ownership between operator and automation. Entering from active MAN or AUTO pauses the program with confirmed stopping of autonomous motion and transfer of permitted manual control according to 20.E. On exit, the program remains paused.
 
 Crosshair marks the calibrated camera axis. Display measured Pan/Tilt deviations beside HOME. Hide at confirmed HOME and show PTZ ? if feedback is missing or stale. HUD-02 has no motion direction indicator. Defer clearance guides to Navigation/LiDAR.
 
@@ -235,7 +235,7 @@ The joystick permits simultaneous correction of both axes during motion within p
 
 **Fig. 20.7.** Approved reference layout, illustrative MAN RUN at standstill. The [earlier popup sketch](../assets/20_HUD_assets/20_06_Light_Control.svg) is historical, including its zone numbering. See [B.05.06](../Build_Development/01_Operator_HUD/MainHUD.md#06--lighting-control-hud-09--approved-77) for detailed design.
 
-Dedicated auxiliary screen, accessible by LIGHT from HUD-02 and common menu; General Lighting in HUD-03 uses the same screen. Back returns to caller. Cancel manual chassis/PTZ inputs and neutralize MAN; no implicit Program STOP. Authorized AUTO continues only with valid supervision and operating conditions. Keep applicable Mission Control Bar, STOP and critical state visible. Require new manual gestures after return. No separate application or new hardware interface.
+Dedicated auxiliary screen, accessible by LIGHT from HUD-02 and common menu; LIGHT in HUD-03 uses the same screen. Back returns to caller. Cancel manual chassis/PTZ inputs and neutralize MAN; no implicit Program STOP. Authorized AUTO continues only with valid supervision and operating conditions. Keep applicable Mission Control Bar, STOP and critical state visible. Require new manual gestures after return. No separate application or new hardware interface.
 
 Left: functional top-view schematic, front Z1–Z4, rear Z5–Z8, CAM01–04 between; pairs follow §08. Right: shared absolute Brightness 0–100% and CCT, and separate MID/FAR ON/OFF and brightness. Checkmarks select zones, not power. Select All/Clear Selection, select all initially then preserve selection in session/robot. Mixed values show MIXED separately; no selection disables shared sliders. Changes affect only selected zones and only the adjusted parameter; no hidden ON when changing CCT on an off zone. Lock selection during gestures; rate-limit intermediate commands, valid release sends final value, no APPLY. Hardware Profile supplies calibrated limits (initial 5% and 2700–6500 K / 100 K). HUD shows applied not measured light. Confirmed MAN permits manual inspection brightness/CCT; confirmed AUTO hands pair brightness to Adaptive Lighting Manager, retains CCT, and locks manual inspection adjustment. No separate lighting-mode switch. On return to MAN retain applied values. MID/FAR manually available in both modes, except capture lock/protection; share state with HUD-03 and retain both values and ON/OFF across screens.
 
@@ -274,7 +274,7 @@ After connecting, obtain fresh snapshot and capability profile. SDH validity and
 
 ## 20.D — Implementation and practical parameters
 
-Main HUD, Detailed Inspection and Photo Viewer are created within `web/` of the existing repository. Reusable components StatusTray, ModeControls, VideoSurface, MotionJoystick, SlideSlider, PTZJoystick, DistanceSpeed, LightingControl, PTZLightPopup, SpeedPicker and a simple navigation container are sufficient. Names illustrate responsibility separation, not a requirement for a separate process, package or extra library for each component. Permission and mission logic remain in chapter 19 and Robot Logic.
+Main HUD, Detailed Inspection and Photo Viewer are created within `web/` of the existing repository. Reusable components StatusTray, ModeControls, VideoSurface, MotionJoystick, SlideSlider, PTZJoystick, DistanceSpeed, LightingControl, SpeedPicker and a simple navigation container are sufficient. Names illustrate responsibility separation, not a requirement for a separate process, package or extra library for each component. Permission and mission logic remain in chapter 19 and Robot Logic.
 
 SVG mockups are editable vector sources in `../assets/20_HUD_assets/` alongside the document, with ordinary relative Markdown links for GitHub. Reference viewport 800 × 600; background, colors and readings are illustrative. In the working application, elements are implemented as HTML/CSS/SVG components, not one monolithic SVG over video. In particular touch input, actual picker, pointer capture and bindings are implemented in React; vector mockups are static.
 
@@ -285,87 +285,21 @@ Related documents: [19 — Software Architecture](19_Software_Architecture.md), 
 
 ## 20.E — HUD-03 Detailed Inspection
 
-### E.1. Purpose and layout
+[Approved detailed design (7/7)](../Build_Development/01_Operator_HUD/DetailedInspection.md) takes precedence over earlier sketches.
 
-![Detailed Inspection](../assets/20_HUD_assets/20_08_Detailed_Inspection.svg)
+![Detailed Inspection](../Build_Development/01_Operator_HUD/HUD-03_Detailed_Inspection.svg)
 
-**Fig. 20.8.** Detailed inspection with PTZ, zoom, lighting control and slow motion. Defect image is illustrative; readings are demonstrative. This is a mode of existing Main HUD, not a separate application. Status tray, Video First, transparent overlays and motion components are inherited from 20.C. In IDLE there is no program STOP; figure shows a paused MAN program. Program state is not determined locally from the screen transition.
+**Fig. 20.8.** Static reference, illustrative blade surface and readings. Specialized Main HUD view: no Status Tray, Mission Control Bar, speed/distance readings, HOME, PTZ LIGHT or routine popups. Background diagnostics/protection and critical warnings remain active. Motion Joystick, compatible Slide, PTZ Joystick, SLOW DRIVE, LIGHT (shared HUD-09), Optical Zoom, AF, CAPTURE, crosshair and × only. Legacy figures 20.8/20.9 are historical; no separate lighting popup.
 
-| Element / icon | Function | Behavior and changes |
-|---|---|---|
-| Status Tray | Wi-Fi, DJI, A/B, SYS, Current Activity, cameras, MEM, Audio, menu | Inherits C.2 color, values and actions; does not obscure video beyond thin strip |
-| LIGHT | General lighting | Opens same Light Control (C.8), including MID/FAR |
-| MAN/AUTO + IDLE/PAUSE | Inspection program mode and state | Actual indication only; primary program start and resume occur in Main HUD |
-| STOP | Terminate paused program | Available during active/paused program; disappears after confirmed termination; not physical E-STOP |
-| SLOW DRIVE | Reduced limit indicator | Applies throughout Detailed Inspection; invalid data explicitly marked |
-| Video | Image from same IADIY PTZ camera | Separate video stream, not HUD screenshot; when stale, explicit VIDEO LOST/FROZEN and C.4 restrictions |
-| Crosshair / focus frame | Visual center of frame | Not measurement of chassis direction or confirmation of actual AF area if camera does not report it |
-| Pan/Tilt joystick | PTZ angular velocity control in X/Y | Full translucent joystick, both axes simultaneously; control returns to neutral, camera retains achieved angle |
-| PAN / TILT ° | Camera position | Actual feedback angles, otherwise unavailable/unknown |
-| AF | Autofocus state | READY / FOCUSING / FAIL or UNKNOWN if corresponding data unavailable |
-| Zoom +/- | Optical magnification | Vertical slider retaining value after release, range 1–10×; actual range/step according to device capabilities |
-| Zoom × | Current magnification | Confirmed value if available; setpoint not presented as measured value |
-| NAV CAM | Return camera to course orientation | HOME and minimum optical zoom; remains in HUD-03 |
-| PTZ LIGHT | Quick search lighting control | Compact MID/FAR window, current state of both groups |
-| CAPTURE | Manual detailed photograph | Round shutter button, changes state during capture, repeated press blocked until result |
-| Turn / Slide / Drive | Slow manual motion | Same geometry, touch expansion, smooth response, return to neutral; Slide unavailable for conventional wheels |
-| Distance | Position relative to reference point | Inherits C.6; no separate reset in this mode |
-| Max Speed / Actual Speed | Limit / actual speed in m/s | Reduced mode limit, effective limit no higher than protective limit; 0.10 m/s in figure is illustrative |
-| × | Close mode | Return to Main HUD with restoration of course orientation and minimum zoom; no mission or previous gesture resumption |
+### E.1. Entry, exit and controls
 
-### E.2. PTZ, zoom and motion
+INSPECT (initial 400 ms hold) cancels gestures, confirms stop/pause and manual admission; IDLE or PAUSE persists. One Pi-owned Inspection Context retains requested/actual stop position, plan/progress, mode, speed, inspection lighting and camera settings; no snapshot. Drive ceiling 50% of ordinary operator Max Speed, Slide profile fraction of reduced limit (initial 50%), Turn 50% of ordinary Max Turn Rate (tunable); independent limits apply. Reuse gestures and Automotive Steering, no angle/zoom-dependent chassis cap. PTZ Rate Control, Precision Mode, Soft Limits; vertical absolute Optical Zoom, initial 1–10× subject to camera support, no digital zoom. Supported continuous AF, final AF on capture; distinguish confirmed/unknown feedback.
 
-The joystick commands rate of angular change rather than absolute position from finger coordinates. On touch, command starts from neutral; on release, touch loss or lease loss, rotation ceases and achieved angle is held within execution loop capabilities. Mechanically permitted detailed inspection range is available, not restricted to C.7 course range. With increasing optical zoom, Pan/Tilt sensitivity decreases; exact response, angle limits and servo speeds are calibrated after assembly. NAV CAM and closing mode cancel old PTZ command and request HOME and minimum zoom through SCH. Do not consider return complete before confirmation. On failure, display cause and retain motion restrictions.
+× ordinary tap cancels gestures, requests course HOME and optical 1×, restores applicable previous camera/inspection light settings, retains latest MID/FAR; ordinary speed only after confirmed transition. Remains available on PTZ failure, report cause and retain restrictions; no false HOME. Program PAUSE/IDLE, no auto-resume. MAN reports missed stations, AUTO explicit RESUME targets next required station per §21.
 
-Zoom is an absolute optical magnification setpoint, without slider return to neutral. Digital zoom of live video is not used in baseline mode. Absolute control support, step, feedback and UVC camera autofocus are verified on actual device; if only relative zoom commands are available, adapter implements supported method without fictitious absolute telemetry.
+### E.2. Capture and recovery
 
-Reduced Detailed Inspection limit is set in Settings and applies in addition to active protective restrictions. Full Drive travel corresponds to permitted limit, not ordinary Main HUD limit. PTZ angle alone does not further restrict chassis speed; the operator remains responsible for ensuring adequate observation and all independent protective limits remain in force. Do not carry old nonzero motion or PTZ setpoint between modes. Sliders require valid manual Control Lease. Opening a modal settings window terminates active motion gestures; nonmodal PTZ control is intended for concurrent permitted manual motion.
-
-### E.3. PTZ Light
-
-![Detailed PTZ Light](../assets/20_HUD_assets/20_09_Detailed_PTZ_Light.svg)
-
-**Fig. 20.9.** Compact translucent MID/FAR adjustment window over video. Central observation area remains open; elements behind modal do not accept control touches.
-
-| Element | Function |
-|---|---|
-| MID ON/OFF | Switch the MID group with medium-range optics on/off |
-| MID Brightness | Group brightness 0–100%, one setpoint for the group |
-| FAR ON/OFF | Switch the FAR group with long-range optics on/off |
-| FAR Brightness | Group brightness 0–100%, one setpoint for the group |
-| × / Close | Close window; retain applied parameters of both groups |
-
-MID and FAR are independent and may operate simultaneously. Changing one group does not change the other. When off, changing brightness must not silently switch the group on; applied state and setpoint are distinct. Both windows (C.8 and E.3) use the same values and commands through SCH/Peripheral Service. No separate brightness profiles for two screens. Power and temperature limits apply on execution side; HUD shows actual result on restriction/failure. Two independent logical lighting groups do not mean that power LEDs may be directly connected in parallel: specific electrical implementation is determined from datasheets, drivers and thermal calculation. Pinout, currents and power sources are not assigned in this document.
-
-### E.4. Detailed image capture
-
-| CAPTURE state | Display / function |
-|---|---|
-| READY | White circular button with camera icon; request permitted when ready |
-| STOPPING / FOCUSING | Temporary wait indication for stopping/focusing, repeated request blocked |
-| CAPTURING / SAVING | Frame acquisition/write indication, repeated request blocked |
-| SAVED | Durable storage confirmation and transition to HUD-04 |
-| FAIL | Red status and brief cause, return to available control only after state check |
-
-CAPTURE sequence: SCH stops motion and verifies confirmed stationary state; stops PTZ rotation and holds orientation; initiates autofocus for each frame; acquires full-resolution frame at maximum available quality; Storage Service saves original and metadata to NVMe according to chapter 19 rules; after confirmed storage, HUD-04 opens. Motion and new PTZ commands are blocked during capture and viewing. Do not consider stop command evidence of stopping; do not begin photography if required conditions cannot be confirmed. Repeated CAPTURE before completion does not create a duplicate.
-
-Original is the file obtained from camera/adapter, without HUD overlays or additional browser compression. Verify UVC support for separate full-resolution still capture; if device does not provide it, use a frame from highest-quality supported video stream with corresponding source description. Do not promise RAW mode or AF confirmation that the camera does not provide. On focus/acquisition/storage error, show error, do not mark image saved. Detailed images belong to current registered mission and are linked to Capture Point/Frame ID, spatial data and capture parameters; without registration they are stored separately as test images. Repeat capture creates a new original, does not overwrite previous one. Storage state comes from Storage Service, not inferred from image presence in browser.
-
-### E.5. Program transitions
-
-| Initial state / action | Result |
-|---|---|
-| IDLE → INSPECT | After readiness check, manual motion with reduced limit available |
-| MAN RUN → INSPECT | Pause interval photography program, terminate old gesture, confirm pause and permit new slow manual motion |
-| AUTO RUN → INSPECT | Pause autonomous motion and automatic capture; confirm stopping and authorized transfer of control to operator |
-| PAUSE → INSPECT | Retain PAUSE; permit only new manual control within mode and lease |
-| CAPTURE | Temporary stop and inhibit motion/PTZ until capture and viewing finish |
-| NAV CAM | Return camera to course position and minimum zoom, remain in Detailed Inspection |
-| × in HUD-03 | Return to Main HUD, restore normal limit after transition confirmation; program remains PAUSE or IDLE if no program |
-| RESUME in Main HUD | Recheck admission and localization. MAN reports missed panorama stations and requires a fresh gesture. AUTO proceeds to the next required station after the last complete one per §21. |
-| STOP in HUD-03 | Terminate program, stop active motion; remain in detailed manual mode if permitted by SCH |
-
-Entry/exit must not silently change Control Lease, continue automatic motion or repeat prior nonzero command. If pause, stop, camera return or control transfer is not confirmed, corresponding motion function remains inhibited. On link loss or protective event, restrictions of chapters 16/19 apply. Implementation of mission sequence and exact timings remains in Robot Logic.
+CAPTURE hold (initial 400 ms) once; confirm standstill of chassis/PTZ, freeze affected lighting/zoom, final AF/exposure, native full-resolution original or maximum supported video frame (identify source), save to NVMe with available capture-time telemetry and metadata. No HUD screenshot/recompression. HUD-04 opens only on durable confirmation; no duplicate or auto-overwrite. Return to HUD-03 with achieved camera/light state and fresh gesture. Unregistered material separately TEST. Failure local indication and critical alerts; video loss policy C.4 unchanged. On recovery reconcile Mission, state and Capture ID before new input. G1–G3 and physical tests pending.
 
 ## 20.F — HUD-04 Photo Viewer
 
@@ -385,4 +319,4 @@ Return to Archive or restore HUD-03 live video, orientation and applied lighting
 
 ### F.1. Practical HUD-03 / HUD-04 implementation parameters
 
-Reuse VideoSurface, StatusTray, MotionSlider, PTZJoystick, LightingControl, PTZLightPopup; add ZoomSlider, CaptureButton and simple full-screen PhotoViewer. Coordinate UVC AF, optical zoom, actual maximum resolution, delay to full-resolution frame acquisition and storage confirmation availability. Determine safe detailed speed limit, relationship between PTZ speed and zoom, angular limits, control method for two MID/FAR channels. Perform checks in existing camera, lighting, traction and HUD integration stages: MID/FAR independence in both windows, MAN/AUTO pause, stop before frame, AF, original and metadata storage, absence of control touches in Photo Viewer, return to live video without spontaneous motion. Do not create separate simulation environment.
+Reuse VideoSurface, MotionJoystick, SlideSlider, PTZJoystick and shared LightingControl; add ZoomSlider, CaptureButton and simple full-screen PhotoViewer. Coordinate UVC AF, optical zoom, actual maximum resolution, delay to full-resolution frame acquisition and storage confirmation availability. Determine safe detailed speed limit, relationship between PTZ speed and zoom, angular limits, control method for two MID/FAR channels. Perform checks in existing camera, lighting, traction and HUD integration stages: MID/FAR independence in shared HUD-09, MAN/AUTO pause, stop before frame, AF, original and metadata storage, absence of control touches in Photo Viewer, return to live video without spontaneous motion. Do not create separate simulation environment.

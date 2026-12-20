@@ -75,3 +75,7 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 ### DEC-013 — Close Main HUD design; tune on real terminals
 
 20 December 2026 · B.05.07 (5/5) completes D02.B.05. Reuse adjustable profiles and grouped G1–G3 rather than separate test campaigns. Automotive steering inhibits held Turn if a Drive transition would reverse yaw, until Turn returns to neutral. Timing and geometry are starting candidates; calibration, implementation and physical acceptance remain pending. See [Main HUD tuning](Build_Development/01_Operator_HUD/MainHUD.md#07--tuning--verification--approved-55).
+
+### DEC-014 — Keep Detailed Inspection focused on the image
+
+20 December 2026 · D02.B.06 (7/7) hides tray, program controls and routine messages, retaining background protection and critical warnings. Reuse Motion/PTZ/Slide and one Lighting Control; retire the compact PTZ popup. Detailed speed is relative to ordinary settings, not a fixed number. Preserve one Pi context, explicit exit without resume, confirmed capture and durable storage before viewing. [Static SVG](Build_Development/01_Operator_HUD/HUD-03_Detailed_Inspection.svg) reviewed; runtime and hardware tests pending.

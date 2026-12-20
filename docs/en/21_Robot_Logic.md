@@ -148,9 +148,9 @@ On transfer failure, first recover the existing original from persistent spool, 
 | PAUSE + INSPECT | Keep pause; only newly authorized manual control |
 | HUD-03 CAPTURE | Confirm chassis/PTZ standstill, AF, full-resolution frame, durable commit; then HUD-04 |
 | HUD-04 | No manual motion/PTZ. Supervised AUTO may continue from Archive in RUN per §20B. × returns to invoking view |
-| HUD-03 NAV CAM | HOME and minimum zoom via SCH, confirm result; remain in Detailed Inspection |
 | HUD-03 × | Request HOME/minimum zoom and return to Main HUD; program remains PAUSE or IDLE |
-| HUD-03 STOP | End program and stop motion; detailed manual control only with new permission |
+
+HUD-03 hides the program bar; STOP/RESUME are in HUD-02. × remains accessible on PTZ return failure, reports cause and retains applicable motion restrictions. Detailed Drive ceiling is 50% of ordinary operator Max Speed, Turn 50% of ordinary Max Turn Rate, Slide profile fraction of the reduced Drive limit; existing restrictions take precedence. See §20.E.
 
 There is no direct switch of an active program MAN↔AUTO. Transition to detailed manual inspection does not change the locked program mode. To change mode, STOP, IDLE, select mode, new START with explicit selection of the same context for continuation. Old traction/PTZ setpoints are not transferred between views and owners. Do not authorize motion if pause, standstill, ownership transfer or required camera return is unconfirmed. RESUME is initiated only by an explicit action in Main HUD.
 

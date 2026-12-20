@@ -54,7 +54,7 @@ Fade cards and popups, slide side menu. Smooth ordinary scales only. Apply readi
 
 L0 Background → L1 Graphics → L2 Telemetry → L3 Controls → L4 Auxiliary → L5 Navigation → L6 Persistent → L7 Dialog → L8 Critical.
 
-Top tray, upper left navigation/mode, upper center program, upper right extras, left motion, right vision/lighting, bottom left auxiliary readings, bottom center motion readings, bottom right PTZ. Preserve center for observation. Use predefined offsets for mission, compact PTZ lighting, speed, menu and critical states. Dedicated Lighting Control (HUD-09) is a separate screen. Fix motion, PTZ, program and main camera controls within a profile. Only adaptive content shifts when needed. No permanent mission bar gap.
+Top tray, upper left navigation/mode, upper center program, upper right extras, left motion, right vision/lighting, bottom left auxiliary readings, bottom center motion readings, bottom right PTZ. Preserve center for observation. Use predefined offsets for mission, speed, menu and critical states. HUD-03 omits tray and routine popups; critical warnings remain visible. Dedicated Lighting Control (HUD-09) is a separate screen. Fix motion, PTZ, program and main camera controls within a profile. Only adaptive content shifts when needed. No permanent mission bar gap.
 
 Protect applicable STOP, tray, link and critical messages, close and exit controls even with dialogs. One adjustment popup at a time. Toggle, outside touch or menu dismisses it subject to draft rules. No click-through, transferred gestures or old touches on new windows. Neutralize displaced continuous inputs.
 
