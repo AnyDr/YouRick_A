@@ -30,7 +30,9 @@
 
 **D02.B.08 · HUD-05 System Status** — Design approved (12/12). [English](SystemStatus.md) · [Русский](SystemStatus.ru.md) · [§20B](../../en/20B_System_Status.md) · [Developer detail SVG](HUD-05_Parameter_Details.svg). Nine tabs, role-specific UI, corrected lighting schematic and Navigation Drawer. Detailed tables/charts Developer-only in UI, existing command authorization unchanged. Implementation and G1–G3 pending.
 
-**Remaining D02.B** — B.09 HUD-06 Inspection Archive (Inspections and Files, common viewer); B.10 HUD-07 Settings and Developer Authorization; B.11 Developer Console and HUD Editor. Each requires detailed design and SVG reference before closing. Next B.09.
+**D02.B.09 · HUD-06 Inspection Archive** — Design approved (7/7). [English](InspectionArchive.md) · [Русский](InspectionArchive.ru.md) · [§20D](../../en/20D_Inspection_Archive.md). Four tabs; five SVG states. Direct authenticated HTTPS API server synchronization, durable per-object and manifest receipts, retained delivery history independent of originals, explicit verified cleanup with external copy availability. Implementation and G1–G3 pending.
+
+**Remaining D02.B** — B.10 HUD-07 Settings and Developer Authorization; B.11 Developer Console and HUD Editor. Each requires detailed design and SVG reference before closing. Next B.10.
 
 **Mission lifecycle · separate design review pending** — Reconcile HUD-01, HUD-02, Archive and §§19/21. Map ownership, switching, interrupted work, continuation and Finish. Program STOP leaves the Mission open.
 
