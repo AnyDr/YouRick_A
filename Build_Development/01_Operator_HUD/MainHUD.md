@@ -127,6 +127,14 @@ Tune all geometry in Developer Mode per terminal profile. At 800 × 600 use a fi
 
 A fresh touch inside the acquisition area centres the ring and neutral at that contact, e.g. (132, 410). Both stay fixed throughout the gesture. Clamp displayed grip travel and the normalized command to the configured radial limit. A valid captured pointer may travel beyond the ring without shifting neutral or transferring control. On release or cancellation, zero both axes immediately. Return the grip to its rest anchor. Verify centre and edge starts, overshoot, return to neutral and cancellation in grouped checks.
 
+### 2 · Independent axis dead zones — approved
+
+Measure each axis from the fixed gesture origin, symmetrically in both directions. Initial values for a 40 px throw are ±4 px for Drive and ±6 px for Turn. Tune independently per terminal profile. Each threshold must remain below full throw.
+
+Within or exactly on its threshold, an axis commands zero immediately without cancelling the other axis. Beyond the threshold, map the remaining travel continuously from zero to full scale, preserving direction. Re-entry and reversal require no new touch. A single-axis full throw retains 100% input. Combined motion remains subject to radial and chassis limits.
+
+Hide guides in normal operation. An optional Developer Mode overlay shows both dead zones, touch position, gesture origin and normalized Drive/Turn commands. In G2 check both signs, exact thresholds, continuity, full throw and straight travel with lateral thumb drift.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
