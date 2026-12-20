@@ -124,6 +124,8 @@ Initial calibration curve: `ω_target = ω_normal / Z`, where Z is current optic
 | 5× | 20% |
 | 10× | 10% |
 
+Initial tuning curve. The rate-limit fraction at maximum optical zoom is configurable in PTZ Hardware Profile (B.05.07); it is not a minimum nonzero motion command. Calibrate on hardware.
+
 ```mermaid
 flowchart TD
     Z["Zoom command / actual magnification"] --> V{"Magnification reliably known?"}

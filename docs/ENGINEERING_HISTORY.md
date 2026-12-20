@@ -71,3 +71,7 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 ### DEC-012 — Give lighting its own screen and one owner
 
 20 December 2026 · Lighting Control (7/7) moves from a crowded FPV popup to a dedicated auxiliary screen. MAN cancels manual gestures without silently ending a program; authorized AUTO may continue under existing supervision, with STOP available. The mode of inspection now determines inspection-light ownership: manual in MAN, adaptive brightness in AUTO with CCT unchanged, MID/FAR always shared and manually controlled when permitted. The owner preferred this to competing manual/automatic lighting modes. [HUD-09 reference](Build_Development/01_Operator_HUD/HUD-09_Lighting_Control.svg) corrects the front/rear zone pairing and records the reviewed static layout; terminal and optical/electrical tests remain pending.
+
+### DEC-013 — Close Main HUD design; tune on real terminals
+
+20 December 2026 · B.05.07 (5/5) completes D02.B.05. Reuse adjustable profiles and grouped G1–G3 rather than separate test campaigns. Automotive steering inhibits held Turn if a Drive transition would reverse yaw, until Turn returns to neutral. Timing and geometry are starting candidates; calibration, implementation and physical acceptance remain pending. See [Main HUD tuning](Build_Development/01_Operator_HUD/MainHUD.md#07--tuning--verification--approved-55).

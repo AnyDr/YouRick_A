@@ -175,7 +175,7 @@ Each control is proportional, normalized range −100…+100%, neutral at center
 |---|---|
 | Pointer down | Motion Joystick starts at zero. The rest anchor is fixed. The first valid contact sets both ring centre and neutral for the entire gesture. |
 | Axis dead zones | Drive and Turn independently command zero up to and including their own thresholds. Scale remaining travel continuously from zero. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for tuning and diagnostics. |
-| Drive + Turn | Normalize the pair to the unit disc after independent dead zones and before Expo. Automotive Steering reverses yaw for the same steering input in reverse. Pivot turns available at neutral Drive. Independent Max Turn Rate in Developer Settings. |
+| Drive + Turn | Normalize the pair to the unit disc after independent dead zones and before Expo. Automotive Steering reverses yaw for the same steering input in reverse. Pivot turns available at neutral Drive. If a Drive transition would invert yaw with held Turn, zero and inhibit Turn until its axis returns to the dead zone. Independent Max Turn Rate in Developer Settings. |
 | Adjustable Expo | Independent linear/cubic blend for Drive, Turn and Slide after applicable dead zones. Max Speed scales Drive after shaping. No HUD time smoothing. |
 | Pointer move | Update normalized setpoint within permitted range |
 | Hold | Periodically transmit current setpoint only while gesture and lease are valid |
@@ -254,6 +254,8 @@ Freeze light affecting capture before final AF and through all exposures; no def
 | Menu | Compact navigation | Close after selection or cancellation |
 
 Ordinary popups do not require separate routes or processes. One active modal popup at a time is sufficient; do not open chains of overlapping dialogs. Inactive/hidden controls do not accept touches. Active program and restrictions must be visible, access to program STOP must not be blocked by dialog. When a modal covers motion controls, cancel active gestures; if selected dialog requires stopping AUTO, Robot Logic/SCH does it, not a DOM change. Mockups show background through the window; working sizes/contrast are verified on target terminals.
+
+Approved initial tuning, profile ownership, holds, terminal layout and grouped acceptance: [D02.B.05.07](../Build_Development/01_Operator_HUD/MainHUD.md#07--tuning--verification--approved-55). Calibration and physical tests remain pending.
 
 ### C.10. Data and action contracts
 

@@ -149,7 +149,7 @@ Apply independent dead zones to the original displacement and scale each remaini
 
 Use Automotive Steering. With forward Drive, right Turn steers the nose right. With reverse Drive, right Turn steers the rear right and the nose left. Mirror for left Turn. Allow pivot turns with neutral Drive. Configure Max Turn Rate in °/s independently of Max Speed in Developer Settings only. Determine its value on the assembled chassis.
 
-Open for tuning and verification: define the transition through neutral with Turn held, including reverse to pivot, to avoid unintended yaw reversal. Check both steering directions in G2 before physical testing.
+Approved in B.05.07: when held Turn would invert yaw across a Drive transition, zero and inhibit Turn until it re-enters its dead zone; see §07.
 
 ### 5 · Slide — approved
 
@@ -265,8 +265,47 @@ Separate selection from applied/status indication. Show CCT/brightness illustrat
 
 Grouped G2/G3: check navigation from LIGHT/menu, MAN neutralization, authorized AUTO continuation and access to STOP, no replay, correct eight-zone mapping, group selection/mixed/empty, absolute per-parameter updates, no unintended ON, preserved MID/FAR states, ownership transitions, exposure lock, partial limit/fault and recovery, role admission and screen fit. Hardware integration as §08; no implementation or tests claimed.
 
-## 07 · Tuning and verification pending
+## 07 · Tuning & Verification — approved (5/5)
 
-Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
+All values below are initial tuning candidates, not qualified hardware limits. Final geometry, icons, contrast and timings are refined on the actual terminal in D02.D. D02.C defines implementation contracts.
 
-G2 with physical dispatch disabled · Log touch displacement, normalized Drive and Turn, unintended output on the other axis, release and cancellation. G3 · Measure local feedback under video load against the D02.A target (p95 ≤50 ms). Physical response and stopping require separate protected bench evidence. Final settings and test results remain pending.
+### 1 · Motion Joystick & Slide
+
+| Parameter (800 × 600 reference) | Motion | Slide |
+|---|---:|---:|
+| Grip diameter / track | 26 px | 200 × 50 px |
+| Acquisition | +10 px radial | 68 × 50 px central |
+| Visual ring | 184 px | — |
+| Usable throw | 40 px | ±40 px |
+| Dead zone | Drive 10%, Turn 15% | 12.5% |
+| Expo | Drive 40%, Turn 60% | 50% |
+| Lateral speed fraction | — | 50% of Max Speed |
+
+Independent geometry; preserve the minimum touch area from Design System. If the Automotive Steering mapping changes yaw sign while Turn is held (including reverse-to-pivot), zero Turn and inhibit it until the Turn axis returns to its dead zone; latch this inhibition through further Drive transitions. Drive and Slide remain independently permitted. Pivot remains available at neutral Drive. No HUD command smoothing. Motion Control owns ramps and SSM protections remain unchanged.
+
+Terminal Profile owns UI geometry, dead zones and Expo; Wheel Profile owns Max Turn Rate and lateral speed fraction. Operator Settings owns Max Speed. Persist profiles between restarts; Developer changes only without active control gestures, validate against permitted limits, Reset to Defaults. No authority or commands restored.
+
+### 2 · PTZ Joystick
+
+At the same reference: 26 px grip, +10 px radial acquisition, 144 px visual ring, 40 px throw, Pan/Tilt dead zones 10% and Expo 60% each. Earlier SVG grip sizes are illustrative. Separate Pan Max Rate, Tilt Max Rate and Home Return Speed, calibrated after assembly. Automatic Precision Mode starts at 1/Z (10% at 10×); configurable rate-limit fraction at maximum optical zoom, not a minimum nonzero motion command. Exact curve constraints in D02.C. Direction-specific Soft Limits calibrated from actual stopping behavior; PTZ Hardware Profile on Pi owns limits, rates, HOME and precision parameters, Terminal Profile owns input geometry/curves. Existing diagnostic overlay shows input, normalized Pan/Tilt, requested rate, actual angles, zoom and active restrictions; hidden during normal operation.
+
+### 3 · Timing, Animation & Response
+
+Initial holds (ms): STOP/PAUSE 200; MAN/AUTO selector, MAN START/RESUME, INSPECT and HOME 400; AUTO START/RESUME 800. Existing one-shot, cancellation, pending and repeat protection rules apply. Ordinary navigation, camera selection and adjustment do not require a hold. Only Developer tuning within allowed limits. Both joysticks: ring appearance 80 ms, centre return 120 ms, dismissal delay from release 300 ms, fade 150 ms; Slide analogous return. Fresh touch interrupts animation and starts at neutral. Continuous input, release and protective cancellation never wait for animation or periodic tick. Active command updates 20 Hz (bench candidate); ordinary HUD telemetry 1 Hz with agreed per-signal exceptions. Reduce decorative effects first under load. One Timing & Animation group in Developer Settings.
+
+### 4 · Adaptive Layout & Terminal Profiles
+
+Landscape 4:3, 16:10, 16:9. Use existing Hybrid Layout and Contain, anchored elements, independent touch geometry, minimum hit sizes and no overlap; use extra width for observation. Automatically choose base profile from usable viewport on startup; Developer may adjust positions, sizes, transparency and working zones, persist or reset. Cancel gestures before viewport/orientation/browser display changes, recalculate layout, require fresh input; inhibit manual control if mandatory controls cannot fit without conflicts. No per-ratio SVG requirement. Dedicated Android Terminal keeps PWA; verify fullscreen/kiosk, system bars, multitouch, thin gloves, lock, offline startup, reconnect and brightness. No separate native app without need.
+
+### 5 · Acceptance & grouped verification
+
+Reuse [G1–G3](Overview.md#a08--development-and-grouped-acceptance); no new standalone HUD campaign.
+
+- G1: persistence/defaults, profile selection and invalid profile rejection, Hardware Profile limits, recovery without replay or automatic motion.
+- G2 (physical dispatch disabled): straight tracking with thumb drift, both axis signs/thresholds/continuity/full throw, Automotive Steering interlock, Slide and wheel applicability, PTZ/HOME/limits/precision, simultaneous independent gestures, hold cancellation and one-shot dispatch, Lighting Control, navigation, Developer settings and role checks. Zero unintended commands in test cases, zero inside dead zones, full single-axis normalized input, no automatic yaw inversion, no conflicting active targets, at least 3 simultaneous contacts (target 5), no hold duplicate; bare hands and thin touchscreen gloves. Log input, processed output, unintended axis output and cancellation.
+- G3: HUD 60 FPS; p95 frame interval ≤20 ms, feedback ≤50 ms, view transition ≤200 ms, local RTT ≤30 ms, ACK ≤100 ms; video ≥25 FPS, glass-to-glass latency ≤200 ms, using agreed A.07 measurement conditions. Concurrent video, telemetry, controls and Observer when available. No sustained memory growth, unbounded queues or lost critical events during test.
+- Protected integration: actual low-speed response, turn precision, Mecanum combination, stopping time/distance, link loss, PTZ positioning/precision, limits and independent protections. TEST data and UI evidence do not qualify physical behavior.
+
+Tune in order: geometry, throw, dead zones, Expo, motion/rates, timings, combined inspection conditions. Change one parameter or related group at a time; save verified profiles. Record evidence per §18, repeat uncertain or safety-related windows. All implementation, calibration and G1–G3/physical acceptance remain pending.
+
+**D02.B.05 design complete.** The Mission lifecycle remains a separate review. Next Detailed Inspection HUD-03.
