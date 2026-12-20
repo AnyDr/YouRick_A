@@ -26,7 +26,7 @@
 ## A.06 · Profiles and permissions
 
 - Pi owns versioned JSON. Use Data, Command, Configuration, Widget and Screen registries. Standard widgets, anchors and viewport profiles. Registered devices populate diagnostics automatically. Working screens require approved layouts. No arbitrary scripts. New widget types require code.
-- Operator by default after password or revocable remembered token. First synchronized Operator gets exclusive terminal control. Later clients enter read-only Observer or explicitly authenticate as Developer with a separate password. No remembered elevation, automatic promotion or replay. Developer INHIBIT revokes control. TAKE CONTROL requires verified stop and new lease, logged without bypassing SSM.
+- Operator by default after password or revocable remembered token. First synchronized Operator gets exclusive terminal control. Later clients enter read-only Observer or explicitly authenticate as Developer with a separate six-digit PIN via locked Console. No remembered elevation, automatic promotion or replay. Developer INHIBIT revokes control. TAKE CONTROL requires verified stop and new lease, logged without bypassing SSM.
 - Developer only for Editor, Debug, TEST configuration and recovery. Draft → Save → explicit Apply with revision, compatibility and mandatory-control checks, stationary IDLE/PAUSE for layout edits. Keep factory, working and recent revisions. Export without secrets. On invalid active layout show independent error/login, inhibit control. Only Developer selects recovery profile.
 
 ## A.07 · Measurement and logging

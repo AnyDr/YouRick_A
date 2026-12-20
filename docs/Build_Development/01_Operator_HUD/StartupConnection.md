@@ -87,7 +87,7 @@ Manual Entry is the sole registration method. No QR scanning or automatic discov
 
 Connection Settings · Select Robot, Add Robot, Edit Connection, Forget Credentials, Remove Robot, Retry Connection. Removing a local profile leaves robot data intact.
 
-After synchronization an Observer enters HUD-02 with live video, telemetry and sensor readings only. Hide robot controls. At three Observers, show “Observer limit reached” to the next viewer with Retry and Developer Login. Use the separate Developer slot and password. Never evict clients or transfer control on login.
+After synchronization an Observer enters HUD-02 with live video, telemetry and sensor readings only. Hide robot controls. At three Observers, show “Observer limit reached” to the next viewer with Retry and Developer Login. Use the separate Developer slot and PIN. Never evict clients or transfer control on login.
 
 ## 06 · Authentication and access
 
@@ -95,9 +95,9 @@ Normal HUD-00 sign-in offers Operator (default) and Observer. Show Password and 
 
 - **Operator** · One exclusive Control Lease. The first synchronized authorized Operator acquires it. When occupied, new clients enter as Observer within the session limit. No automatic promotion. Request Control requires explicit Operator authorization.
 - **Observer** · Always enabled, with no HUD password or disable switch. At most three concurrent Observer sessions per robot. Backend enforces a fixed read-only allowlist of live camera feeds, telemetry and sensor readings. No archive, saved media, export, settings changes, ACK or robot commands. Local navigation and access requests remain available.
-- **Developer** · One active session per robot. Operator or Observer can enter through Settings → Access → Developer Mode using a separate password each session. Never remember elevation. Keep the independent protected login for invalid layout recovery. Developer access alone never transfers control. Apply B.02 and §20C takeover rules.
+- **Developer** · One active session per robot. Operator or Observer can enter through locked Developer Console in Navigation Drawer with a separate six-digit PIN per session. Never remember elevation. Keep the independent protected login for invalid layout recovery. Developer access alone never transfers control. Apply B.02 and §20C takeover rules.
 
-Show the current Backend-confirmed role in the Navigation Drawer. Keep Developer Mode visible while elevated. G1/G2 cover login, token rejection, concurrent admission, access restrictions, role display and lease separation. Validate Observer load in G3. All pending.
+Show the confirmed OBSERVER / INSPECTOR / DEVELOPER left of the menu where present; Inspector is the Operator UI name. Console remains visible in locked or unlocked state. G1/G2 cover login, token rejection, concurrent admission, access restrictions, role display and lease separation. Validate Observer load in G3. All pending.
 
 G2 · Verify fourth Observer rejection, separate Developer admission and no eviction. G3 · Validate up to five concurrent sessions (1 Operator, 3 Observers, 1 Developer). NOT TESTED.
 
@@ -155,3 +155,5 @@ Use one Web HUD. Target iPad mini 5 PWA and fullscreen, optional Guided Access. 
 | G3 | Exercise prolonged waiting, reconnect cycles, animation and static fallback, five sessions and recovery after extended loss. Measure memory, CPU and traffic. No unbounded growth. |
 
 Apply the same checks to the dedicated terminal when available, including kiosk and boot recovery. All checks NOT TESTED. Physical protection requires separate evidence.
+
+D02.B.10 follow-up: [Developer session, PIN, lease transfer and Logout/Shutdown](Settings.md#08--developer-session-and-control) is the approved detailed contract, retaining capacity and recovery exceptions. Screen changes do not reset elevation.

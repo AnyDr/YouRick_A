@@ -12,12 +12,12 @@
 
 | Вкладка | Доступные настройки (по поддержке оборудования/правам) |
 |---|---|
-| Operation | Шаг съёмки по дистанции, рабочий профиль/параметры новой инспекции, default max speed m/s, detailed speed m/s, разрешённые параметры MAN/AUTO; параметры текущей миссии не менять молча |
-| Vision | Камера/режим, AF policy (обязательный AF при съёмке сохраняется), exposure/gain/white balance/anti-flicker if supported, разрешение/FPS/bitrate live stream, ограничения ресурса; оригиналы не заменять preview; PTZ course/detailed limits и sensitivity в рамках квалифицированных профилей |
+| Operation | Шаг съёмки по дистанции, рабочий профиль/параметры новой инспекции, default max speed m/s, detailed speed относительно Max Speed (начально 50%, настраивает Developer), разрешённые параметры MAN/AUTO; параметры текущей миссии не менять молча |
+| Vision | All Cameras / CAM01–04, MIXED, JPEG/RAW по поддержке, разрешение/качество оригиналов, обязательный AF при съёмке, exposure/gain/white balance/anti-flicker if supported, разрешение/FPS/bitrate live stream, ограничения ресурса; оригиналы не заменять preview; PTZ course/detailed limits и sensitivity в рамках квалифицированных профилей |
 | Motion | Просмотр applied wheel profile, ссылка Change profile → 20B, настройка только разрешённых ограничений и чувствительности органов управления; калибровка диаметра/кинематики — сервисный уровень |
-| Light / Audio | Допустимые стартовые CCT/brightness presets Z1…Z8, brightness presets MID/FAR с фиксированной CCT, ручной/адаптивный режим по Robot Logic, YAS volume/mute/voice/notification mode; runtime-свет и его сохранение разные операции |
-| Network | Идентификация активного AP/adapter, разрешённая конфигурация сети в service mode, параметры адреса приёмника экспорта, повторная авторизация; изменения, прерывающие связь, только с управляемой остановкой и способом восстановления |
-| System | Язык интерфейса, тема, crosshair, активный HUD profile, единицы/подписи только в допустимом формате, версии и configuration revision, backup/import/restore, controlled shutdown; аппаратная яркость планшета только средствами ОС/kiosk если поддерживается |
+| Light / Audio | Допустимые стартовые CCT/brightness presets Z1…Z8, brightness presets MID/FAR с фиксированной CCT, MAN/AUTO автоматически определяет владение инспекционным светом, без отдельного режима, YAS volume/mute/voice/notification mode; runtime-свет и его сохранение разные операции |
+| Network | Идентификация активного AP/adapter, внешний Wi-Fi Scan/Select/Connect/Disconnect/Remember/Forget, Developer конфигурация AP/маршрутов и получателя экспорта, Test Connection; изменения, прерывающие связь, только с управляемой остановкой и способом восстановления |
+| System | Идентичность робота, дата/время, timezone/sync, язык, тема, шрифт, crosshair, активный HUD/Terminal profile, единицы/подписи только в допустимом формате, версии и configuration revision, Developer backup/import/restore; аппаратная яркость планшета только средствами ОС/kiosk если поддерживается |
 
 Точные перечни supported controls, ranges, defaults, уровни доступа и apply class задаются Configuration Registry при разработке. Не предоставлять обычному оператору произвольные GPIO, питание, safety thresholds или обход защит. Настройки не изменяют архив/оригиналы. Настройка max speed ограничивается реальным подтверждённым профилем; демонстрационные 15 m/s главы 20 не являются разрешённой скоростью.
 
@@ -32,11 +32,27 @@
 | Export config | Версионируемый backup с timestamp/checksum, без секретов по умолчанию |
 | Import config | Staging, проверка schema/hardware compatibility, preview scope, затем явный Apply; несовместимость не игнорируется |
 | Restore defaults | Preview и отдельное подтверждение; qualified factory baseline/last-known-good, не сбрасывать архив и аккаунты |
-| Shutdown | Подтверждённое штатное выключение согласно 19.L; не обещать отключение всей AUX шины |
+| Logout / Shutdown | В Navigation Drawer, не System; штатное выключение по 19.L, ручное отключение аккумуляторов после безопасного завершения |
 | Back/Home/Menu | Предупреждение при несохранённом draft; движение не возобновляется |
 
 LIVE (разрешённые UI/audio), IDLE_ONLY (wheel, шаг новой инспекции, camera setup), SERVICE_RESTART (сеть/интерфейсы), REBOOT/HARDWARE (сервис) согласно 19.K. Operator/Observer/Developer с правами backend; HUD только отображает доступность. После Apply показать actual revision/ACK, restart required или failure; при частичном отказе rollback/reconciliation, зависимые функции блокируются пока applied state не подтверждён. Не заявлять атомарность между устройствами. JSON versioned configuration, существующая система хранения и журнал изменений, без отдельной БД. Runtime-команда не сохраняется автоматически как default. При возврате в рабочий экран требуется новая команда управления.
 
-Observer не меняет настройки. Изменение, применение и восстановление раскладки доступны только Developer по §20F. Раскладка исключена из LIVE.
+Observer не имеет доступа к Settings. Developer Authorization через заблокированный Developer Console в Navigation Drawer, не System. Изменение, применение и восстановление раскладки доступны только Developer по §20F. Раскладка исключена из LIVE.
 
 Проверки в рамках интеграции: валидные/невалидные диапазоны, права, active mission, конфликт ревизии, отказ применения и reconnect, безопасный shutdown, backup/import/restore без потери инспекций. Источники: 19.K/L, [20](20_Operator_HUD.md), [20B](20B_System_Status.md). Конкретные аппаратные настройки не утверждаются этим документом.
+
+## 20E.3. Утверждённая детализация и макеты
+
+[Settings & Developer Authorization](../Build_Development/01_Operator_HUD/Settings.ru.md) определяет права по параметрам, общие Apply/Discard, Factory Default/Active/Last Known Good и ограниченную историю. Черновики сохраняются между вкладками; заданное не равно применённому. Восстановление группы/допустимого набора без удаления архива/аккаунтов/истории. Runtime-команды не записывают default. PIN, роль, владение Lease и Logout/Shutdown по §20B/20C. Начальные настройки и аппаратные диапазоны ожидают испытаний.
+
+![Vision](../assets/20E_HUD_assets/20E_02_Vision.svg)
+
+![Motion](../assets/20E_HUD_assets/20E_03_Motion.svg)
+
+![Light Audio](../assets/20E_HUD_assets/20E_04_Light_Audio.svg)
+
+![Network](../assets/20E_HUD_assets/20E_05_Network.svg)
+
+![System](../assets/20E_HUD_assets/20E_06_System.svg)
+
+![Developer Authorization](../assets/20E_HUD_assets/20E_07_Developer_Authorization.svg)

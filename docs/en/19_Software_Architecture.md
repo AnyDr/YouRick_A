@@ -859,6 +859,10 @@ Verify during integration:
 
 Exact Registry/JSON schemas, Config Manager placement, version formats, access levels, ranges, rollback groups, secret storage and retention times OPEN. Implementation grows by SubS. Hardware and software tests have not been performed.
 
+### K.7. Settings design follow-up (D02.B.10)
+
+[HUD-07 detailed design](../Build_Development/01_Operator_HUD/Settings.md) defines logical Hardware, Calibration, Safety, Operational, Mission, Terminal, HUD and System profiles; not mandatory separate files. Shared Apply/Discard, draft retained between tabs, Applied/Draft/Pending/Restart Required/Error, owner readback and existing revision/admission rules. Factory Default, Active Configuration and Last Known Good plus bounded change history. Versioned JSON without secrets; restore group or permitted set, preserve archive/accounts/history and qualified limits. Import preview and validation before Apply; safe reconciliation on failure, never assume cross-device atomicity. Developer PIN and session, role/lease, TAKE CONTROL/RELEASE CONTROL and Logout per §20B/20C; standard §19.L shutdown unchanged (no automatic physical cutoff). External network Forget affects only selected saved network, preserve Operator AP and previous working service config for recovery. Exact contracts/ranges/retention pending D02.C.
+
 ## 19.L — Boot, Shutdown & Watchdogs
 
 ### L.1. Power lifecycle and startup

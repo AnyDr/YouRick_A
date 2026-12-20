@@ -44,4 +44,4 @@ G1: tab/menu context, cards, display roles, invalid/stale/offline/TEST data, his
 - D02.B.11 — Developer Console and HUD Editor, including developer access to detailed diagnostics.
 - Review Mission lifecycle separately before D02.C. No programming before implementation specification.
 
-[Navigation Drawer reference](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg) shows the Operator menu; Developer Console appears only after Developer Authorization. Settings is the elevation entry. Observer menu contains only permitted live views. Detailed remaining screen contents and role/navigation transitions are reserved for the above blocks.
+[Navigation Drawer reference](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg) shows the Operator menu; Developer Console is always visible with locked PIN entry; successful authorization opens Console. Observer menu contains permitted live views and authorized session functions. Detailed remaining screen contents and role/navigation transitions are reserved for the above blocks.

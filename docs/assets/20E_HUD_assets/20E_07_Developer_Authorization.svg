@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" font-family="Inter,Arial,sans-serif"><title>Navigation Drawer — Operator</title><desc>Updated static Operator navigation over Main HUD, sample role and readouts. Covered controls are inactive; a visible applicable STOP remains accessible. Developer Console is available only in the confirmed Developer role.</desc>
+<defs><radialGradient id="tunnel" cx=".49" cy=".49" r=".72"><stop stop-color="#161d1e"/><stop offset=".18" stop-color="#646c65"/><stop offset=".46" stop-color="#acaea0"/><stop offset="1" stop-color="#363e3e"/></radialGradient></defs><g id="illustrative-camera">
+<rect x="0" y="0" width="800" height="600" rx="0" fill="url(#tunnel)" fill-opacity="1"/>
+<path d="M0 0L376 288V313L0 554ZM800 0L424 288V313L800 554Z" fill="#162322" opacity=".22"/>
+<path d="M0 0L400 300L0 554" fill="none" stroke="#242f2e" stroke-width="6" opacity="0.65" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 7L400 300L0 560" fill="none" stroke="#e5e3c9" stroke-width="2" opacity="0.42" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 198L400 300L0 388" fill="none" stroke="#343d39" stroke-width="2" opacity="0.45" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M800 0L400 300L800 554" fill="none" stroke="#242f2e" stroke-width="6" opacity="0.65" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M800 7L400 300L800 560" fill="none" stroke="#e5e3c9" stroke-width="2" opacity="0.42" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M800 198L400 300L800 388" fill="none" stroke="#343d39" stroke-width="2" opacity="0.45" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 600L400 300M0 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M27 600L400 300M27 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M54 600L400 300M54 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M81 600L400 300M81 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M108 600L400 300M108 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M135 600L400 300M135 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M162 600L400 300M162 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M189 600L400 300M189 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M216 600L400 300M216 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M243 600L400 300M243 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M270 600L400 300M270 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M297 600L400 300M297 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M324 600L400 300M324 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M351 600L400 300M351 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M378 600L400 300M378 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M405 600L400 300M405 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M432 600L400 300M432 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M459 600L400 300M459 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M486 600L400 300M486 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M513 600L400 300M513 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M540 600L400 300M540 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M567 600L400 300M567 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M594 600L400 300M594 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M621 600L400 300M621 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M648 600L400 300M648 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M675 600L400 300M675 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M702 600L400 300M702 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M729 600L400 300M729 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M756 600L400 300M756 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M783 600L400 300M783 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M810 600L400 300M810 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M837 600L400 300M837 0L400 300" fill="none" stroke="#d8daca" stroke-width="1" opacity="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M365 322.225Q400 330.45 435 322.225" fill="none" stroke="#273633" stroke-width="2" opacity="0.36" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M326 346.99Q400 364.38 474 346.99" fill="none" stroke="#273633" stroke-width="2" opacity="0.36" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M252 393.98Q400 428.76 548 393.98" fill="none" stroke="#273633" stroke-width="2" opacity="0.36" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M130 471.45Q400 534.9 670 471.45" fill="none" stroke="#273633" stroke-width="2" opacity="0.36" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-40 579.4Q400 682.8 840 579.4" fill="none" stroke="#273633" stroke-width="2" opacity="0.36" stroke-linecap="round" stroke-linejoin="round"/>
+</g><g id="fixed-status-tray">
+<rect x="0" y="0" width="800" height="48" rx="0" fill="#0B121B" stroke="none" stroke-width="1"/>
+<g id="control-link">
+<rect x="8" y="0" width="76" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(30 24)" d="M-11 -4Q0 -14 11 -4M-7 0Q0 -6 7 0M-3 4Q0 1 3 4" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="30" cy="32" r="1.6" fill="#4ADE80" stroke="none" stroke-width="1.5"/>
+<text x="48" y="29" font-size="14" fill="#4ADE80" font-weight="500" text-anchor="start">92%</text>
+</g>
+<g id="control-power-DJI">
+<rect x="96" y="0" width="84" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<rect x="100" y="14" width="39" height="20" rx="4" fill="none" stroke="#4ADE80" stroke-width="1"/>
+<rect x="140" y="21" width="3" height="6" rx="1" fill="#4ADE80" stroke="none" stroke-width="1"/>
+<text x="119" y="28" font-size="12" fill="#4ADE80" font-weight="600" text-anchor="middle">91%</text>
+<text x="149" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">DJI</text>
+</g>
+<g id="control-power-A">
+<rect x="192" y="0" width="73" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<rect x="196" y="14" width="39" height="20" rx="4" fill="none" stroke="#4ADE80" stroke-width="1"/>
+<rect x="236" y="21" width="3" height="6" rx="1" fill="#4ADE80" stroke="none" stroke-width="1"/>
+<text x="215" y="28" font-size="12" fill="#4ADE80" font-weight="600" text-anchor="middle">82%</text>
+<text x="245" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">A</text>
+</g>
+<g id="control-power-B">
+<rect x="271" y="0" width="73" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<rect x="275" y="14" width="39" height="20" rx="4" fill="none" stroke="#4ADE80" stroke-width="1"/>
+<rect x="315" y="21" width="3" height="6" rx="1" fill="#4ADE80" stroke="none" stroke-width="1"/>
+<text x="294" y="28" font-size="12" fill="#4ADE80" font-weight="600" text-anchor="middle">76%</text>
+<text x="324" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">B</text>
+</g>
+<rect x="352" y="13" width="1" height="22" rx="0" fill="#475569" stroke="none" stroke-width="1"/>
+<g id="control-events">
+<rect x="365" y="0" width="76" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(385 24)" d="M0 -10L11 9H-11Z" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path transform="translate(385 24)" d="M-4 2l3 3 5 -6" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="404" y="29" font-size="14" fill="#4ADE80" font-weight="500" text-anchor="start">OK</text>
+</g>
+<g id="control-vision">
+<rect x="453" y="0" width="73" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(471 24)" d="M-9 -5h4l2 -3h6l2 3h4q2 0 2 2v8q0 2 -2 2h-18q-2 0 -2 -2v-8q0 -2 2 -2Z" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="471" cy="24" r="3.7" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="490" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">5/5</text>
+</g>
+<g id="control-storage">
+<rect x="538" y="0" width="85" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(555 24)" d="M-9 0L-6 -8H6L9 0V7H-9ZM-9 0H9M4 3.5H5" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="572" y="29" font-size="14" fill="#F5F7FA" font-weight="500" text-anchor="start">MEM</text>
+</g>
+<g id="control-sound" transform="translate(-22 0)">
+<rect x="635" y="0" width="48" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(659 24)" d="M-10 -4H-6L0 -9V9L-6 4H-10ZM4 -4Q8 0 4 4M7 -7Q14 0 7 7" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="692" y="28" font-size="11" font-weight="600" fill="#f1f5f9" text-anchor="middle">INSPECTOR</text>
+<g id="control-menu">
+<rect x="733" y="0" width="56" height="48" rx="6" fill="none" stroke="none" stroke-width="1"/>
+<path transform="translate(761 24)" d="M-10 -7H10M-10 0H10M-10 7H10" fill="none" stroke="#F5F7FA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+
+<g id="program">
+<rect x="16" y="64" width="178" height="56" rx="8" fill="#101820" fill-opacity="0.57"/>
+<rect x="21" y="69" width="67" height="46" rx="6" fill="#255999" fill-opacity="0.95"/>
+<text x="54" y="98" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="middle">MAN</text>
+<text x="124" y="98" font-size="16" fill="#94A3B8" font-weight="600" text-anchor="middle">AUTO</text>
+<path d="M158 89v-4a5 5 0 0 1 10 0v4M156 89h14v11h-14Z" fill="none" stroke="#CBD5E1" stroke-width="1.6" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="210" y="64" width="72" height="56" rx="8" fill="#101820" fill-opacity="0.57"/>
+<circle cx="226" cy="92" r="4" stroke="#4ADE80" stroke-width="1.5" fill="#4ADE80" fill-opacity="1"/>
+<text x="254" y="97" font-size="14" fill="#4ADE80" font-weight="600" text-anchor="middle">RUN</text>
+<rect x="300" y="64" width="103" height="56" rx="8" fill="#bc252f" fill-opacity="0.97"/>
+<rect x="314" y="85" width="14" height="14" rx="2" fill="#F5F7FA" fill-opacity="1"/>
+<text x="363" y="99" font-size="18" fill="#F5F7FA" font-weight="700" text-anchor="middle">STOP</text>
+<rect x="421" y="64" width="114" height="56" rx="8" fill="#FACC15" fill-opacity="0.96"/>
+<path d="M437 85v14M444 85v14" fill="none" stroke="#101820" stroke-width="4" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="489" y="99" font-size="18" fill="#101820" font-weight="700" text-anchor="middle">PAUSE</text>
+<rect x="572" y="64" width="212" height="56" rx="8" fill="#101820" fill-opacity="0.57"/>
+<text x="678" y="86" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="middle">Arkona · WTG014</text>
+<text x="678" y="107" font-size="14" fill="#CBD5E1" font-weight="500" text-anchor="middle">Blade A  /  CH4</text>
+</g>
+<g id="reticle">
+<path d="M356 300h31m26 0h31M400 256v31m0 26v31" fill="none" stroke="#101820" stroke-width="3" opacity="0.75" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M356 300h31m26 0h31M400 256v31m0 26v31" fill="none" stroke="#F5F7FA" stroke-width="1.2" opacity="0.82" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="400" cy="300" r="9" stroke="#22D3EE" stroke-width="1.5" fill="none" fill-opacity="1"/>
+</g>
+<g id="vision">
+<rect x="724" y="136" width="60" height="56" rx="8" fill="#101820" fill-opacity="0.57"/>
+<path d="M747 165q-9 -15 7 -17q16 2 7 17l-2 4h-10ZM750 174h8M752 178h4" fill="none" stroke="#F5F7FA" stroke-width="2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="653" y="208" width="131" height="56" rx="8" fill="#101820" fill-opacity="0.57"/>
+<circle cx="679" cy="234" r="8" stroke="#22D3EE" stroke-width="1.5" fill="none" fill-opacity="1"/>
+<path d="M685 240l7 7M675 234h8M679 230v8" fill="none" stroke="#22D3EE" stroke-width="2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="735" y="242" font-size="16" fill="#F5F7FA" font-weight="600" text-anchor="middle">INSPECT</text>
+</g>
+<g id="motion" transform="translate(116 420)">
+<g transform="translate(0 0)">
+<circle r="13" fill="#ffffff" fill-opacity=".32" stroke="#ffffff" stroke-width="1.25" stroke-opacity=".78"/>
+<g transform="rotate(0)">
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(90)">
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(180)">
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(270)">
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -18V-36M-5 -30L0 -36L5 -30" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<g id="ptz" transform="translate(684 420)">
+<g transform="translate(0 0)">
+<circle r="26" fill="#ffffff" fill-opacity=".32" stroke="#ffffff" stroke-width="1.25" stroke-opacity=".78"/>
+<g transform="rotate(0)">
+<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(90)">
+<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(180)">
+<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(270)">
+<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#0C1820" stroke-width="3" opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 -31V-49M-5 -43L0 -49L5 -43" fill="none" stroke="#fff" stroke-width="1.45" opacity="0.88" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<g id="ptz-actions">
+<rect x="642" y="280" width="76" height="48" rx="8" fill="#101820" fill-opacity="0.33"/>
+<text x="680" y="309" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">HOME</text>
+</g><g id="slide" opacity=".92">
+<rect x="584" y="534" width="200" height="50" rx="24" fill="#101820" fill-opacity="0.25"/>
+<path d="M602 559H646M722 559H766" fill="none" stroke="#F5F7FA" stroke-width="1.4" opacity="0.74" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M609 553l-7 6 7 6M759 553l7 6 -7 6" fill="none" stroke="#F5F7FA" stroke-width="1.6" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="650" y="537" width="68" height="44" rx="22" fill="#101820" fill-opacity="0.48"/>
+<text x="684" y="564" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">SLIDE</text>
+</g><g id="readings" opacity=".91">
+<rect x="232" y="512" width="336" height="72" rx="8" fill="#101820" fill-opacity="0.32"/>
+<path d="M365 524v48M466 524v48" fill="none" stroke="#F5F7FA" stroke-width="1" opacity="0.4" stroke-linecap="round" stroke-linejoin="round"/>
+<g stroke="#0a1422" stroke-opacity=".55" stroke-width="1.4" paint-order="stroke fill">
+<text x="298" y="533" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="middle">BLADE STATION</text>
+<text x="298" y="556" font-size="20" fill="#F5F7FA" font-weight="600" text-anchor="middle">31.45 m</text>
+<text x="298" y="575" font-size="12" fill="#bbddff" font-weight="600" text-anchor="middle">Start  20.00 m</text>
+<text x="415" y="537" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="middle">MAX SPEED</text>
+<text x="415" y="562" font-size="20" fill="#a8d7ff" font-weight="600" text-anchor="middle">0.50</text>
+<text x="415" y="577" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="middle">m/s</text>
+<text x="517" y="537" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="middle">ACTUAL</text>
+<text x="517" y="562" font-size="20" fill="#F5F7FA" font-weight="600" text-anchor="middle">0.00</text>
+<text x="517" y="577" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="middle">m/s</text>
+</g></g><g id="navigation-drawer"><rect x="535" y="34" width="264" height="564" rx="9" fill="#101820" stroke="#66788e"/><text x="550" y="58" font-size="17" font-weight="600" fill="#f1f5f9" text-anchor="start">INSPECTOR</text><text x="550" y="75" font-size="11" font-weight="400" fill="#94a3b8" text-anchor="start">Control owner</text><rect x="746" y="43" width="42" height="37" rx="6" fill="#233546" stroke="#475569"/><text x="767" y="65.5" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">×</text><rect x="548" y="86" width="238" height="41" rx="6" fill="#203a50" stroke="#38bdf8"/><text x="572" y="113" font-size="18" font-weight="400" fill="#94a3b8" text-anchor="middle">▣</text><text x="600" y="113" font-size="14" font-weight="600" fill="#f1f5f9" text-anchor="start">Main HUD</text><rect x="548" y="132" width="238" height="41" rx="6" fill="#1c2936" stroke="#475569"/><text x="572" y="159" font-size="18" font-weight="400" fill="#94a3b8" text-anchor="middle">☼</text><text x="600" y="159" font-size="14" font-weight="600" fill="#f1f5f9" text-anchor="start">Lighting Control</text><rect x="548" y="178" width="238" height="41" rx="6" fill="#1c2936" stroke="#475569"/><text x="572" y="205" font-size="18" font-weight="400" fill="#94a3b8" text-anchor="middle">⊕</text><text x="600" y="205" font-size="14" font-weight="600" fill="#f1f5f9" text-anchor="start">Inspection Setup</text><rect x="548" y="224" width="238" height="41" rx="6" fill="#1c2936" stroke="#475569"/><text x="572" y="251" font-size="18" font-weight="400" fill="#94a3b8" text-anchor="middle">▥</text><text x="600" y="251" font-size="14" font-weight="600" fill="#f1f5f9" text-anchor="start">System Status</text><rect x="548" y="270" width="238" height="41" rx="6" fill="#1c2936" stroke="#475569"/><text x="572" y="297" font-size="18" font-weight="400" fill="#94a3b8" text-anchor="middle">▤</text><text x="600" y="297" font-size="14" font-weight="600" fill="#f1f5f9" text-anchor="start">Inspection Archive</text><rect x="548" y="316" width="238" height="41" rx="6" fill="#1c2936" stroke="#475569"/><text x="572" y="343" font-size="18" font-weight="400" fill="#94a3b8" text-anchor="middle">⚙</text><text x="600" y="343" font-size="14" font-weight="600" fill="#f1f5f9" text-anchor="start">Settings</text><rect x="548" y="362" width="238" height="41" rx="6" fill="#1c2936" stroke="#475569"/><text x="572" y="389" font-size="18" font-weight="400" fill="#94a3b8" text-anchor="middle">?</text><text x="600" y="389" font-size="14" font-weight="600" fill="#f1f5f9" text-anchor="start">Help</text><rect x="548" y="408" width="238" height="41" rx="6" fill="#1c2936" stroke="#475569"/><path d="M566 425v-4a6 6 0 0 1 12 0v4M563 425h18v13h-18Z" stroke="#94a3b8" stroke-width="1.5" fill="none"/><text x="600" y="435" font-size="14" font-weight="600" fill="#94a3b8" text-anchor="start">Developer Console</text><rect x="548" y="454" width="238" height="41" rx="6" fill="#1c2936" stroke="#475569"/><text x="572" y="481" font-size="18" font-weight="400" fill="#94a3b8" text-anchor="middle">↪</text><text x="600" y="481" font-size="14" font-weight="600" fill="#f1f5f9" text-anchor="start">Logout</text><rect x="548" y="500" width="238" height="41" rx="6" fill="#1c2936" stroke="#475569"/><text x="572" y="527" font-size="18" font-weight="400" fill="#f87171" text-anchor="middle">⏻</text><text x="600" y="527" font-size="14" font-weight="600" fill="#ffb1b1" text-anchor="start">Shutdown Robot</text><text x="551" y="567" font-size="12" font-weight="400" fill="#4ade80" text-anchor="start">Connected</text><text x="551" y="584" font-size="12" font-weight="400" fill="#94a3b8" text-anchor="start">YORIK-A · 001</text></g><rect x="0" y="126" width="800" height="474" rx="0" fill="#000" stroke="none" opacity=".64"/><g transform="translate(0 40)"><rect x="215" y="92" width="370" height="416" rx="12" fill="#141c26" stroke="#475569"/><text x="400" y="130" font-size="20" font-weight="600" fill="#f1f5f9" text-anchor="middle">Developer Authorization</text><text x="400" y="154" font-size="13" font-weight="400" fill="#94a3b8" text-anchor="middle">Enter six-digit PIN</text><rect x="248" y="174" width="44" height="43" rx="5" fill="#101a23" stroke="#475569"/><text x="270" y="201" font-size="18" font-weight="400" fill="#f1f5f9" text-anchor="middle">●</text><rect x="300" y="174" width="44" height="43" rx="5" fill="#101a23" stroke="#475569"/><text x="322" y="201" font-size="18" font-weight="400" fill="#f1f5f9" text-anchor="middle">●</text><rect x="352" y="174" width="44" height="43" rx="5" fill="#101a23" stroke="#38bdf8"/><text x="374" y="201" font-size="18" font-weight="400" fill="#f1f5f9" text-anchor="middle"></text><rect x="404" y="174" width="44" height="43" rx="5" fill="#101a23" stroke="#475569"/><text x="426" y="201" font-size="18" font-weight="400" fill="#f1f5f9" text-anchor="middle"></text><rect x="456" y="174" width="44" height="43" rx="5" fill="#101a23" stroke="#475569"/><text x="478" y="201" font-size="18" font-weight="400" fill="#f1f5f9" text-anchor="middle"></text><rect x="508" y="174" width="44" height="43" rx="5" fill="#101a23" stroke="#475569"/><text x="530" y="201" font-size="18" font-weight="400" fill="#f1f5f9" text-anchor="middle"></text><rect x="248" y="233" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="296" y="259" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">1</text><rect x="352" y="233" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="400" y="259" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">2</text><rect x="456" y="233" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="504" y="259" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">3</text><rect x="248" y="284" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="296" y="310" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">4</text><rect x="352" y="284" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="400" y="310" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">5</text><rect x="456" y="284" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="504" y="310" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">6</text><rect x="248" y="335" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="296" y="361" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">7</text><rect x="352" y="335" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="400" y="361" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">8</text><rect x="456" y="335" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="504" y="361" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">9</text><rect x="248" y="386" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="296" y="412" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">Cancel</text><rect x="352" y="386" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="400" y="412" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">0</text><rect x="456" y="386" width="96" height="44" rx="6" fill="#233546" stroke="#475569"/><text x="504" y="412" font-size="12" font-weight="600" fill="#f1f5f9" text-anchor="middle">⌫</text><rect x="248" y="447" width="304" height="42" rx="6" fill="#17212b" stroke="#475569"/><text x="400" y="472" font-size="12" font-weight="600" fill="#94a3b8" text-anchor="middle">Unlock</text></g></svg>

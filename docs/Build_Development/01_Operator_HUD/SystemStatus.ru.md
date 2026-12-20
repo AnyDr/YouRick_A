@@ -44,4 +44,4 @@ G1: вкладки/меню, карточки, UI ролей, invalid/stale/offl
 - D02.B.11 — Developer Console и HUD Editor, включая доступ к подробной диагностике.
 - Отдельный обзор Mission lifecycle до D02.C. Не программировать до технической спецификации.
 
-[Navigation Drawer](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg) показывает меню Operator. Developer Console виден только после Developer Authorization; повышение прав через Settings. Меню Observer содержит только допустимые живые представления. Детальная структура оставшихся экранов и переходов ролей — в указанных блоках.
+[Navigation Drawer](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg) показывает меню Operator. Developer Console всегда видим, заблокированный вход открывает PIN; успех открывает Console. Меню Observer содержит допустимые живые представления и разрешённые функции сессии. Детальная структура оставшихся экранов и переходов ролей — в указанных блоках.

@@ -859,6 +859,10 @@ Factory defaults — поставляемый версионируемый basel
 
 Точные схемы Registry/JSON, размещение Config Manager, форматы версий, уровни доступа, диапазоны, группы rollback, хранилище секретов и сроки retention OPEN. Реализация нарастает по SubS. Аппаратные и программные испытания не проводились.
 
+### K.7. Дополнение Settings (D02.B.10)
+
+[Детальное проектирование HUD-07](../Build_Development/01_Operator_HUD/Settings.ru.md) определяет логические Hardware, Calibration, Safety, Operational, Mission, Terminal, HUD и System profiles, не обязательно отдельные файлы. Общие Apply/Discard, черновик между вкладками, Applied/Draft/Pending/Restart Required/Error, readback владельца и действующие проверки ревизий/допуска. Factory Default, Active Configuration, Last Known Good и ограниченная история. Версионированный JSON без секретов; восстановление группы/допустимого набора с сохранением архива/аккаунтов/истории и квалифицированных пределов. Import preview и проверка до Apply, безопасное согласование при отказе, без обещания межустройственной атомарности. PIN/сессия Developer, роль/Lease, TAKE CONTROL/RELEASE CONTROL и Logout по §20B/20C; штатный shutdown §19.L без изменений (без автоматического обесточивания). Forget внешней сети касается только выбранной сохранённой сети; сохранять Operator AP и предыдущую рабочую конфигурацию для Recovery. Контракты/диапазоны/retention в D02.C.
+
 ## 19.L — Boot, Shutdown & Watchdogs
 
 ### L.1. Power lifecycle and startup

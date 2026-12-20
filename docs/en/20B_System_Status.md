@@ -15,15 +15,17 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 
 | Element | Action / change |
 |---|---|
-| Access level | Show the current confirmed role in the Navigation Drawer (Operator, Observer or Developer). Update on role changes. Developer privileges alone do not imply a Control Lease. |
+| Access level | Show the confirmed OBSERVER / INSPECTOR / DEVELOPER immediately left of the menu button wherever present (Inspector is the UI label for Operator). Update on role changes. Developer privileges alone do not imply a Control Lease. |
 | Menu (three bars at right of Status Tray) | Opens a translucent right-hand drawer approximately one-third of the screen width; icon changes to × when open |
 | Main HUD | Return to FPV |
 | Lighting Control | HUD-09, full-screen inspection and search lighting per §20.C.8 |
 | Inspection Setup | Register/select object |
 | System Status | Diagnostics, Overview by default |
 | Inspection Archive | Archive and export |
-| Settings | Settings and Developer Authorization entry |
-| Developer Console | Visible only after Developer Authorization via Settings; HUD Editor retains confirmed standstill in IDLE or PAUSE |
+| Settings | Settings |
+| Developer Console | Always visible, locked before authorization; tap opens PIN popup, successful entry opens Console. HUD Editor retains confirmed standstill in IDLE or PAUSE |
+| Logout | Ends session, owner releases control safely; return HUD-00 |
+| Shutdown Robot | Inspector/Developer holding Control Lease; hold and confirm normal §19.L shutdown, manual battery removal after confirmed safe halt |
 | Help | Simple local operator instructions; no separate application |
 | Back | Previous page/context; close top overlay before navigating |
 | Home | Directly to Main HUD |
@@ -198,3 +200,5 @@ Newest first; SYS opens Active Only without overwriting ordinary filters. Group 
 Common reusable components: DeviceCard, ParameterTable, StatusIndicator, BatteryWidget, ProgressBar, TimeSeriesChart, EventList, DeviceSchematic, DataExplorer. Data Registry supports standard row generation and availability filtering. History uses existing Logger/Storage with bounded retention; no separate HUD database. Update rates are chosen according to physical signal and load; do not overload control. Lists are target interface specifications; unsupported capabilities do not require purchasing a sensor solely to populate a field. Hardware constraints, DJI/Makita/STS3032-C036/UVC protocol availability, rail sensors, exact thresholds, rates and history depth are qualified in the respective chapters during integration. Do not introduce new safety predicates on the browser side.
 
 Related documents: [20 — Operator HUD](20_Operator_HUD.md), [20A — Inspection Setup](20A_Inspection_Setup.md), chapters 14–19. Stop/recovery mechanisms, profile identification and API scheme are defined by the respective subsystem owners; mockups are not a functional HUD.
+
+Navigation follow-up: Developer Console, Logout and Shutdown Robot occupy the bottom of the drawer. No role badge/menu added to clean views without a Status Tray/menu. Role and lease independent; the old Inspector receives CONTROL OVERRIDDEN after confirmed takeover, with persistent control status and live viewing. See [settings design](../Build_Development/01_Operator_HUD/Settings.md) and §20C.
