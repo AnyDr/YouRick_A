@@ -1,0 +1,35 @@
+# YORIK-A — looking inside a wind turbine blade
+
+## 7–8 December 2026 · Start with the inspection
+
+The operator needs to find a defect again after the crawler has moved. That made storage, camera coverage and position part of the same problem. We started with the RoboMaster chassis and Raspberry Pi 5, then worked through storage, communications, cameras, pan and tilt, lighting, LiDAR and power (2170cd6 through e369d0b).
+
+## 17–19 December · Get a working computer first
+
+The owner checked that the Pi was running from the NVMe drive and that remote development over SSH worked with the desktop disabled. The fan reported zero RPM at 46.1 °C. That single reading gave us a baseline for comparison under load. It did not establish a cooling fault.
+
+### DEC-001 — Let the operator screen come first
+
+Waiting for all cameras and motors would have delayed basic usability work. We agreed to use known test values for recognised signals whose hardware was still missing. A small generator could exercise warnings and graphs. Test values must remain distinguishable from observations on the crawler.
+
+### DEC-002 — Keep a useful record without repeating everything
+
+We chose a one-second baseline for periodic screen updates. A photograph, a change of alarm state and the end of a servo movement each have their own useful moment to record. Logging them when they happen lets us reconstruct the inspection without writing a full snapshot every second.
+
+### DEC-003 — Give a pause a precise meaning
+
+A pause during a photo sequence could otherwise leave an incomplete station. For the agreed program case we finish the current series, including CAM04, save it and pause before moving on (55c1c8d). That is an operating rule for a normal pause. Emergency stopping remains separate.
+
+## 20 December · Where did the operator see the defect?
+
+### DEC-004 — Remember the inspection context
+
+The operator may notice a defect before the crawler stops. We kept the requested position and actual stop position separate. The detailed inspection also needs a way back to the previous camera, lighting and motion settings (7676494).
+
+### OPT-001 — Keep turning separate from driving
+
+We moved the joystick centre to the first point of contact and gave Drive and Turn independent dead zones (03aafc0, 8270fc2). These are design decisions. We still need to see how they feel with bare fingers and thin touchscreen gloves. The [HUD development record](Build_Development/01_Operator_HUD/Developing.md) tracks that work.
+
+---
+
+The initial review on 20 December 2026 covers the evidence available so far. Earlier costs and hours remain incomplete.
