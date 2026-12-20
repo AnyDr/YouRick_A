@@ -47,7 +47,7 @@ The servo operating rail is 5 V AUX. No additional 6 V rail is provided.
 | Neutral position | 0° | 0° |
 | Preliminary Servo ID | 1 | 2 |
 
-The neutral camera position corresponds to the robot's direction of travel. Positive angle direction and the mapping to encoder counts are determined during calibration. HOME: PAN 0°, TILT 0°, optical magnification 1×.
+The neutral camera position corresponds to the forward chassis axis, regardless of driving direction. Positive angle direction and the mapping to encoder counts are determined during calibration. HOME: PAN 0°, TILT 0°, optical magnification 1×.
 
 ```mermaid
 flowchart TD
@@ -60,7 +60,7 @@ flowchart TD
 
 The custom mechanical assembly is designed in Fusion 360. Bearing supports for both axes, balancing of the camera and lighting assembly about the Tilt axis, minimization of radial and axial loads on servo shafts, lens protection, adjustable mounts and independent component replacement are provided.
 
-Software angle limits and mechanical protection prevent travel beyond the safe range. The USB cable and lighting wiring must move freely throughout the range of both axes without obstructing the view or creating substantial resistance to rotation. Check for interference with LiDAR, the inspection arc and the enclosure.
+Calibrated software angle limits inside the mechanical range and mechanical protection prevent travel beyond the safe range. Soft Limits reduce permitted angular rate near the software boundary; verify stopping reserve on the bench. The USB cable and lighting wiring must move freely throughout the range of both axes without obstructing the view or creating substantial resistance to rotation. Check for interference with LiDAR, the inspection arc and the enclosure.
 
 ### Load calculation
 
@@ -137,7 +137,7 @@ flowchart TD
 
 Speed reduction starts with the zoom-in command, without waiting for zooming to finish. Feedback on the actual optical position is preferred; in its absence, reliable command tracking and calibration are required. If zoom position is unknown, maximum speed must not be restored unconditionally. Transition smoothness, minimum stable servo speed, maximum speed and acceleration are determined by testing. The approximate inverse proportional relationship is not a final calibration characteristic.
 
-After power-on, Pi 5 first reads the actual positions and checks servo readiness. Unconditional movement to HOME at startup is not performed.
+After power-on, Pi 5 first reads the actual positions and checks servo readiness. Unconditional movement to HOME at startup is not performed. Approved [HUD PTZ design](../Build_Development/01_Operator_HUD/MainHUD.md#05--course-ptz-control--approved-77) uses independent rate commands mapped by Pi 5 to position targets, zero on release, and configurable, interruptible HOME return with verified actual position and zoom. Do not treat command acceptance as physical movement or stop. On recovery, require fresh feedback and explicit input.
 
 ## 6. Power supply
 

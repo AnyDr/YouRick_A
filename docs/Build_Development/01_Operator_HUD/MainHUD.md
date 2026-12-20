@@ -77,7 +77,7 @@ Bare video ignores taps, double taps, swipes, pinches and long presses. An outsi
 
 Crosshair ON by default. Align with the calibrated optical axis of the displayed frame. Use thin translucent white arms with a subtle contrast edge and a cyan ring with an open centre. No animation. Developer Mode controls appearance and visibility.
 
-PTZ Orientation AUTO. Show measured deviations beside HOME, with direction arrows and degrees for each displaced axis. Hide angles at confirmed HOME. Show PTZ ? when feedback is missing or stale. Use calibrated encoder feedback only. The touch sketch illustrates an existing offset, independent of the current gesture.
+PTZ orientation indication is automatic in MAN and AUTO. Show measured deviations beside HOME, with direction arrows and degrees for each displaced axis, per approved §05. Hide angles at confirmed HOME. Show PTZ ? when feedback is missing or stale. Use calibrated encoder feedback only. The touch sketch illustrates an existing offset, independent of the current gesture.
 
 Review vehicle clearance guides during Navigation/LiDAR design. A separate motion direction indicator is excluded from HUD-02.
 
@@ -192,6 +192,42 @@ In MAN retain Fresh Gesture after each successful automatic panorama series. Inv
 | Inhibited | Protection status border; no prohibited command |
 
 The grip represents finger displacement, not measured motion or filtered command. Numeric command diagnostics are available only in Developer Mode. Briefly illuminate the perimeter on saturation; no sound or vibration. Use white for available, yellow for constrained, red for protection and grey for unavailable; use existing YAS notices for reasons. After a successful MAN panorama and confirmed renewed admission, show a brief cyan perimeter glow to indicate that a fresh gesture is available. The glow does not start motion or restore an old gesture. Check states, limit feedback, availability and contrast in G2/G3; no additional notification mechanism.
+
+## 05 · Course PTZ Control — approved (7/7)
+
+### 1 · Pan & Tilt Control
+
+Use Rate Control with independent Pan (horizontal) and Tilt (vertical) axes, relative to the chassis: right/left and up/down move the camera accordingly, regardless of reverse driving or chassis inclination. Allow diagonal input without additional combined-rate normalization. Reuse the approved Motion Joystick acquisition, neutral, release and cancellation behavior. Pi 5 converts rate commands to bounded position targets for the position-mode servos; release immediately zeros the requested rates and requests a safe stop/hold at the achieved position. Actual stopping and holding require feedback and bench verification. Releasing never invokes HOME.
+
+The current mechanical baseline in [§07](../../en/07_Pan_Tilt.md) is Pan −90°…+90°, Tilt 0°…+90°; these are preliminary, not calibrated limits. Read effective limits from the robot profile rather than hardcoding them in HUD. Review the owner's desired approximately 220° total Pan travel during mechanical design, not as an approved range.
+
+### 2 · Sensitivity and Precision Mode
+
+Reuse the same input processing module, with independently configurable PTZ profiles for Pan and Tilt in Developer Settings. Initial candidates: 10% dead zone on each axis (±4 px for illustrative 40 px throw), Expo 60% each, adjustable 0–100% in 5 percentage-point steps. Preserve signed continuous remapping from the dead zone to full-scale input. Configure Pan Max Rate and Tilt Max Rate separately; final dimensions, response and actual limits require calibration.
+
+Pi 5 automatically scales the rate limit with optical zoom per §07: initial factor 1/Z (1×: 100%, 2×: 50%, 3×: 33%, 5×: 20%, 10×: 10%). Begin reducing on zoom-in request; use reliable actual magnification or validated tracking, a conservative speed if unknown, and no UI temporal smoothing. No Precision Mode button. Reuse this behavior for HUD-03; ordinary course view is 1×.
+
+### 3 · Angular & Speed Limits
+
+Apply mechanical, calibrated software and active operational limits on Pi 5. Soft Limits progressively lower the permitted rate near the software boundary; derive the slowdown zone and reserve from measured stopping behavior, delay and mechanics. Enforce the most restrictive applicable rate; execution owns acceleration and braking. Stop only the prohibited direction of the affected axis. Reverse and the independent axis remain available if permitted, without requiring a new gesture. Briefly flash the corresponding ring sector red at the limit and on renewed outward demand; a directional arrow is an acceptable alternative after visual review. This is local directional feedback, not a new global alarm. Use existing YAS and protection indications for genuine faults.
+
+### 4 · HOME Logic
+
+HOME explicitly requests calibrated chassis-forward Pan 0°, Tilt 0° and optical zoom 1× via SCH/Device Service. Hold with animated progress, dispatch once and no modal confirmation. If already confirmed at HOME, no movement. Use separate configurable Home Return Speed within all active limits; axes may return concurrently, without forced synchronization of arrival. A fresh eligible PTZ touch cancels the return, zeros the old command and acquires at neutral. Do not change chassis, lighting, mode or Mission. Cancel on loss of authority/link or protection; no automatic continuation after recovery. Confirm completion from valid actual angle and zoom feedback, with calibrated tolerances; never infer HOME from dispatch. White idle, pulsing while returning, brief green success, red frame and existing notification on failure, PTZ ? for unknown position.
+
+### 5 · PTZ Position Indication
+
+Display only measured calibrated angles beside HOME in MAN and AUTO, using direction arrows and whole degrees (e.g. left 35°, up 45°); display only displaced axes. Hide angles at confirmed HOME. Show PTZ ? for unknown/stale data, retaining the valid axis indication when only one axis is unavailable. Developer diagnostics may display 0.1° resolution where supported; this is not physical accuracy. Baseline 1 Hz with HOME-state, validity and fault changes by event; adjust based on terminal tests. Translucent white text, no permanent shaded panel or additional scales.
+
+### 6 · Concurrent Motion and PTZ
+
+Retain independent permitted Motion Joystick, Slide, PTZ and nonmodal Lighting gestures; MAN and AUTO may adjust PTZ within permissions. Do not derive a chassis speed restriction from PTZ angle alone, and do not alter operator Max Speed. Retain the separate lower Detailed Inspection limit, wheel/profile limits, SSM, motion ownership, video-loss policy and other independent protective restrictions. No angle-based speed scaling, automatic chassis lock or new speed widget.
+
+### 7 · Fault Handling & Recovery
+
+Loss of reliable feedback or a fault inhibits the affected axis and cancels its commands; retain the other axis only if independently confirmed operational and safe. A common bus/power fault inhibits both. Cancel HOME on an affected fault. Blockage stops further movement attempts; overload/temperature follow SSM. Show unavailable controls grey, protection red, PTZ ? for unknown angles and details in System Status via existing YAS; no new reset or reconnect widget. PTZ failure alone does not block chassis motion; obey existing video-loss and independent protection rules and do not proceed without sufficient observation. On recovery read fresh actual positions, verify readiness and require a new explicit gesture/request. Never restore prior commands or automatically move HOME. Physical behavior on UART loss, stop/hold and torque disable is unverified; do not assume power/torque off is safe.
+
+Grouped G2/G3: check independent signed rate input, dead zones, Expo, zoom factor/unknown zoom, direction-limit feedback, HOME hold/cancellation/confirmation, valid/stale angle indication, simultaneous gestures, unchanged Max Speed, fault/recovery without replay and contrast/latency. Protected hardware checks: measured limits and braking reserve, loaded stability at 5 V, backlash, HOME repeatability, zoom-dependent fine positioning, blockage, UART loss, safe holding and recovery; retain evidence in existing grouped tests. No implementation or physical PASS yet.
 
 ## 07 · Tuning and verification pending
 
