@@ -165,7 +165,7 @@ Mark VIDEO FROZEN / VIDEO LOST explicitly. Show the invalid last frame dimmed in
 | Element | Geometry | Control |
 |---|---|---|
 | Turn | Left Motion Joystick, horizontal axis | Yaw |
-| Slide | Independent horizontal slider at bottom right | Lateral motion (Mecanum) |
+| Slide | Bottom-right horizontal slider. Touch the central grip to establish neutral. Ignore vertical displacement. | Chassis-relative lateral motion for Mecanum, independent of reverse and PTZ. Per-profile speed fraction per §21. |
 | Drive | Vertical axis of the same Motion Joystick | Forward and reverse |
 
 Each control is proportional, normalized range −100…+100%, neutral at center. An inactive element is compact. On direct touch, the slider expands, increasing effective finger travel and decreasing sensitivity per unit of travel. A nonlinear response near center is allowed after practical tuning; full travel retains the full requested range. Touch, animation, expansion and geometry changes must not cause command jumps or unintended motion: start at neutral, reference the gesture origin, do not interpret an accidental edge touch as full travel. Use browser pointer capture if necessary; verify support and touch behavior on target terminals.

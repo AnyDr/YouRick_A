@@ -151,6 +151,14 @@ Use Automotive Steering. With forward Drive, right Turn steers the nose right. W
 
 Open for tuning and verification: define the transition through neutral with Turn held, including reverse to pivot, to avoid unintended yaw reversal. Check both steering directions in G2 before physical testing.
 
+### 5 · Slide — approved
+
+Show the bottom-right horizontal slider for DJI Mecanum and goBILDA GripForce Mecanum only. Hide it for Gecko and All-Terrain. SCH and the executor independently prohibit lateral motion with incompatible profiles.
+
+Developer tuning defaults at 800 × 600: 200 × 50 px track, central 68 × 50 px acquisition area, ±40 px travel, ±5 px dead zone and 50% Expo. The first central contact sets zero. Edge arrows do not activate Slide. Ignore vertical drift. Expand and brighten the translucent slider, highlight direction and track horizontal displacement within the travel limit. Release zeros Slide immediately while the grip returns to centre. No extra lateral speed readout.
+
+Left and right follow the chassis regardless of reversing or PTZ orientation. Allow simultaneous Drive, Turn and Slide. Configure the lateral speed fraction independently per compatible wheel profile in Developer Settings, initially 50% of Max Speed. Apply the vector limit in §21. Verify both signs, combined movement, independent release and incompatible profiles in grouped checks.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.

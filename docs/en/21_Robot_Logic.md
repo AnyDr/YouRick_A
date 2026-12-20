@@ -88,6 +88,7 @@ Before START, confirm the installed Wheel Profile, origin at the entrance, longi
 |---|---|
 | Drive / Turn / Slide | −100 to +100%, neutral on touch. Releasing Motion Joystick zeros Drive and Turn together. Releasing Slide zeros Slide only. |
 | Speed | Longitudinal target v_x_target = u × V_max, where u is from −1 to +1; limits in m/s, angular velocity, acceleration and combined vector apply |
+| Slide and combined translation | Scale Slide by a fraction of Max Speed per Mecanum profile (initially 50%). If the magnitude of the requested Drive and Slide velocity vector exceeds Max Speed, scale both components equally to preserve direction. Motion Control applies wheel, acceleration and yaw constraints and all SSM limits. |
 | Wheel Profile | DJI Mecanum, goBILDA GripForce Mecanum, Gecko, All-Terrain; separate calibration for each set |
 | Kinematics | Mecanum: vx, vy, omega; Skid Steering: vx, omega, vy prohibited in SCH and executor |
 | Actual Speed | Valid estimate of actual speed, not setpoint; otherwise N/A/STALE |

@@ -41,3 +41,7 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 ### DEC-006 — Use familiar steering in reverse
 
 20 December 2026 · The operator preferred automotive steering to direct yaw. In reverse, steering right moves the rear to the right. We also retained pivot turns, so the transition with Turn held needs a separate check. Radial normalization follows the axis dead zones to keep small lateral thumb drift from reducing full Drive. See the [HUD-02 design](Build_Development/01_Operator_HUD/MainHUD.md).
+
+### DEC-007 — Scale lateral speed with Max Speed
+
+20 December 2026 · Slide is mainly for positioning, with limited side visibility from the course camera. We chose a separate fraction for each Mecanum profile so the operator can lower both speed limits with one control. The initial 50% needs physical verification. Check the change in longitudinal speed when Slide is released during combined motion. See [HUD-02](Build_Development/01_Operator_HUD/MainHUD.md).
