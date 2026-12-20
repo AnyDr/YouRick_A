@@ -1,0 +1,63 @@
+# YORIK-A — looking inside a wind turbine blade
+
+## 7–8 December 2026 · Start with the inspection
+
+The operator needs to find a defect again after the crawler has moved. That made storage, camera coverage and position part of the same problem. We started with the RoboMaster chassis and Raspberry Pi 5, then worked through storage, communications, cameras, pan and tilt, lighting, LiDAR and power (2170cd6 through e369d0b).
+
+## 17–19 December · Get a working computer first
+
+The owner checked that the Pi was running from the NVMe drive and that remote development over SSH worked with the desktop disabled. The fan reported zero RPM at 46.1 °C. That single reading gave us a baseline for comparison under load. It did not establish a cooling fault.
+
+### DEC-001 — Let the operator screen come first
+
+Waiting for all cameras and motors would have delayed basic usability work. We agreed to use known test values for recognised signals whose hardware was still missing. A small generator could exercise warnings and graphs. Test values must remain distinguishable from observations on the crawler.
+
+### DEC-002 — Keep a useful record without repeating everything
+
+We chose a one-second baseline for periodic screen updates. A photograph, a change of alarm state and the end of a servo movement each have their own useful moment to record. Logging them when they happen lets us reconstruct the inspection without writing a full snapshot every second.
+
+### DEC-003 — Give a pause a precise meaning
+
+A pause during a photo sequence could otherwise leave an incomplete station. For the agreed program case we finish the current series, including CAM04, save it and pause before moving on (55c1c8d). That is an operating rule for a normal pause. Emergency stopping remains separate.
+
+## 20 December · Where did the operator see the defect?
+
+### DEC-004 — Remember the inspection context
+
+The operator may notice a defect before the crawler stops. We kept the requested position and actual stop position separate. The detailed inspection also needs a way back to the previous camera, lighting and motion settings (7676494).
+
+### OPT-001 — Keep turning separate from driving
+
+We moved the joystick centre to the first point of contact and gave Drive and Turn independent dead zones (03aafc0, 8270fc2). These are design decisions. We still need to see how they feel with bare fingers and thin touchscreen gloves. The [HUD development record](Build_Development/01_Operator_HUD/Developing.md) tracks that work.
+
+---
+
+The initial review on 20 December 2026 covers the evidence available so far. Earlier costs and hours remain incomplete.
+
+### DEC-005 — Tune fine control without delaying input
+
+20 December 2026 · A linear response leaves little thumb travel for small corrections. We chose a tunable blend of linear and cubic response for each axis. This keeps full throw available and leaves acceleration and braking to Motion Control. The [initial settings](Build_Development/01_Operator_HUD/MainHUD.md) still need tablet and chassis checks.
+
+### DEC-006 — Use familiar steering in reverse
+
+20 December 2026 · The operator preferred automotive steering to direct yaw. In reverse, steering right moves the rear to the right. We also retained pivot turns, so the transition with Turn held needs a separate check. Radial normalization follows the axis dead zones to keep small lateral thumb drift from reducing full Drive. See the [HUD-02 design](Build_Development/01_Operator_HUD/MainHUD.md).
+
+### DEC-007 — Scale lateral speed with Max Speed
+
+20 December 2026 · Slide is mainly for positioning, with limited side visibility from the course camera. We chose a separate fraction for each Mecanum profile so the operator can lower both speed limits with one control. The initial 50% needs physical verification. Check the change in longitudinal speed when Slide is released during combined motion. See [HUD-02](Build_Development/01_Operator_HUD/MainHUD.md).
+
+### DEC-008 — Keep touch ownership independent
+
+20 December 2026 · Slide and PTZ share the right side of the screen. A thumb crossing from one to the other must never take over a new control. We kept each gesture with its original contact and allowed lighting adjustments while driving. The [HUD-02 design](Build_Development/01_Operator_HUD/MainHUD.md) targets five contacts. Verify that system gestures do not compromise access to STOP, particularly when three controls are occupied.
+
+### DEC-009 — Require fresh input after an interrupted gesture
+
+20 December 2026 · Repeated panorama stops during MAN inspections may make fresh touches tiring, but we kept the explicit new gesture after each series. On camera loss, cancel current chassis input once and still allow an authorized new gesture for direct-sight recovery. The watchdog and protective response remain independent of UI animation. The [HUD design](Build_Development/01_Operator_HUD/MainHUD.md) records initial timings and grouped checks; physical stopping performance is still unverified.
+
+### DEC-010 — Show input without pretending it is movement
+
+20 December 2026 · Approved the final Motion Controls design block (8/8): grip tracks finger displacement, status borders reuse existing colors, and saturation and renewed admission use brief perimeter feedback. The cyan indication never restarts motion. Tablet and protected bench checks remain pending.
+
+### OPT-002 — Separate research, build notes and resource tracking
+
+20 December 2026 · Consolidated documentation under `docs/`, retained the bilingual baseline and moved the two dated research candidates into thematic Design Development notes. The owner confirmed all screenshot items purchased and in stock and estimated 210 hours of robot development before today's session. The resource workbook records the aggregate estimate and provisional listed purchase prices, not invoice totals. Daily historic time and actual charge dates are unavailable; current session hours remain open.

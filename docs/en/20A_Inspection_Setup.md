@@ -2,7 +2,7 @@
 
 [Русский](../ru/20A_Inspection_Setup.md) · English
 
-> YORIK-A · Object registration. SVGs are historical illustrations. See [HUD-01](../../Build_Development/01_Operator_HUD/InspectionSetup.md) for current decisions.
+> YORIK-A · Object registration. SVGs are historical illustrations. See [HUD-01](../Build_Development/01_Operator_HUD/InspectionSetup.md) for current decisions.
 
 ## 20A.1. Purpose
 
@@ -10,7 +10,7 @@ Inspection Setup opens when an authorized operator first connects to the robot. 
 
 The application uses the common React/TypeScript, HTML/CSS/SVG graphics platform and Web Backend of [20 — Operator HUD](20_Operator_HUD.md). Actual states come from SDH and the inspection catalog on Pi 5. Registration and context changes are performed through the authorized backend in accordance with SCH and Robot Logic. This screen does not directly control equipment. Internet access is not required.
 
-![Current HUD-01](../../Build_Development/01_Operator_HUD/HUD-01_Inspection_Setup.svg)
+![Current HUD-01](../Build_Development/01_Operator_HUD/HUD-01_Inspection_Setup.svg)
 
 The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen, this uses an opaque dark background and a full form: object parameters on the left, progress, identification photographs and operator information on the right, with clear and confirm controls below. Smaller screens may scroll the form without losing access to confirmation. Hide the form action bar while the on-screen keyboard is open and restore it on dismissal.
 

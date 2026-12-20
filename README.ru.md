@@ -86,6 +86,12 @@ MANUAL — непосредственное дистанционное упра�
 
 ## 5. Документация
 
+- [Design Development](docs/Design_Development/README.ru.md) — концептуальные разработки и исследовательские предложения, не утверждённые требования.
+- [Build Development](docs/Build_Development/README.ru.md) — детальное проектирование, ход реализации и испытания.
+- [История разработки](docs/ENGINEERING_HISTORY.md) · [Инструкции проекта (AGENTS.md)](docs/AGENTS.md) · [Учёт ресурсов](docs/YouRick_A_PROJECT_RESOURCES.xlsx). Перед работой изучать инструкции проекта.
+
+Основная техническая документация EN/RU организована по подсистемам:
+
 | Глава | Русская версия | English |
 |---|---|---|
 | 01 — Chassis | [RU](docs/ru/01_Chassis.md) | [EN](docs/en/01_Chassis.md) |

@@ -10,7 +10,7 @@
 
 ![Connection established](../assets/20C_HUD_assets/20C_02_Connected.svg)
 
-The SVGs above are historical sketches. [D02.B.03](../../Build_Development/01_Operator_HUD/StartupConnection.md) defines the approved layout and animation. Use a local photograph of the assembled robot with SVG highlights and independent subsystem icons. The final photo session is pending. No external resources, video or 3D engine.
+The SVGs above are historical sketches. [D02.B.03](../Build_Development/01_Operator_HUD/StartupConnection.md) defines the approved layout and animation. Use a local photograph of the assembled robot with SVG highlights and independent subsystem icons. The final photo session is pending. No external resources, video or 3D engine.
 
 | Element | Function / state |
 |---|---|
@@ -22,11 +22,11 @@ The SVGs above are historical sketches. [D02.B.03](../../Build_Development/01_Op
 
 No motion controls. The splash screen does not replace authorization or display a green system readiness status from cache.
 
-Register robots by Manual Entry only. Reconnect to the last selected profile without automatic switching. Observers enter read-only HUD-02. At three Observers offer Retry and protected Developer Login to the next viewer without evicting anyone. Normal entry offers Operator (default, password or revocable token) and Observer (always enabled, no HUD password). Backend limits Observer to live camera feeds, telemetry and sensor readings. Archive and export are denied. One Developer session per robot via Settings → Access → Developer Mode requires a separate password each session. Keep protected recovery login for invalid layouts. [B.03.06 access rules](../../Build_Development/01_Operator_HUD/StartupConnection.md).
+Register robots by Manual Entry only. Reconnect to the last selected profile without automatic switching. Observers enter read-only HUD-02. At three Observers offer Retry and protected Developer Login to the next viewer without evicting anyone. Normal entry offers Operator (default, password or revocable token) and Observer (always enabled, no HUD password). Backend limits Observer to live camera feeds, telemetry and sensor readings. Archive and export are denied. One Developer session per robot via Settings → Access → Developer Mode requires a separate password each session. Keep protected recovery login for invalid layouts. [B.03.06 access rules](../Build_Development/01_Operator_HUD/StartupConnection.md).
 
 ## 20C.2. Offline startup
 
-[B.03.09](../../Build_Development/01_Operator_HUD/StartupConnection.md) defines terminal requirements and G1–G3 acceptance. Offer compatible updates from Pi 5 for operator approval. Defer activation during inspection. Verify offline launch from the installed application.
+[B.03.09](../Build_Development/01_Operator_HUD/StartupConnection.md) defines terminal requirements and G1–G3 acceptance. Offer compatible updates from Pi 5 for operator approval. Defer activation during inspection. Verify offline launch from the installed application.
 
 Pi 5 serves the normal HUD files, but cannot deliver them when powered off. A local shell on the terminal is mandatory to display the splash screen before the network becomes available. Primary approach: PWA/service worker. During initial installation with the robot accessible, download and cache versioned HTML/CSS/JS, SVG and the offline app shell. On subsequent startup, the splash screen is available without a connection. Service workers require a trusted secure context (HTTPS for the robot address); do not disable certificate validation. Cache only static resources, not API commands, video, current telemetry, protected photos or secrets. Do not enqueue commands for offline execution/background sync. Update the shell as a complete version; do not mix incompatible JS/HTML. If downloading is interrupted, retain the previous working version and verify server compatibility before control. The OS or user may clear the cache, so offline boot is not unconditionally guaranteed.
 

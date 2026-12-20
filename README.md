@@ -86,6 +86,12 @@ In AUTO, the operator retains access to the course view and equipment. Travel al
 
 ## 5. Documentation
 
+- [Design Development](docs/Design_Development/README.md) — conceptual design and research candidates, not approved requirements.
+- [Build Development](docs/Build_Development/README.md) — detailed design, implementation progress and verification.
+- [Engineering history](docs/ENGINEERING_HISTORY.md) · [Project instructions (AGENTS.md)](docs/AGENTS.md) · [Project resources workbook](docs/YouRick_A_PROJECT_RESOURCES.xlsx). Read project instructions before working.
+
+The EN/RU technical baseline is organized by subsystem:
+
 | Chapter | Russian source | English |
 |---|---|---|
 | 01 — Chassis | [RU](docs/ru/01_Chassis.md) | [EN](docs/en/01_Chassis.md) |

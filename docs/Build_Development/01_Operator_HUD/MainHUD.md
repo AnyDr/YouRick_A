@@ -1,0 +1,200 @@
+# D02.B.05 · HUD-02 Main HUD
+
+[Русский](MainHUD.ru.md) · [Progress](Developing.md) · [Design System](DesignSystem.md) · [§20](../../en/20_Operator_HUD.md)
+
+## 01 · Layout and controls
+
+Approved motion scheme · Left Motion Joystick combines vertical Drive and horizontal Turn. Keep Slide on a separate horizontal slider for Mecanum only. Use the right joystick for PTZ. The earlier three-slider sketches are historical. Coordinates and dimensions remain open.
+
+Start each gesture at zero. One pointer owns both joystick axes. Release, cancellation or lost capture clears both without disturbing independent permitted Slide or PTZ gestures. Global inhibition and loss of authority take precedence. Preserve §21 motion checks, expiry and watchdogs.
+
+**Hybrid Joystick approved.** Fixed rest anchor. A touch in the central activation area defines neutral at the contact point for that gesture. Expand and brighten without shifting the gesture origin. Only subsequent displacement can produce a command. Zero both commands immediately on release while the artwork returns smoothly to centre.
+
+**Release · Motion and PTZ.** Immediately zero both axes of the released joystick and return its grip to centre. Hide its ring after a short visual delay. A new touch cancels the pending collapse and starts at zero. PTZ retains its angles. Only HOME requests a return to the course position. No PTZ close button.
+
+Both joysticks show a translucent white ball and thin X/Y arrows at rest. Touch adds a thin translucent ring without a filled disc. Keep lower readouts translucent and avoid global video shading. Place Mecanum Slide at bottom right for the right thumb.
+
+**Approved layout** · [Neutral](HUD-02_Main.svg) · [Touch down](HUD02_Touch.svg). MAN RUN, Mecanum, illustrative video. At 800 × 600 the centres are (116, 420) and (684, 420), grip diameters 26 and 52 px, touch rings 184 and 144 px. Both gestures start at zero even with the left offset (+16, −10) px. HOME marks the future course return icon. Finalize dimensions, icons and visual delay during screen development. Verify dimensions, simultaneous Drive + Slide and contrast on live video.
+
+## 02 · Mission Control Bar
+
+### 1 · MAN / AUTO — approved
+
+Use a segmented control. Show the confirmed mode in blue with white text, available alternative in translucent fill with white text, locked alternative in grey with a padlock. Hold to request a change without a dialog. Use the Design System pending outline and rejection feedback with a reason. Keep the confirmed selection until the robot confirms the change.
+
+A new Mission defaults to MAN. Continue Existing restores the mission's mode. Reconnect restores the robot's confirmed mode without replaying motion. Require Operator authority, control link, IDLE and confirmed standstill. Lock selection in RUN, PAUSE and Detailed Inspection. Observer is read-only. To change an active program's mode, STOP, confirm IDLE and standstill, select a mode, then START explicitly. Select the same mission context to continue it.
+
+Selecting AUTO never starts motion. Keep Motion Joystick and applicable Slide visible but disabled. PTZ remains subject to its limits. If the hardware profile lacks AUTO, lock AUTO. If supported but temporarily unready, allow selection, inhibit START and report the reason through existing notifications. Tapping a blocked control explains the reason without dispatch. Recheck admission at START per §21.
+
+### 2 · Program indicator — approved
+
+Read-only, two lines beside MAN/AUTO. The first line shows confirmed program state: white ○ IDLE, green ▶ RUN or yellow Ⅱ PAUSE. RUN includes stationary capture. Program state alone never confirms chassis motion or standstill.
+
+Use the second line for the current operation (Moving, Stopping, Focusing, Capturing 2/4, Saving, Verifying, Returning, Waiting) or the confirmed PAUSE reason (Operator, Inspection, Obstacle, Camera, Storage, Navigation, Power, Safety, Link). Details remain in notifications and System Status.
+
+During a requested transition keep the confirmed state and show STARTING, PAUSING, RESUMING or STOPPING below with standard pending feedback. Keep STOP available while the program may still be active and control is available. If program state becomes unreliable, show UNKNOWN and the reason, e.g. Connection lost. Only show PAUSE / Link after confirmation on recovery. Never infer a stop or resume automatically.
+
+Check visual fit, spacing and label legibility together during screen development.
+
+### 3 · START / STOP / PAUSE / RESUME — approved
+
+Fixed button positions. IDLE shows green START alone. RUN shows red STOP and yellow PAUSE. PAUSE shows red STOP and green RESUME. Hiding the secondary button never moves the primary one.
+
+- START checks admission and clears previous inputs. MAN starts interval capture and waits for a new drive gesture. AUTO runs the authorized plan.
+- PAUSE requests immediate standstill and preserves pose, direction, plan and progress. Inhibit ordinary driving. Allow Detailed Inspection after confirmed standstill and transfer. PTZ and lighting remain subject to permissions.
+- During an automatic series, operator PAUSE finishes only the current station under §21 Complete Current Station conditions. Show PAUSING until confirmed. STOP overrides this at any time and prevents further exposures. Preserve acquired material and flag gaps. Motion protection never waits for writes.
+- RESUME continues the same program after rechecking hardware, localization, course camera, incomplete points, SSM and control link. Require a fresh gesture in MAN or renewed automation permission in AUTO.
+- STOP immediately requests a motion stop and ends the program. Show IDLE after confirmation. Mode changes require confirmed standstill. The Mission stays open. Finish is separate.
+
+### 4 · Availability and touch safeguards — approved
+
+All Mission Control Bar commands, including MAN/AUTO, PAUSE and program STOP, require a deliberate hold without a dialog. Only a fresh contact starting inside an enabled button can arm it. Show perimeter progress immediately. Cancel on early release, exit, lost touch, loss of authority or a change of action. Sliding into a button never arms it. At threshold, recheck eligibility and dispatch once. Require a new contact for any further action. Show pending feedback separately from hold progress.
+
+Hide inapplicable actions. Explain temporarily blocked actions on tap without dispatch. Hide controls for Observer. Developer access alone grants no control. Prevent duplicates until reconciliation. Guard newly substituted START and RESUME against repeat taps (initial 500 ms for tuning). No such guard on STOP or PAUSE. Keep applicable STOP accessible over dialogs and dispatch it with priority as soon as the hold qualifies.
+
+Only operator input on this bar changes. No delay on joystick release, protective stops, watchdogs or E-STOP. Initial holds for tuning: STOP and PAUSE 200 ms, MAN/AUTO selector and MAN START/RESUME 400 ms, AUTO START/RESUME 800 ms. In grouped checks include swipes, rapid button changes, gloves and interruptions. Measure activation delay and additional travel before accepting settings.
+
+### 5 · SSM and Robot Logic — approved
+
+HUD displays SDH data and requests actions through SCH, which checks authority and routes commands. Robot Logic owns program execution. SSM sets permissions, limits and protective responses.
+
+- Report minor warnings in the Status Tray. Continue only within permitted limits. SSM may lift a temporary limit when its cause clears.
+- When continuation is inhibited, show PAUSE and the cause only after confirmation. Clearing the cause may enable RESUME after checks. It never resumes the program. Prioritize emergency alerts and show active inhibits.
+- A blocked button never starts a hold. On tap show the highest-priority reason and the number of additional reasons. Events lists all reasons.
+- On loss of reliable state show UNKNOWN, cancel gestures and resynchronize without replay. Require explicit operator action before renewed motion.
+
+## 03 · Video Surface & Navigation
+
+### 1 · Contain + Adaptive HUD — approved
+
+Fit the entire CAM05 frame to the largest available rectangle without cropping, stretching or global dimming. Centre it in the usable landscape viewport. Use the dark Design System background in unused bands. Anchor the reticle to the displayed frame accounting for the optical axis.
+
+Use available bands for the tray and lower controls where they fit. Overlay remaining controls with the approved transparency. At 800 × 600 a 16:9 frame occupies 800 × 450 with 75 units above and below. Verify 4:3, 16:10 and 16:9 profiles. Keep controls fixed within each profile during stream changes.
+
+Bare video ignores taps, double taps, swipes, pinches and long presses. An outside tap may dismiss an open popup without triggering another action. Use PTZ controls for orientation and INSPECT for HUD-03 Detailed Inspection. No separate full-screen video mode in HUD-02.
+
+### 2 · Crosshair and PTZ orientation — approved
+
+Crosshair ON by default. Align with the calibrated optical axis of the displayed frame. Use thin translucent white arms with a subtle contrast edge and a cyan ring with an open centre. No animation. Developer Mode controls appearance and visibility.
+
+PTZ Orientation AUTO. Show measured deviations beside HOME, with direction arrows and degrees for each displaced axis. Hide angles at confirmed HOME. Show PTZ ? when feedback is missing or stale. Use calibrated encoder feedback only. The touch sketch illustrates an existing offset, independent of the current gesture.
+
+Review vehicle clearance guides during Navigation/LiDAR design. A separate motion direction indicator is excluded from HUD-02.
+
+### 3 · Object ID — approved
+
+Upper right: Wind Farm · Turbine Number above Blade Position / Chamber. Shorten the farm name first with trailing dots. Preserve the full values in the popup. Use — for missing fields, UNREGISTERED for no mission and TEST for a test session. Acknowledged omissions do not turn a registered inspection into TEST.
+
+Reuse HUD-01 validation. No status border when complete, grey for noncritical omissions only, yellow when any critical field or required photo is missing. No extra icon. Optional Notes do not count. The border reports documentation gaps independently of inspection progress and system alarms.
+
+Tap to toggle a read-only popup. An outside tap dismisses it. Show full farm, turbine number, name and type, blade position, serial and type, chamber, inspection date and inspector. Mark missing items in text and colour. Show accepted/required counts for Turbine ID, Blade S/N and Root Photos (1, 1 and 6 required).
+
+Go to Setup preserves the mission and follows HUD-01 access and correction rules. Disable in RUN. Allow in IDLE or confirmed stationary PAUSE subject to safe access. Focus the first omission and highlight all gaps. Preserve original identification and edit history after capture. Respect Observer restrictions.
+
+### 4 · Video quality and latency — approved
+
+Retain the camera availability count. Use an independent border on the tray camera icon: none for NORMAL, yellow for DEGRADED or DELAYED, red for FROZEN or LOST. The Camera popup identifies the active stream and shows actual resolution, displayed FPS, bitrate, estimated video latency, frame age, dropped frames and stream status. Keep network RTT separate. Unreliable latency is UNKNOWN.
+
+Show numeric latency on the main view only above 200 ms. Initial display bands: NORMAL ≤200 ms, WARNING >200 through 400 ms, CRITICAL >400 ms. These classify the latency reading independently of stream state. They are not freeze timeouts or motion limits. Validate against measured glass-to-glass latency in G3.
+
+Follow Application Shell adaptation: reduce secondary traffic, then bitrate, resolution and FPS. Recover with hysteresis. Briefly report quality reductions and restoration with the resulting profile, suppress repeats and require no acknowledgement.
+
+### 5 · Video freeze, loss and recovery — approved
+
+Check source sequence, capture time and actual presentation independently. A static scene alone cannot establish a freeze. Repeated images with advancing timestamps may escape detection. Validate detection limits in G3 separately from latency display bands.
+
+For VIDEO FROZEN or VIDEO LOST, show the last valid frame in grayscale with about 40% dimming, no crosshair, a prominent warning and elapsed age when known. Use a dark background without a frame. Keep controls accessible. Never present an old frame as live.
+
+CAM05 loss alone does not lock authorized manual control. With direct sight of the robot and its path, allow manual return using Motion Joystick and applicable Slide. Keep PTZ available if independently operational. Existing mode, lease, link, SCH, SSM, watchdog and E-STOP rules still apply. Do not assume visibility from a working link. Without adequate direct sight, stop. Pause AUTO and never transfer authority implicitly. Observer video loss has no effect on the Operator.
+
+Show RECOVERING during automatic video reconnection. Discard backlog and verify fresh, advancing, stable presentation before restoring normal colour and crosshair. If automatic recovery fails, offer Retry Video for the stream only. Preserve the control session and Mission. Do not restart the camera or service. Record failure and recovery. Never replay commands or resume a paused program automatically.
+
+### 6 · HUD-02 ↔ HUD-03 — approved
+
+Hold INSPECT with animated perimeter progress. Apply the same one-shot and cancellation rules as the Mission Control Bar. Tune duration during development. Do not capture a video snapshot. Retain the position at initial contact as Requested Position only if the hold completes. Record Actual Stop Position separately after verified standstill. Keep timestamps and validity for both.
+
+Preserve Mission ID, mode, plan, travel direction, last complete panorama station, pending work, Max Speed, PTZ orientation, zoom, lighting and applied camera settings. Cancel previous gestures. Pause a running program, preserve IDLE or PAUSE otherwise. Require confirmed standstill and authorized transfer before restricted manual control.
+
+On ×, end motion and PTZ commands, request course HOME and minimum zoom, restore prior lighting and applicable camera settings. Restore Max Speed only after confirmed transition within current limits. Return to HUD-02 in PAUSE or IDLE. No automatic movement.
+
+After displacement, MAN reports whether a panorama station was missed. The operator chooses the path with a fresh gesture. AUTO on explicit RESUME targets the next required station after the last complete one in plan order, subject to §21. No return to the completed station and no destination dialog.
+
+## 04 · Motion Controls
+
+### 1 · Motion Joystick geometry — approved
+
+Tune all geometry in Developer Mode per terminal profile. At 800 × 600 use a fixed rest centre (116, 420), a 26 px ball and a 10 px radial acquisition margin. The nominal 46 px start diameter is subject to the 48 CSS px touch minimum after scaling. Keep the 184 px visual ring and 40 px radial throw independently adjustable.
+
+A fresh touch inside the acquisition area centres the ring and neutral at that contact, e.g. (132, 410). Both stay fixed throughout the gesture. Clamp displayed grip travel and the normalized command to the configured radial limit. A valid captured pointer may travel beyond the ring without shifting neutral or transferring control. On release or cancellation, zero both axes immediately. Return the grip to its rest anchor. Verify centre and edge starts, overshoot, return to neutral and cancellation in grouped checks.
+
+### 2 · Independent axis dead zones — approved
+
+Measure each axis from the fixed gesture origin, symmetrically in both directions. Initial values for a 40 px throw are ±4 px for Drive and ±6 px for Turn. Tune independently per terminal profile. Each threshold must remain below full throw.
+
+Within or exactly on its threshold, an axis commands zero immediately without cancelling the other axis. Beyond the threshold, map the remaining travel continuously from zero to full scale, preserving direction. Re-entry and reversal require no new touch. A single-axis full throw retains 100% input. Combined motion remains subject to radial and chassis limits.
+
+Hide guides in normal operation. An optional Developer Mode overlay shows both dead zones, touch position, gesture origin and normalized Drive/Turn commands. In G2 check both signs, exact thresholds, continuity, full throw and straight travel with lateral thumb drift.
+
+### 3 · Adjustable Expo — approved
+
+Apply the response to each signed input x in [−1, 1] after its applicable dead zone. Use y = (1 − e)x + ex³, with e set independently from 0% to 100% in 5 percentage point steps. Start with Drive 40%, Turn 60% and Slide 50%. At 0% the response is linear. Preserve zero, sign and full scale.
+
+Max Speed scales the resulting Drive request without changing the curve. Do not add temporal smoothing to HUD commands. Motion Control owns acceleration, braking and actuator limits. SSM enforces protective limits.
+
+Developer Mode shows an interactive curve and live input/output point for tuning. Hide the graph during normal operation. Verify zero, symmetry, monotonicity and full throw in G2. Tune initial coefficients on the terminal and check physical low-speed response separately.
+
+### 4 · Combined Drive and Turn — approved
+
+Apply independent dead zones to the original displacement and scale each remaining axis by its usable throw. Divide both values by the greater of 1 and their Euclidean length. Apply the individual Expo curves next. Visual grip saturation must not clip the input before dead-zone processing. Slide is separate. Motion Control retains responsibility for combined chassis and wheel limits.
+
+Use Automotive Steering. With forward Drive, right Turn steers the nose right. With reverse Drive, right Turn steers the rear right and the nose left. Mirror for left Turn. Allow pivot turns with neutral Drive. Configure Max Turn Rate in °/s independently of Max Speed in Developer Settings only. Determine its value on the assembled chassis.
+
+Open for tuning and verification: define the transition through neutral with Turn held, including reverse to pivot, to avoid unintended yaw reversal. Check both steering directions in G2 before physical testing.
+
+### 5 · Slide — approved
+
+Show the bottom-right horizontal slider for DJI Mecanum and goBILDA GripForce Mecanum only. Hide it for Gecko and All-Terrain. SCH and the executor independently prohibit lateral motion with incompatible profiles.
+
+Developer tuning defaults at 800 × 600: 200 × 50 px track, central 68 × 50 px acquisition area, ±40 px travel, ±5 px dead zone and 50% Expo. The first central contact sets zero. Edge arrows do not activate Slide. Ignore vertical drift. Expand and brighten the translucent slider, highlight direction and track horizontal displacement within the travel limit. Release zeros Slide immediately while the grip returns to centre. No extra lateral speed readout.
+
+Left and right follow the chassis regardless of reversing or PTZ orientation. Allow simultaneous Drive, Turn and Slide. Configure the lateral speed fraction independently per compatible wheel profile in Developer Settings, initially 50% of Max Speed. Apply the vector limit in §21. Verify both signs, combined movement, independent release and incompatible profiles in grouped checks.
+
+### 6 · Multi-Touch — approved
+
+A fresh contact acquires one available control until release or cancellation. The first pointer owns it. Ignore additional contacts on that control for their entire lifetime. Never transfer a held pointer across controls or let an ignored contact take over. Keep acquisition zones separate, especially Slide and PTZ.
+
+Allow all permitted combinations of Motion Joystick, Slide and PTZ, including all three together. Release clears only the axes of that gesture unless protection overrides. Lighting adjustments and nonmodal information popups may coexist with motion if they leave active controls unobstructed.
+
+Keep applicable STOP, PAUSE and INSPECT reachable during gestures. Once activated, STOP and PAUSE cancel chassis commands. INSPECT, opening navigation or switching views cancels chassis and PTZ gestures. Require fresh contact after cancellation. SSM restrictions take priority.
+
+Require at least three simultaneous contacts and target five. No extra HUD-wide contact cap. In G2 verify acquisition order, crossing, duplicate fingers, independent release, access to program controls and OS interruptions on iPad mini 5 and the Android terminal.
+
+### 7 · Release and cancellation — approved
+
+On release, pointer cancellation or capture loss, immediately zero the affected axes, publish the zero without waiting for a periodic tick and release ownership. A widget failure also disables that widget. Other valid gestures remain independent unless safety requires broader cancellation. Initial visual timing: return to centre 120 ms, ring dismissal delay 300 ms from release, fade 150 ms. A fresh touch interrupts the animation and starts at zero.
+
+Cancel all manual gestures on focus loss, rotation, navigation or reload. Controller background, terminal lock, loss of control link or lease and closing the application trigger the existing robot-side protective response; active programs go to PAUSE per Application Shell. Invalidate previous commands and never restore them from a held pointer. Retain the bench candidates of 20 Hz active updates, 250 ms manual command timeout, 500 ms heartbeat, 1 s link warning and 2 s link loss. Execution-side expiry is independent of session detection and animation. Verify latency and stopping distance before physical operation.
+
+At the first confirmed FROZEN or LOST event of a video outage, cancel current chassis gestures once. Do not lock manual controls solely because of CAM05 loss. A fresh gesture permits direct-sight return subject to existing mode, lease and safety permissions. Do not cancel repeatedly within the same continuous outage. AUTO pauses; Observer loss has no effect on Operator commands.
+
+In MAN retain Fresh Gesture after each successful automatic panorama series. Invalidate the prior gesture when capture stops motion. The operator must release and touch again after renewed admission. Program remains RUN. Evaluate ergonomics during grouped checks; Hold to Continue is excluded from the approved design.
+
+### 8 · Control Feedback — approved
+
+| State | Visual feedback |
+|---|---|
+| Idle | White translucent grip and thin axis/direction marks; ring hidden |
+| Touch down | Brighten grip and reveal thin translucent ring or Slide track |
+| Active | Grip follows the finger within permitted visual travel |
+| Neutral | Keep the acquired ring open; command is zero in the dead zone |
+| Release | Return and dismiss using the approved visual timing; zero command immediately |
+| Disabled | Dim control; no acquisition |
+| Inhibited | Protection status border; no prohibited command |
+
+The grip represents finger displacement, not measured motion or filtered command. Numeric command diagnostics are available only in Developer Mode. Briefly illuminate the perimeter on saturation; no sound or vibration. Use white for available, yellow for constrained, red for protection and grey for unavailable; use existing YAS notices for reasons. After a successful MAN panorama and confirmed renewed admission, show a brief cyan perimeter glow to indicate that a fresh gesture is available. The glow does not start motion or restore an old gesture. Check states, limit feedback, availability and contrast in G2/G3; no additional notification mechanism.
+
+## 07 · Tuning and verification pending
+
+Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
+
+G2 with physical dispatch disabled · Log touch displacement, normalized Drive and Turn, unintended output on the other axis, release and cancellation. G3 · Measure local feedback under video load against the D02.A target (p95 ≤50 ms). Physical response and stopping require separate protected bench evidence. Final settings and test results remain pending.

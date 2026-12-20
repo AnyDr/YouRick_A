@@ -33,7 +33,7 @@ Graphic elements are implemented as reusable React components: Indicator, Button
 
 Configurable properties: coordinates, size, layer, color, transparency, background, border, icon, label, units, font size, state display rules, allowed actions and data source. Settings are stored on Pi 5 and can be saved, copied, imported and exported. A reference profile is supplied with the application. Separate layouts are allowed for different terminal aspect ratios. Working controls must not shrink to a size unsuitable for finger operation.
 
-Use registered screens and widgets with anchors. [D02.A](../../Build_Development/01_Operator_HUD/Overview.md) governs HUD behavior where earlier SVGs differ. Integration checks are pending. For visual rules and dimensions see [D02.B.01](../../Build_Development/01_Operator_HUD/DesignSystem.md).
+Use registered screens and widgets with anchors. [D02.A](../Build_Development/01_Operator_HUD/Overview.md) governs HUD behavior where earlier SVGs differ. Integration checks are pending. For visual rules and dimensions see [D02.B.01](../Build_Development/01_Operator_HUD/DesignSystem.md).
 
 Only Developer may edit after confirmed standstill in IDLE or PAUSE (§20F). In Operation Mode, elements perform normal actions. In Edit Mode, layout and properties may be changed, while real control actions of editable elements are blocked; entering editing must not leave active motion or an autonomous program uncontrolled. Data binding uses SDH Data Registry, actions use SCH Command Registry and settings use Configuration Registry. Arbitrary scripts, direct hardware commands, bypassing protections and creating new algorithms in the editor are not envisaged. Critical messages and access to terminating the active program/protective state cannot be hidden or reassigned by arbitrary configuration. Editor details are described in HUD-08.
 
@@ -115,7 +115,7 @@ On communication loss or stale values, do not leave a green icon and present las
 | Element | Function |
 |---|---|
 | MAN / AUTO | New Mission defaults to MAN. Continue Existing restores the saved mode. Reconnect reflects the confirmed mode without automatic motion. Selection never starts the program. |
-| IDLE / RUN / PAUSE | Read-only [two-line indicator](../../Build_Development/01_Operator_HUD/MainHUD.md) beside MAN/AUTO. Show confirmed state above operation, pending transition or pause reason. Use UNKNOWN with a reason if state is unreliable. |
+| IDLE / RUN / PAUSE | Read-only [two-line indicator](../Build_Development/01_Operator_HUD/MainHUD.md) beside MAN/AUTO. Show confirmed state above operation, pending transition or pause reason. Use UNKNOWN with a reason if state is unreliable. |
 | START (IDLE) | MAN: start inspection program with manual control and automatic photography at specified distance interval; AUTO: start full automatic cycle |
 | STOP (RUN or PAUSE) | Request termination of program and its motion; prevent further exposures and retain the open Mission. After confirmed termination — START, PAUSE hidden |
 | PAUSE (RUN) | Request program pause; after confirmation — RESUME. Finish an existing series only under §21 Complete Current Station conditions. STOP overrides completion |
@@ -143,16 +143,16 @@ Transitions follow confirmed state of the program owner. Pending response, the b
 
 | Element | Function and changes |
 |---|---|
-| Live video | CAM05 course stream outside SDH/JSON. [Contain + Adaptive HUD](../../Build_Development/01_Operator_HUD/MainHUD.md) preserves the full frame and uses spare bands for overlays. Video accepts no camera gestures. INSPECT opens HUD-03 without a separate HUD-02 full-screen mode. |
+| Live video | CAM05 course stream outside SDH/JSON. [Contain + Adaptive HUD](../Build_Development/01_Operator_HUD/MainHUD.md) preserves the full frame and uses spare bands for overlays. Video accepts no camera gestures. INSPECT opens HUD-03 without a separate HUD-02 full-screen mode. |
 | Crosshair | Thin translucent vertical/horizontal axes and central crosshair; visibility and appearance configurable |
-| Object ID | Wind Farm · Turbine Number above Blade Position / Chamber. [Object ID](../../Build_Development/01_Operator_HUD/MainHUD.md) uses a grey border for noncritical omissions only, yellow for critical gaps and no status border when complete. Tap for full details, photo counts and permitted access to HUD-01. Show UNREGISTERED or TEST as applicable. |
-| INSPECT | Hold with animated progress to enter HUD-03. Preserve context without a snapshot per [HUD-02](../../Build_Development/01_Operator_HUD/MainHUD.md). |
+| Object ID | Wind Farm · Turbine Number above Blade Position / Chamber. [Object ID](../Build_Development/01_Operator_HUD/MainHUD.md) uses a grey border for noncritical omissions only, yellow for critical gaps and no status border when complete. Tap for full details, photo counts and permitted access to HUD-01. Show UNREGISTERED or TEST as applicable. |
+| INSPECT | Hold with animated progress to enter HUD-03. Preserve context without a snapshot per [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md). |
 
 Course and detailed functions use the same PTZ camera. A separate NAV CAM button on Main HUD is not needed. Return to course mode occurs within Detailed Inspection; HOME in Course PTZ restores initial orientation without switching physical device. On entering Detailed Inspection, permitted motion is restricted to low speed if allowed by current mode and protections; old control gesture is not carried to new screen. Transition must not silently change Control Lease ownership between operator and automation. Entering from active MAN or AUTO pauses the program with confirmed stopping of autonomous motion and transfer of permitted manual control according to 20.E. On exit, the program remains paused.
 
 Crosshair marks the calibrated camera axis. Display measured Pan/Tilt deviations beside HOME. Hide at confirmed HOME and show PTZ ? if feedback is missing or stale. HUD-02 has no motion direction indicator. Defer clearance guides to Navigation/LiDAR.
 
-Keep the camera count separate from the stream status border. Show numeric video latency on Main HUD only above the provisional 200 ms target. See [HUD-02](../../Build_Development/01_Operator_HUD/MainHUD.md) for display bands and Camera popup diagnostics.
+Keep the camera count separate from the stream status border. Show numeric video latency on Main HUD only above the provisional 200 ms target. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for display bands and Camera popup diagnostics.
 
 Mark VIDEO FROZEN / VIDEO LOST explicitly. Show the invalid last frame dimmed in grayscale without the reticle. Offer Retry Video after failed automatic recovery. Cancel current manual chassis gestures once per confirmed video outage. CAM05 loss alone does not lock a fresh authorized manual return gesture under direct sight of robot and path. AUTO pauses. Control loss and independent protections remain governed by §21. Verify detection thresholds in tests.
 
@@ -173,7 +173,7 @@ Each control is proportional, normalized range −100…+100%, neutral at center
 | Event | Response |
 |---|---|
 | Pointer down | Motion Joystick starts at zero. The rest anchor is fixed. The first valid contact sets both ring centre and neutral for the entire gesture. |
-| Axis dead zones | Drive and Turn independently command zero up to and including their own thresholds. Scale remaining travel continuously from zero. See [HUD-02](../../Build_Development/01_Operator_HUD/MainHUD.md) for tuning and diagnostics. |
+| Axis dead zones | Drive and Turn independently command zero up to and including their own thresholds. Scale remaining travel continuously from zero. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for tuning and diagnostics. |
 | Drive + Turn | Normalize the pair to the unit disc after independent dead zones and before Expo. Automotive Steering reverses yaw for the same steering input in reverse. Pivot turns available at neutral Drive. Independent Max Turn Rate in Developer Settings. |
 | Adjustable Expo | Independent linear/cubic blend for Drive, Turn and Slide after applicable dead zones. Max Speed scales Drive after shaping. No HUD time smoothing. |
 | Pointer move | Update normalized setpoint within permitted range |
@@ -184,7 +184,9 @@ Each control is proportional, normalized range −100…+100%, neutral at center
 
 Concurrent permitted gestures combine into a latest-value vector of longitudinal, lateral and angular velocities. Releasing one element zeros all axes owned by that gesture; it must not cancel other valid gestures without a protective reason. Actual coordinate transformation, overall velocity normalization, wheel limits, acceleration and angular velocity are handled on the motion side. With a non-Mecanum profile, Slide is hidden; backend/SCH and execution layer prohibit lateral motion regardless of element visibility. Motion controls do not take over manual control during AUTO without explicit permission and control transfer according to Robot Logic.
 
-Each control keeps its first pointer. Crossing another target or releasing the first pointer never transfers ownership. Allow Motion Joystick, Slide and PTZ together. Unobstructed nonmodal lighting and information overlays preserve active gestures. See [HUD-02](../../Build_Development/01_Operator_HUD/MainHUD.md) for Multi-Touch requirements.
+Control feedback uses the [approved visual states](../Build_Development/01_Operator_HUD/MainHUD.md#8--control-feedback--approved). The grip tracks finger displacement, not measured motion. A brief cyan perimeter glow after confirmed renewed admission signals fresh input availability, not motion. No sound or vibration.
+
+Each control keeps its first pointer. Crossing another target or releasing the first pointer never transfers ownership. Allow Motion Joystick, Slide and PTZ together. Unobstructed nonmodal lighting and information overlays preserve active gestures. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for Multi-Touch requirements.
 
 Expanded elements must not obscure STOP of an active program or cause accidental control of an adjacent axis. Opening a modal settings window terminates active motion gestures; PTZ Correction is a nonmodal working overlay designed for concurrent permitted course and camera control. Browser events do not replace watchdogs on Pi and execution layer. Motion commands do not accumulate in FIFO; they have seq/TTL and current session/lease according to chapter 19.
 
@@ -212,7 +214,7 @@ Blade Station = Start Offset + signed longitudinal displacement from the start. 
 
 ![Course PTZ joystick](../assets/20_HUD_assets/20_04_Course_PTZ.svg)
 
-**Fig. 20.6.** Historical PTZ sketch. The current [HUD-02 touch layout](../../Build_Development/01_Operator_HUD/HUD02_Touch.svg) supersedes the close button.
+**Fig. 20.6.** Historical PTZ sketch. The current [HUD-02 touch layout](../Build_Development/01_Operator_HUD/HUD02_Touch.svg) supersedes the close button.
 
 | Element | Function and states |
 |---|---|
