@@ -79,3 +79,7 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 ### DEC-014 — Keep Detailed Inspection focused on the image
 
 20 December 2026 · D02.B.06 (7/7) hides tray, program controls and routine messages, retaining background protection and critical warnings. Reuse Motion/PTZ/Slide and one Lighting Control; retire the compact PTZ popup. Detailed speed is relative to ordinary settings, not a fixed number. Preserve one Pi context, explicit exit without resume, confirmed capture and durable storage before viewing. [Static SVG](Build_Development/01_Operator_HUD/HUD-03_Detailed_Inspection.svg) reviewed; runtime and hardware tests pending.
+
+### DEC-015 — One media viewer and non-destructive annotations
+
+20 December 2026 · D02.B.07 (5/5) retains HUD-04 and extends photo viewer to video. HUD-06 gains a read-only Files tab within the inspection media root; keep catalogue and file views distinct. Operator annotations bind to stable original identity and video time, separately from immutable files, and follow metadata revision/export. Reuse viewer across HUD-01, HUD-03 and Archive contexts. Static photo/annotation layouts reviewed; codec, persistence and G1–G3 checks pending. See [Media Viewer](Build_Development/01_Operator_HUD/MediaViewer.md).

@@ -41,7 +41,7 @@ Do not conflate the boot phase, selected mode, program state, current stage and 
 | Program phase | Preparation, progress, stopping, lighting, AF, capture, saving, verification, return, completion; working labels, not a new public API |
 | Control ownership | None, authorized operator or authorized automation; transfer via SCH |
 | Inspection context | No registration / test / registered Mission ID and its Manifest; completeness and end reason independent of Program |
-| View | Main HUD, Detailed Inspection, Photo Viewer and other approved views; a screen transition does not permit motion |
+| View | Main HUD, Detailed Inspection, Media Viewer and other approved views; a screen transition does not permit motion |
 | Safety / health | Limits, severity, validity, latch, subsystem states; FAULT does not replace MAN/AUTO |
 
 IDLE does not mean that traction is de-energized or available. PAUSE does not mean motion is ready. RUN does not mean the robot is moving: during an automatic photo stop the program remains RUN. The display changes only after confirmation by the state owner. During an unresolved transition show pending or uncertain state and refresh via SDH; STOP remains available.
@@ -159,7 +159,7 @@ INSPECT preserves the plan, pose, direction, last fully committed panorama stati
 - MAN: report whether displacement skipped a required panorama station. Show unknown if coverage cannot be assessed. The operator decides how to reposition using a new gesture. No automatic return.
 - AUTO: target the next required station in pass order after the last successfully completed station, including a partial station. With no completed station, start at the first required one. If already there, continue in place. Move only along a verified route, otherwise remain paused. Do not revisit a complete station as a resume target or skip ahead based on current position. If no target remains, apply the plan completion checks.
 
-Detailed CAM05 frame: retain the actual UVC source (still if supported, otherwise frame from the maximum supported video mode), actual AF and metadata. Without confirmed registration, keep separate test material. Optical zoom; Pan/Tilt commands rate of angular change, release stops rotation, holding only within mechanically safe behavior. Do not disable holding if dangerous. On failure show reason, no false SAVED. Recapture from HUD-03 after leaving the clean Photo Viewer. Applied MID/FAR are identical in both HUD windows. Exact limits/sensitivity and verification of UVC capabilities are in 06/07/20.E.
+Detailed CAM05 frame: retain the actual UVC source (still if supported, otherwise frame from the maximum supported video mode), actual AF and metadata. Without confirmed registration, keep separate test material. Optical zoom; Pan/Tilt commands rate of angular change, release stops rotation, holding only within mechanically safe behavior. Do not disable holding if dangerous. On failure show reason, no false SAVED. Recapture from HUD-03 after leaving the clean Media Viewer. Applied MID/FAR are identical in both HUD windows. Exact limits/sensitivity and verification of UVC capabilities are in 06/07/20.E.
 
 ## 9. AUTO: progress and return
 
@@ -263,7 +263,7 @@ Use the existing SubS sequence of chapter 18 as real hardware becomes available.
 | Capture cycle | Confirmed standstill, stable light, AF for every frame, four originals and exposure-time metadata |
 | Partial capture / stop | One channel failure, storage/transfer fail, STOP/PAUSE/E-STOP at every stage; no false complete, retain already acquired originals |
 | Lighting | Manual/adaptive ownership, eight zones, unchanged unselected targets, no banding within qualified range |
-| Detailed Inspection | MAN/AUTO → PAUSE → INSPECT → CAPTURE → Photo Viewer → Main HUD; no old gesture, explicit RESUME only |
+| Detailed Inspection | MAN/AUTO → PAUSE → INSPECT → CAPTURE → Media Viewer → Main HUD; no old gesture, explicit RESUME only |
 | AUTO / return | Only after qualification: detect narrowing, obstacle, invalid pose, link and energy loss; confirmed stop and safe path |
 | Archive / export | Incomplete points, repeat pass, common TABLET export, SHA-256, new Manifest revision, deletion only VERIFIED and on command |
 | Safety / power | E-STOP, CAN/Pi loss, low reserves, hot swap, shutdown by both normal commands; no automatic restart, verified retrieval |

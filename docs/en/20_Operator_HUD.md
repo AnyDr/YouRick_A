@@ -2,7 +2,7 @@
 
 [Русский](../ru/20_Operator_HUD.md) · English
 
-> YORIK-A · Rev. 1.1 · 08.12.2026 · Web HUD: graphics platform, Main HUD (HUD-02), Detailed Inspection (HUD-03) and Photo Viewer (HUD-04). Vector mockups are layout specifications, not a working application or hardware test result.
+> YORIK-A · Rev. 1.1 · 08.12.2026 · Web HUD: graphics platform, Main HUD (HUD-02), Detailed Inspection (HUD-03) and Media Viewer (HUD-04). Vector mockups are layout specifications, not a working application or hardware test result.
 
 ## 20.A — Graphics platform
 
@@ -46,7 +46,7 @@ Implementation: first a working HUD with standard components and JSON layout, th
 | HUD-01 | Inspection Setup | Object registration; displayed before Main HUD on initial connection |
 | HUD-02 | Main HUD | Primary FPV screen; motion, inspection start, course camera and lighting |
 | HUD-03 | Detailed Inspection | Main HUD working mode with extended PTZ, zoom, lighting and capture |
-| HUD-04 | Photo Viewer | Original image, return to invoking view (§20.F) |
+| HUD-04 | Media Viewer | Photo/video, annotation, return to invoking view (§20.F) |
 | HUD-05 | System Status | Subsystem diagnostics, access from status tray and menu |
 | HUD-06 | Inspection Archive | Archive, completeness, search, repeat capture, export |
 | HUD-07 | Settings | Robot and terminal settings; subsystem tabs |
@@ -274,7 +274,7 @@ After connecting, obtain fresh snapshot and capability profile. SDH validity and
 
 ## 20.D — Implementation and practical parameters
 
-Main HUD, Detailed Inspection and Photo Viewer are created within `web/` of the existing repository. Reusable components StatusTray, ModeControls, VideoSurface, MotionJoystick, SlideSlider, PTZJoystick, DistanceSpeed, LightingControl, SpeedPicker and a simple navigation container are sufficient. Names illustrate responsibility separation, not a requirement for a separate process, package or extra library for each component. Permission and mission logic remain in chapter 19 and Robot Logic.
+Main HUD, Detailed Inspection and Media Viewer are created within `web/` of the existing repository. Reusable components StatusTray, ModeControls, VideoSurface, MotionJoystick, SlideSlider, PTZJoystick, DistanceSpeed, LightingControl, SpeedPicker and a simple navigation container are sufficient. Names illustrate responsibility separation, not a requirement for a separate process, package or extra library for each component. Permission and mission logic remain in chapter 19 and Robot Logic.
 
 SVG mockups are editable vector sources in `../assets/20_HUD_assets/` alongside the document, with ordinary relative Markdown links for GitHub. Reference viewport 800 × 600; background, colors and readings are illustrative. In the working application, elements are implemented as HTML/CSS/SVG components, not one monolithic SVG over video. In particular touch input, actual picker, pointer capture and bindings are implemented in React; vector mockups are static.
 
@@ -301,22 +301,20 @@ INSPECT (initial 400 ms hold) cancels gestures, confirms stop/pause and manual a
 
 CAPTURE hold (initial 400 ms) once; confirm standstill of chassis/PTZ, freeze affected lighting/zoom, final AF/exposure, native full-resolution original or maximum supported video frame (identify source), save to NVMe with available capture-time telemetry and metadata. No HUD screenshot/recompression. HUD-04 opens only on durable confirmation; no duplicate or auto-overwrite. Return to HUD-03 with achieved camera/light state and fresh gesture. Unregistered material separately TEST. Failure local indication and critical alerts; video loss policy C.4 unchanged. On recovery reconcile Mission, state and Capture ID before new input. G1–G3 and physical tests pending.
 
-## 20.F — HUD-04 Photo Viewer
+## 20.F — HUD-04 Media Viewer
 
-![Photo Viewer](../assets/20_HUD_assets/20_10_Photo_Viewer.svg)
+[Approved design (5/5)](../Build_Development/01_Operator_HUD/MediaViewer.md). Same HUD-04, now for photo/video.
 
-**Fig. 20.10.** IDLE/PAUSE without critical alerts. Illustrative image.
+![Media Viewer](../Build_Development/01_Operator_HUD/HUD-04_Media_Viewer.svg)
 
-| Element | Function and behavior |
-|---|---|
-| Image | View stored original using maximum display area; original aspect ratio without cropping, free margins if needed |
-| × | Close and return to invoking view |
-| Image gestures | Pinch zoom and pan enlarged image; no permanent buttons, labels or frames; viewing zoom does not change file |
+![Annotation](../Build_Development/01_Operator_HUD/HUD-04_Annotation.svg)
 
-From HUD-03 or archive in IDLE/PAUSE show the fitted image and × with zoom to original resolution and pan. Archive in RUN retains Status Tray and Mission Control Bar (§20B). No hidden input, motion or PTZ controls. Critical messages, audio, SSM/SCH and physical E-STOP remain available. Loading must not block protection. On failure show an error and ×, never a partial original. View metadata in Archive and retake via HUD-03. Zoom and close leave the NVMe original intact.
+**Fig. 20.10–11.** Static illustrative photo from HUD-03, clean and annotation views; original historical SVG retained.
 
-Return to Archive or restore HUD-03 live video, orientation and applied lighting. The viewer never issues PAUSE or RESUME on navigation. HUD-03 retains PAUSE or IDLE. Require fresh video and a new authorized gesture before manual motion. Never replay CAPTURE or motion on reconnect.
+One viewer for HUD-01, HUD-03, HUD-06 Inspections and Files. Fit original aspect, pinch/pan, double tap Fit/1:1, no swipe paging. × accessible, context Previous/Next and HUD-01 Retake only. Video playback with Play/Pause, seek/time and optional mute, same visual gestures. No control gestures; Archive RUN retains tray and program controls with existing supervision. Critical alerts always available. Return to caller/selection/filters/scroll without auto-resume, no commands replayed.
+
+Annotation panel Marker, Rectangle, Note, optional comment. Video creation pauses and stores video-relative timestamp, selecting mark seeks. Store stable ID, media/frame ID, normalized original coordinates, type, comment, author, creation/modification time separately in existing archive metadata; authorized Operator editing, no original changes, no extra DB. Individual confirmed save; preserve failed draft, save/discard unfinished changes on paging/close. Export current metadata revision; retained after verified local media removal. HUD-01 Retake preserves superseded original and marks; no mark transfer. Failed load displays reason and ×; stream selected media from Pi, no persistent duplicate on tablet. Support/format and verification per D02.C/D and G1–G3. Files detail in §20D.
 
 ### F.1. Practical HUD-03 / HUD-04 implementation parameters
 
-Reuse VideoSurface, MotionJoystick, SlideSlider, PTZJoystick and shared LightingControl; add ZoomSlider, CaptureButton and simple full-screen PhotoViewer. Coordinate UVC AF, optical zoom, actual maximum resolution, delay to full-resolution frame acquisition and storage confirmation availability. Determine safe detailed speed limit, relationship between PTZ speed and zoom, angular limits, control method for two MID/FAR channels. Perform checks in existing camera, lighting, traction and HUD integration stages: MID/FAR independence in shared HUD-09, MAN/AUTO pause, stop before frame, AF, original and metadata storage, absence of control touches in Photo Viewer, return to live video without spontaneous motion. Do not create separate simulation environment.
+Reuse VideoSurface, MotionJoystick, SlideSlider, PTZJoystick and shared LightingControl; add ZoomSlider, CaptureButton and simple full-screen MediaViewer. Coordinate UVC AF, optical zoom, actual maximum resolution, delay to full-resolution frame acquisition and storage confirmation availability. Determine safe detailed speed limit, relationship between PTZ speed and zoom, angular limits, control method for two MID/FAR channels. Perform checks in existing camera, lighting, traction and HUD integration stages: MID/FAR independence in shared HUD-09, MAN/AUTO pause, stop before frame, AF, original and metadata storage, absence of control touches in Media Viewer, return to live video without spontaneous motion. Do not create separate simulation environment.
