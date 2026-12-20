@@ -33,3 +33,7 @@ We moved the joystick centre to the first point of contact and gave Drive and Tu
 ---
 
 The initial review on 20 December 2026 covers the evidence available so far. Earlier costs and hours remain incomplete.
+
+### DEC-005 — Tune fine control without delaying input
+
+20 December 2026 · A linear response leaves little thumb travel for small corrections. We chose a tunable blend of linear and cubic response for each axis. This keeps full throw available and leaves acceleration and braking to Motion Control. The [initial settings](Build_Development/01_Operator_HUD/MainHUD.md) still need tablet and chassis checks.

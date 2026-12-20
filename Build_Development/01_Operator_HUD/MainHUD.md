@@ -135,6 +135,14 @@ Within or exactly on its threshold, an axis commands zero immediately without ca
 
 Hide guides in normal operation. An optional Developer Mode overlay shows both dead zones, touch position, gesture origin and normalized Drive/Turn commands. In G2 check both signs, exact thresholds, continuity, full throw and straight travel with lateral thumb drift.
 
+### 3 · Adjustable Expo — approved
+
+Apply the response to each signed input x in [−1, 1] after its applicable dead zone. Use y = (1 − e)x + ex³, with e set independently from 0% to 100% in 5 percentage point steps. Start with Drive 40%, Turn 60% and Slide 50%. At 0% the response is linear. Preserve zero, sign and full scale.
+
+Max Speed scales the resulting Drive request without changing the curve. Do not add temporal smoothing to HUD commands. Motion Control owns acceleration, braking and actuator limits. SSM enforces protective limits.
+
+Developer Mode shows an interactive curve and live input/output point for tuning. Hide the graph during normal operation. Verify zero, symmetry, monotonicity and full throw in G2. Tune initial coefficients on the terminal and check physical low-speed response separately.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
