@@ -26,7 +26,11 @@
 
 **D02.B.06 · HUD-03 Detailed Inspection** — Design approved (7/7). [English](DetailedInspection.md) · [Русский](DetailedInspection.ru.md) · [Reference SVG](HUD-03_Detailed_Inspection.svg). Video-first, no tray/program bar/routine popups/telemetry/HOME; critical alerts retained. Shared HUD-09 only. Drive/Turn 50% ordinary limits, Slide profile fraction of reduced Drive. One Pi context, explicit exit without resume, optical zoom/AF, hold CAPTURE, durable image + telemetry before viewer, no duplicate on recovery. Static layout reviewed; implementation, G1–G3 and hardware checks pending.
 
-**D02.B.07 · HUD-04 Media Viewer** — Design approved (5/5). [English](MediaViewer.md) · [Русский](MediaViewer.ru.md) · [Photo SVG](HUD-04_Media_Viewer.svg) · [Annotation SVG](HUD-04_Annotation.svg). One photo/video viewer for HUD-01/03 and HUD-06 Inspections/Files; context controls, fit/native zoom, stable non-destructive annotations and metadata revision/export; no original changes or motion replay. Files requirements recorded for HUD-06; implementation, codec checks and G1–G3 pending. Next D02.B.08 HUD-05 System Status.
+**D02.B.07 · HUD-04 Media Viewer** — Design approved (5/5). [English](MediaViewer.md) · [Русский](MediaViewer.ru.md) · [Photo SVG](HUD-04_Media_Viewer.svg) · [Annotation SVG](HUD-04_Annotation.svg). One photo/video viewer for HUD-01/03 and HUD-06 Inspections/Files; context controls, fit/native zoom, stable non-destructive annotations and metadata revision/export; no original changes or motion replay. Files requirements recorded for HUD-06; implementation, codec checks and G1–G3 pending.
+
+**D02.B.08 · HUD-05 System Status** — Design approved (12/12). [English](SystemStatus.md) · [Русский](SystemStatus.ru.md) · [§20B](../../en/20B_System_Status.md) · [Developer detail SVG](HUD-05_Parameter_Details.svg). Nine tabs, role-specific UI, corrected lighting schematic and Navigation Drawer. Detailed tables/charts Developer-only in UI, existing command authorization unchanged. Implementation and G1–G3 pending.
+
+**Remaining D02.B** — B.09 HUD-06 Inspection Archive (Inspections and Files, common viewer); B.10 HUD-07 Settings and Developer Authorization; B.11 Developer Console and HUD Editor. Each requires detailed design and SVG reference before closing. Next B.09.
 
 **Mission lifecycle · separate design review pending** — Reconcile HUD-01, HUD-02, Archive and §§19/21. Map ownership, switching, interrupted work, continuation and Finish. Program STOP leaves the Mission open.
 

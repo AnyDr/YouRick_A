@@ -1,5 +1,8 @@
 # 20B — System Status (HUD-05) & Navigation
 
+
+Утверждённое детальное проектирование: [HUD-05](../Build_Development/01_Operator_HUD/SystemStatus.ru.md). Макет подробной диагностики: [SVG](../Build_Development/01_Operator_HUD/HUD-05_Parameter_Details.svg).
+
 Русский · [English](../en/20B_System_Status.md)
 
 > YORIK-A · Rev. 1.0 · Диагностика, выбор профиля колёс и общая навигация Operator HUD. Все значения на SVG являются демонстрационными; макеты не подтверждают наличие аппаратной телеметрии.
@@ -19,8 +22,8 @@ React SPA использует общую оболочку AppShell, StatusTray,
 | Inspection Setup | Регистрация/выбор объекта |
 | System Status | Диагностика, по умолчанию Overview |
 | Inspection Archive | Архив и выгрузка |
-| Settings | Настройки |
-| HUD Editor | Только Developer, подтверждённая неподвижность в IDLE или PAUSE |
+| Settings | Настройки и вход Developer Authorization |
+| Developer Console | Видим только после Developer Authorization через Settings; HUD Editor требует подтверждённой неподвижности в IDLE или PAUSE |
 | Help | Простая локальная инструкция оператора; без отдельного приложения |
 | Back | Предыдущая страница/контекст; закрытие верхнего overlay прежде перехода |
 | Home | Непосредственно Main HUD |
@@ -28,7 +31,7 @@ React SPA использует общую оболочку AppShell, StatusTray,
 | Status Tray | SYS открывает активные Events, карточки устройств ведут к их вкладкам. Пункт меню System Status открывает Overview |
 | Вкладки | Меняют содержимое одной страницы, выделение активной вкладки |
 
-HUD-00 открывается при запуске/восстановлении, отсутствует в меню. HUD-03 открывается через INSPECT, HUD-04 через CAPTURE, просмотр фото HUD-01 или Archive Inspections/Files; закрытие возвращает в вызывающее представление. Видимость трея в Media Viewer определяется §20.F. Исторический эскиз меню создан до добавления Lighting Control. Всплывающие окна параметров не отдельные страницы; HUD-09 — самостоятельный экран. Не использовать свайп по рабочему экрану для навигации. Сторона, ширина, прозрачность, порядок пунктов и оформление меню настраиваются в пределах допустимого; доступ к Main HUD и критическим функциям не скрывается.
+HUD-00 открывается при запуске/восстановлении, отсутствует в меню. HUD-03 открывается через INSPECT, HUD-04 через CAPTURE, просмотр фото HUD-01 или Archive Inspections/Files; закрытие возвращает в вызывающее представление. Видимость трея в Media Viewer определяется §20.F. Всплывающие окна параметров не отдельные страницы; HUD-09 — самостоятельный экран. Не использовать свайп по рабочему экрану для навигации. Сторона, ширина, прозрачность, порядок пунктов и оформление меню настраиваются в пределах допустимого; доступ к Main HUD и критическим функциям не скрывается.
 
 Меню и внутренняя навигация сбрасывают ручные жесты и обнуляют MAN. Переход не выдаёт STOP программы. Разрешённый AUTO продолжается на допустимых вспомогательных экранах при сохранении контроля и рабочих условий. Перекрытые элементы неактивны. Сохранять контекст без повтора заданий. Ненужное видео клиента можно приостановить без прерывания съёмки. При выходе запросить подтверждение сброса черновика или отмены незавершённой операции, дождаться результата и завершить защищённые записи.
 
@@ -38,7 +41,7 @@ Mission Control Bar появляется под треем только на в�
 
 ## 20B.2. Диагностическая оболочка
 
-System Status — один экран с девятью вкладками Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Общий верхний Status Tray, Back, Home, Menu. Тёмный читаемый фон, прокрутка содержимого, активная вкладка выделена голубым. Карточка устройства открывает таблицу детальных параметров; числовой параметр с историей открывает общий график. Auto-refresh без Refresh. Преимущественно read-only; единственное предусмотренное аппаратное изменение здесь — выбор Wheel Profile через авторизованную транзакцию. Подтверждение прочтения события и экспорт не снимают защиту.
+System Status — один экран с девятью вкладками Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Общий верхний Status Tray, Back, Home, Menu. Тёмный читаемый фон, прокрутка содержимого, активная вкладка выделена голубым. Operator и Observer видят разрешённые базовые живые данные. Подробные Parameter Table, TimeSeriesChart и Data Explorer только в UI Developer; компактные пассивные графики могут сохраняться. Отдельная Backend-проверка чтения диагностических данных не вводится, действующие проверки команд сохраняются. Auto-refresh без Refresh. Преимущественно read-only; единственное предусмотренное аппаратное изменение здесь — выбор Wheel Profile через авторизованную транзакцию. Подтверждение прочтения события и экспорт не снимают защиту.
 
 ### 20B.3. Overview
 
@@ -50,12 +53,14 @@ System Status — один экран с девятью вкладками Overv
 | Active warning | Причина, функциональное влияние, View event → Events с фильтром |
 | Propulsion | 4 мотора, готовность → Motion |
 | Autonomous Power | A/B, резервирование → Power |
-| Computing / Storage | CPU, температура, доступная память/диск → Computing |
+| Computing | CPU, температура, доступная RAM → Computing |
+| Storage | Заполнение реальных разделов и статус записи → Computing |
 | Vision | Камеры и доступность → Vision |
 | Navigation | LiDAR, IMU, одометрия → Navigation |
-| Peripherals / YAS | ESP32, PTZ, свет, звук → Peripherals |
+| Peripherals | ESP32, PTZ, свет → Peripherals |
+| YAS Audio | Аудиосервис и статус → Peripherals |
 | Network | Качество связи/RTT → Network |
-| Operation Permissions | MANUAL/AUTO/INSPECT/PTZ/LIGHT/EXPORT; разрешение, запрет или неизвестно, по нажатию причина ограничения; не переключатель разрешения |
+| Operation Permissions | MANUAL/AUTO/INSPECT/PTZ/LIGHT/EXPORT; разрешение, ограничение, запрет или неизвестно, по нажатию причина ограничения; не переключатель разрешения |
 | E-STOP / Control owner | Состояние NC-входа Pi и текущий владелец lease; не доказательство независимой остановки |
 | Uptime / Data age | Время работы и возраст актуального снимка |
 
@@ -63,7 +68,7 @@ System Status — один экран с девятью вкладками Overv
 
 ![Power](../assets/20B_HUD_assets/20B_02_Power.svg)
 
-Тяговая DJI батарея визуально отделена от Makita A/B; две индивидуальные карточки YBMS внутри вкладки реализуют требование главы 15 об отдельном представлении YBMS. Нажатие карточки показывает все доступные параметры, включая историю числовых измерений. Не объединять остатки энергии независимых доменов.
+Тяговая DJI батарея визуально отделена от Makita A/B; две индивидуальные карточки YBMS внутри вкладки реализуют требование главы 15 об отдельном представлении YBMS. Developer может открыть все доступные параметры, включая историю числовых измерений. Не объединять остатки энергии независимых доменов.
 
 | Устройство | Полный перечень целевых данных |
 |---|---|
@@ -72,7 +77,7 @@ System Status — один экран с девятью вкладками Overv
 | YPS | VBAT, 5.1 V Pi, 5 V peripheral, 12 V; actual voltage/current/temperature/protection/undervoltage only if measured, total source current and power |
 | DJI | SoC, voltage V, current A, temperature °C, protection/diagnostic data, CAN and controller readiness if exposed |
 
-P=V×I (W), Wh интегрируется по времени в часах; суммарная мощность источников не равна точно мощности на выходе YBMS. Напряжение одной батареи не подменяет измерение VBAT. Слот и идентификатор батареи различаются, при замене история не смешивается. Hot-swap readiness определяется по квалифицированным критериям доступности оставшегося источника под нагрузкой, не по наличию двух батарей. Отсутствие диагностического обмена не означает отсутствие батареи. Шины без датчиков показывают только номинал с явной пометкой либо N/A, не выдуманное измерение.
+P=V×I (W), Wh интегрируется по времени в часах; суммарная мощность источников не равна точно мощности на выходе YBMS. Напряжение одной батареи не подменяет измерение VBAT. Слот и идентификатор батареи различаются, при замене история не смешивается. Hot-swap READY/NOT READY/UNKNOWN определяется по квалифицированным критериям доступности оставшегося источника под нагрузкой, не по наличию двух батарей. Отсутствие диагностического обмена не означает отсутствие батареи. Шины без датчиков показывают только номинал с явной пометкой либо N/A, не выдуманное измерение.
 
 ### 20B.5. Computing
 
@@ -87,9 +92,9 @@ P=V×I (W), Wh интегрируется по времени в часах; с�
 | SCH | Received/authorized/rejected/timeout commands, queue lengths, active operations, latency and applied status |
 | SSM | Safety events, functional inhibits, state validity |
 | SRM | Applied resource profile, CPU/RAM limits, pressure/throttling |
-| Data Explorer | Поиск по Data ID/названию/источнику; value, units, owner, timestamp, age, validity, schema revision. Только чтение, никаких произвольных команд |
+| Data Explorer (Developer UI) | Поиск по Data ID/названию/источнику; value, units, owner, timestamp, age, validity, schema revision. Только чтение, никаких произвольных команд |
 
-Графики по нажатию измерения; таблица сервисов раскрывается по строке. Отдельная индикация системного и data-раздела. Не считать низкий процент RAM либо отсутствие ошибок SMART гарантией здоровья. Не отображать логические сервисы как независимые процессы, если фактическая реализация объединена.
+Подробные графики и раскрытие параметров сервисов доступны после Developer Authorization. Дата/время, RTC, достоверность и источник синхронизации. Отдельная индикация реальной ёмкости системного и data-раздела. Не считать низкий процент RAM либо отсутствие ошибок SMART гарантией здоровья. Не отображать логические сервисы как независимые процессы, если фактическая реализация объединена.
 
 ### 20B.6. Motion
 
@@ -100,7 +105,7 @@ P=V×I (W), Wh интегрируется по времени в часах; с�
 | Группа | Параметры |
 |---|---|
 | Motor/ESC FL FR RL RR | State, requested/actual RPM, direction, current A если подтверждена единица, temperature °C, encoder ticks/counts, speed error RPM, telemetry age ms, errors/timeouts |
-| Kinematics | Applied wheel profile/revision, diameter mm, requested/actual vx/vy m/s, yaw rate °/s, longitudinal distance m, accumulated travel if implemented, effective max speed m/s, lateral permission, motion watchdog |
+| Kinematics | Applied wheel profile/revision, diameter mm, requested/actual vx/vy m/s, yaw rate °/s, Blade Station and Start Offset m, Travelled Distance if implemented, effective max speed m/s, lateral permission, motion watchdog |
 | DJI MC / CAN | Controller readiness, nodes, bitrate, message rate, RX/TX errors, bus-off, timeouts, feedback age, stop request/ACK/result/actual stationary evidence |
 
 #### Wheel Profile — контекстный селектор
@@ -122,7 +127,9 @@ P=V×I (W), Wh интегрируется по времени в часах; с�
 | Каждый Pi Zero | Heartbeat, CPU %, °C, RAM MB, temporary storage MB, spool/pending count, transfer MB/s, retries, last transfer timestamp, service state, time sync validity/offset if measured |
 | Capture statistics | Expected/accepted/saved/failed/missing slots, last cycle duration, pending transfer; distinguished from test captures |
 
-Карточка раскрывает полный набор параметров. Последний thumbnail по запросу; не запускать пять непрерывных потоков для диагностики. AF ready, сохранение и наличие камеры — разные признаки. Не обещать доступность UVC AF/result/optical zoom readback до проверки.
+Developer может раскрыть полный набор параметров. Одно выбранное доступное live preview, последний сохранённый кадр или fullscreen по запросу; не запускать пять непрерывных потоков для диагностики. AF ready, сохранение и наличие камеры — разные признаки. Не обещать доступность UVC AF/result/optical zoom readback до проверки.
+
+Test Capture только Developer, приоритет у инспекции, TEST исключён из статистики Mission.
 
 ### 20B.8. Navigation
 
@@ -149,7 +156,7 @@ Clearance diagram отображает известные направления
 | STS3032-C036 PAN/TILT | Axis/ID, target/actual angle °, error °, rate °/s, voltage V, current/load with supported units, temperature °C, mechanical limits °, link, positioning errors |
 | YAS | Audio service/device, library integrity, volume %, mute, playback status, queue depth, dropped events, errors, last played event |
 
-Поперечная схема четырёх камер и восьми зон повторяет Main HUD, позиции и IDs привязываются к реальной конструкции. Нажатие зоны/серво раскрывает детали. PWM и CCT являются применёнными setpoints/расчётными величинами, не измеренной световой отдачей; отсутствие акустической обратной связи не позволяет подтвердить физический звук. Управление светом остаётся в рабочих окнах, не дублируется в диагностике.
+Read-only схема повторяет HUD-09: перед Z1–4, зад Z5–8, пары Z1/Z5–Z4/Z8; зоны расширены в SVG, финальные размеры при реализации. Developer может раскрыть детали зоны/серво. PWM и CCT являются применёнными setpoints/расчётными величинами, не измеренной световой отдачей; отсутствие акустической обратной связи не позволяет подтвердить физический звук. Управление светом остаётся в рабочих окнах, не дублируется в диагностике.
 
 ### 20B.10. Network
 
@@ -164,6 +171,8 @@ Clearance diagram отображает известные направления
 
 Процент качества и цвет в Status Tray получают один показатель из подтверждённого источника с валидированным преобразованием RSSI/quality; не трактовать 100% как гарантию надёжной связи. Internet не нужен. Wi-Fi AP и сервисная выгрузка не объединяют изолированные сети без согласованного решения.
 
+Лимиты подключений: 1 Operator, 3 Observer, 1 Developer; идентификаторы сессий в UI Developer.
+
 ### 20B.11. Events
 
 ![Events](../assets/20B_HUD_assets/20B_09_Events.svg)
@@ -172,21 +181,21 @@ Clearance diagram отображает известные направления
 
 Поля: Event ID, source/device, timestamp, severity (NORMAL/NOTICE/WARNING/DEGRADED/CRITICAL где применимо), description, parameter/value/unit, threshold, functional impact, requested system reaction, confirmed result, active/resolved/acknowledged, occurrence count. Подтверждение прочтения не удаляет запись, не устраняет неисправность и не снимает latch. Отсутствие результата защитного действия отображается как unknown/pending, не successful.
 
-Группировать повторы и известные зависимости. Исключить критические и аварийные события из группового ACK. Observer имеет доступ только для чтения. Индикация описана в §20.
+Новые первыми; SYS открывает Active Only, не перезаписывая обычные фильтры. Группировать повторы одной причины с первым/последним временем и количеством, не скрывать независимые критические события. Показывать количество новых без смещения прокрутки. Без Clear Log. Исключить критические и аварийные события из группового ACK. Observer имеет доступ только для чтения без ACK и экспорта. Индикация описана в §20.
 
 ## 20B.12. Общие правила отображения и реализации
 
 | Элемент | Функция / состояние |
 |---|---|
 | Card / status dot | Выбор устройства или вкладки; green normal/notice, yellow warning/degraded, red critical, grey unknown/offline, blue selection |
-| Parameter row | Value + units, timestamp/source/details; кликабельна для графика только при наличии истории |
+| Parameter row | Value + units, timestamp/source/details; подробный график только Developer при наличии истории |
 | VALID | Актуальное значение |
 | STALE | Последнее значение с явной отметкой и возрастом; не использовать как текущее |
 | SIGNAL LOST | Потеря связи, серый и текст |
 | UNAVAILABLE / UNSUPPORTED | — / N/A |
 | INVALID / UNINITIALIZED | Invalid / Waiting for data |
 | Progress bar | CPU/RAM/storage/battery, only valid quantities |
-| Time Series Chart | 60 s / 5 min / 15 min / 1 h, min/avg/max, unit and time axis; actual retained samples, gaps marked; no invented history |
+| Time Series Chart | 60 s / 5 min / 15 min / 1 h, min/avg/max, unit and time axis; actual retained samples, point inspection, same-unit comparable signals, gaps marked; no invented history |
 | Close / Back / Home | Закрыть детали, предыдущая страница, Main HUD |
 | Export | Диагностический файл через штатный Logger/Storage; не управляет аппаратурой |
 

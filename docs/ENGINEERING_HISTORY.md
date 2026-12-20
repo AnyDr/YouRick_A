@@ -83,3 +83,7 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 ### DEC-015 — One media viewer and non-destructive annotations
 
 20 December 2026 · D02.B.07 (5/5) retains HUD-04 and extends photo viewer to video. HUD-06 gains a read-only Files tab within the inspection media root; keep catalogue and file views distinct. Operator annotations bind to stable original identity and video time, separately from immutable files, and follow metadata revision/export. Reuse viewer across HUD-01, HUD-03 and Archive contexts. Static photo/annotation layouts reviewed; codec, persistence and G1–G3 checks pending. See [Media Viewer](Build_Development/01_Operator_HUD/MediaViewer.md).
+
+### DEC-016 — Keep detailed diagnostics out of the operator workflow
+
+20 December 2026 · D02.B.08 (12/12) retains nine System Status tabs and basic operator cards. Detailed tables, charts and Data Explorer are visible only after Developer Authorization; no additional Backend gate for read-only metrics, existing protected-command authorization remains. Updated lighting zones and navigation reference; remaining Archive Files, Settings/authorization and Developer Console/HUD Editor require detailed design. [System Status](Build_Development/01_Operator_HUD/SystemStatus.md). Static design only; G1–G3 and physical integration pending.

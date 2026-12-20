@@ -49,3 +49,7 @@ Isolate failed widgets with a local placeholder and Retry. Preserve context and 
 ## 10 · Performance and resources
 
 Use A.07 targets. Evaluate normal video separately from degraded profiles such as 360p15. Keep responsive working views warm. Bound caches and queues. Under pressure release unused media and hidden views, reduce decorative effects and secondary graphs, then apply B.02.07 adaptation. Never delay control or suppress critical events. Set memory budgets from tablet measurements. Require stabilization under repeated equivalent cycles. Record p95 feedback, frame intervals, video latency, queue depth, memory trend and dropped events. G1 covers widget recovery and resync, G2 control failure with dispatch disabled, G3 sustained load, degradation and recovery. No new standalone runs.
+
+## Navigation follow-up (D02.B.08)
+
+[Updated Navigation Drawer](../../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg): confirmed role/control owner; Settings is the Developer Authorization entry, Developer Console visible after elevation. The detailed Archive/Files, Settings/authorization and Developer Console/HUD Editor design follows in B.09–B.11. See [System Status](SystemStatus.md). Detailed diagnostic tables/charts hidden outside Developer UI; no new Backend gate for telemetry reads; existing protected-command authorization remains.

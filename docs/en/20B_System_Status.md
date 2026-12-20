@@ -1,5 +1,8 @@
 # 20B — System Status (HUD-05) & Navigation
 
+
+Approved detailed design: [HUD-05](../Build_Development/01_Operator_HUD/SystemStatus.md). Detailed diagnostics reference: [SVG](../Build_Development/01_Operator_HUD/HUD-05_Parameter_Details.svg).
+
 [Русский](../ru/20B_System_Status.md) · English
 
 > YORIK-A · Rev. 1.0 · Diagnostics, wheel profile selection and common Operator HUD navigation. All SVG values are illustrative; the mockups do not establish hardware telemetry availability.
@@ -19,8 +22,8 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 | Inspection Setup | Register/select object |
 | System Status | Diagnostics, Overview by default |
 | Inspection Archive | Archive and export |
-| Settings | Settings |
-| HUD Editor | Developer only, confirmed standstill in IDLE or PAUSE |
+| Settings | Settings and Developer Authorization entry |
+| Developer Console | Visible only after Developer Authorization via Settings; HUD Editor retains confirmed standstill in IDLE or PAUSE |
 | Help | Simple local operator instructions; no separate application |
 | Back | Previous page/context; close top overlay before navigating |
 | Home | Directly to Main HUD |
@@ -28,7 +31,7 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 | Status Tray | SYS opens active Events, device cards link to their tabs. System Status menu opens Overview |
 | Tabs | Change contents of one page, highlight active tab |
 
-HUD-00 opens on startup/recovery and is absent from the menu. HUD-03 opens via INSPECT, HUD-04 via CAPTURE, HUD-01 photo review or Archive Inspections/Files; closing returns to the invoking view. Media Viewer follows §20.F for tray visibility. The historical drawer sketch predates the Lighting Control entry. Parameter popups are not separate pages; HUD-09 is a dedicated screen. Do not use swipes across the working screen for navigation. Menu side, width, opacity, item order and appearance are configurable within permitted limits; access to Main HUD and critical functions is not hidden.
+HUD-00 opens on startup/recovery and is absent from the menu. HUD-03 opens via INSPECT, HUD-04 via CAPTURE, HUD-01 photo review or Archive Inspections/Files; closing returns to the invoking view. Media Viewer follows §20.F for tray visibility. Parameter popups are not separate pages; HUD-09 is a dedicated screen. Do not use swipes across the working screen for navigation. Menu side, width, opacity, item order and appearance are configurable within permitted limits; access to Main HUD and critical functions is not hidden.
 
 Menu and internal navigation clear manual gestures and neutralize MAN. No program STOP on navigation. Authorized AUTO continues on permitted auxiliary screens while supervision and operating conditions remain valid. Covered controls are inactive. Retain the view context without replaying setpoints. Pause unused client video without interrupting capture. Confirm discard or cancellation before leaving unfinished work, await the result and complete protected writes.
 
@@ -38,7 +41,7 @@ Controller background, screen lock or control loss triggers robot-side stop with
 
 ## 20B.2. Diagnostic shell
 
-System Status is one screen with nine tabs: Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Common top Status Tray, Back, Home, Menu. Dark readable background, scrollable content, active tab highlighted in blue. A device card opens a detailed parameter table; a numeric parameter with history opens the common chart. Auto-refresh without Refresh. Predominantly read-only; the sole intended hardware change here is Wheel Profile selection via an authorized transaction. Acknowledging an event and exporting do not clear protection.
+System Status is one screen with nine tabs: Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Common top Status Tray, Back, Home, Menu. Dark readable background, scrollable content, active tab highlighted in blue. Operator and Observer see permitted basic live data. Detailed Parameter Table, TimeSeriesChart and Data Explorer are Developer-only in the UI; compact passive summary traces may remain. No additional Backend gate for read-only diagnostic values; existing command authorization remains. Auto-refresh without Refresh. Predominantly read-only; the sole intended hardware change here is Wheel Profile selection via an authorized transaction. Acknowledging an event and exporting do not clear protection.
 
 ### 20B.3. Overview
 
@@ -47,15 +50,17 @@ System Status is one screen with nine tabs: Overview, Power, Computing, Motion, 
 | Element | Function |
 |---|---|
 | SSM overall | NORMAL/NOTICE green, WARNING/DEGRADED yellow, CRITICAL red; UNKNOWN/OFFLINE gray if reliable SSM status is unavailable |
-| Active warning | Cause, functional impact, View event → Events with filter |
+| Active warning | Highest-priority cause, count, functional impact, View event → Events with filter |
 | Propulsion | 4 motors, readiness → Motion |
 | Autonomous Power | A/B, redundancy → Power |
-| Computing / Storage | CPU, temperature, available memory/disk → Computing |
+| Computing | CPU, temperature, available RAM → Computing |
+| Storage | Actual partition usage and save status → Computing |
 | Vision | Cameras and availability → Vision |
 | Navigation | LiDAR, IMU, odometry → Navigation |
-| Peripherals / YAS | ESP32, PTZ, lighting, sound → Peripherals |
+| Peripherals | ESP32, PTZ, lighting → Peripherals |
+| YAS Audio | Audio service and status → Peripherals |
 | Network | Link quality/RTT → Network |
-| Operation Permissions | MANUAL/AUTO/INSPECT/PTZ/LIGHT/EXPORT; permitted, inhibited or unknown; click for restriction cause; not a permission toggle |
+| Operation Permissions | MANUAL/AUTO/INSPECT/PTZ/LIGHT/EXPORT; permitted, limited, inhibited or unknown; click for restriction cause; not a permission toggle |
 | E-STOP / Control owner | Pi NC input state and current lease owner; not evidence of independent stopping |
 | Uptime / Data age | Operating time and age of current snapshot |
 
@@ -63,7 +68,7 @@ System Status is one screen with nine tabs: Overview, Power, Computing, Motion, 
 
 ![Power](../assets/20B_HUD_assets/20B_02_Power.svg)
 
-The DJI traction battery is visually separate from Makita A/B; two individual YBMS cards within the tab implement the chapter 15 requirement for a separate YBMS view. Selecting a card displays all available parameters, including numeric measurement history. Do not combine remaining energy from independent domains.
+The DJI traction battery is visually separate from Makita A/B; two individual YBMS cards within the tab implement the chapter 15 requirement for a separate YBMS view. Developer may open all available parameters, including numeric measurement history. Do not combine remaining energy from independent domains.
 
 | Device | Complete list of target data |
 |---|---|
@@ -72,7 +77,7 @@ The DJI traction battery is visually separate from Makita A/B; two individual YB
 | YPS | VBAT, 5.1 V Pi, 5 V peripheral, 12 V; actual voltage/current/temperature/protection/undervoltage only if measured, total source current and power |
 | DJI | SoC, voltage V, current A, temperature °C, protection/diagnostic data, CAN and controller readiness if exposed |
 
-P=V×I (W), Wh is integrated over time in hours; total source power is not exactly equal to power at the YBMS output. Voltage of one battery does not replace VBAT measurement. Slot and battery identifier are distinct; history is not mixed when batteries are replaced. Hot-swap readiness is determined by qualified criteria for the remaining source's availability under load, not by the presence of two batteries. Absence of diagnostic communication does not imply absence of a battery. Rails without sensors show only the explicitly labeled nominal value or N/A, not fictitious measurements.
+P=V×I (W), Wh is integrated over time in hours; total source power is not exactly equal to power at the YBMS output. Voltage of one battery does not replace VBAT measurement. Slot and battery identifier are distinct; history is not mixed when batteries are replaced. Hot-swap READY/NOT READY/UNKNOWN is determined by qualified criteria for the remaining source's availability under load, not by the presence of two batteries. Absence of diagnostic communication does not imply absence of a battery. Rails without sensors show only the explicitly labeled nominal value or N/A, not fictitious measurements.
 
 ### 20B.5. Computing
 
@@ -80,16 +85,16 @@ P=V×I (W), Wh is integrated over time in hours; total source power is not exact
 
 | Group | Parameters |
 |---|---|
-| Raspberry Pi 5 | Total CPU and per-core %, frequency MHz, CPU °C, thermal throttling, undervoltage/current and historical flags, RAM used/available MB/GB, swap MB, cooler RPM, uptime, OS/kernel/build/Git revision, last reboot reason if available, system clock validity |
+| Raspberry Pi 5 | Total CPU and per-core %, frequency MHz, CPU °C, thermal throttling, undervoltage/current and historical flags, RAM used/available MB/GB, swap MB, cooler RPM, uptime, OS/kernel/build/Git revision, last reboot reason if available, system date/time, RTC state and clock validity/sync source |
 | NVMe | System/data partition total/free/used GB/%; mount; filesystem state; temperature °C; SMART health, percentage used, data read/written GB/TB, media errors, unsafe shutdowns, write rate MB/s, queue, latency ms, last successful save timestamp, pending export count/GB |
 | Service Monitor | State, version, uptime, heartbeat age, CPU/RAM, threads, restart count, queues, timeouts, last error for each actual service/process; CPU normalization must be explicitly defined |
 | SDH | Messages/s, bytes/s, publishers/subscribers, stale datasets, validation errors |
 | SCH | Received/authorized/rejected/timeout commands, queue lengths, active operations, latency and applied status |
 | SSM | Safety events, functional inhibits, state validity |
 | SRM | Applied resource profile, CPU/RAM limits, pressure/throttling |
-| Data Explorer | Search by Data ID/name/source; value, units, owner, timestamp, age, validity, schema revision. Read-only, no arbitrary commands |
+| Data Explorer (Developer UI) | Search by Data ID/name/source; value, units, owner, timestamp, age, validity, schema revision. Read-only, no arbitrary commands |
 
-Charts open when selecting a measurement; the services table expands by row. Separate indicators for system and data partitions. Do not interpret low RAM utilization or lack of SMART errors as a guarantee of health. Do not display logical services as independent processes when the actual implementation combines them.
+Detailed charts and expanded service parameter rows are available after Developer Authorization. Separate indicators for system and data partitions. Do not interpret low RAM utilization or lack of SMART errors as a guarantee of health. Do not display logical services as independent processes when the actual implementation combines them.
 
 ### 20B.6. Motion
 
@@ -100,7 +105,7 @@ Top-view diagram with four wheels FL/FR/RL/RR; each wheel opens a motor card. Ch
 | Group | Parameters |
 |---|---|
 | Motor/ESC FL FR RL RR | State, requested/actual RPM, direction, current A if unit is confirmed, temperature °C, encoder ticks/counts, speed error RPM, telemetry age ms, errors/timeouts |
-| Kinematics | Applied wheel profile/revision, diameter mm, requested/actual vx/vy m/s, yaw rate °/s, longitudinal distance m, accumulated travel if implemented, effective max speed m/s, lateral permission, motion watchdog |
+| Kinematics | Applied wheel profile/revision, diameter mm, requested/actual vx/vy m/s, yaw rate °/s, Blade Station and Start Offset m, Travelled Distance if implemented, effective max speed m/s, lateral permission, motion watchdog |
 | DJI MC / CAN | Controller readiness, nodes, bitrate, message rate, RX/TX errors, bus-off, timeouts, feedback age, stop request/ACK/result/actual stationary evidence |
 
 #### Wheel Profile — contextual selector
@@ -122,7 +127,7 @@ The active profile is always visible. Change profile opens a dropdown list with 
 | Each Pi Zero | Heartbeat, CPU %, °C, RAM MB, temporary storage MB, spool/pending count, transfer MB/s, retries, last transfer timestamp, service state, time sync validity/offset if measured |
 | Capture statistics | Expected/accepted/saved/failed/missing slots, last cycle duration, pending transfer; distinguished from test captures |
 
-The card expands to show the full parameter set. Last thumbnail on request; do not start five continuous streams for diagnostics. AF ready, storage and camera presence are different indicators. Do not promise UVC AF/result/optical zoom readback before verification.
+Developer can expand the full parameter set. One selected supported live preview, last saved frame or fullscreen on request; do not start five continuous streams for diagnostics. AF ready, storage and camera presence are different indicators. Do not promise UVC AF/result/optical zoom readback before verification.
 
 ### 20B.8. Navigation
 
@@ -149,7 +154,7 @@ Clearance diagram displays known directions; an unknown sector is not regarded a
 | STS3032-C036 PAN/TILT | Axis/ID, target/actual angle °, error °, rate °/s, voltage V, current/load with supported units, temperature °C, mechanical limits °, link, positioning errors |
 | YAS | Audio service/device, library integrity, volume %, mute, playback status, queue depth, dropped events, errors, last played event |
 
-The transverse diagram of four cameras and eight zones follows Main HUD; positions and IDs are mapped to the actual construction. Selecting a zone/servo expands details. PWM and CCT are applied setpoints/calculated quantities, not measured light output; absence of acoustic feedback prevents confirmation of physical sound. Lighting control remains in working windows and is not duplicated in diagnostics.
+The read-only diagram follows HUD-09: front Z1–4, rear Z5–8, paired Z1/Z5 through Z4/Z8; wider zones in the SVG, final dimensions during implementation. Developer can expand zone/servo details. PWM and CCT are applied setpoints/calculated quantities, not measured light output; absence of acoustic feedback prevents confirmation of physical sound. Lighting control remains in working windows and is not duplicated in diagnostics.
 
 ### 20B.10. Network
 
@@ -162,7 +167,7 @@ The transverse diagram of four cameras and eight zones follows Main HUD; positio
 | Internal interfaces | DJI CAN, ESP32 UART, PTZ UART, Pi Zero 01/02 USB Ethernet, Livox Ethernet, YBMS host interface; link/rate/errors/age if supported; click opens related diagnostics |
 | Terminal | Device/browser/version, HUD build, viewport, profile, supported features, battery only if browser exposes it |
 
-The quality percentage and color in Status Tray use one indicator from a confirmed source with a validated RSSI/quality conversion; do not interpret 100% as a guarantee of reliable communication. Internet access is not required. Wi-Fi AP and service export do not join isolated networks without an agreed decision.
+Show connected roles against limits (1 Operator, 3 Observers, 1 Developer); session identifiers in Developer UI. The quality percentage and color in Status Tray use one indicator from a confirmed source with a validated RSSI/quality conversion; do not interpret 100% as a guarantee of reliable communication. Internet access is not required. Wi-Fi AP and service export do not join isolated networks without an agreed decision.
 
 ### 20B.11. Events
 
@@ -172,21 +177,21 @@ Application event log, not all Linux stdout. Filters: source/subsystem, severity
 
 Fields: Event ID, source/device, timestamp, severity (NORMAL/NOTICE/WARNING/DEGRADED/CRITICAL where applicable), description, parameter/value/unit, threshold, functional impact, requested system reaction, confirmed result, active/resolved/acknowledged, occurrence count. Acknowledgement does not delete the record, resolve the fault or clear a latch. Absence of a protective action result is displayed as unknown/pending, not successful.
 
-Group repeats and known dependencies. Exclude critical and emergency events from bulk ACK. Observer is read-only. See §20 for indication.
+Newest first; SYS opens Active Only without overwriting ordinary filters. Group repeats of the same cause with first/last time and count; preserve unrelated critical events. Show new-event count without changing scroll position. No Clear Log. Exclude critical and emergency events from bulk ACK. Observer is read-only, without ACK or export. See §20 for indication.
 
 ## 20B.12. Common display and implementation rules
 
 | Element | Function / state |
 |---|---|
 | Card / status dot | Select device or tab; green normal/notice, yellow warning/degraded, red critical, grey unknown/offline, blue selection |
-| Parameter row | Value + units, timestamp/source/details; clickable for chart only if history exists |
+| Parameter row | Value + units, timestamp/source/details; Developer-only detailed chart if history exists |
 | VALID | Current value |
 | STALE | Last value with explicit label and age; do not use as current |
 | SIGNAL LOST | Link loss, gray and text |
 | UNAVAILABLE / UNSUPPORTED | — / N/A |
 | INVALID / UNINITIALIZED | Invalid / Waiting for data |
 | Progress bar | CPU/RAM/storage/battery, only valid quantities |
-| Time Series Chart | 60 s / 5 min / 15 min / 1 h, min/avg/max, unit and time axis; actual retained samples, gaps marked; no invented history |
+| Time Series Chart | 60 s / 5 min / 15 min / 1 h, min/avg/max, unit and time axis; actual retained samples, point inspection and comparable same-unit signals, gaps marked; no invented history |
 | Close / Back / Home | Close details, previous page, Main HUD |
 | Export | Diagnostic file via existing Logger/Storage; does not control hardware |
 
