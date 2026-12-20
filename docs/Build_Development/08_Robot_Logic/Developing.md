@@ -2,7 +2,7 @@
 
 **Progress** — Chapter 21 remains a review draft.
 
-**Open** — Resolve P1–P6 before implementing the affected behavior. Start with MAN and the capture cycle.
+**Open** — Resolve remaining P1–P3 and P5 before implementing the affected behavior; P4 is approved in B.05.06 and P6 in D02.A.03. Start with MAN and the capture cycle.
 
 **Ideas** — [Behavior trees](../../Design_Development/Robot_Logic/Developing.md) and [blade simulation](../../Design_Development/Navigation/Developing.md) remain research candidates.
 

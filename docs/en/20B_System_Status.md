@@ -15,6 +15,7 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 | Access level | Show the current confirmed role in the Navigation Drawer (Operator, Observer or Developer). Update on role changes. Developer privileges alone do not imply a Control Lease. |
 | Menu (three bars at right of Status Tray) | Opens a translucent right-hand drawer approximately one-third of the screen width; icon changes to × when open |
 | Main HUD | Return to FPV |
+| Lighting Control | HUD-09, full-screen inspection and search lighting per §20.C.8 |
 | Inspection Setup | Register/select object |
 | System Status | Diagnostics, Overview by default |
 | Inspection Archive | Archive and export |
@@ -27,7 +28,7 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 | Status Tray | SYS opens active Events, device cards link to their tabs. System Status menu opens Overview |
 | Tabs | Change contents of one page, highlight active tab |
 
-HUD-00 opens on startup/recovery and is absent from the menu. HUD-03 opens via INSPECT, HUD-04 via CAPTURE or viewing a stored original from the archive; closing returns to the invoking view. Photo Viewer follows §20.F for tray visibility. Parameter popups are not separate pages. Do not use swipes across the working screen for navigation. Menu side, width, opacity, item order and appearance are configurable within permitted limits; access to Main HUD and critical functions is not hidden.
+HUD-00 opens on startup/recovery and is absent from the menu. HUD-03 opens via INSPECT, HUD-04 via CAPTURE or viewing a stored original from the archive; closing returns to the invoking view. Photo Viewer follows §20.F for tray visibility. The historical drawer sketch predates the Lighting Control entry. Parameter popups are not separate pages; HUD-09 is a dedicated screen. Do not use swipes across the working screen for navigation. Menu side, width, opacity, item order and appearance are configurable within permitted limits; access to Main HUD and critical functions is not hidden.
 
 Menu and internal navigation clear manual gestures and neutralize MAN. No program STOP on navigation. Authorized AUTO continues on permitted auxiliary screens while supervision and operating conditions remain valid. Covered controls are inactive. Retain the view context without replaying setpoints. Pause unused client video without interrupting capture. Confirm discard or cancellation before leaving unfinished work, await the result and complete protected writes.
 

@@ -115,7 +115,7 @@ Hold INSPECT with animated perimeter progress. Apply the same one-shot and cance
 
 Preserve Mission ID, mode, plan, travel direction, last complete panorama station, pending work, Max Speed, PTZ orientation, zoom, lighting and applied camera settings. Cancel previous gestures. Pause a running program, preserve IDLE or PAUSE otherwise. Require confirmed standstill and authorized transfer before restricted manual control.
 
-On ×, end motion and PTZ commands, request course HOME and minimum zoom, restore prior lighting and applicable camera settings. Restore Max Speed only after confirmed transition within current limits. Return to HUD-02 in PAUSE or IDLE. No automatic movement.
+On ×, end motion and PTZ commands, request course HOME and minimum zoom, restore prior inspection lighting where permitted and applicable camera settings; preserve the latest MID/FAR values and ON/OFF. Restore Max Speed only after confirmed transition within current limits. Return to HUD-02 in PAUSE or IDLE. No automatic movement.
 
 After displacement, MAN reports whether a panorama station was missed. The operator chooses the path with a fresh gesture. AUTO on explicit RESUME targets the next required station after the last complete one in plan order, subject to §21. No return to the completed station and no destination dialog.
 
@@ -163,7 +163,7 @@ Left and right follow the chassis regardless of reversing or PTZ orientation. Al
 
 A fresh contact acquires one available control until release or cancellation. The first pointer owns it. Ignore additional contacts on that control for their entire lifetime. Never transfer a held pointer across controls or let an ignored contact take over. Keep acquisition zones separate, especially Slide and PTZ.
 
-Allow all permitted combinations of Motion Joystick, Slide and PTZ, including all three together. Release clears only the axes of that gesture unless protection overrides. Lighting adjustments and nonmodal information popups may coexist with motion if they leave active controls unobstructed.
+Allow all permitted combinations of Motion Joystick, Slide and PTZ, including all three together. Release clears only the axes of that gesture unless protection overrides. Nonmodal information popups may coexist with motion if they leave active controls unobstructed. Entering full-screen Lighting Control cancels manual gestures per §06.
 
 Keep applicable STOP, PAUSE and INSPECT reachable during gestures. Once activated, STOP and PAUSE cancel chassis commands. INSPECT, opening navigation or switching views cancels chassis and PTZ gestures. Require fresh contact after cancellation. SSM restrictions take priority.
 
@@ -221,13 +221,49 @@ Display only measured calibrated angles beside HOME in MAN and AUTO, using direc
 
 ### 6 · Concurrent Motion and PTZ
 
-Retain independent permitted Motion Joystick, Slide, PTZ and nonmodal Lighting gestures; MAN and AUTO may adjust PTZ within permissions. Do not derive a chassis speed restriction from PTZ angle alone, and do not alter operator Max Speed. Retain the separate lower Detailed Inspection limit, wheel/profile limits, SSM, motion ownership, video-loss policy and other independent protective restrictions. No angle-based speed scaling, automatic chassis lock or new speed widget.
+Retain independent permitted Motion Joystick, Slide and PTZ gestures; full-screen Lighting Control cancels manual gestures per §06; MAN and AUTO may adjust PTZ within permissions. Do not derive a chassis speed restriction from PTZ angle alone, and do not alter operator Max Speed. Retain the separate lower Detailed Inspection limit, wheel/profile limits, SSM, motion ownership, video-loss policy and other independent protective restrictions. No angle-based speed scaling, automatic chassis lock or new speed widget.
 
 ### 7 · Fault Handling & Recovery
 
 Loss of reliable feedback or a fault inhibits the affected axis and cancels its commands; retain the other axis only if independently confirmed operational and safe. A common bus/power fault inhibits both. Cancel HOME on an affected fault. Blockage stops further movement attempts; overload/temperature follow SSM. Show unavailable controls grey, protection red, PTZ ? for unknown angles and details in System Status via existing YAS; no new reset or reconnect widget. PTZ failure alone does not block chassis motion; obey existing video-loss and independent protection rules and do not proceed without sufficient observation. On recovery read fresh actual positions, verify readiness and require a new explicit gesture/request. Never restore prior commands or automatically move HOME. Physical behavior on UART loss, stop/hold and torque disable is unverified; do not assume power/torque off is safe.
 
 Grouped G2/G3: check independent signed rate input, dead zones, Expo, zoom factor/unknown zoom, direction-limit feedback, HOME hold/cancellation/confirmation, valid/stale angle indication, simultaneous gestures, unchanged Max Speed, fault/recovery without replay and contrast/latency. Protected hardware checks: measured limits and braking reserve, loaded stability at 5 V, backlash, HOME repeatability, zoom-dependent fine positioning, blockage, UART loss, safe holding and recovery; retain evidence in existing grouped tests. No implementation or physical PASS yet.
+
+## 06 · Lighting Control (HUD-09) — approved (7/7)
+
+[Reference SVG · 800 × 600, illustrative MAN RUN at standstill](HUD-09_Lighting_Control.svg). Dedicated auxiliary screen, not an overlay and not a separate application. This replaces the earlier popup design; dimensions and final icons remain subject to terminal checks.
+
+### 1 · Screen and layout
+
+Enter from Main HUD LIGHT or the common navigation menu; retain the existing General Lighting entry from HUD-03. Back returns to the caller, Home to Main HUD. Keep common Status Tray, confirmed program state, applicable Mission Control Bar including STOP, Back and Menu. A dark full-screen layout shows a schematic robot above-view on the left and shared brightness/CCT plus separate MID/FAR on the right. No motion/PTZ controls, video overlay or tabs. Cancel manual chassis and PTZ gestures at entry; MAN stops and waits for fresh permitted control after return, without implicitly stopping the program. AUTO may continue only while existing supervision, permissions and operating conditions remain valid. No replay or click-through. Observer/read-only access and command admission follow the existing role/lease policy.
+
+Use functional schematic, not CAD or photometric rendering. The transverse arcs map Z1–Z4 in front, Z5–Z8 behind CAM01–04 respectively, so pairs are Z1/Z5, Z2/Z6, Z3/Z7, Z4/Z8. Cameras are static visual references, not commands. Use Hardware Profile mapping, adequate touch targets and existing tokens; final chassis silhouette can change after assembly.
+
+### 2 · Selection Logic
+
+Touch zones independently to toggle selection (checkmark); Select All and Clear Selection. Selection never switches light or sends device commands. All eight selected on first opening, remember the most recent selection per session and robot, reset for another robot. Freeze the group during a parameter gesture. When none selected, disable Brightness/CCT and show —; MID/FAR independent. Show MIXED for different confirmed values independently per parameter; no fictitious mean. Selection is available for viewing in AUTO but not to enable manual commands.
+
+### 3 · Brightness
+
+One horizontal Absolute Brightness slider, 0…100%, initial 5 percentage-point step for tuning. An intentional gesture sets the same requested absolute value for selected zones, retaining individual CCT; unselected zones unchanged. Touch without adjustment is inert. MIXED has no fictitious thumb position. 0% switches inspection output off without erasing CCT; increasing restores light at the saved CCT. No per-zone ON/OFF or APPLY. Rate-limit intermediate commands, send final value on valid release, display confirmed applied value and immediately invalidate old gestures on authority/lock change. No queued commands after exposure or recovery.
+
+### 4 · CCT
+
+One horizontal absolute slider with warm-to-cool white gradient and Kelvin value, initial 2700…6500 K / 100 K step, actual range from Hardware Profile. Apply to selected zones only, keeping their individual brightness; changing CCT at 0% never turns on a zone. Use same MIXED and live-update logic. Pi/Peripheral Controller own calibrated WW/CW mapping and limits; HUD never calculates PWM or claims measured light from a setpoint. No presets.
+
+### 5 · Search Lighting MID/FAR
+
+Two independent logical groups moving with CAM05, fixed CCT, each ON/OFF and Brightness 0…100%; both may be on. Routine tap of ON/OFF with existing feedback. OFF retains its brightness setting and changing that setting does not silently turn it on. At 0% light output is zero regardless of toggle. Use one shared robot state in HUD-09 and HUD-03 compact PTZ Light; navigation preserves both group values and ON/OFF rather than restoring old search-light settings. Represent MID as the wider and FAR as narrower beam; illumination drawing is illustrative, not measured optics. No extra light control groups.
+
+### 6 · MAN / AUTO ownership
+
+Inspection mode determines ownership; no separate lighting mode selector. In confirmed MAN, operator controls inspection Brightness and CCT; adaptive control does not write. In confirmed AUTO, Adaptive Lighting Manager controls pair brightness and retains the established CCT; inspection sliders are read-only and MID/FAR stay manually controllable subject to protections and capture lock. On MAN→AUTO, adapt gradually from current approved/applied values with fresh measurements. On AUTO→MAN, stop adaptation and expose current applied values; never restore old manual targets. Freeze all lighting that affects AF/exposure before final AF through all exposures, except higher-priority protection. Do not accumulate blocked manual changes; fresh gesture after unlocking. AUTO can resume adaptation only with fresh data and valid admission.
+
+### 7 · Status, failures and recovery
+
+Separate selection from applied/status indication. Show CCT/brightness illustratively from confirmed applied setpoints, off dimmed, restricted yellow, fault/protection red, unknown grey with ?. Do not show actual light output without measurement. Display the applied limit (e.g. 80% after requesting 100%) and existing notification reason. Local fault inhibits affected zone/group, healthy ones continue only within common-resource and SSM limits. Loss of camera statistics stops the affected pair's adaptation, preserving last safe light if permitted and marking invalid adaptation; other qualified pairs continue. An inspection frame with invalid/unconfirmed lighting is not automatically accepted; existing capture recovery applies. UART loss/MCU restart blocks affected controls, show unknown, discard prior commands; never assume actual light state. On recovery verify fresh state, readiness and permissions; MAN waits for fresh adjustment, AUTO adapts from new valid samples if program permits. No new Reset/Reconnect, logs or sounds; use SDH/SSM/YAS/System Status.
+
+Grouped G2/G3: check navigation from LIGHT/menu, MAN neutralization, authorized AUTO continuation and access to STOP, no replay, correct eight-zone mapping, group selection/mixed/empty, absolute per-parameter updates, no unintended ON, preserved MID/FAR states, ownership transitions, exposure lock, partial limit/fault and recovery, role admission and screen fit. Hardware integration as §08; no implementation or tests claimed.
 
 ## 07 · Tuning and verification pending
 

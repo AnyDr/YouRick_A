@@ -51,8 +51,9 @@ Implementation: first a working HUD with standard components and JSON layout, th
 | HUD-06 | Inspection Archive | Archive, completeness, search, repeat capture, export |
 | HUD-07 | Settings | Robot and terminal settings; subsystem tabs |
 | HUD-08 | HUD Editor (Developer) | Visual interface customization |
+| HUD-09 | Lighting Control | Dedicated inspection and search lighting screen, LIGHT and navigation menu |
 
-Six standalone screens, one working mode and one viewing window. The specification of working views HUD-02, HUD-03 and HUD-04 follows below; other views describe navigation boundaries and are detailed separately. Help can be a simple local instruction. Camera, lighting, traction and communication settings do not require separate full-screen applications.
+Seven standalone screens, one working mode and one viewing window, excluding HUD-00 startup. The specification of working views HUD-02, HUD-03 and HUD-04 follows below; other views describe navigation boundaries and are detailed separately. Help can be a simple local instruction. Camera, traction and communication settings do not require separate full-screen applications. Lighting Control is a dedicated screen within the same SPA.
 
 The first controlling Operator enters HUD-01. Acknowledged omissions per §20A allow MAN and AUTO subject to valid mission registration and operational checks. Test images are not mixed with the regular inspection archive. Brief reconnect does not create a new mission or reset already entered data. After reconnection, control resumes only after checking state and obtaining a valid lease.
 
@@ -186,7 +187,7 @@ Concurrent permitted gestures combine into a latest-value vector of longitudinal
 
 Control feedback uses the [approved visual states](../Build_Development/01_Operator_HUD/MainHUD.md#8--control-feedback--approved). The grip tracks finger displacement, not measured motion. A brief cyan perimeter glow after confirmed renewed admission signals fresh input availability, not motion. No sound or vibration.
 
-Each control keeps its first pointer. Crossing another target or releasing the first pointer never transfers ownership. Allow Motion Joystick, Slide and PTZ together. Unobstructed nonmodal lighting and information overlays preserve active gestures. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for Multi-Touch requirements.
+Each control keeps its first pointer. Crossing another target or releasing the first pointer never transfers ownership. Allow Motion Joystick, Slide and PTZ together. Unobstructed nonmodal information overlays preserve active gestures. Full-screen Lighting Control cancels manual gestures. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for Multi-Touch requirements.
 
 Expanded elements must not obscure STOP of an active program or cause accidental control of an adjacent axis. Opening a modal settings window terminates active motion gestures; PTZ Correction is a nonmodal working overlay designed for concurrent permitted course and camera control. Browser events do not replace watchdogs on Pi and execution layer. Motion commands do not accumulate in FIFO; they have seq/TTL and current session/lease according to chapter 19.
 
@@ -228,40 +229,24 @@ Motion and PTZ each zero both command axes immediately on release. Only the ring
 
 The joystick permits simultaneous correction of both axes during motion within permitted course range. This is a PTZ rate setpoint, not an absolute position based on finger coordinates. Start at neutral on touch; terminate rotation on release, cancellation or lost capture. Angles, Pan/Tilt speed limits, HOME tolerances, Soft Limits and mechanical limits are determined after assembly and calibration. PTZ orientation does not by itself restrict chassis speed; retain Max Speed, the separate reduced Detailed Inspection speed and independent protections. If telemetry is unavailable, do not invent actual angle. Holding a command at a mechanical limit must not continue movement beyond it. HOME return is executed by Device Service through SCH; result is displayed from feedback. The command must not cause unexpected camera rotation on reconnect. [B.05.05 Course PTZ Control](../Build_Development/01_Operator_HUD/MainHUD.md#05--course-ptz-control--approved-77) defines independent input profiles, zoom-dependent Precision Mode, directional limit feedback, hold-to-HOME with separate return rate and interruption by a fresh PTZ touch, and actual position indication and fault handling.
 
-### C.8. Lighting Control
+### C.8. Lighting Control (HUD-09)
 
-![Light Control — transverse camera and light array](../assets/20_HUD_assets/20_06_Light_Control.svg)
+![Lighting Control full-screen reference](../Build_Development/01_Operator_HUD/HUD-09_Lighting_Control.svg)
 
-**Fig. 20.7.** Lighting popup over Main HUD. Chassis viewed from above (FRONT at top); transverse inspection assembly of four CM3 and eight CCT zones is positioned at 90° to longitudinal axis. Schematic representation, not an assembly drawing. CM3 optical axes face radially outward from transverse arc according to the camera chapter; top view does not show actual lens elevation angles.
+**Fig. 20.7.** Approved reference layout, illustrative MAN RUN at standstill. The [earlier popup sketch](../assets/20_HUD_assets/20_06_Light_Control.svg) is historical, including its zone numbering. See [B.05.06](../Build_Development/01_Operator_HUD/MainHUD.md#06--lighting-control-hud-09--approved-77) for detailed design.
 
-LIGHT is a compact lamp icon at upper left below status tray. Lighting is not part of the permanent top tray. Press opens a translucent window with robot view, CAM01–CAM04 diagram, eight zones Z1–Z8, four PTZ light elements and controls. Zone-to-physical-output mapping is stored in Hardware Profile; the diagram shows logical pairs and does not assign new ESP32-S3 pins. Groups and cameras are rotated together, retaining their relative placement.
+Dedicated auxiliary screen, accessible by LIGHT from HUD-02 and common menu; General Lighting in HUD-03 uses the same screen. Back returns to caller. Cancel manual chassis/PTZ inputs and neutralize MAN; no implicit Program STOP. Authorized AUTO continues only with valid supervision and operating conditions. Keep applicable Mission Control Bar, STOP and critical state visible. Require new manual gestures after return. No separate application or new hardware interface.
 
-| Element | Function |
-|---|---|
-| CAM01–CAM04 cameras | Schematic indication of fixed inspection camera placement; not capture buttons |
-| Light groups Z1…Z8 | Eight independent CCT zones (two WW/CW channels per zone), two beside each camera |
-| Zone check mark | Includes/excludes zone from current editing group; does not switch light on or off |
-| Select all | Select all eight zones; current parameters unchanged |
-| Clear selection | Deselect all; lighting parameters unchanged, common sliders disabled |
-| Color temperature | Common CCT slider in K, changes only selected zones |
-| Brightness | Common brightness slider in %, changes only selected zones |
-| PTZ / Search light | Two independent MID and FAR groups, fixed CCT; separate ON/OFF and brightness |
-| × / Close | Close window without changing selected lighting parameters or switching light off |
+Left: functional top-view schematic, front Z1–Z4, rear Z5–Z8, CAM01–04 between; pairs follow §08. Right: shared absolute Brightness 0–100% and CCT, and separate MID/FAR ON/OFF and brightness. Checkmarks select zones, not power. Select All/Clear Selection, select all initially then preserve selection in session/robot. Mixed values show MIXED separately; no selection disables shared sliders. Changes affect only selected zones and only the adjusted parameter; no hidden ON when changing CCT on an off zone. Lock selection during gestures; rate-limit intermediate commands, valid release sends final value, no APPLY. Hardware Profile supplies calibrated limits (initial 5% and 2700–6500 K / 100 K). HUD shows applied not measured light. Confirmed MAN permits manual inspection brightness/CCT; confirmed AUTO hands pair brightness to Adaptive Lighting Manager, retains CCT, and locks manual inspection adjustment. No separate lighting-mode switch. On return to MAN retain applied values. MID/FAR manually available in both modes, except capture lock/protection; share state with HUD-03 and retain both values and ON/OFF across screens.
 
-Basic principle: a check mark determines the scope of the next change, not the power state. When changing CCT, retain brightness of each selected zone; when changing brightness, retain CCT of each zone. Unselected zones retain both values. Selecting a zone, Select all and Clear selection do not themselves generate PWM change commands. Brightness 0% switches corresponding zone off logically without erasing requested CCT. If selected zones have different values, corresponding parameter displays MIXED; no unification before an actual gesture. If no zones selected, value `—` and disabled. Manual adjustment sets an absolute value for selected zones rather than adding relative offset.
-
-Initial CCT range 2700–6500 K for the contemplated COB CCT strip, brightness 0–100%. Demonstration steps of 100 K and 5% do not establish mandatory hardware precision. Actual permitted ranges, increments, warm/cool channel calibration, total power limits and thermal protection are defined by peripheral subsystem. HUD does not directly control 16 PWM outputs. Color of illustrative strip reflects requested CCT, intensity reflects brightness; if zone unavailable or failed, show state rather than a supposedly functioning light. If necessary, current numeric value of an individual zone is displayed by selecting only that zone or in details; do not occupy permanent Main HUD space with a separate table.
-
-Light commands go through SCH to Peripheral Service. Slider changes may be coalesced/rate-limited; final value is transmitted if gesture is valid. Do not accumulate old setpoints. SDH reflects confirmed applied parameters and available measurements, distinguishing requested/applied/measured. For partial group failure, show result for each affected zone. Automatic adaptive lighting and manual settings must not overwrite each other without control; priority/return to automatic policy is defined by Robot Logic. Do not add extra screen modes without practical necessity.
-
-PTZ / Search light is illumination for the rotating camera using fixed-CCT LED modules and MID (medium beam) and FAR (narrow beam) optics, not a separate front spotlight. Two logical groups with independent ON/OFF and brightness; preferably two physical PWM outputs, up to four if necessary. Quantity, layout, optics and power drivers TBD. Both windows use the same state and permitted actions for each group. While OFF, changing brightness must not silently switch light on; retain last setpoint for explicit ON within protective limits. Closing the window does not reset settings. If the subsystem fails or data are invalid, display the reason.
+Freeze light affecting capture before final AF and through all exposures; no deferred manual commands. Commands through SCH/Peripheral Service; distinguish requested/applied/measured and validity via SDH. Indicate affected zone/group and reason using existing Design System/YAS/System Status. Partial failure may leave qualified groups operational; UART loss state unknown. Recovery reads fresh state; no old commands replay. AUTO adaptation continues only with valid fresh measurements and program admission. Verification in existing G2/G3 and §08 bench groups.
 
 ### C.9. Popups and interaction
 
 | Trigger | View | Closing rule |
 |---|---|---|
 | Wi-Fi / Battery / CAM / MEM / Audio | Compact summary; navigate to corresponding System Status section | ×, return; do not retain stale data as current |
-| LIGHT | Lighting Control | × / Close; light retains confirmed state |
+| LIGHT | HUD-09 Lighting Control screen | Back/Home; light retains confirmed state |
 | Max Speed | Numeric picker | APPLY on confirmation; ×/Cancel without applying |
 | Distance | Start Offset editor | Apply / Cancel, tap outside to collapse |
 | PTZ Ball | Nonmodal XY overlay | Release → zero PTZ command, retain angle, then hide ring |
@@ -287,7 +272,7 @@ After connecting, obtain fresh snapshot and capability profile. SDH validity and
 
 ## 20.D — Implementation and practical parameters
 
-Main HUD, Detailed Inspection and Photo Viewer are created within `web/` of the existing repository. Reusable components StatusTray, ModeControls, VideoSurface, MotionJoystick, SlideSlider, PTZJoystick, DistanceSpeed, LightPopup, SpeedPicker and a simple navigation container are sufficient. Names illustrate responsibility separation, not a requirement for a separate process, package or extra library for each component. Permission and mission logic remain in chapter 19 and Robot Logic.
+Main HUD, Detailed Inspection and Photo Viewer are created within `web/` of the existing repository. Reusable components StatusTray, ModeControls, VideoSurface, MotionJoystick, SlideSlider, PTZJoystick, DistanceSpeed, LightingControl, PTZLightPopup, SpeedPicker and a simple navigation container are sufficient. Names illustrate responsibility separation, not a requirement for a separate process, package or extra library for each component. Permission and mission logic remain in chapter 19 and Robot Logic.
 
 SVG mockups are editable vector sources in `../assets/20_HUD_assets/` alongside the document, with ordinary relative Markdown links for GitHub. Reference viewport 800 × 600; background, colors and readings are illustrative. In the working application, elements are implemented as HTML/CSS/SVG components, not one monolithic SVG over video. In particular touch input, actual picker, pointer capture and bindings are implemented in React; vector mockups are static.
 
@@ -398,4 +383,4 @@ Return to Archive or restore HUD-03 live video, orientation and applied lighting
 
 ### F.1. Practical HUD-03 / HUD-04 implementation parameters
 
-Reuse VideoSurface, StatusTray, MotionSlider, PTZJoystick, LightPopup; add ZoomSlider, CaptureButton and simple full-screen PhotoViewer. Coordinate UVC AF, optical zoom, actual maximum resolution, delay to full-resolution frame acquisition and storage confirmation availability. Determine safe detailed speed limit, relationship between PTZ speed and zoom, angular limits, control method for two MID/FAR channels. Perform checks in existing camera, lighting, traction and HUD integration stages: MID/FAR independence in both windows, MAN/AUTO pause, stop before frame, AF, original and metadata storage, absence of control touches in Photo Viewer, return to live video without spontaneous motion. Do not create separate simulation environment.
+Reuse VideoSurface, StatusTray, MotionSlider, PTZJoystick, LightingControl, PTZLightPopup; add ZoomSlider, CaptureButton and simple full-screen PhotoViewer. Coordinate UVC AF, optical zoom, actual maximum resolution, delay to full-resolution frame acquisition and storage confirmation availability. Determine safe detailed speed limit, relationship between PTZ speed and zoom, angular limits, control method for two MID/FAR channels. Perform checks in existing camera, lighting, traction and HUD integration stages: MID/FAR independence in both windows, MAN/AUTO pause, stop before frame, AF, original and metadata storage, absence of control touches in Photo Viewer, return to live video without spontaneous motion. Do not create separate simulation environment.
