@@ -143,6 +143,14 @@ Max Speed scales the resulting Drive request without changing the curve. Do not 
 
 Developer Mode shows an interactive curve and live input/output point for tuning. Hide the graph during normal operation. Verify zero, symmetry, monotonicity and full throw in G2. Tune initial coefficients on the terminal and check physical low-speed response separately.
 
+### 4 · Combined Drive and Turn — approved
+
+Apply independent dead zones to the original displacement and scale each remaining axis by its usable throw. Divide both values by the greater of 1 and their Euclidean length. Apply the individual Expo curves next. Visual grip saturation must not clip the input before dead-zone processing. Slide is separate. Motion Control retains responsibility for combined chassis and wheel limits.
+
+Use Automotive Steering. With forward Drive, right Turn steers the nose right. With reverse Drive, right Turn steers the rear right and the nose left. Mirror for left Turn. Allow pivot turns with neutral Drive. Configure Max Turn Rate in °/s independently of Max Speed in Developer Settings only. Determine its value on the assembled chassis.
+
+Open for tuning and verification: define the transition through neutral with Turn held, including reverse to pivot, to avoid unintended yaw reversal. Check both steering directions in G2 before physical testing.
+
 ## 07 · Tuning and verification pending
 
 Tune touch acquisition area, usable throw, neutral zones and response curves separately from visual size. Check straight tracking with thumb drift, fine yaw corrections under sustained Drive, combined axes, reversal through neutral, edge touches, release and simultaneous PTZ. Include bare hands and thin touchscreen gloves.
