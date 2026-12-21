@@ -27,11 +27,14 @@ export function WorkingMenu({ onClose, onMain, onLighting, onStatus, onStartup, 
   return <div className="working-menu-overlay" onClick={onClose}>
     <aside className="working-menu" aria-label="Development navigation" onClick={e=>e.stopPropagation()}>
       <header><strong>YORIK-A · TEST</strong><button onClick={onClose} type="button">×</button></header>
+      <button onClick={onStartup} type="button">Startup &amp; Connection</button>
+      <button disabled type="button">Inspection Setup</button>
       <button onClick={onMain} type="button">Main HUD</button>
+      <button disabled type="button">Detailed Inspection</button>
       <button onClick={onLighting} type="button">Lighting Control</button>
       <button onClick={onStatus} type="button">System Status</button>
-      {["Inspection Setup","Detailed Inspection","Inspection Archive","Settings","Developer Console"].map(t=><button disabled type="button" key={t}>{t}</button>)}
-      <div className="menu-bottom"><button onClick={onStartup} type="button">Startup</button>{onLogout&&<button onClick={onLogout} type="button">Logout</button>}</div>
+      {["Inspection Archive","Settings","Developer Console"].map(t=><button disabled type="button" key={t}>{t}</button>)}
+      <div className="menu-bottom">{onLogout&&<button onClick={onLogout} type="button">Logout</button>}</div>
     </aside>
   </div>;
 }

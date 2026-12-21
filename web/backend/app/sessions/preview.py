@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import math
 import os
 import secrets
 import time
@@ -15,29 +16,35 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 COOKIE = "__Host-yorik_preview"
-PASSWORD_FILE = Path.home() / ".local/share/yorik-web/preview-password.json"
+PIN_FILE = Path.home() / ".local/share/yorik-web/preview-pin.json"
 ITERATIONS = 600_000
 SESSION_SECONDS = 8 * 60 * 60
 MAX_SESSIONS = 5
 MAX_BODY = 1024
+MAX_FAILED_ATTEMPTS = 5
+LOCKOUT_SECONDS = 15 * 60
 
 
-def password_hash(password: str, salt: bytes) -> bytes:
-    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, ITERATIONS)
+def valid_pin(pin: object) -> bool:
+    return isinstance(pin, str) and len(pin) == 6 and pin.isascii() and pin.isdecimal()
 
 
-def provision_password() -> None:
-    if PASSWORD_FILE.exists():
-        raise SystemExit(f"Password already provisioned at {PASSWORD_FILE}; not overwritten.")
-    password = getpass.getpass("HUD preview password (12–128 characters): ")
-    if not 12 <= len(password) <= 128 or password != getpass.getpass("Repeat password: "):
-        raise SystemExit("Password length or confirmation invalid.")
+def pin_hash(pin: str, salt: bytes) -> bytes:
+    return hashlib.pbkdf2_hmac("sha256", pin.encode("ascii"), salt, ITERATIONS)
+
+
+def provision_pin() -> None:
+    if PIN_FILE.exists():
+        raise SystemExit(f"PIN already provisioned at {PIN_FILE}; not overwritten.")
+    pin = getpass.getpass("HUD preview PIN (exactly 6 digits): ")
+    if not valid_pin(pin) or pin != getpass.getpass("Repeat PIN: "):
+        raise SystemExit("PIN format or confirmation invalid.")
     salt = secrets.token_bytes(16)
-    record = {"salt": salt.hex(), "hash": password_hash(password, salt).hex()}
-    PASSWORD_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with os.fdopen(os.open(PASSWORD_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+    record = {"salt": salt.hex(), "hash": pin_hash(pin, salt).hex()}
+    PIN_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with os.fdopen(os.open(PIN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
         json.dump(record, file)
-    print(f"Password verifier provisioned: {PASSWORD_FILE}")
+    print(f"PIN verifier provisioned: {PIN_FILE}")
 
 
 class PreviewAccess:
@@ -46,6 +53,8 @@ class PreviewAccess:
         self.sessions: dict[str, float] = {}
         self.next_attempt = 0.0
         self.verifying = False
+        self.failed_attempts = 0
+        self.lock_until = 0.0
         if not self.origin:
             return  # Preserve the loopback-only desktop development path.
         parsed = urlsplit(self.origin)
@@ -57,13 +66,15 @@ class PreviewAccess:
         if host not in self.network or not self.network.is_private:
             raise RuntimeError("Preview host must belong to the configured private development network.")
         self.host = parsed.netloc
-        if PASSWORD_FILE.stat().st_mode & 0o077:
-            raise RuntimeError("Preview password verifier must not be accessible to group/others.")
-        record = json.loads(PASSWORD_FILE.read_text())
+        if not PIN_FILE.is_file():
+            raise RuntimeError("Provision preview PIN locally before LAN startup: python -m app.sessions.preview")
+        if PIN_FILE.stat().st_mode & 0o077:
+            raise RuntimeError("Preview PIN verifier must not be accessible to group/others.")
+        record = json.loads(PIN_FILE.read_text())
         self.salt = bytes.fromhex(record["salt"])
         self.expected = bytes.fromhex(record["hash"])
         if len(self.salt) != 16 or len(self.expected) != 32:
-            raise RuntimeError("Invalid preview password verifier.")
+            raise RuntimeError("Invalid preview PIN verifier.")
 
     def allows_transport(self, request: Request) -> bool:
         if request.client is None:
@@ -91,6 +102,12 @@ class PreviewAccess:
         return JSONResponse({"state": state, "hardware_dispatch": False}, status_code=code,
                             headers={"Cache-Control": "no-store"})
 
+    @staticmethod
+    def retry_response(state: str, seconds: float) -> JSONResponse:
+        remaining = max(1, math.ceil(seconds))
+        return JSONResponse({"state": state, "hardware_dispatch": False, "retry_after": remaining},
+                            status_code=429, headers={"Cache-Control": "no-store", "Retry-After": str(remaining)})
+
     async def login(self, request: Request) -> JSONResponse:
         if not self.origin or request.headers.get("origin") != self.origin:
             return self.response("FORBIDDEN", 403)
@@ -104,25 +121,34 @@ class PreviewAccess:
                         return self.response("INVALID_REQUEST", 413)
                     body.extend(chunk)
             data = json.loads(body)
-            password = data.get("password") if isinstance(data, dict) else None
-            if not isinstance(password, str) or not 1 <= len(password) <= 128:
+            pin = data.get("pin") if isinstance(data, dict) else None
+            if not valid_pin(pin):
                 return self.response("INVALID_REQUEST", 400)
-            password.encode("utf-8")  # Reject malformed Unicode before hashing.
         except (ValueError, UnicodeError, TimeoutError):
             return self.response("INVALID_REQUEST", 400)
 
         now = time.monotonic()
+        if now < self.lock_until:
+            return self.retry_response("PIN_LOCKED", self.lock_until - now)
+        if self.lock_until:
+            self.lock_until = 0.0
+            self.failed_attempts = 0
         if self.verifying or now < self.next_attempt:
-            return self.response("RETRY_LATER", 429)
+            return self.retry_response("RETRY_LATER", max(1, self.next_attempt - now))
         self.verifying = True
         self.next_attempt = now + 2
         try:
-            candidate = await asyncio.to_thread(password_hash, password, self.salt)
+            candidate = await asyncio.to_thread(pin_hash, pin, self.salt)
         finally:
             self.verifying = False
         if not hmac.compare_digest(candidate, self.expected):
+            self.failed_attempts += 1
+            if self.failed_attempts >= MAX_FAILED_ATTEMPTS:
+                self.lock_until = time.monotonic() + LOCKOUT_SECONDS
+                return self.retry_response("PIN_LOCKED", LOCKOUT_SECONDS)
             return self.response("AUTH_REQUIRED", 401)
 
+        self.failed_attempts = 0
         now = time.monotonic()
         self.sessions = {key: expiry for key, expiry in self.sessions.items() if expiry > now}
         previous = request.cookies.get(COOKIE, "")
@@ -147,4 +173,4 @@ class PreviewAccess:
 
 
 if __name__ == "__main__":
-    provision_password()
+    provision_pin()

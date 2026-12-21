@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useRef, useState, type FormEvent } from "react";
+import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
@@ -10,14 +10,14 @@ import "../styles/system-status.css";
 import "../styles/working-hud.css";
 
 type WorkScreen = "startup" | "status" | "main" | "lighting";
-type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" | "CHECKING" | "UNAVAILABLE";
+export type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" | "CHECKING" | "UNAVAILABLE";
 const sessionPath = "/api/v1/development/session";
 
 async function sessionRequest(path: string, init: RequestInit = {}) {
   const res = await fetch(sessionPath + path, { ...init, cache: "no-store", credentials: "same-origin" });
-  const result = await res.json() as { state?: string; hardware_dispatch?: boolean };
+  const result = await res.json() as { state?: string; hardware_dispatch?: boolean; retry_after?:number };
   if (result.hardware_dispatch !== false) throw new Error("Unexpected preview response");
-  return { ok: res.ok, state: result.state };
+  return { ok: res.ok, state: result.state, retryAfter:result.retry_after };
 }
 
 function App() {
@@ -27,9 +27,11 @@ function App() {
   const [mission, setMission] = useState<TestMission>(initialTestMission);
   const [lighting, setLighting] = useState<LightingDraft>(initialLightingDraft);
   const [statusTab, setStatusTab] = useState<StatusTab>("Overview");
-  const [password, setPassword] = useState("");
+  const [pinOpen, setPinOpen] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [logoutRequested,setLogoutRequested]=useState(false);
   const action = useRef(false);
   const generation = useRef(0);
 
@@ -49,10 +51,11 @@ function App() {
               throw new Error("Session unavailable");
             }
             setSession(result.state as SessionState);
-            if (result.state === "AUTH_REQUIRED") { setScreen("startup"); setStatusTab("Overview"); setMission(initialTestMission); setLighting(initialLightingDraft); }
+            if (result.state === "AUTH_REQUIRED") { setLogoutRequested(false); setScreen("startup"); setStatusTab("Overview"); setMission(initialTestMission); setLighting(initialLightingDraft); }
+            else setPinOpen(false);
           }
         } catch {
-          if (!stopped && current === generation.current && !action.current) { setSession("UNAVAILABLE"); setMission(initialTestMission); }
+          if (!stopped && current === generation.current && !action.current) { setSession("UNAVAILABLE"); setScreen("startup"); setPinOpen(false); setMission(initialTestMission); }
         } finally {
           clearTimeout(timeout);
         }
@@ -61,7 +64,7 @@ function App() {
     }
     void check();
     return () => { stopped = true; clearTimeout(timer); controller?.abort(); };
-  }, []);
+  }, [retry]);
 
   async function changeSession(path: "/login" | "/logout", secret?: string) {
     if (action.current) return;
@@ -69,60 +72,46 @@ function App() {
     action.current = true;
     setPending(true);
     setMessage("");
+    if(path==="/logout"){setLogoutRequested(true);setScreen("startup");setSession("CHECKING");setPinOpen(false);setMission(initialTestMission);setLighting(initialLightingDraft);}
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
       const result = await sessionRequest(path, {
         method: "POST", signal: controller.signal,
         ...(secret === undefined ? {} : {
-          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: secret }),
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: secret }),
         }),
       });
       if (result.ok && result.state === (path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED")) {
         setSession(path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED");
+        setPinOpen(false);
+        setLogoutRequested(false);
         setScreen("startup");
         setStatusTab("Overview");
         setMission(initialTestMission);
         setLighting(initialLightingDraft);
       } else {
-        setMessage(result.state === "RETRY_LATER" ? "Wait a moment and retry." :
+        setMessage(result.state === "PIN_LOCKED" ? "Too many incorrect attempts. Retry after "+Math.ceil((result.retryAfter??900)/60)+" min." :
+          result.state === "RETRY_LATER" ? "Wait a moment and retry." :
           result.state === "SESSION_LIMIT" ? "Development session limit reached." :
-          result.state === "AUTH_REQUIRED" ? "Incorrect password." : "Request not accepted.");
+          result.state === "AUTH_REQUIRED" ? "Incorrect PIN." : "Request not accepted.");
       }
-    } catch { setMessage("Request not confirmed. Checking connection…"); }
+    } catch { setMessage("Request not confirmed. Checking connection…"); if(path==="/logout")setSession("UNAVAILABLE"); }
     finally { clearTimeout(timeout); action.current = false; setPending(false); }
   }
 
-  function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const secret = password;
-    setPassword("");
-    void changeSession("/login", secret);
-  }
   function openStatus(tab: StatusTab) { setStatusReturn(screen); setStatusTab(tab); setScreen("status"); }
-  const logout = session === "AUTHENTICATED" ? () => { void changeSession("/logout"); } : undefined;
-  if (session === "AUTHENTICATED" || session === "LOCAL_PREVIEW") {
-    return <>
-      {screen === "status" && <SystemStatusScreen tab={statusTab} onTab={setStatusTab} onBack={() => setScreen(statusReturn)} onLogout={logout} />}
-      {screen === "startup" && <StartupScreen onMain={() => setScreen("main")} onComputing={() => openStatus(statusTab)} onLogout={logout} />}
-      {screen === "main" && <MainHUD mission={mission} onChange={setMission} onStatus={openStatus} onLighting={() => setScreen("lighting")} onStartup={() => setScreen("startup")} onLogout={logout} />}
-      {screen === "lighting" && <LightingControl draft={lighting} onDraft={setLighting} mission={mission} onMission={setMission} onBack={() => setScreen("main")} onStatus={openStatus} onStartup={() => setScreen("startup")} onLogout={logout} />}
-      {message && <div role="status" className="session-notice">{message}</div>}
-    </>;
-  }
-  return <main className="auth-screen">
-    <section className="dialog">
-      <h2>YORIK-A · Development</h2>
-      {session === "AUTH_REQUIRED" ? <form className="login-form" onSubmit={login}>
-        <p>Read-only development access. No robot control.</p>
-        <label htmlFor="preview-password">Password</label>
-        <input id="preview-password" type="password" autoComplete="current-password"
-          required maxLength={128} value={password} onChange={e => setPassword(e.target.value)} />
-        <button type="submit" disabled={pending || !password}>{pending ? "Signing in…" : "Sign in"}</button>
-      </form> : <p>{session === "CHECKING" ? "Checking connection…" : "Connection unavailable. Retrying…"}</p>}
-      {message && <p role="status">{message}</p>}
-    </section>
-  </main>;
+  const authorized = !logoutRequested && (session === "AUTHENTICATED" || session === "LOCAL_PREVIEW");
+  const logout = session === "AUTHENTICATED" && !pending ? () => { void changeSession("/logout"); } : undefined;
+  if (!authorized || screen==="startup") return <StartupScreen session={session} pending={pending} workAllowed={authorized} logoutRequested={logoutRequested} message={message} pinOpen={pinOpen&&session==="AUTH_REQUIRED"}
+    onLogin={()=>{setMessage("");setPinOpen(true);}} onPin={pin=>{void changeSession("/login",pin);}} onCancelPin={()=>{setPinOpen(false);setMessage("");}}
+    onRetry={()=>setRetry(n=>n+1)} onComputing={()=>{if(authorized)openStatus(statusTab);}} onMain={()=>{if(authorized)setScreen("main");}} onLogout={logout}/>;
+  return <>
+    {screen === "status" && <SystemStatusScreen tab={statusTab} onTab={setStatusTab} onBack={() => setScreen(statusReturn)} onLogout={logout} />}
+    {screen === "main" && <MainHUD mission={mission} onChange={setMission} onStatus={openStatus} onLighting={() => setScreen("lighting")} onStartup={() => setScreen("startup")} onLogout={logout} />}
+    {screen === "lighting" && <LightingControl draft={lighting} onDraft={setLighting} mission={mission} onMission={setMission} onBack={() => setScreen("main")} onStatus={openStatus} onStartup={() => setScreen("startup")} onLogout={logout} />}
+    {message && <div role="status" className="session-notice">{message}</div>}
+  </>;
 }
 
 const root = document.getElementById("root");

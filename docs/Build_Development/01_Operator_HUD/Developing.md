@@ -72,6 +72,8 @@
 
 **D02.D · HUD-02 final visual alignment** — owner reported 0.0.8-dev excellent; requested common right-hand axis for HOME/LIGHT/Capture, LIGHT slightly lower and equal larger spaced joystick arrow outlines. Source updated; target review pending. [Handover](../../../web/Developing.md).
 
+**D02.D · HUD-00 sign-in** — owner accepted HUD-02 visual layout and explicitly approved six-digit graphical PIN for private development preview. Startup screen always available, Login/Logout, guarded work views and first menu entries HUD-00/HUD-01/HUD-02. Local PIN verifier, strict format, global 5-failure/15-min lock, existing HTTPS/session guard; no operational role or control authority. Auxiliary auth checks PASS, target provisioning/build/iPad checks pending. [Handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)
