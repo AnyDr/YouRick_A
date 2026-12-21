@@ -12,16 +12,23 @@
 
 - Canonical [registry](../contracts/data_registry.json), schema version 1 / registry revision 1: 15 Computing and Network Data IDs. Logical types: boolean, integer, float, string, enum and object. Unit null means dimensionless/unspecified. Initial periodic interval 1000 ms, freshness limit 3000 ms, provisional until measured.
 - [Reader and validation](backend/app/data_registry.py): strict metadata, unique IDs/JSON keys, supported versions/policies, finite interoperable JSON values, explicit null, immutable metadata and no coercion. Integer values are limited to the exact browser JSON safe-integer range. Object validation checks JSON compatibility, not yet specific domain-object fields. PREVIEW_READ is metadata only, not a permission grant.
-- Isolated [unit checks](tests/test_data_registry.py): 10 tests passed on the development executor (Python 3.12.16); target checks pending. From repo root: `PYTHONPATH=web/backend python -B -m unittest discover -s web/tests -p test_data_registry.py -v`.
+- Isolated [unit checks](tests/test_data_registry.py): 10 tests passed on the development executor (Python 3.12.16); owner reported 10 tests / OK on Pi 5. From repo root: `PYTHONPATH=web/backend python -B -m unittest discover -s web/tests -p test_data_registry.py -v`.
 - No runtime wiring, API or screen changes. Existing OS endpoints remain untouched; CPU utilization/cores and other value normalization will be connected in the LIVE integration block. Fan RPM is registered as integer; normalization must be explicit. No physical commands, TEST fixture, role/lease, SDH or new dependencies. Data Validity, Source and Freshness behavior are next, then TEST fixture and shared State Store. Update policies are metadata only at this stage.
+
+## D02.D.03 — Data validity, provenance and freshness
+
+- [Data state](backend/app/data_state.py) provides all seven agreed validity states, independent LIVE/TEST/null source and MEASURED/CALCULATED/REPORTED/CONFIRMED_APPLIED/FIXTURE provenance. Registered value validation; VALID/STALE require a value, unavailable/invalid/unknown/uninitialized never expose rejected values. Explicit producer and UTC times where known. No invented measurement time or age.
+- Freshness evaluated from the registered limit, using monotonic receipt time and source-established measurement age when available. `age_ms` is physical measurement age only if known; `received_age_ms` separately bounds receipt silence. Equality with limit is STALE. Publication and wall-clock changes do not refresh samples. Explicit LIVE loss produces a latched replacement record preserving last-known value; only a new validated sample can replace it. The future gateway/store must retain the replacement and reject old generation/sequence/replayed samples; no actual link-loss detection or transport implemented.
+- TEST records require FIXTURE provenance, do not expire and cannot carry actual measurement time/age. This is logical validation, not source assignment or a fixture loader; actual LIVE/TEST selection and isolation remain block 04 and later gateway work. No authorization decisions, hardware control or new dependencies.
+- Isolated [unit checks](tests/test_data_state.py): 16 new tests + 10 registry tests passed on executor Python 3.12.16; Pi check pending. From root: `PYTHONPATH=web/backend python -B -m unittest discover -s web/tests -p 'test_data_*.py' -v`. No runtime wiring, API, scheduler or HUD changes. Next block 04: agree static TEST fixture selection and values, with no automatic LIVE fallback.
 
 ## Next work
 
-1. Complete D02.D data foundation blocks 03–09 in agreed order. Owner-deferred Viewer refinements and agreed direct media entry; visual regression, especially tray LIGHT/status overlap and scroll boundaries.
+1. Complete D02.D data foundation blocks 04–09 in agreed order. Owner-deferred Viewer refinements and agreed direct media entry; visual regression, especially tray LIGHT/status overlap and scroll boundaries.
 2. Session/role/lease, shared data validity and independent protective/critical event path.
 3. Mission START/PAUSE/FINISH/context semantics; offline Turbine Catalogue and separate metadata/media sync design.
 4. Actual subsystem data/commands, camera/video/storage and configuration registry integration. G1–G3 and physical tests remain open. No automatic replay or fake readiness.
 
 ## Update rule
 
-Keep this handover current; record historical evidence in Git and Engineering History, screen-specific requirements in chapter 20. Build and target verification by owner. No runtime change in the registry foundation block.
+Keep this handover current; record historical evidence in Git and Engineering History, screen-specific requirements in chapter 20. Build and target verification by owner. No runtime change in the registry or data-state foundation blocks.
