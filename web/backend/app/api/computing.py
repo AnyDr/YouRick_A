@@ -73,7 +73,7 @@ def root_storage():
         return None
 
 
-def snapshot():
+def snapshot(*, include_storage=True):
     uptime = read_text(Path("/proc/uptime"))
     try:
         uptime_seconds = float(uptime.split()[0])
@@ -93,5 +93,5 @@ def snapshot():
         "temperature_c": cpu_temp(),
         "fan_rpm": fan_rpm(),
         "memory": memory(),
-        "system_storage": root_storage(),
+        "system_storage": root_storage() if include_storage else None,
     }

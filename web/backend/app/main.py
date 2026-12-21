@@ -1,5 +1,7 @@
 """Read-only HUD development preview; no robot interfaces."""
 from pathlib import Path
+from threading import Lock
+import logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -8,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.computing import snapshot
 from app.api.network import snapshot as network_snapshot
 from app.sessions.preview import PreviewAccess
+from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None, openapi_url=None)
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -67,6 +70,43 @@ def development_computing():
 def development_network():
     return JSONResponse(network_snapshot(), headers={"Cache-Control": "no-store"})
 
+
+# Lazy one-time initialization: invalid fixture/registry disables only the new API.
+_gateway_lock = Lock()
+_gateway_attempted = False
+_gateway: DataGateway | None = None
+
+
+def get_data_gateway():
+    global _gateway, _gateway_attempted
+    with _gateway_lock:
+        if not _gateway_attempted:
+            _gateway_attempted = True
+            try:
+                _gateway = DataGateway()
+            except Exception:
+                logging.getLogger(__name__).exception("Preview data gateway initialization failed")
+        if _gateway is None:
+            raise DataUnavailable("Data gateway unavailable")
+        return _gateway
+
+
+@app.get("/api/v1/development/data/registry")
+def development_data_registry():
+    try:
+        return JSONResponse(get_data_gateway().registry_payload())
+    except DataUnavailable:
+        return JSONResponse({"error": {"code": "DATA_UNAVAILABLE"}}, status_code=503)
+
+
+@app.get("/api/v1/development/data/snapshot/{group}")
+def development_data_snapshot(group: str):
+    try:
+        return JSONResponse(get_data_gateway().snapshot(group))
+    except UnknownGroup:
+        return JSONResponse({"error": {"code": "UNKNOWN_DATA_GROUP"}}, status_code=404)
+    except DataUnavailable:
+        return JSONResponse({"error": {"code": "DATA_UNAVAILABLE"}}, status_code=503)
 
 if DIST.is_dir():
     app.mount("/", StaticFiles(directory=DIST, html=True), name="frontend")
