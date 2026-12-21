@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { GesturePad, HoldButton } from "../../components/controls/PreviewControls";
 import type { StatusTab } from "../system_status/StatusWidgets";
+import type { SetupDraft } from "../inspection_setup/InspectionSetup";
 import { ParameterPopup, type Parameter } from "./ParameterPopup";
 import backdrop from "../../assets/test-camera.svg";
 
@@ -22,13 +23,13 @@ export function MissionBar({ mission, onChange, blocked = false, allowPause = fa
       onComplete={()=>onChange({...mission,program:mission.program==="RUN"?"PAUSE":"RUN"})}/>
   </div>;
 }
-type MenuProps = { onClose: () => void; onMain: () => void; onLighting: () => void; onStatus: () => void; onStartup: () => void; onLogout?:()=>void };
-export function WorkingMenu({ onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
+type MenuProps = { onSetup?:()=>void; onClose: () => void; onMain: () => void; onLighting: () => void; onStatus: () => void; onStartup: () => void; onLogout?:()=>void };
+export function WorkingMenu({ onSetup, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
   return <div className="working-menu-overlay" onClick={onClose}>
     <aside className="working-menu" aria-label="Development navigation" onClick={e=>e.stopPropagation()}>
       <header><strong>YORIK-A · TEST</strong><button onClick={onClose} type="button">×</button></header>
       <button onClick={onStartup} type="button">Startup &amp; Connection</button>
-      <button disabled type="button">Inspection Setup</button>
+      <button disabled={!onSetup} type="button" onClick={onSetup}>Inspection Setup</button>
       <button onClick={onMain} type="button">Main HUD</button>
       <button disabled type="button">Detailed Inspection</button>
       <button onClick={onLighting} type="button">Lighting Control</button>
@@ -38,8 +39,8 @@ export function WorkingMenu({ onClose, onMain, onLighting, onStatus, onStartup, 
     </aside>
   </div>;
 }
-type MainProps = { mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onStartup:()=>void; onLogout?:()=>void };
-export function MainHUD({ mission,onChange,onStatus,onLighting,onStartup,onLogout }: MainProps) {
+type MainProps = { identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onStartup:()=>void; onLogout?:()=>void };
+export function MainHUD({ identity,onSetup,mission,onChange,onStatus,onLighting,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
   const [object,setObject]=useState(false);
   const [parameter,setParameter]=useState<Parameter|null>(null);
@@ -54,7 +55,7 @@ export function MainHUD({ mission,onChange,onStatus,onLighting,onStartup,onLogou
     <StatusTray compact onStatus={tab=>leave(()=>onStatus(tab))} onMenu={()=>{setObject(false);setParameter(null);setMenu(true);}}/>
     <div className={"main-program"+(parameter?" parameter-open":"")}><MissionBar compact mission={mission} blocked={gesturesDisabled} allowPause={parameter!==null} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
     </div>
-    <button className="object-id" disabled={gesturesDisabled} onClick={()=>setObject(true)} type="button"><strong>UNREGISTERED</strong><span>Blade — / CH —</span></button>
+    <button className="object-id" disabled={gesturesDisabled} onClick={()=>setObject(true)} type="button"><strong>{identity?((identity.farm||"—")+" · "+(identity.number||"—")):"UNREGISTERED"}</strong><span>Blade {identity?.blade??"—"} / {identity?.chamber??"CH —"}{identity?" · TEST":""}</span></button>
     <div className="inspect-anchor">
       <button className="hud-outline-action inspect-action" disabled title="Detailed Inspection is not implemented" type="button">
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="13" r="10"/><path d="m20 20 9 9M8 13h10M13 8v10"/></svg><span>INSPECT</span>
@@ -85,7 +86,7 @@ export function MainHUD({ mission,onChange,onStatus,onLighting,onStartup,onLogou
     {parameter&&<ParameterPopup key={parameter} parameter={parameter} value={mission[parameter]} onClose={()=>setParameter(null)}
       onApply={value=>{if(parameter==="maxSpeed"||mission.program==="IDLE")onChange({...mission,[parameter]:value});setParameter(null);}}/>}
     {notice&&<div className="main-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")}>×</button></div>}
-    {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog" onClick={e=>e.stopPropagation()}><h2>Inspection identity</h2><p>No registered mission. Test layout only.</p><dl>{["Wind Farm","Turbine","Blade","Chamber","Inspector"].map(s=><div key={s}><dt>{s}</dt><dd>—</dd></div>)}</dl><button onClick={()=>setObject(false)} type="button">Close</button></section></div>}
-    {menu&&<WorkingMenu onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
+    {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog" onClick={e=>e.stopPropagation()}><h2>Inspection identity</h2><p>No registered mission. Test layout only.</p><dl>{[["Wind Farm",identity?.farm],["Turbine Number",identity?.number],["Turbine Name",identity?.name],["Turbine Type",identity?.turbineType],["Blade",identity?.blade],["Blade Serial",identity?.serial],["Blade Type",identity?.bladeType],["Chamber",identity?.chamber],["Inspection Date",identity?.date],["Inspector",identity?.operator]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"—"}</dd></div>)}</dl><button onClick={()=>setObject(false)} type="button">Close</button></section></div>}
+    {menu&&<WorkingMenu onSetup={onSetup&&mission.program==="IDLE"?()=>leave(onSetup):undefined} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
   </main>;
 }

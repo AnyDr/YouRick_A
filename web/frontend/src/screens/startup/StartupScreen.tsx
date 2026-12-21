@@ -1,7 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { PinDialog } from "./PinDialog";
 import type { SessionState } from "../../app/main";
-import { readDevelopmentStatus, type DevelopmentStatus } from "../../services/developmentStatus";
 
 const left = [
   ["Power", "battery"], ["Computing", "cpu"], ["Storage", "storage"],
@@ -31,38 +30,11 @@ function Subsystem({ label, kind }: { label: string; kind: string }) {
   </div>;
 }
 
-export function StartupScreen({ session,pending,workAllowed,logoutRequested,message,pinOpen,onLogin,onPin,onCancelPin,onRetry,onComputing,onMain,onLogout }: {
+export function StartupScreen({ session,pending,workAllowed,logoutRequested,message,pinOpen,onLogin,onPin,onCancelPin,onLogout }: {
   session:SessionState; pending:boolean; workAllowed:boolean; logoutRequested:boolean; message:string; pinOpen:boolean;
-  onLogin:()=>void; onPin:(pin:string)=>void; onCancelPin:()=>void; onRetry:()=>void;
-  onComputing:()=>void; onMain:()=>void; onLogout?:()=>void;
+  onLogin:()=>void; onPin:(pin:string)=>void; onCancelPin:()=>void; onLogout?:()=>void;
 }) {
   const authorized=workAllowed;
-  const [status, setStatus] = useState<DevelopmentStatus | null>(null);
-  const [settings, setSettings] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if(!authorized){setStatus(null);return;}
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let active: AbortController | undefined;
-    async function check() {
-      const controller = new AbortController();
-      active = controller;
-      const timeout = setTimeout(() => controller.abort(), 2500);
-      try {
-        const result = await readDevelopmentStatus(controller.signal);
-        if (!stopped) setStatus(result);
-      } catch {
-        if (!stopped) setStatus(null);
-      } finally {
-        clearTimeout(timeout);
-        if (!stopped) timer = setTimeout(check, 2000);
-      }
-    }
-    void check();
-    return () => { stopped = true; clearTimeout(timer); active?.abort(); };
-  }, [attempt,authorized]);
-
   return <main className="startup">
     <header className="brand"><h1>YORIK</h1><p>BLADE INSPECTION SYSTEM</p></header>
     <section className="visual" aria-label="Robot overview">
@@ -83,21 +55,12 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
       <h3>{logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND"}</h3>
       <p>{logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown · No control":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…"}</p>
     </section>
-    <footer><span>HUD-00 · 0.1.0-dev</span><div className="startup-actions">
-      <button type="button" disabled={session!=="AUTH_REQUIRED"||pending} onClick={()=>{setSettings(false);onLogin();}}>Login</button>
+    <footer><span>HUD-00 · 0.1.1-dev</span><div className="startup-actions">
+      <button type="button" disabled={session!=="AUTH_REQUIRED"||pending} onClick={onLogin}>Login</button>
       <button type="button" disabled={!onLogout||pending} onClick={onLogout}>Logout</button>
-      <button type="button" disabled={pinOpen||pending} onClick={()=>setSettings(true)}>Connection Settings</button>
-      {authorized&&<><button type="button" disabled={pending} onClick={onMain}>Main HUD</button><button type="button" disabled={pending} onClick={onComputing}>System Status</button></>}
     </div></footer>
     {message&&!pinOpen&&<div role="status" className="session-notice">{message}</div>}
     {pinOpen&&<PinDialog pending={pending} message={message} onSubmit={onPin} onClose={onCancelPin}/>}
-    {settings && !pinOpen && <div className="overlay" onClick={() => setSettings(false)}>
-      <section className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" onClick={e => e.stopPropagation()}>
-        <h2 id="dialog-title">Connection Settings</h2>
-        <p>Development preview. Robot registration, operational roles and control are not implemented.</p>
-        <dl><dt>Backend</dt><dd>{authorized?status?.backend_version??"Unavailable":session==="AUTH_REQUIRED"?"Reachable · login required":"Unavailable"}</dd><dt>Session</dt><dd>{session}</dd><dt>Robot state</dt><dd>UNKNOWN</dd><dt>Control</dt><dd>Not available</dd></dl>
-        <div className="actions"><button type="button" onClick={() => {setAttempt(n => n + 1);onRetry();}}>Retry</button><button type="button" onClick={() => setSettings(false)}>Close</button></div>
-      </section>
-    </div>}
+
   </main>;
 }

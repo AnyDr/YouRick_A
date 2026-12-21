@@ -4,6 +4,8 @@
 
 > YORIK-A · Rev. 1.0 · Local splash screen and connection recovery.
 
+Owner decision, 21 December 2026: HUD-00 is restricted to Login, Logout and minimal connection/session indication. It has no direct working-screen shortcuts or Connection Settings entry. The authorized entry flow opens HUD-01 automatically; profile provisioning/settings placement remains open. This supersedes any HUD-00 Connection Settings control in earlier illustrations or text, without removing the requirement for secure robot provisioning.
+
 ## 20C.1. Appearance
 
 ![Waiting for robot](../assets/20C_HUD_assets/20C_01_Waiting.svg)
