@@ -23,7 +23,7 @@ export function MissionBar({ mission, onChange, blocked = false, allowPause = fa
       onComplete={()=>onChange({...mission,program:mission.program==="RUN"?"PAUSE":"RUN"})}/>
   </div>;
 }
-type MenuPage = "startup" | "setup" | "main" | "lighting" | "status" | "detail" | "archive" | "settings" | "developer" | "logout";
+type MenuPage = "startup" | "setup" | "main" | "lighting" | "status" | "archive" | "settings" | "developer" | "logout";
 type MenuProps = { current:"setup"|"main"|"lighting"; onSetup?:()=>void; onClose: () => void; onMain: () => void; onLighting: () => void; onStatus: () => void; onStartup: () => void; onLogout?:()=>void };
 const menuIcons:Record<MenuPage,string> = {
   startup:"M12 3v9M6 5a9 9 0 1 0 12 0",
@@ -31,7 +31,6 @@ const menuIcons:Record<MenuPage,string> = {
   main:"M3 4h18v16H3zM8 12h8M12 8v8",
   lighting:"M9 18h6M10 21h4M8 15a6 6 0 1 1 8 0l-1 2H9zM12 1v1M3 5l2 2M21 5l-2 2",
   status:"M3 12h4l3-7 4 14 3-7h4",
-  detail:"M15 15l6 6M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M6 10h8M10 6v8",
   archive:"M3 7h18v14H3zM2 3h20v4H2zM9 11h6",
   settings:"M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M10 15v6",
   developer:"M8 5l-5 7 5 7M16 5l5 7-5 7M14 4l-4 16",
@@ -45,7 +44,6 @@ export function WorkingMenu({ current,onSetup, onClose, onMain, onLighting, onSt
     {page:"startup",label:"Startup & Connection",action:onStartup},
     {page:"setup",label:"Inspection Setup",action:onSetup},
     {page:"main",label:"Main HUD",action:onMain},
-    {page:"detail",label:"Detailed Inspection"},
     {page:"lighting",label:"Lighting Control",action:onLighting},
     {page:"status",label:"System Status",action:onStatus},
     {page:"archive",label:"Inspection Archive"},

@@ -53,7 +53,7 @@ async def preview_logout(request: Request):
 @app.get("/api/v1/development/status")
 async def development_status():
     return JSONResponse(
-        {"mode": "DEVELOPMENT", "status": "REACHABLE", "backend_version": "0.1.5-dev", "hardware_dispatch": False},
+        {"mode": "DEVELOPMENT", "status": "REACHABLE", "backend_version": "0.1.6-dev", "hardware_dispatch": False},
         headers={"Cache-Control": "no-store"},
     )
 

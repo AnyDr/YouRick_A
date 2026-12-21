@@ -84,6 +84,8 @@
 
 **D02.D · HUD-03 preview** — owner accepted CAM05 indication and requested next screen. Added approved Detail layout with local INSPECT hold entry, paused TEST program, contained illustrative surface, gesture controls, local zoom target/unknown actual, AF? and unavailable capture. Shared HUD-09 caller return and local inspection zone restore (MID/FAR retained). No physical motion, camera or durable save; target verification pending. [Handover](../../../web/Developing.md).
 
+**D02.D · HUD-03 refinement / gap audit** — owner reported good responsive layout on iPad A16; removed inactive Detail drawer item per approved INSPECT-only entry, hide stray idle progress seam, zoom left and shutter enlarged. [Handover](../../../web/Developing.md) contains accepted-screen source-to-design audit of remaining UI, Mission, security, diagnostics, media and physical integration work. Target regression and G1–G3 pending.
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)
