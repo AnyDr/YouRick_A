@@ -203,6 +203,8 @@ One Git repository with independent builds, shared contracts directory and gener
 
 Development takes place in VS Code. Source code, documentation, contracts, reference configurations and necessary scripts are in one YORIK-A Git repository with a remote on GitHub. Separate Pi 5, Pi Zero, ESP32-S3, navigation and Web HUD builds remain within this repository.
 
+For Web HUD, build, dependency setup and execution happen directly on Pi 5 using existing VS Code Remote SSH. Windows is the editor/terminal and browser; no separate Node.js/npm/Python installation on Windows for HUD. Isolate Web Python environment and pin frontend project dependencies in a lockfile; do not replace other subsystem system libraries. Node/npm for build, not production runtime.
+
 Workflow: change the necessary code → build using the selected SDK → verify the changed function and previously working dependent functions → make a commit with a clear description → push to GitHub. Before substantial changes, save a working baseline commit/tag. Record SDK, compiler, dependency, schema and configuration versions for reproducible builds. Installation and startup on Pi use Remote SSH and standard Linux/systemd facilities; MCU firmware is uploaded using standard ESP-IDF or corresponding SDK facilities. On failure, return to a known working commit and compatible configurations/firmware. A separate automated deployment system and CI/CD are not project requirements.
 
 Git excludes secrets, operational logs, inspection images and data, SQLite contents, disk images and reproducible build directories. Inspection data and operational backups are stored separately according to section J.

@@ -7,7 +7,7 @@ One working document for the Web subsystem (SubS06). Read before resuming develo
 ## Current checkpoint
 
 - D02.A Overview: approved. D02.B Detailed Design: complete (Mission Lifecycle 5/5), baseline [4861718](https://github.com/AnyDr/YouRick_A/commit/4861718a114e89625bb7d17de3296f7903770e8c).
-- D02.C.01 Software Stack & Application Architecture: blocks 1–4 approved on 2026-12-21. Block 5 (development environment, build and deployment) is next; D02.C.02–08 pending.
+- D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02–08 pending.
 - Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, package install, build, deployment or hardware test performed.
 - One main branch; scope is design/specification until D02.D. Do not start implementation early.
 
@@ -56,6 +56,14 @@ web/frontend/src/{app,screens,components,services,store,styles,assets,config}; f
 
 Separate design configuration, application configuration and actual robot configuration. Keep each module focused; no unnecessary micro-files, abstractions, code duplication or dummy services. This directory tree establishes ownership only; source is not implemented. Git excludes generated builds/dependencies, secrets, operational data, original media and archives. Existing docs layout remains authoritative.
 
+### 05. Development Environment, Build & Deployment
+
+- Owner uses Windows VS Code Remote SSH already connected to Pi 5. Agent publishes approved changes to GitHub main; owner pulls on Pi 5, builds, installs as agreed and runs tests there. No separate Windows Node.js/npm/Python installation or transfer of build artifacts from Windows.
+- Pi 5 (Raspberry Pi OS 64-bit, selected Debian Trixie baseline, actual image to verify) is both target and development/build host. Begin with read-only environment/repository inventory; only install missing, compatible tools after confirming versions and scope. No OS upgrade, package removal, firmware/kernel change, new network exposure or automatic deployment by default. Keep other subsystems and system Python/Picamera2 unaffected: isolated Web Python venv; frontend project-local packages and lockfile. Pin chosen versions after actual OS/architecture and browser compatibility checks; record versions and source.
+- Development: Vite locally on Pi 5 for rapid UI iteration, optionally via existing SSH port forwarding for desktop preview; real terminal checks use Pi-served build. Development server is not production and must not expose hardware command paths. Production: Vite-generated static assets served by existing FastAPI/Uvicorn process; systemd manages service in later agreed implementation. Node/npm only for build (may remain on development Pi). Preserve known working build/config, no automated replay or unsafe service restart.
+- First vertical slice after D02.C contracts: connection, shell, actual available Pi computing telemetry + explicitly marked TEST fixture for unimplemented signals, disconnected/reconnect and resync; no physical dispatch. Build Frontend against shared contracts/ and gateway boundaries defined in §§19/21, SDH/SCH/SSM/Robot Logic/Storage/Configuration are owners. Do not invent future hardware-specific APIs or fake readiness. Develop and validate reusable parts progressively; future subsystems should implement the same contract, not require UI rewrite. Changes of capability/schema are explicit and versioned.
+- Practical order proposed: environment and basic React/FastAPI → connection/shell and shared components → HUD-00/01/02+09/03/04/05/06/07/Console → grouped integration. Finalized sequence and criteria in D02.C.08. Preparation only now; coding remains D02.D.
+
 ## Current HUD decisions relevant to implementation
 
 - [HUD-00 StartupConnection](../docs/Build_Development/01_Operator_HUD/StartupConnection.md): offline PWA shell, confirmed subsystem initialization, local photo-based layered SVG when assembled; no fake readiness.
@@ -71,7 +79,7 @@ Separate design configuration, application configuration and actual robot config
 
 ## Remaining work / next action
 
-- Next: D02.C.01 block 5, agree development environment, build and deployment, version pinning, local development and compatible build recovery; do not install or run yet.
+- Next practical action authorized: owner runs read-only Pi 5 environment inventory via Remote SSH; actual versions and installed packages not yet verified. Then agree/install only needed compatible tooling on Pi, not Windows; do not write app code or start hardware control before specification. Next design block D02.C.02.
 - D02.C.02 Data Model & State Management; .03 Communication/API/WebSocket; .04 Commands/Authorization/Control Ownership; .05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
 - Open: exact API/schema/IPC patterns, package versions, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
 

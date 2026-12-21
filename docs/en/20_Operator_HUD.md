@@ -12,7 +12,7 @@ Operator HUD is YORIK-A's own local browser application (SubS06). The interface 
 
 | Component | Implementation |
 |---|---|
-| Environment | VS Code on Windows; Remote SSH on Pi 5 as needed |
+| Environment | VS Code Remote SSH; dependency setup, build and runtime on Pi 5; Windows editor/terminal and browser only |
 | Language and UI | TypeScript, React |
 | Build | Vite; the robot serves compiled static files, without mandatory Node.js/Vite runtime |
 | Graphics | HTML/CSS, SVG for icons, instruments and overlays |
