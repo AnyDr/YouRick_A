@@ -56,6 +56,8 @@
 
 **D02.D · HUD-05 Computing preview** — partial source added: read-only actual Linux CPU/RAM/swap/uptime/load, optional temperature/fan and system filesystem through loopback-only development route, temporary HUD-00 navigation. Remaining tabs disabled; full shell, registry, SDH and physical dispatch not implemented. Pi target build and desktop live OS preview confirmed by owner screenshot (21 Dec: CPU 1%, 47.4 °C, fan 2215 RPM, RAM 1.07/7.87 GiB). No G1–G3 PASS. Next: authenticated connection/shell and common data contract.
 
+**D02.D · Authenticated LAN preview** — owner approved HTTPS and minimal password/session access; CA and server certificate prepared and validated by owner, iPad CA installation confirmed. Source adds opt-in private LAN read-only preview, session/login/logout and API guard; loopback retained. Auxiliary negative/session checks and actual local TLS smoke PASS, target build and iPad HTTPS/browser remain pending. No operational roles, control lease, READY, hardware dispatch or G1–G3 PASS. [Handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)

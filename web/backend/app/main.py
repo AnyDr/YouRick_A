@@ -1,4 +1,4 @@
-"""Loopback-only HUD development preview; no robot interfaces."""
+"""Read-only HUD development preview; no robot interfaces."""
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -6,22 +6,53 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.computing import snapshot
+from app.sessions.preview import PreviewAccess
 
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None, openapi_url=None)
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
+access = PreviewAccess()
+SESSION_PATH = "/api/v1/development/session"
+
+
 @app.middleware("http")
-async def local_preview_only(request: Request, call_next):
-    if request.client is None or request.client.host not in ("127.0.0.1", "::1"):
-        return JSONResponse({"detail": "Local development preview only"}, status_code=403)
-    return await call_next(request)
+async def preview_guard(request: Request, call_next):
+    if not access.allows_transport(request):
+        return access.response("FORBIDDEN", 403)
+    path = request.url.path
+    public = (request.method == "GET" and path == SESSION_PATH
+              or request.method == "POST" and path in (SESSION_PATH + "/login", SESSION_PATH + "/logout"))
+    if request.method not in ("GET", "HEAD") and not public:
+        return access.response("FORBIDDEN", 403)
+    if access.origin and path.startswith("/api/") and not public and not access.valid_session(request):
+        return access.response("AUTH_REQUIRED", 401)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    return response
+
+
+@app.get(SESSION_PATH)
+async def session_state(request: Request):
+    return access.response(access.state(request))
+
+
+@app.post(SESSION_PATH + "/login")
+async def preview_login(request: Request):
+    return await access.login(request)
+
+
+@app.post(SESSION_PATH + "/logout")
+async def preview_logout(request: Request):
+    return access.logout(request)
 
 
 @app.get("/api/v1/development/status")
 async def development_status():
     return JSONResponse(
-        {"mode": "DEVELOPMENT", "status": "REACHABLE", "backend_version": "0.0.1-dev", "hardware_dispatch": False},
+        {"mode": "DEVELOPMENT", "status": "REACHABLE", "backend_version": "0.0.2-dev", "hardware_dispatch": False},
         headers={"Cache-Control": "no-store"},
     )
 

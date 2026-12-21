@@ -31,3 +31,8 @@ footer button{font-size:14px}
 @keyframes pulse{50%{opacity:.45}}
 @media(max-height:500px) and (orientation:landscape){.startup{gap:4px;padding:8px 16px}.subsystems{gap:0}.subsystem{height:36px;width:40px}.subsystem svg{width:28px;height:28px}.brand h1{font-size:30px;margin:0}.opening-copy{padding:16px 8px}.connection{min-height:80px;gap:3px}.link{width:28px;height:28px}.connection h3{font-size:15px}}
 @media(prefers-reduced-motion:reduce){.link.searching{animation:none}}
+.auth-screen{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:16px;background:#101820}
+.login-form{display:grid;gap:12px}
+.login-form input{font:inherit;font-size:16px;min-height:48px;color:inherit;background:#101820;border:1px solid #475569;border-radius:6px;padding:12px;width:100%}
+.login-form button:disabled{opacity:.55;cursor:default}
+.session-notice{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:20;background:#1e293b;border:1px solid #475569;border-radius:6px;padding:10px 14px;max-width:90%;font-size:14px}

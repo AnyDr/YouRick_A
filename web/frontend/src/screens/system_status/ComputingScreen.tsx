@@ -22,7 +22,7 @@ function Gauge({ label, value }: { label: string; value: number | null }) {
     <div className="gauge-track"><div style={{ width: value == null ? "0%" : value + "%" }}/></div></div>;
 }
 
-export function ComputingScreen({ onBack }: { onBack: () => void }) {
+export function ComputingScreen({ onBack, onLogout }: { onBack: () => void; onLogout?: () => void }) {
   const [view, setView] = useState<View>({ previous: null, current: null, stale: true });
   useEffect(() => {
     let stopped = false;
@@ -53,7 +53,7 @@ export function ComputingScreen({ onBack }: { onBack: () => void }) {
   const swapUsed = difference(c?.memory.swap_total_bytes, c?.memory.swap_free_bytes);
   return <main className="system-screen">
     <header className="system-top"><button onClick={onBack} type="button" aria-label="Return to startup">‹ Back</button>
-      <h1>System Status</h1><span className="preview-tag">DEVELOPMENT</span></header>
+      <h1>System Status</h1><span className="preview-tag">DEVELOPMENT</span>{onLogout && <button type="button" onClick={onLogout}>Logout</button>}</header>
     <nav className="system-tabs" aria-label="System Status tabs">{tabs.map(tab => <button key={tab} type="button" disabled={tab !== "Computing"} aria-current={tab === "Computing" ? "page" : undefined} title={tab === "Computing" ? undefined : "Not implemented"}>{tab}</button>)}</nav>
     <div className="system-source"><span>{c ? c.model ?? "Linux host" : "Computing source"}</span><strong className={view.stale ? "source-stale" : "source-live"}>{view.stale ? c ? "STALE · last sample" : "WAITING FOR DATA" : "LIVE · OS"}</strong></div>
     <section className={"system-grid" + (view.stale ? " stale-grid" : "")} aria-label="Computing diagnostics">
