@@ -83,6 +83,8 @@ Inspections/
 
 Original frames are retained independently of panorama generation and further processing. Derived images do not replace original materials. Synchronization procedure, recording formats, filenames and exact manifest structure are defined in the software architecture chapter.
 
+D02.C.06 refines this conceptual layout: stable hierarchy and IDs; ordinary originals plus SQLite catalogue; staged durable acquisition and versioned Manifest; direct incremental HTTPS server sync and verified external drive export preserving relative hierarchy in a unique directory. Keep logical separation without repartitioning the current installation. The installed Pi 5 SD card may host isolated test data without modifying boot/recovery data. Explicit cleanup requires the current verified revision and confirmed retained external copy. See [approved detailed storage contract](../Build_Development/01_Operator_HUD/StorageMissionSync.md).
+
 ## 4. Raspberry Pi 5 service storage
 
 A microSD card is used as an auxiliary medium for servicing, diagnostics, software recovery and independent hardware tests. The primary OS and inspection data reside on NVMe.

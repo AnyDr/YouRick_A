@@ -48,6 +48,8 @@
 
 **D02.C.05 · Video & Media Pipeline** — approved (5/5). [English](VideoMedia.md) · [Русский](VideoMedia.ru.md). WebRTC/H.264 primary candidate; live profiles 360p15/720p30 default/1080p30/Custom, source original separate. Owner-approved Record Mission Video (default OFF, MAN/AUTO START to FINISH, continues PAUSE; maximum verified CAM05 native quality, segmented recording and explicit gaps). Media API, independent recovery and combined load test pending. Next D02.C.06.
 
+**D02.C.06 · Storage / Mission / Server Sync** — approved (6/6). [English](StorageMissionSync.md) · [Русский](StorageMissionSync.ru.md). NVMe/isolated SD tests, originals + SQLite, durable acquisition, versioned manifest, incremental direct HTTPS sync, verified original-preserving external drive export and explicit cleanup. G1–G3 pending. Next D02.C.07.
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)
