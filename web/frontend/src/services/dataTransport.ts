@@ -9,6 +9,9 @@ const SYNC_RETRY_MS = 2000;
 const MAX_TIMER_MS = 2147483647;
 type Timer = ReturnType<typeof setTimeout>;
 export type TransportStatus = "STOPPED" | "SYNCING" | "READY" | "UNAVAILABLE" | "AUTH_REQUIRED";
+type SyncStage = "REGISTRY_HTTP" | "REGISTRY_GROUPS" | "REGISTRY_STORE" |
+  "FIXTURE_HTTP" | "FIXTURE_STORE" | "SUBSCRIPTION_SETUP";
+export type SyncFailure = Readonly<{stage:SyncStage; kind:string}>;
 type Group = { id: string; mode: "PERIODIC" | "STATIC"; interval_ms: number | null; data_ids: string[] };
 type RegistryResponse = { preview_generation: string; registry: DataRegistry;
   assignments: SourceAssignments; groups: Group[] };
@@ -62,6 +65,7 @@ export class DataTransport {
   #now: () => number;
   #timers: TimerDriver;
   #status: TransportStatus = "STOPPED";
+  #syncFailure: SyncFailure | null = null;
   #epoch = 0;
   #manager: SubscriptionManager | null = null;
   #groups = new Map<string, Poll>();
@@ -83,6 +87,7 @@ export class DataTransport {
   }
 
   get status(): TransportStatus { return this.#status; }
+  get syncFailure(): SyncFailure | null { return this.#syncFailure; }
   #setStatus(status: TransportStatus) {
     if (this.#status === status) return;
     this.#status = status;
@@ -103,10 +108,12 @@ export class DataTransport {
   }
 
   start(): void {
+    this.#syncFailure = null;
     this.#clear();
     void this.#sync(this.#epoch);
   }
   stop(): void {
+    this.#syncFailure = null;
     this.#clear();
     this.#setStatus("STOPPED");
   }
@@ -161,11 +168,14 @@ export class DataTransport {
     if (this.#epoch !== epoch) return;
     const controller = new AbortController();
     this.#syncRequest = controller;
+    let stage:SyncStage = "REGISTRY_HTTP";
     try {
       const {body} = await this.#read("registry", controller);
       if (epoch !== this.#epoch) return;
       const raw = body as RegistryResponse;
+      stage = "REGISTRY_GROUPS";
       const groups = groupsFrom(raw);
+      stage = "REGISTRY_STORE";
       this.#store.replaceRegistry(raw.registry, raw.assignments);
       if (epoch !== this.#epoch) return;
       this.#generation = raw.preview_generation;
@@ -177,20 +187,36 @@ export class DataTransport {
       // Static fixtures are fetched exactly once per successful synchronization.
       for (const p of this.#groups.values()) {
         if (p.group.mode !== "STATIC") continue;
+        stage = "FIXTURE_HTTP";
         const {body, elapsed} = await this.#read("snapshot/" + p.group.id, controller);
         if (epoch !== this.#epoch) return;
+        stage = "FIXTURE_STORE";
         this.#accept(p, body, elapsed);
         if (epoch !== this.#epoch) return;
       }
+      stage = "SUBSCRIPTION_SETUP";
       this.#manager = new SubscriptionManager(groups.filter(g => g.mode === "PERIODIC").map(g => ({
         id: g.id, minIntervalMs: g.interval_ms!, maxConsumers: this.#options.maxConsumers
       })), change => this.#demand(change), this.#timers);
       this.#syncRequest = null;
+      this.#syncFailure = null;
       this.#setStatus("READY");
     } catch (error) {
       if (epoch !== this.#epoch) return;
       this.#clear();
-      if (error instanceof AccessLost) { this.#setStatus("AUTH_REQUIRED"); return; }
+      if (error instanceof AccessLost) {
+        this.#syncFailure = null;
+        this.#setStatus("AUTH_REQUIRED");
+        return;
+      }
+      // Preserve only bounded diagnostic metadata across retries; no response body
+      // or session information. Repeated identical failures do not spam the console.
+      const kind = error instanceof TypeError ? "TypeError" :
+        error instanceof SyntaxError ? "SyntaxError" :
+        error instanceof ResyncRequired ? "ResyncRequired" : "Error";
+      const changed = this.#syncFailure?.stage !== stage || this.#syncFailure?.kind !== kind;
+      this.#syncFailure = Object.freeze({stage,kind});
+      if (changed) console.warn("Preview data synchronization failed", stage, kind);
       const next = this.#epoch;
       this.#setStatus("UNAVAILABLE");
       if (next !== this.#epoch) return;

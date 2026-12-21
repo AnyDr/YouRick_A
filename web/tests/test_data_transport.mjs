@@ -229,6 +229,47 @@ test("accepted snapshot request duration is local and reset with access",async()
   s.transport.stop();assert.equal(s.transport.getGroupRequestMs("computing"),null);
 });
 
+test("registry and all snapshots synchronize without ES2022 Object.hasOwn",async()=>{
+  const s=setup();
+  const original=Object.hasOwn;
+  try {
+    Object.hasOwn=undefined;
+    await s.start();assert.equal(s.transport.status,"READY");
+    for(const g of groups.filter(g=>g.mode==="PERIODIC"))demand(s,g.id,g.interval_ms);
+    await s.timers.advance(0);
+    assert.equal(s.store.getStats().records,39);
+    assert.equal(s.store.getData(CPU).validity,"VALID");
+    // Exercise sameJson and record validation again with the same accepted values.
+    await s.timers.advance(1000);
+    assert.equal(s.store.getData(CPU).validity,"VALID");
+    s.transport.stop();
+  } finally { Object.hasOwn=original; }
+});
+
+test("sync failure stage survives retry, clears on recovery or explicit stop",async()=>{
+  const s=setup(),bad=structuredClone(envelope());
+  bad.registry.parameters[0].owner="invalid";
+  s.state.handler=n=>n==="registry"?response(bad):undefined;
+  await s.start();assert.equal(s.transport.status,"UNAVAILABLE");
+  assert.deepEqual(s.transport.syncFailure,{stage:"REGISTRY_STORE",kind:"Error"});
+  const pending=deferred();s.state.handler=n=>n==="registry"?pending.promise:undefined;
+  await s.timers.advance(2000);assert.equal(s.transport.status,"SYNCING");
+  assert.deepEqual(s.transport.syncFailure,{stage:"REGISTRY_STORE",kind:"Error"});
+  s.state.handler=null;pending.resolve(response(envelope()));await tick();
+  assert.equal(s.transport.status,"READY");assert.equal(s.transport.syncFailure,null);
+  s.transport.stop();assert.equal(s.transport.syncFailure,null);
+});
+
+test("fixture and envelope failures are distinguished without admitting any data",async()=>{
+  const s=setup();s.state.handler=n=>n==="registry"?response({}):undefined;
+  await s.start();assert.deepEqual(s.transport.syncFailure,{stage:"REGISTRY_GROUPS",kind:"Error"});
+  s.state.handler=n=>n==="test"?response({},503):undefined;
+  await s.timers.advance(2000);
+  assert.deepEqual(s.transport.syncFailure,{stage:"FIXTURE_HTTP",kind:"Error"});
+  assert.equal(s.store.getStats().records,0);
+  s.transport.stop();assert.equal(s.transport.syncFailure,null);
+});
+
 test("real loopback HTTP Backend Gateway → native fetch → Store", {timeout:15000}, async()=>{
   const {spawn}=await import("node:child_process");
   const {once}=await import("node:events");

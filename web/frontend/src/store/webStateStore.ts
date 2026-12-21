@@ -64,6 +64,12 @@ const RECORD_FIELDS: readonly (keyof DataRecord)[] = [
   "received_time", "publication_time", "age_ms", "received_age_ms"
 ];
 
+// Own-property semantics without requiring the ES2022 Object.hasOwn runtime API.
+// Do not use "in": inherited properties must still fail schema validation.
+function hasOwn(value: object, key: PropertyKey): boolean {
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
+
 function plainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
@@ -93,7 +99,7 @@ function sameJson(a: unknown, b: unknown): boolean {
   if (!plainObject(a) || !plainObject(b)) return false;
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length &&
-    keys.every(key => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
+    keys.every(key => hasOwn(b, key) && sameJson(a[key], b[key]));
 }
 
 function validInterval(value: number | null): boolean {
@@ -112,7 +118,7 @@ function validateEntry(entry: RegistryEntry): void {
         (entry.update_interval_ms === null || entry.freshness_limit_ms === null)))
     throw new Error("Invalid registry metadata");
   const fields = entry.type === "enum" ? [...REGISTRY_FIELDS, "enum_values"] : REGISTRY_FIELDS;
-  if (Object.keys(entry).length !== fields.length || !fields.every(key => Object.hasOwn(entry, key)))
+  if (Object.keys(entry).length !== fields.length || !fields.every(key => hasOwn(entry, key)))
     throw new Error("Unexpected registry metadata fields");
   if (entry.type === "enum" && (!Array.isArray(entry.enum_values) || !entry.enum_values.length ||
       !entry.enum_values.every(value => typeof value === "string" && value.trim()) ||
@@ -134,7 +140,7 @@ function validValue(entry: RegistryEntry, value: JsonValue): boolean {
 
 function validateRecord(record: DataRecord, entry: RegistryEntry, assignment: Source | null): void {
   if (Object.keys(record).length !== RECORD_FIELDS.length ||
-      !RECORD_FIELDS.every(key => Object.hasOwn(record, key))) throw new Error("Incomplete data record");
+      !RECORD_FIELDS.every(key => hasOwn(record, key))) throw new Error("Incomplete data record");
   if (!VALIDITIES.has(record.validity) || !validValue(entry, record.value))
     throw new Error("Invalid record value or validity: " + record.id);
   if (record.source !== null && record.source !== assignment)
@@ -216,7 +222,7 @@ export class WebStateStore {
     const entries = new Map<string, RegistryEntry>();
     for (const entry of snapshot.registry.parameters) {
       validateEntry(entry);
-      if (entries.has(entry.id) || !Object.hasOwn(snapshot.assignments, entry.id))
+      if (entries.has(entry.id) || !hasOwn(snapshot.assignments, entry.id))
         throw new Error("Duplicate registry ID or missing assignment");
       const source = snapshot.assignments[entry.id];
       if (source !== null && source !== "LIVE" && source !== "TEST")

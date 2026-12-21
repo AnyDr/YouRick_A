@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { DataTransport, type TransportStatus } from "../services/dataTransport";
+import { DataTransport, type TransportStatus, type SyncFailure } from "../services/dataTransport";
 import { useWebStateStore } from "./WebStateProvider";
 import type { DataRecord } from "./webStateStore";
 
@@ -27,6 +27,7 @@ export function useDataRuntime(): Runtime {
 export type LiveGroupView = {
   records: Readonly<Record<string,DataRecord|null>>;
   status: TransportStatus;
+  syncFailure?: SyncFailure | null;
   requestMs: number | null;
 };
 
@@ -64,5 +65,5 @@ export function useLiveGroup(group: string, ids: readonly string[], interval: nu
     };
   },[store,ids,enabled]);
   const records = useSyncExternalStore(selected.subscribe,selected.getSnapshot);
-  return {records,status,requestMs:enabled?transport.getGroupRequestMs(group):null};
+  return {records,status,syncFailure:transport.syncFailure,requestMs:enabled?transport.getGroupRequestMs(group):null};
 }

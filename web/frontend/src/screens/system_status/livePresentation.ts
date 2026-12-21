@@ -41,7 +41,11 @@ export function groupLabel(view:LiveGroupView):string {
   if(records.some(r=>r?.validity==="STALE"))return "STALE · last sample";
   if(records.some(r=>r?.validity==="VALID"))return "LIVE · OS";
   if(records.some(r=>r?.validity==="INVALID"))return "INVALID · OS";
-  return records.length?"UNKNOWN · OS":view.status==="UNAVAILABLE"?"UNAVAILABLE":"WAITING FOR DATA";
+  if (records.length) return "UNKNOWN · OS";
+  // Keep the last sync failure visible during its bounded retry, avoiding a
+  // misleading alternating WAITING/UNAVAILABLE label before synchronization.
+  if (view.syncFailure) return "UNAVAILABLE · "+view.syncFailure.stage+" ("+view.syncFailure.kind+")";
+  return view.status==="UNAVAILABLE"?"UNAVAILABLE":"WAITING FOR DATA";
 }
 export function groupReceivedTime(view:LiveGroupView):string|null {
   // Receipt time from backend, not a physical measurement timestamp.

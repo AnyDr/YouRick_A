@@ -72,3 +72,10 @@ test("Runtime uses one mounted provider and existing session confirmations; lega
     "screens/system_status/StatusPanels.tsx","screens/system_status/StatusWidgets.tsx","screens/developer_console/DeveloperConsole.tsx"])
     assert.doesNotMatch(read(path),/usePreviewSample|readComputing|readNetwork|cpuPercent|fetch\(/);
 });
+
+test("sync diagnostic remains visible during bounded retry and never claims live data",()=>{
+  const failure={stage:"REGISTRY_STORE",kind:"TypeError"};
+  for(const status of ["SYNCING","UNAVAILABLE"])
+    assert.equal(groupLabel({...view(),status,syncFailure:failure}),"UNAVAILABLE · REGISTRY_STORE (TypeError)");
+  assert.equal(groupLabel({...view(),status:"AUTH_REQUIRED",syncFailure:failure}),"AUTH REQUIRED");
+});
