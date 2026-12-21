@@ -24,7 +24,7 @@ export function MissionBar({ mission, onChange, blocked = false, allowPause = fa
   </div>;
 }
 type MenuPage = "startup" | "setup" | "main" | "lighting" | "status" | "archive" | "settings" | "developer" | "logout";
-type MenuProps = { current:"setup"|"main"|"lighting"|"status"|"archive"; onArchive?:()=>void; onSetup?:()=>void; onClose: () => void; onMain: () => void; onLighting: () => void; onStatus: () => void; onStartup: () => void; onLogout?:()=>void };
+type MenuProps = { current:"setup"|"main"|"lighting"|"status"|"archive"|"settings"; onSettings?:()=>void; onArchive?:()=>void; onSetup?:()=>void; onClose: () => void; onMain: () => void; onLighting: () => void; onStatus: () => void; onStartup: () => void; onLogout?:()=>void };
 const menuIcons:Record<MenuPage,string> = {
   startup:"M12 3v9M6 5a9 9 0 1 0 12 0",
   setup:"M8 5H5v16h14V5h-3M8 3h8v4H8zM8 11h8M8 15h8M8 18h5",
@@ -39,7 +39,7 @@ const menuIcons:Record<MenuPage,string> = {
 function MenuIcon({page}:{page:MenuPage}) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={menuIcons[page]}/></svg>;
 }
-export function WorkingMenu({ current,onSetup,onArchive, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
+export function WorkingMenu({ current,onSetup,onArchive,onSettings, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
   const entries:{page:MenuPage;label:string;action?:()=>void}[]=[
     {page:"startup",label:"Startup & Connection",action:onStartup},
     {page:"setup",label:"Inspection Setup",action:onSetup},
@@ -47,7 +47,7 @@ export function WorkingMenu({ current,onSetup,onArchive, onClose, onMain, onLigh
     {page:"lighting",label:"Lighting Control",action:onLighting},
     {page:"status",label:"System Status",action:onStatus},
     {page:"archive",label:"Inspection Archive",action:onArchive},
-    {page:"settings",label:"Settings"},
+    {page:"settings",label:"Settings",action:onSettings},
     {page:"developer",label:"Developer Console"}
   ];
   return <div className="working-menu-overlay" onClick={onClose}>
@@ -61,8 +61,8 @@ export function WorkingMenu({ current,onSetup,onArchive, onClose, onMain, onLigh
     </aside>
   </div>;
 }
-type MainProps = { onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
-export function MainHUD({ identity,onSetup,onArchive,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
+type MainProps = { onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
+export function MainHUD({ identity,onSetup,onArchive,onSettings,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
   const [audioOpen,setAudioOpen]=useState(false);
   const [object,setObject]=useState(false);
@@ -110,6 +110,6 @@ export function MainHUD({ identity,onSetup,onArchive,mission,onChange,onStatus,o
       onApply={value=>{if(parameter==="maxSpeed"||mission.program==="IDLE")onChange({...mission,[parameter]:value});setParameter(null);}}/>}
     {notice&&<div className="main-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")}>×</button></div>}
     {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog" onClick={e=>e.stopPropagation()}><h2>Inspection identity</h2><p>No registered mission. Test layout only.</p><dl>{[["Wind Farm",identity?.farm],["Turbine Number",identity?.number],["Turbine Name",identity?.name],["Turbine Type",identity?.turbineType],["Blade",identity?.blade],["Blade Serial",identity?.serial],["Blade Type",identity?.bladeType],["Chamber",identity?.chamber],["Inspection Date",identity?.date],["Inspector",identity?.operator]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"—"}</dd></div>)}</dl><button onClick={()=>setObject(false)} type="button">Close</button></section></div>}
-    {menu&&<WorkingMenu current="main" onArchive={()=>leave(onArchive)} onSetup={onSetup&&mission.program==="IDLE"?()=>leave(onSetup):undefined} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
+    {menu&&<WorkingMenu current="main" onSettings={()=>leave(onSettings)} onArchive={()=>leave(onArchive)} onSetup={onSetup&&mission.program==="IDLE"?()=>leave(onSetup):undefined} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
   </main>;
 }

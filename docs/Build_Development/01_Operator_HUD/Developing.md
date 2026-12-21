@@ -92,6 +92,8 @@
 
 **D02.D · HUD-06 Archive preview** — owner accepted 0.1.8 visual refinement. Implemented all five §20D layouts with local TEST catalogue/slot/media fixture, shared tray/drawer, filtered list and HUD-04 return, preview Export/Storage selectors and disabled operations. No actual catalogue, capture, transfer, deletion or control authorization. TEST PAUSE retained and clean Viewer gated to IDLE/PAUSE. Fixture invariants checked; target UI acceptance pending. [Handover](../../../web/Developing.md).
 
+**D02.D · HUD-07 Settings preview** — owner accepted HUD-06 visually. All six §20E tabs implemented, session-local TEST settings Apply/Discard, per-camera MIXED, independent startup lighting, shared TEST audio volume and existing wheel selector link. No actual registry, hardware or network applies, Developer elevation or configuration persistence. Fixture helper checks passed; target review pending. [Handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)

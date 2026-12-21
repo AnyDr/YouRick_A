@@ -6,7 +6,7 @@ import type {StatusTab} from "../system_status/StatusWidgets";
 import sample from "../../assets/test-viewer.svg";
 import {accepted,archiveTabs,cameras,completePoints,expected,folders,localMediaSize,media,missionId,objectIdentity,points,slots,type ArchiveMedia,type ArchiveTab,type ArchiveView} from "./ArchiveFixture";
 
-type Props={view:ArchiveView;onView:Dispatch<SetStateAction<ArchiveView>>;positions:Record<string,number>;mission:TestMission;onMission:(m:TestMission)=>void;
+type Props={onSettings:()=>void;view:ArchiveView;onView:Dispatch<SetStateAction<ArchiveView>>;positions:Record<string,number>;mission:TestMission;onMission:(m:TestMission)=>void;
   onBack:()=>void;onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStatus:(t:StatusTab)=>void;onStartup:()=>void;onLogout?:()=>void};
 const percentage=(accepted/expected*100).toFixed(1);
 const statusClass=(s:string)=>"archive-state state-"+s.toLowerCase().replace(/[^a-z]/g,"");
@@ -25,7 +25,7 @@ function MediaList({items,selected,grid,onSelect}:{items:ArchiveMedia[];selected
     <Thumbnail item={m}/><div><strong>{m.name}</strong><span>{m.camera}{m.station!==null?" · "+m.station.toFixed(1)+" m":""}{m.note?" · Note":""}</span><small>{m.available?"TEST preview":"Unavailable locally"}{m.size!==null?" · "+m.size.toFixed(1)+" MB":""}</small><small>{m.date} · TEST</small></div>
   </button>):<p className="archive-empty">No matching TEST media.</p>}</div>;
 }
-export function InspectionArchive({view,onView,positions,mission,onMission,onBack,onSetup,onMain,onLighting,onStatus,onStartup,onLogout}:Props) {
+export function InspectionArchive({view,onView,positions,mission,onMission,onBack,onSetup,onMain,onLighting,onStatus,onStartup,onLogout,onSettings}:Props) {
   const [menu,setMenu]=useState(false);
   const [filters,setFilters]=useState(false);
   const [audioOpen,setAudioOpen]=useState(false);
@@ -108,6 +108,6 @@ export function InspectionArchive({view,onView,positions,mission,onMission,onBac
       </div>}
     </div>
     <footer className="system-footer"><span>YORIK-A · HUD-06 · TEST fixtures</span><span>No catalogue, filesystem or export operations</span></footer>
-    {menu&&<WorkingMenu current="archive" onClose={()=>setMenu(false)} onArchive={()=>setMenu(false)} onSetup={onSetup} onMain={onMain} onLighting={onLighting} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
+    {menu&&<WorkingMenu current="archive" onSettings={()=>{setMenu(false);onSettings();}} onClose={()=>setMenu(false)} onArchive={()=>setMenu(false)} onSetup={onSetup} onMain={onMain} onLighting={onLighting} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }

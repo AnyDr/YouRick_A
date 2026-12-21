@@ -82,8 +82,8 @@ function WheelGlyph({mecanum}:{mecanum:boolean}) {
     {[14,23,32,41,50].map(y=><path key={y} d={mecanum?"M17 "+(y+5)+"L47 "+(y-5):"M17 "+y+"h30"} stroke="#cbd5e1" strokeWidth="4" strokeLinecap="round"/>)}
   </svg>;
 }
-export function MotionPanel() {
-  const [picker,setPicker]=useState(false);
+export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
+  const [picker,setPicker]=useState(initialPicker);
   const [candidate,setCandidate]=useState<string|null>(null);
   return <>
     <div className="status-banner"><strong>Wheel profile · <Unknown/></strong><button type="button" onClick={()=>{setCandidate(null);setPicker(true);}}>View profiles</button></div>
@@ -175,7 +175,7 @@ export function NetworkPanel({ view }: { view: SampleView<NetworkSnapshot> }) {
       <Card title="Internal · Robot interfaces"><Metrics rows={["DJI CAN","ESP32 UART","PTZ UART","Pi Zero 01 / 02","LiDAR Ethernet","YBMS"]}/>
         {current?.interfaces.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}
       </Card>
-      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.9-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery","Reconnect count"]}/></Card>
+      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.10-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery","Reconnect count"]}/></Card>
     </div>
   </>;
 }

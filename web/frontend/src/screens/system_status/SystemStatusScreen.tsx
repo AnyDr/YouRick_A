@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readComputing } from "../../services/computing";
 import { readNetwork } from "../../services/network";
 import { tabs, type StatusTab, usePreviewSample } from "./StatusWidgets";
@@ -7,12 +7,14 @@ import { WorkingMenu } from "../main_hud/MainHUD";
 import { ComputingScreen } from "./ComputingScreen";
 import { OverviewPanel, PowerPanel, MotionPanel, VisionPanel, NavigationPanel, PeripheralsPanel, NetworkPanel, EventsPanel } from "./StatusPanels";
 
-export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,severity,onSeverity,query,onQuery,positions,onSetup,onMain,onLighting,onStartup,onLogout,onArchive }: {
+export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,severity,onSeverity,query,onQuery,positions,onSetup,onMain,onLighting,onStartup,onLogout,onArchive,onSettings,wheelPickerRequested,onWheelPickerConsumed }: {
+  onSettings:()=>void;wheelPickerRequested:boolean;onWheelPickerConsumed:()=>void;
   onArchive:()=>void;
   tab: StatusTab; onTab: (tab: StatusTab) => void; activeEvents:boolean;onActiveEvents:(v:boolean)=>void;severity:string;onSeverity:(v:string)=>void;query:string;onQuery:(v:string)=>void;positions:Partial<Record<StatusTab,number>>;
   onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStartup:()=>void;onLogout?:()=>void;
 }) {
   const [menu,setMenu]=useState(false);
+  useEffect(()=>{if(wheelPickerRequested)onWheelPickerConsumed();},[wheelPickerRequested,onWheelPickerConsumed]);
   const content=useRef<HTMLDivElement>(null);
   const computing = usePreviewSample(tab === "Overview" || tab === "Computing", readComputing);
   const network = usePreviewSample(tab === "Network", readNetwork);
@@ -30,14 +32,14 @@ export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,sev
       {tab==="Overview" && <OverviewPanel view={computing} onTab={choose}/>}
       {tab==="Power" && <PowerPanel/>}
       {tab==="Computing" && <ComputingScreen view={computing}/>}
-      {tab==="Motion" && <MotionPanel/>}
+      {tab==="Motion" && <MotionPanel initialPicker={wheelPickerRequested}/>}
       {tab==="Vision" && <VisionPanel/>}
       {tab==="Navigation" && <NavigationPanel/>}
       {tab==="Peripherals" && <PeripheralsPanel/>}
       {tab==="Network" && <NetworkPanel view={network}/>}
       {tab==="Events" && <EventsPanel activeOnly={activeEvents} onActiveOnly={onActiveEvents} severity={severity} onSeverity={onSeverity} query={query} onQuery={onQuery}/>}
     </div></div>
-    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.9-dev</span><span>Read-only preview · No robot control</span></footer>
-    {menu&&<WorkingMenu current="status" onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose("Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
+    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.10-dev</span><span>Read-only preview · No robot control</span></footer>
+    {menu&&<WorkingMenu current="status" onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose("Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }
