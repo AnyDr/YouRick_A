@@ -23,13 +23,14 @@ Prefix `/api/v1`.
 | GET /session | Confirm current session/role |
 | DELETE /session | Logout |
 | POST /session/developer | Developer authorization |
-| DELETE /session/developer | Developer authorization exit; reconcile with B.10 no separate downgrade in D02.C.04 before implementation |
 | GET /capabilities | Permitted capabilities |
 | GET /registry | Permitted Data Registry |
 | GET /commands | Permitted Command Registry |
 | GET /configuration | Permitted configuration data |
 | POST /requests | One-off non-operational actions (configuration apply, export etc.) |
 | GET /requests/{id} | Read/reconcile request status |
+
+D02.C.04 confirms no separate Developer downgrade or exit endpoint; use common Logout. Control freshness window details in [CommandControl](CommandControl.md).
 
 Mission/media/archive route families (`/missions`, `/media`, `/archive`) detailed in .05/.06. Operational Motion/PTZ/inspection requests through Control, not duplicate REST route. No continual REST telemetry polling.
 

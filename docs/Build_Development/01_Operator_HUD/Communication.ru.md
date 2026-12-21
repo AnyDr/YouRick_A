@@ -23,13 +23,14 @@ JSON Envelope: `version` (MAJOR.MINOR), `type`, `payload`; `stream_id`, `seq` и
 | GET /session | Подтверждённое состояние сессии/роли |
 | DELETE /session | Logout |
 | POST /session/developer | Developer Authorization |
-| DELETE /session/developer | Выход из Developer Authorization; согласовать с отсутствием отдельного Downgrade в B.10 на D02.C.04 до реализации |
 | GET /capabilities | Разрешённые возможности |
 | GET /registry | Разрешённый Data Registry |
 | GET /commands | Разрешённый Command Registry |
 | GET /configuration | Разрешённая конфигурация |
 | POST /requests | Разовые неоперативные действия (Apply Configuration, Export и др.) |
 | GET /requests/{id} | Чтение/сверка состояния запроса |
+
+D02.C.04 подтверждает отсутствие отдельного Developer Downgrade/Exit; общий Logout. Control Freshness Window — [CommandControl](CommandControl.ru.md).
 
 Группы `/missions`, `/media`, `/archive` детализируются в .05/.06. Оперативные Motion/PTZ/Inspection-запросы через Control, не дублировать REST-маршрутом. Без постоянного REST polling телеметрии.
 

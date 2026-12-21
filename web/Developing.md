@@ -7,7 +7,7 @@ One working document for the Web subsystem (SubS06). Read before resuming develo
 ## Current checkpoint
 
 - D02.A Overview: approved. D02.B Detailed Design: complete (Mission Lifecycle 5/5), baseline [4861718](https://github.com/AnyDr/YouRick_A/commit/4861718a114e89625bb7d17de3296f7903770e8c).
-- D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02 Data Model & State Management approved (5/5). D02.C.03 Communication / API / WebSocket approved (5/5). D02.C.04–08 pending.
+- D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02 Data Model & State Management approved (5/5). D02.C.03 Communication / API / WebSocket approved (5/5). D02.C.04 Commands / Authorization / Control Ownership approved (6/6). D02.C.05–08 pending.
 - Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, build, deployment or hardware test performed. Pi-native tooling preparation complete; Backend and Frontend dependencies installed and preliminary tool checks passed.
 - One main branch; scope is design/specification until D02.D. Do not start implementation early.
 
@@ -90,12 +90,16 @@ Separate design configuration, application configuration and actual robot config
 
 ## D02.C.03 — approved decisions
 
-[Communication / API / WebSocket](../docs/Build_Development/01_Operator_HUD/Communication.md) · [Русский](../docs/Build_Development/01_Operator_HUD/Communication.ru.md): five blocks. HTTPS REST, separate WSS State and WSS Control, independent video, one Backend worker. Versioned message envelope and per-stream sequence/generation; REST endpoints and async request status; state subscription, Snapshot/Delta and full current resync; State heartbeat 1 s/timeout 3 s and message size limits are provisional. Control receipts distinct from execution, latest setpoints vs discrete requests, bounded queues, no replay. Next .04 defines command registry/roles, lease, TTL and timing. Reconcile developer exit REST route with B.10 no separate downgrade before implementation. No runtime test.
+[Communication / API / WebSocket](../docs/Build_Development/01_Operator_HUD/Communication.md) · [Русский](../docs/Build_Development/01_Operator_HUD/Communication.ru.md): five blocks. HTTPS REST, separate WSS State and WSS Control, independent video, one Backend worker. Versioned message envelope and per-stream sequence/generation; REST endpoints and async request status; state subscription, Snapshot/Delta and full current resync; State heartbeat 1 s/timeout 3 s and message size limits are provisional. Control receipts distinct from execution, latest setpoints vs discrete requests, bounded queues, no replay. Next .04 defines command registry/roles, lease, TTL and timing. Developer exit REST route removed under D02.C.04; common Logout only per B.10. No runtime test.
+
+## D02.C.04 — approved decisions
+
+[Commands / Authorization / Control Ownership](../docs/Build_Development/01_Operator_HUD/CommandControl.md) · [Русский](../docs/Build_Development/01_Operator_HUD/CommandControl.ru.md): six blocks. Server sessions/role separate from exclusive terminal Control Lease; common Logout only, no Developer downgrade. SCH Command Registry, separate Registered/Available, ownership generation and confirmed handover; distinct Request/Operation IDs, no blind duplicate operations, receipt ≠ execution. Continuous coherent chassis vector and independent PTZ, 20 Hz/250 ms/500 ms/1 s/2 s prior bench candidates, additional Pi-issued freshness window 250 ms lifetime/100 ms renewal to reject delayed buffered commands; not qualified safety timings. Independent P0/P1 protection, resource arbitration, explicit recovery and fresh gesture/no replay. G1–G3, physical stop and full typed payloads pending. 
 
 ## Remaining work / next action
 
-- Next action: D02.C.04 Commands / Authorization / Control Ownership. Environment preparation complete at toolchain level; browser compatibility (iPad mini 5 Safari), application builds/runtime and G1–G3 remain unverified. No app implementation before specification.
-- D02.C.04 Commands/Authorization/Control Ownership; .05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
+- Next action: D02.C.05 Video & Media Pipeline. Environment preparation complete at toolchain level; browser compatibility (iPad mini 5 Safari), application builds/runtime and G1–G3 remain unverified. No app implementation before specification.
+- D02.C.05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
 - Open: detailed typed payloads, native IPC/Protobuf schema and command timing, future optional package choices, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No application/runtime PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
 
 ## Update rule
