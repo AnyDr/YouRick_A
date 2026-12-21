@@ -5,6 +5,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.api.computing import snapshot
+
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None, openapi_url=None)
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
@@ -22,6 +24,11 @@ async def development_status():
         {"mode": "DEVELOPMENT", "status": "REACHABLE", "backend_version": "0.0.1-dev", "hardware_dispatch": False},
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.get("/api/v1/development/computing")
+def development_computing():
+    return JSONResponse(snapshot(), headers={"Cache-Control": "no-store"})
 
 
 if DIST.is_dir():

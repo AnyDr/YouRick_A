@@ -1,0 +1,24 @@
+.startup-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.system-screen{max-width:1200px;min-height:100vh;min-height:100dvh;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.system-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.system-top h1{font-size:20px;margin:0}.preview-tag{color:#c084fc;font-size:12px;letter-spacing:.08em}
+.system-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.system-tabs button{flex:1;white-space:nowrap;font-size:14px;padding:0 10px}
+.system-tabs button[aria-current=page]{border-color:#60a5fa;background:#263f5e;color:#f5f7fa}
+.system-tabs button:disabled{color:#94a3b8;opacity:.65;cursor:default}
+.system-source{display:flex;justify-content:space-between;gap:8px;color:#cbd5e1;font-size:14px}
+.source-live{color:#22d3ee}.source-stale{color:#facc15}
+.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-content:start}
+.system-card{background:#1e293b;border:1px solid #475569;border-radius:8px;padding:16px;min-width:0}
+.system-card h2{font-size:18px;font-weight:600;margin:0 0 12px;color:#f5f7fa}
+.metric{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #334155;font-size:14px}
+.metric:last-child{border-bottom:0}
+.metric span,.gauge span,.muted{color:#cbd5e1}
+.metric strong,.gauge strong{color:#f5f7fa;font-variant-numeric:tabular-nums;font-weight:500;text-align:right}
+.gauge{margin:8px 0 12px}
+.gauge>div:first-child{display:flex;justify-content:space-between;font-size:14px;margin-bottom:5px}
+.gauge-track{height:8px;border-radius:3px;background:#334155;overflow:hidden}
+.gauge-track>div{height:100%;background:#60a5fa;border-radius:3px}
+.stale-grid .metric strong,.stale-grid .gauge strong{color:#94a3b8}
+.system-footer{margin-top:auto;color:#94a3b8;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px}
+@media(max-width:620px){.system-grid{grid-template-columns:1fr}.system-source{flex-wrap:wrap}.system-screen{padding:10px}}

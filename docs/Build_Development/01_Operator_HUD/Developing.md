@@ -52,7 +52,9 @@
 
 **D02.C.07–08 · PWA / Terminal / Deployment / Roadmap** — approved. [English](TerminalDeployment.md) · [Русский](TerminalDeployment.ru.md). D02.C complete; existing A.08 implementation order and G1–G3 retained.
 
-**D02.D · HUD-00 initial preview** — initial Pi build and desktop preview confirmed by owner screenshot; replacement placeholder visual/build check pending. React startup with temporary opening-soon sign and UNKNOWN icons; read-only loopback Backend reachability (not CONNECTED or authority). No TLS/session/PWA/physical dispatch. See [handover](../../../web/Developing.md).
+**D02.D · HUD-00 initial preview** — initial Pi build and desktop preview confirmed by owner screenshot; replacement placeholder build/visual confirmed by owner. React startup with temporary opening-soon sign and UNKNOWN icons; read-only loopback Backend reachability (not CONNECTED or authority). No TLS/session/PWA/physical dispatch. See [handover](../../../web/Developing.md).
+
+**D02.D · HUD-05 Computing preview** — partial source added: read-only actual Linux CPU/RAM/swap/uptime/load, optional temperature/fan and system filesystem through loopback-only development route, temporary HUD-00 navigation. Remaining tabs disabled; full shell, registry, SDH and physical dispatch not implemented. Target build and metrics pending; no G1–G3 PASS.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
