@@ -42,6 +42,7 @@ class GroupCache:
     records: tuple[DataRecord, ...] | None = None
     last_attempt_ns: int | None = None
     failed: bool = False
+    sample_sequence: int = 0
 
 
 def utc_now():
@@ -297,6 +298,7 @@ class DataGateway:
                     if tuple(r.data_id for r in records) != LIVE_GROUPS[group]:
                         raise DataUnavailable("Incomplete LIVE group")
                     cache.records, cache.failed = records, False
+                    cache.sample_sequence += 1
                 except Exception:
                     if not cache.failed:
                         LOG.exception("Preview data acquisition failed: %s", group)
@@ -308,20 +310,22 @@ class DataGateway:
             if cache.failed or cache.records is None:
                 raise DataUnavailable("LIVE group unavailable")
             published_ns, published = self._clock(), self._wall_clock()
-            return [r.snapshot(self.registry, now_ns=published_ns, publication_time=published) for r in cache.records]
+            return cache.sample_sequence, [r.snapshot(self.registry, now_ns=published_ns, publication_time=published) for r in cache.records]
 
     def snapshot(self, group):
         if group == "test":
+            sequence = 1  # Static fixture has one sample per generation.
             now, published = self._clock(), self._wall_clock()
             records = [r.snapshot(self.registry, now_ns=now, publication_time=published)
                        for r in self._fixture.values()]
         elif group in self._groups:
-            records = self._live_snapshot(group)
+            sequence, records = self._live_snapshot(group)
         else:
             raise UnknownGroup(group)
         return {
             "preview_generation": self.generation,
             "registry_revision": self.registry.revision,
             "group": group,
+            "sample_sequence": sequence,
             "records": records,
         }

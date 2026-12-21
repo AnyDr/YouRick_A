@@ -114,6 +114,26 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.calls["computing"],1)
         self.assertTrue(all(by_id(s)[CPU]["validity"]=="UNINITIALIZED" for s in snapshots))
 
+    def test_sequences_track_successful_acquisition_not_publication(self):
+        self.assertEqual(self.gateway.snapshot("computing")["sample_sequence"], 1)
+        self.assertEqual(self.gateway.snapshot("storage")["sample_sequence"], 1)
+        self.clock.advance(999)
+        self.assertEqual(self.gateway.snapshot("computing")["sample_sequence"], 1)
+        self.clock.advance(1)
+        self.assertEqual(self.gateway.snapshot("computing")["sample_sequence"], 2)
+        self.samples.append(OSError("source failure"))
+        self.clock.advance(1000)
+        with self.assertLogs("app.gateways.data_gateway", level="ERROR"):
+            with self.assertRaises(DataUnavailable):
+                self.gateway.snapshot("computing")
+        self.samples.append(computing_sample(300, 150))
+        self.clock.advance(1000)
+        self.assertEqual(self.gateway.snapshot("computing")["sample_sequence"], 3)
+        self.assertEqual(self.gateway.snapshot("storage")["sample_sequence"], 1)
+        self.assertEqual(self.gateway.snapshot("test")["sample_sequence"], 1)
+        self.clock.advance(10000)
+        self.assertEqual(self.gateway.snapshot("test")["sample_sequence"], 1)
+
     def test_storage_and_network_independent_rates(self):
         self.gateway.snapshot("storage")
         self.gateway.snapshot("network")
@@ -268,12 +288,14 @@ class GatewayHTTPTests(unittest.TestCase):
             status, data, _=self.get("/data/snapshot/"+group)
             self.assertEqual(status,200)
             self.assertEqual(len(data["records"]),count)
+            self.assertEqual(data["sample_sequence"],1)
             self.assertEqual(data["preview_generation"],registry["preview_generation"])
             self.assertEqual(data["registry_revision"],registry["registry"]["registry_revision"])
             self.assertTrue(all(r["source"]==("TEST" if group=="test" else "LIVE") for r in data["records"]))
         time.sleep(1.1)
         status,data,_=self.get("/data/snapshot/computing")
         self.assertEqual(status,200)
+        self.assertGreaterEqual(data["sample_sequence"],2)
         actual=by_id(data)
         self.assertEqual(actual[CPU]["validity"],"VALID")
         self.assertEqual(actual["system.uptime"]["validity"],"VALID")

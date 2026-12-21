@@ -1,0 +1,274 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import test from "node:test";
+import { WebStateStore } from "../frontend/src/store/webStateStore.ts";
+
+// Native Node type stripping does not resolve extensionless Vite/TS imports.
+// Only the transport's one runtime TS dependency is mapped in this test process.
+const hooks = registerHooks({ resolve(specifier, context, next) {
+  return next(specifier === "./subscriptionManager" && context.parentURL?.endsWith("/dataTransport.ts")
+    ? specifier + ".ts" : specifier, context);
+}});
+const {DataTransport} = await import("../frontend/src/services/dataTransport.ts");
+hooks.deregister();
+
+const registry = JSON.parse(readFileSync(new URL("../../contracts/data_registry.json", import.meta.url), "utf8"));
+const fixtures = JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json", import.meta.url), "utf8")).values;
+const assignments = Object.fromEntries(registry.parameters.map(e => [e.id, Object.hasOwn(fixtures,e.id) ? "TEST" : "LIVE"]));
+const groups = [
+  {id:"computing",mode:"PERIODIC",interval_ms:1000,data_ids:registry.parameters.filter(e => assignments[e.id]==="LIVE" && e.id.startsWith("system.") && !e.id.startsWith("system.storage.")).map(e=>e.id)},
+  {id:"storage",mode:"PERIODIC",interval_ms:5000,data_ids:registry.parameters.filter(e=>e.id.startsWith("system.storage.")).map(e=>e.id)},
+  {id:"network",mode:"PERIODIC",interval_ms:1000,data_ids:["network.interfaces"]},
+  {id:"test",mode:"STATIC",interval_ms:null,data_ids:Object.keys(fixtures)}
+];
+const CPU = "system.cpu.temperature", TEST = Object.keys(fixtures)[0];
+const response = (body,status=200) => ({status,ok:status>=200&&status<300,json:async()=>structuredClone(body)});
+const envelope = (generation="gen1") => ({preview_generation:generation, registry, assignments,groups});
+const record = (id, value, extra={}) => ({
+  id,value,source:assignments[id],validity:value===null?"UNKNOWN":"VALID",
+  provenance:assignments[id]==="TEST"?"FIXTURE":"REPORTED",
+  producer:assignments[id]==="TEST"?"fixture.static":"test.os",
+  measurement_time:null,received_time:null,publication_time:null,age_ms:null,
+  received_age_ms:assignments[id]==="LIVE"?0:null,...extra
+});
+const snapshot = (group,seq=1,generation="gen1",temp=45) => ({
+  preview_generation:generation,registry_revision:registry.registry_revision,group,sample_sequence:seq,
+  records:groups.find(g=>g.id===group).data_ids.map(id=>record(id,group==="test"?fixtures[id]:id===CPU?temp:null))
+});
+const tick = () => new Promise(resolve=>setImmediate(resolve));
+function deferred() {
+  let resolve;
+  const promise=new Promise(r=>{resolve=r;});
+  return {promise,resolve};
+}
+function fakeTimers() {
+  let now=0,id=0;
+  const timers=new Map();
+  return {now:()=>now,schedule(cb,delay){timers.set(++id,{cb,at:now+delay});return id;},
+    cancel(i){timers.delete(i);},count:()=>timers.size,callbacks:()=>[...timers.values()].map(x=>x.cb),
+    async advance(ms){
+      const end=now+ms;
+      for (;;) {
+        const next=[...timers.entries()].sort((a,b)=>a[1].at-b[1].at)[0];
+        if(!next||next[1].at>end)break;
+        now=next[1].at;timers.delete(next[0]);next[1].cb();await tick();
+      }
+      now=end;await tick();
+    }};
+}
+function setup() {
+  const timers=fakeTimers(),store=new WebStateStore(),calls=[],statuses=[];
+  const state={generation:"gen1",sequence:0,handler:null};
+  const transport=new DataTransport(store,{maxConsumers:4,timers,now:timers.now,onStatus:s=>statuses.push(s),
+    fetch:async(path,init)=>{
+      const name=path.split("/").at(-1);calls.push({name,init});
+      if(state.handler){const result=state.handler(name,init);if(result!==undefined)return result;}
+      return response(name==="registry"?envelope(state.generation):snapshot(name,name==="test"?1:++state.sequence,state.generation));
+    }});
+  return {timers,store,calls,statuses,state,transport,async start(){transport.start();await tick();}};
+}
+async function ready() {const s=setup();await s.start();assert.equal(s.transport.status,"READY");return s;}
+function demand(s,group="computing",rate=1000){return s.transport.acquire(group,"Screen",rate);}
+
+test("explicit sync loads 39 IDs and static fixture only; no LIVE requests without demand",async()=>{
+  const s=setup();assert.equal(s.calls.length,0);await s.start();
+  assert.equal(s.transport.status,"READY");
+  assert.deepEqual(s.calls.map(c=>c.name),["registry","test"]);
+  assert.equal(s.store.getStats().registered,39);assert.equal(s.store.getStats().records,24);
+  assert.equal(s.store.getData(TEST).source,"TEST");
+  for(const {init} of s.calls)assert.deepEqual([init.method,init.cache,init.credentials],["GET","no-store","same-origin"]);
+  await s.timers.advance(60000);assert.equal(s.calls.length,2);
+  s.transport.stop();assert.equal(s.timers.count(),0);assert.equal(s.store.getRegistry(),null);
+});
+
+test("shared subscriptions clamp rates and release after grace",async()=>{
+  const s=await ready();const a=demand(s,"computing",100),b=demand(s,"computing",200);
+  await s.timers.advance(0);assert.equal(s.calls.filter(c=>c.name==="computing").length,1);
+  await s.timers.advance(999);assert.equal(s.calls.length,3);
+  await s.timers.advance(1);assert.equal(s.calls.length,4);
+  a.release();b.release();await s.timers.advance(2999);assert.equal(s.transport.getStats().activeGroups,1);
+  await s.timers.advance(1);assert.equal(s.transport.getStats().activeGroups,0);
+  const count=s.calls.length;await s.timers.advance(20000);assert.equal(s.calls.length,count);
+  assert.equal(s.store.getData(CPU).validity,"STALE");
+  s.transport.stop();assert.equal(s.timers.count(),0);
+});
+
+test("storage and computing independent demand",async()=>{
+  const s=await ready();demand(s,"storage",1);demand(s);
+  await s.timers.advance(5000);
+  assert.equal(s.calls.filter(c=>c.name==="computing").length,6);
+  assert.equal(s.calls.filter(c=>c.name==="storage").length,2);
+  assert.equal(s.calls.filter(c=>c.name==="network").length,0);
+  s.transport.stop();
+});
+
+test("no overlap during slow request and rate update",async()=>{
+  const s=await ready(),d=deferred();s.state.handler=n=>n==="computing"?d.promise:undefined;
+  const handle=demand(s);await s.timers.advance(0);handle.update(2000);
+  await s.timers.advance(2000);assert.equal(s.calls.filter(c=>c.name==="computing").length,1);
+  d.resolve(response(snapshot("computing")));await tick();assert.equal(s.store.getData(CPU).value,45);
+  await s.timers.advance(1999);assert.equal(s.calls.filter(c=>c.name==="computing").length,1);
+  await s.timers.advance(1);assert.equal(s.calls.filter(c=>c.name==="computing").length,2);
+  s.transport.stop();await tick();assert.equal(s.timers.count(),0);
+});
+
+test("duplicate or lower sequence cannot refresh state; local monotonic stale boundary",async()=>{
+  const s=await ready();let seq=2;s.state.handler=n=>n==="computing"?response(snapshot(n,seq)):undefined;
+  demand(s);await s.timers.advance(0);const first=s.store.getData(CPU);
+  await s.timers.advance(1000);assert.equal(s.store.getData(CPU),first);
+  seq=1;await s.timers.advance(1000);assert.equal(s.store.getData(CPU),first);
+  await s.timers.advance(1000);assert.equal(s.store.getData(CPU).validity,"STALE");
+  seq=3;await s.timers.advance(1000);assert.equal(s.store.getData(CPU).validity,"VALID");s.transport.stop();
+});
+
+test("source failure latches loss; same sequence cannot recover",async()=>{
+  const s=await ready();let seq=1,failed=false;s.state.handler=n=>n==="computing"?(failed?response({},503):response(snapshot(n,seq))):undefined;
+  demand(s);await s.timers.advance(0);failed=true;await s.timers.advance(1000);
+  assert.deepEqual([s.store.getData(CPU).validity,s.store.getData(CPU).value],["SIGNAL_LOST",45]);
+  assert.equal(s.store.getData(TEST).validity,"VALID");
+  failed=false;await s.timers.advance(1000);assert.equal(s.store.getData(CPU).validity,"SIGNAL_LOST");
+  seq=2;await s.timers.advance(1000);assert.equal(s.store.getData(CPU).validity,"VALID");s.transport.stop();
+});
+
+test("server receipt age plus request duration is conservative; physical age stays unknown",async()=>{
+  const s=await ready(),d=deferred();s.state.handler=n=>n==="computing"?d.promise:undefined;
+  demand(s);await s.timers.advance(400);const sample=snapshot("computing");
+  sample.records.find(r=>r.id===CPU).received_age_ms=2700;d.resolve(response(sample));await tick();
+  assert.equal(s.store.getData(CPU).validity,"STALE");assert.equal(s.store.getData(CPU).age_ms,null);s.transport.stop();
+});
+
+test("malformed group, missing/duplicate ID, TEST conflict, invalid record reject full batch",async()=>{
+  const s=await ready();demand(s);await s.timers.advance(0);
+  for(const mutate of [
+    p=>p.group="network",p=>p.records.pop(),p=>p.records[1]=p.records[0],
+    p=>p.records[0].source="TEST",p=>p.records.at(-1).value="invalid"
+  ]){
+    const sample=snapshot("computing",99,"gen1",99);mutate(sample);
+    s.state.handler=n=>n==="computing"?response(sample):undefined;
+    await s.timers.advance(1000);assert.equal(s.store.getData(CPU).value,45);assert.equal(s.store.getData(CPU).validity,"SIGNAL_LOST");
+  }
+  s.transport.stop();
+});
+
+test("generation mismatch resets Store, resyncs static fixture, invalidates old handles",async()=>{
+  const s=await ready();const old=demand(s);await s.timers.advance(0);
+  s.state.generation="gen2";await s.timers.advance(1000);
+  assert.equal(s.transport.status,"READY");assert.equal(s.store.getData(CPU),null);
+  assert.equal(s.calls.filter(c=>c.name==="test").length,2);assert.throws(()=>old.update(1000));
+  demand(s);await s.timers.advance(0);assert.equal(s.store.getData(CPU).validity,"VALID");s.transport.stop();
+});
+
+test("401 immediately revokes whole context and aborts other group requests",async()=>{
+  const s=await ready();const pending=deferred();s.state.handler=n=>n==="storage"?pending.promise:n==="computing"?response({},401):undefined;
+  demand(s,"storage");demand(s);await s.timers.advance(0);
+  assert.equal(s.transport.status,"AUTH_REQUIRED");assert.equal(s.store.getRegistry(),null);
+  assert.equal(s.calls.find(c=>c.name==="storage").init.signal.aborted,true);
+  pending.resolve(response(snapshot("storage")));await tick();assert.equal(s.store.getStats().records,0);
+  await s.timers.advance(60000);assert.equal(s.calls.length,4);assert.equal(s.timers.count(),0);
+});
+
+test("timeout aborts and retries at bounded cadence, late response ignored",async()=>{
+  const s=await ready(),d=deferred();s.state.handler=n=>n==="computing"?d.promise:undefined;
+  demand(s);await s.timers.advance(2500);assert.equal(s.calls.at(-1).init.signal.aborted,true);
+  d.resolve(response(snapshot("computing",1)));await tick();assert.equal(s.store.getData(CPU),null);
+  s.state.handler=null;await s.timers.advance(1000);assert.equal(s.store.getData(CPU).validity,"VALID");s.transport.stop();
+});
+
+test("stop during initial sync or polling prevents late resurrection",async()=>{
+  const s=setup(),d=deferred();s.state.handler=()=>d.promise;s.transport.start();s.transport.stop();
+  d.resolve(response(envelope()));await tick();assert.equal(s.store.getRegistry(),null);assert.equal(s.timers.count(),0);
+  s.state.handler=null;await s.start();const late=deferred();s.state.handler=n=>n==="computing"?late.promise:undefined;
+  demand(s);await s.timers.advance(0);s.transport.stop();late.resolve(response(snapshot("computing")));await tick();
+  assert.equal(s.store.getStats().records,0);assert.equal(s.timers.count(),0);
+});
+
+test("invalid registry membership fails closed and retries; no partial fixture",async()=>{
+  const s=setup();const bad=structuredClone(envelope());bad.groups[0].data_ids.push(TEST);
+  s.state.handler=n=>n==="registry"?response(bad):undefined;
+  await s.start();assert.equal(s.transport.status,"UNAVAILABLE");assert.equal(s.store.getRegistry(),null);
+  s.state.handler=null;await s.timers.advance(2000);assert.equal(s.transport.status,"READY");s.transport.stop();
+});
+
+test("repeated subscribe/release cycles keep records, requests and timers bounded",async()=>{
+  const s=await ready();
+  for(let i=0;i<100;i++){demand(s).release();await s.timers.advance(3000);}
+  assert.equal(s.store.getStats().records,35);assert.equal(s.transport.getStats().activeGroups,0);
+  assert.ok(s.transport.getStats().freshnessDeadlines<=11);assert.ok(s.timers.count()<=1);
+  s.transport.stop();assert.equal(s.timers.count(),0);
+});
+
+test("403 during fixture synchronization clears registry and never retries access",async()=>{
+  const s=setup();s.state.handler=n=>n==="test"?response({},403):undefined;
+  await s.start();assert.equal(s.transport.status,"AUTH_REQUIRED");assert.equal(s.store.getRegistry(),null);
+  await s.timers.advance(60000);assert.equal(s.calls.length,2);assert.equal(s.timers.count(),0);
+});
+
+test("revision mismatch resynchronizes and invalidates demand",async()=>{
+  const s=await ready();const handle=demand(s);await s.timers.advance(0);
+  const mismatch=snapshot("computing",99);mismatch.registry_revision++;
+  s.state.handler=n=>n==="computing"?response(mismatch):undefined;
+  await s.timers.advance(1000);assert.equal(s.transport.status,"READY");assert.equal(s.store.getData(CPU),null);
+  assert.throws(()=>handle.update(1000));assert.equal(s.calls.filter(c=>c.name==="registry").length,2);
+  s.transport.stop();
+});
+
+test("stale scheduled poll and freshness callbacks do not create extra timers",async()=>{
+  const s=await ready();const handle=demand(s);const obsolete=s.timers.callbacks()[0];
+  handle.update(2000);obsolete();await tick();assert.equal(s.calls.length,2);
+  await s.timers.advance(2000);assert.equal(s.calls.length,3);
+  const oldCallbacks=s.timers.callbacks();await s.timers.advance(2000);
+  const count=s.timers.count();for(const cb of oldCallbacks)cb();await tick();
+  assert.equal(s.timers.count(),count);assert.equal(s.calls.length,4);s.transport.stop();
+});
+
+test("real loopback HTTP Backend Gateway → native fetch → Store", {timeout:15000}, async()=>{
+  const {spawn}=await import("node:child_process");
+  const {once}=await import("node:events");
+  const {fileURLToPath}=await import("node:url");
+  const backend=fileURLToPath(new URL("../backend",import.meta.url));
+  const child=spawn(process.env.YORIK_TEST_PYTHON || "python3",["-B","-u","-c",`
+import socket
+import uvicorn
+from app.main import app
+sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+sock.bind(("127.0.0.1", 0))
+sock.listen(16)
+print(sock.getsockname()[1], flush=True)
+uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", log_level="error", lifespan="off")).run(sockets=[sock])
+`],{env:{...process.env,PYTHONPATH:backend,YORIK_PREVIEW_ORIGIN:""},stdio:["ignore","pipe","pipe"]});
+  let errors="",transport;
+  child.stderr.on("data",chunk=>{errors=(errors+chunk).slice(-4096);});
+  const exit=once(child,"exit");
+  // A bounded wait avoids touching any previously deployed preview service.
+  let timer;
+  try {
+    const port=await Promise.race([
+      once(child.stdout,"data").then(([chunk])=>Number(String(chunk).trim())),
+      exit.then(([code])=>{throw new Error("HTTP Backend exited: "+code+" "+errors);}),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("Backend startup timeout")),5000);})
+    ]);
+    assert.ok(Number.isInteger(port)&&port>0);
+    const store=new WebStateStore();
+    transport=new DataTransport(store,{maxConsumers:4,fetch:(path,init)=>fetch("http://127.0.0.1:"+port+path,init)});
+    const waitFor=async(predicate)=>{
+      const deadline=performance.now()+8000;
+      while(!predicate()&&performance.now()<deadline)await new Promise(r=>setTimeout(r,25));
+      assert.ok(predicate(),"HTTP transport did not synchronize: "+errors);
+    };
+    transport.start();await waitFor(()=>transport.status==="READY");
+    for(const g of groups.filter(g=>g.mode==="PERIODIC"))transport.acquire(g.id,"Screen",g.interval_ms);
+    await waitFor(()=>store.getStats().records===39);
+    await waitFor(()=>store.getData("system.cpu.utilization")?.validity==="VALID");
+    assert.equal(store.getData("system.memory.total").validity,"VALID");
+    assert.equal(store.getData(TEST).source,"TEST");
+    assert.equal(store.getData("network.interfaces").source,"LIVE");
+  } finally {
+    clearTimeout(timer);
+    transport?.stop();
+    child.kill("SIGTERM");
+    let killTimer;
+    try {await Promise.race([exit,new Promise(resolve=>{killTimer=setTimeout(()=>{child.kill("SIGKILL");resolve();},2000);})]);}
+    finally {clearTimeout(killTimer);}
+  }
+});
