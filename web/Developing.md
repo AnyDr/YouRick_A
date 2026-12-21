@@ -7,9 +7,9 @@ One working document for the Web subsystem (SubS06). Read before resuming develo
 ## Current checkpoint
 
 - D02.A Overview: approved. D02.B Detailed Design: complete (Mission Lifecycle 5/5), baseline [4861718](https://github.com/AnyDr/YouRick_A/commit/4861718a114e89625bb7d17de3296f7903770e8c).
-- D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02 Data Model & State Management approved (5/5). D02.C.03 Communication / API / WebSocket approved (5/5). D02.C.04 Commands / Authorization / Control Ownership approved (6/6). D02.C.05 Video & Media Pipeline approved (5/5). D02.C.06 Storage / Mission / Server Sync approved (6/6). D02.C.07–08 pending.
-- Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, build, deployment or hardware test performed. Pi-native tooling preparation complete; Backend and Frontend dependencies installed and preliminary tool checks passed.
-- One main branch; scope is design/specification until D02.D. Do not start implementation early.
+- D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02 Data Model & State Management approved (5/5). D02.C.03 Communication / API / WebSocket approved (5/5). D02.C.04 Commands / Authorization / Control Ownership approved (6/6). D02.C.05 Video & Media Pipeline approved (5/5). D02.C.06 Storage / Mission / Server Sync approved (6/6). D02.C.07–08 approved. D02.C complete; D02.D started.
+- Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. Initial HUD-00 preview source added in D02.D; Pi application build and runtime pending. Pi-native tooling preparation complete; Backend and Frontend dependencies installed and preliminary tool checks passed.
+- One main branch; D02.D implementation authorized; initial preview loopback only, no physical dispatch.
 
 ## Sources of truth
 
@@ -104,10 +104,18 @@ Separate design configuration, application configuration and actual robot config
 
 [Storage / Mission / Server Sync](../docs/Build_Development/01_Operator_HUD/StorageMissionSync.md) · [Русский](../docs/Build_Development/01_Operator_HUD/StorageMissionSync.ru.md): six blocks. NVMe and isolated SD test directories, ordinary originals plus SQLite catalogue, durable staged write and reconciliation, bounded persistent camera spool, versioned Mission Manifest, incremental HTTPS synchronization and per-object/mission receipts. External drive detection and unique export folder with preserved hierarchy, destination hash verification and safe detach. Explicit cleanup only with verified current revision and confirmed external copy; 80/90% provisional thresholds and absolute reserve, mandatory photo ahead of optional video. No runtime tests.
 
+## D02.C.07–08 — approved decisions
+
+[Terminal / Deployment / Roadmap](../docs/Build_Development/01_Operator_HUD/TerminalDeployment.md) · [Русский](../docs/Build_Development/01_Operator_HUD/TerminalDeployment.ru.md). Single Web app, Touch/Desktop profiles, offline shell only, trusted local CA and stable AP endpoint, explicit version activation at IDLE, Pi-native build and service lifecycle; retain known working build. Existing A.08 implementation order and G1–G3 unchanged. Owner identified repetition of earlier design; closed the specification without further duplicate review.
+
+## D02.D — initial HUD-00 development preview
+
+First source slice: React/Vite startup layout based on approved illustration, ten UNKNOWN subsystem icons, connection status and local preview dialog; FastAPI static serving and read-only development status endpoint. The status is backend reachability only, no authentication, control, robot readiness or TLS/PWA. No physical dispatch paths. Loopback-only preview via SSH forwarding. Interim font Arial/system; locally bundled approved font comparison pending. Backend smoke verified on auxiliary Python 3.12/FastAPI 0.141.1 only (HTTP status, static root, no POST handler, remote client rejection); this is not target verification. Pi build/runtime and visual checks pending, no G1–G3 PASS.
+
 ## Remaining work / next action
 
-- Next action: D02.C.07 PWA / Terminal / Deployment. Environment preparation complete at toolchain level; browser compatibility (iPad mini 5 Safari), application builds/runtime and G1–G3 remain unverified. No app implementation before specification.
-- D02.C.07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
+- Next action: D02.D.01–04 initial Pi idle reference, build and run HUD-00 loopback preview, then implement the real authenticated connection/shell and data contract.
+- D02.C complete. Continue approved D02.D roadmap; no additional conceptual phase.
 - Open: detailed typed payloads, native IPC/Protobuf schema and command timing, future optional package choices, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No application/runtime PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
 
 ## Update rule

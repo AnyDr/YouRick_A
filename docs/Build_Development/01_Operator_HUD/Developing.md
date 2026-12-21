@@ -50,6 +50,10 @@
 
 **D02.C.06 · Storage / Mission / Server Sync** — approved (6/6). [English](StorageMissionSync.md) · [Русский](StorageMissionSync.ru.md). NVMe/isolated SD tests, originals + SQLite, durable acquisition, versioned manifest, incremental direct HTTPS sync, verified original-preserving external drive export and explicit cleanup. G1–G3 pending. Next D02.C.07.
 
+**D02.C.07–08 · PWA / Terminal / Deployment / Roadmap** — approved. [English](TerminalDeployment.md) · [Русский](TerminalDeployment.ru.md). D02.C complete; existing A.08 implementation order and G1–G3 retained.
+
+**D02.D · HUD-00 initial preview** — source added, Pi build/visual/runtime pending. React startup with approved provisional artwork and UNKNOWN icons; read-only loopback Backend reachability (not CONNECTED or authority). No TLS/session/PWA/physical dispatch. See [handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)
