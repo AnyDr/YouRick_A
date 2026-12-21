@@ -14,7 +14,7 @@ type RegistryResponse = { preview_generation: string; registry: DataRegistry;
   assignments: SourceAssignments; groups: Group[] };
 type Snapshot = { preview_generation: string; registry_revision: number; group: string;
   sample_sequence: number; records: DataRecord[] };
-type Poll = { group: Group; sequence: number; interval: number | null; timer: Timer | null;
+type Poll = { group: Group; sequence: number; requestMs: number | null; interval: number | null; timer: Timer | null;
   request: AbortController | null; token: number };
 type Options = { maxConsumers: number; fetch?: typeof fetch; now?: () => number;
   timers?: TimerDriver; onStatus?: (status: TransportStatus) => void };
@@ -95,6 +95,8 @@ export class DataTransport {
       inFlight: Number(this.#syncRequest !== null) + [...this.#groups.values()].filter(g => g.request !== null).length,
       freshnessDeadlines: this.#deadlines.size };
   }
+  /** Duration of the latest accepted snapshot request, not robot link latency. */
+  getGroupRequestMs(group: string): number | null { return this.#groups.get(group)?.requestMs ?? null; }
   acquire(group: string, category: SubscriptionClass, intervalMs: number): SubscriptionHandle {
     if (this.#status !== "READY" || !this.#manager) throw new Error("Transport not synchronized");
     return this.#manager.acquire(group, category, intervalMs);
@@ -171,7 +173,7 @@ export class DataTransport {
       for (const e of raw.registry.parameters)
         if (e.freshness_limit_ms !== null) this.#limits.set(e.id, e.freshness_limit_ms);
       for (const group of groups)
-        this.#groups.set(group.id, {group, sequence: 0, interval: null, timer: null, request: null, token: 0});
+        this.#groups.set(group.id, {group, sequence: 0, requestMs: null, interval: null, timer: null, request: null, token: 0});
       // Static fixtures are fetched exactly once per successful synchronization.
       for (const p of this.#groups.values()) {
         if (p.group.mode !== "STATIC") continue;
@@ -277,7 +279,10 @@ export class DataTransport {
       return r;
     });
     const epoch = this.#epoch;
-    this.#store.applyBatch(records); // Atomic validation of all record fields.
+    const previousMs = p.requestMs;
+    p.requestMs = elapsed;
+    try { this.#store.applyBatch(records); } // Atomic validation of all record fields.
+    catch (error) { p.requestMs = previousMs; throw error; }
     if (epoch !== this.#epoch) return;
     p.sequence = s.sample_sequence;
     for (const id of p.group.data_ids) this.#deadlines.delete(id);

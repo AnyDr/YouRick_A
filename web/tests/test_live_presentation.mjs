@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, liveString, liveObject,
+  quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, serviceLabel, interfaces } from "../frontend/src/screens/system_status/livePresentation.ts";
+const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
+const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
+
+test("HUD mappings cover exactly 15 LIVE IDs in canonical registry",()=>{
+  const registry=JSON.parse(readFileSync(new URL("../../contracts/data_registry.json",import.meta.url),"utf8"));
+  const fixture=JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json",import.meta.url),"utf8"));
+  const ids=[...COMPUTING_IDS,...STORAGE_IDS,...NETWORK_IDS];
+  assert.equal(new Set(ids).size,15);
+  assert.deepEqual(ids.slice().sort(),registry.parameters.filter(e=>!Object.hasOwn(fixture.values,e.id)).map(e=>e.id).sort());
+});
+test("zero and null differ; never read TEST as LIVE",()=>{
+  assert.equal(liveNumber(record(0)),0);
+  assert.equal(liveNumber(record(null,"UNKNOWN")),null);
+  assert.equal(liveNumber(record(82,"VALID","TEST")),null);
+  assert.equal(quality(record(82,"VALID","TEST")),"UNINITIALIZED");
+  assert.equal(liveString(record("Pi 5")),"Pi 5");
+  assert.equal(liveNumber(record("42")),null);
+});
+test("last-known values are retained explicitly; invalid data never displayed",()=>{
+  for(const q of ["STALE","SIGNAL_LOST"]){
+    assert.equal(liveNumber(record(42,q)),42);
+    assert.equal(fieldText("42",q),"42 · "+q);
+  }
+  for(const q of ["UNKNOWN","UNAVAILABLE","INVALID","UNINITIALIZED"]){
+    assert.equal(liveNumber(record(42,q)),null);
+    assert.equal(fieldText("—",q),"— · "+q);
+  }
+  assert.equal(fieldText("0","VALID"),"0");
+});
+test("derived metric quality follows degraded source records",()=>{
+  assert.equal(combinedQuality(record(100),record(0)),"VALID");
+  assert.equal(combinedQuality(record(100),record(10,"STALE")),"STALE");
+  assert.equal(combinedQuality(record(100,"STALE"),record(null,"INVALID")),"INVALID");
+  assert.equal(combinedQuality(record(100,"SIGNAL_LOST"),record(10)),"SIGNAL_LOST");
+  assert.equal(combinedQuality(record(100),null),"UNINITIALIZED");
+});
+test("group health does not imply sensor validity or authorize TEST",()=>{
+  assert.equal(groupLabel(view(record(45),record(null,"UNKNOWN"))),"LIVE · OS");
+  assert.equal(groupLabel(view(record(null,"UNKNOWN"))),"UNKNOWN · OS");
+  assert.equal(groupLabel(view(record(45,"STALE"))),"STALE · last sample");
+  assert.equal(groupLabel(view(record(45,"SIGNAL_LOST"))),"SIGNAL_LOST · last sample");
+  assert.equal(groupLabel(view(record(82,"VALID","TEST"))),"WAITING FOR DATA");
+  assert.equal(groupLabel({...view(),status:"AUTH_REQUIRED"}),"AUTH REQUIRED");
+  assert.equal(serviceLabel(view(record(45))),"Preview · reachable");
+  assert.equal(serviceLabel(view(record(45,"SIGNAL_LOST"))),"SIGNAL_LOST · last sample");
+});
+test("received timestamp never substituted with measurement or publication",()=>{
+  const r={...record(45),measurement_time:"2000-01-01",publication_time:"2026-01-01"};
+  assert.equal(groupReceivedTime(view(r)),null);
+  assert.equal(groupReceivedTime(view({...r,received_time:"2026-12-21T11:00:00Z"})),"2026-12-21T11:00:00Z");
+});
+test("network interface shape and null values preserved without simulated RSSI",()=>{
+  const iface={name:"wlan0",wireless:true,state:"up",ipv4:null};
+  assert.deepEqual(interfaces(record({interfaces:[iface,{name:"invalid"}]})),[iface]);
+  assert.deepEqual(interfaces(record({interfaces:[iface]},"INVALID")),[]);
+  assert.deepEqual(interfaces(record({interfaces:[iface]},"VALID","TEST")),[]);
+  assert.deepEqual(liveObject(record({cpu0:0})),{cpu0:0});
+});
+test("Runtime uses one mounted provider and existing session confirmations; legacy polling removed",()=>{
+  const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
+  const main=read("app/main.tsx");
+  assert.match(main,/<WebStateProvider><DataRuntimeProvider><App/);
+  assert.match(main,/if\(path==="\/logout"\)\{dataLogoutBlocked.current=true;transport.stop\(\)/);
+  assert.match(main,/result.state === "AUTH_REQUIRED"\) \{ transport.stop\(\)/);
+  assert.match(main,/confirmDataAccess\(\);setPinOpen/);
+  for(const path of ["screens/system_status/SystemStatusScreen.tsx","screens/system_status/ComputingScreen.tsx",
+    "screens/system_status/StatusPanels.tsx","screens/system_status/StatusWidgets.tsx","screens/developer_console/DeveloperConsole.tsx"])
+    assert.doesNotMatch(read(path),/usePreviewSample|readComputing|readNetwork|cpuPercent|fetch\(/);
+});

@@ -1,5 +1,7 @@
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { WebStateProvider } from "../store/WebStateProvider";
+import { DataRuntimeProvider, useDataRuntime } from "../store/DataRuntimeProvider";
 import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
 import { MainHUD, initialTestMission, type TestMission } from "../screens/main_hud/MainHUD";
@@ -36,6 +38,11 @@ async function sessionRequest(path: string, init: RequestInit = {}) {
 }
 
 function App() {
+  const {transport} = useDataRuntime();
+  const dataLogoutBlocked = useRef(false);
+  function confirmDataAccess() {
+    if (!dataLogoutBlocked.current && (transport.status==="STOPPED" || transport.status==="AUTH_REQUIRED")) transport.start();
+  }
   const [session, setSession] = useState<SessionState>("CHECKING");
   const [screen, setScreen] = useState<WorkScreen>("startup");
   const [developerTab,setDeveloperTab]=useState<DeveloperTab>("Control");
@@ -117,11 +124,11 @@ function App() {
               throw new Error("Session unavailable");
             }
             setSession(result.state as SessionState);
-            if (result.state === "AUTH_REQUIRED") { setAudioVolume(50);resetArchive();resetSettings();resetDeveloper(); if(entryDone.current){setDraft(blankSetup());setIdentity(null);} entryDone.current=false; setLogoutRequested(false); setScreen("startup"); setStatusTab("Overview"); resetStatusContext(); setMission(initialTestMission); setLighting(initialLightingDraft); resetDetail(); }
-            else {setPinOpen(false);if(!entryDone.current){entryDone.current=true;setScreen("setup");}}
+            if (result.state === "AUTH_REQUIRED") { transport.stop();dataLogoutBlocked.current=false;setAudioVolume(50);resetArchive();resetSettings();resetDeveloper(); if(entryDone.current){setDraft(blankSetup());setIdentity(null);} entryDone.current=false; setLogoutRequested(false); setScreen("startup"); setStatusTab("Overview"); resetStatusContext(); setMission(initialTestMission); setLighting(initialLightingDraft); resetDetail(); }
+            else {confirmDataAccess();setPinOpen(false);if(!entryDone.current){entryDone.current=true;setScreen("setup");}}
           }
         } catch {
-          if (!stopped && current === generation.current && !action.current) { setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper(); setScreen("startup"); setPinOpen(false); setMission(initialTestMission); if(detailZones.current)setLighting(initialLightingDraft); resetDetail(); entryDone.current=false; }
+          if (!stopped && current === generation.current && !action.current) { transport.stop();setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper(); setScreen("startup"); setPinOpen(false); setMission(initialTestMission); if(detailZones.current)setLighting(initialLightingDraft); resetDetail(); entryDone.current=false; }
         } finally {
           clearTimeout(timeout);
         }
@@ -138,7 +145,7 @@ function App() {
     action.current = true;
     setPending(true);
     setMessage("");
-    if(path==="/logout"){setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();setLogoutRequested(true);setScreen("startup");setSession("CHECKING");setPinOpen(false);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();resetStatusContext();setDraft(blankSetup());setIdentity(null);}
+    if(path==="/logout"){dataLogoutBlocked.current=true;transport.stop();setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();setLogoutRequested(true);setScreen("startup");setSession("CHECKING");setPinOpen(false);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();resetStatusContext();setDraft(blankSetup());setIdentity(null);}
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
@@ -150,6 +157,7 @@ function App() {
       });
       if (result.ok && result.state === (path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED")) {
         setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();
+        if(path==="/login"){dataLogoutBlocked.current=false;confirmDataAccess();}else{transport.stop();dataLogoutBlocked.current=false;}
         setSession(path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED");
         setPinOpen(false);
         setLogoutRequested(false);
@@ -186,15 +194,15 @@ function App() {
       const result=await sessionRequest("",{signal:controller.signal});
       if(!result.ok)throw new Error("Session unavailable");
       if(result.state==="AUTHENTICATED"||result.state==="LOCAL_PREVIEW"){
-        setSession(result.state);entryDone.current=true;setPinOpen(false);
+        confirmDataAccess();setSession(result.state);entryDone.current=true;setPinOpen(false);
         setScreen(returnScreen.current==="startup"?"setup":returnScreen.current);
       }else if(result.state==="AUTH_REQUIRED"){
-        setSession("AUTH_REQUIRED");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();entryDone.current=false;returnScreen.current="setup";
+        transport.stop();dataLogoutBlocked.current=false;setSession("AUTH_REQUIRED");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();entryDone.current=false;returnScreen.current="setup";
         setDraft(blankSetup());setIdentity(null);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();
         setStatusTab("Overview");resetStatusContext();setScreen("startup");setPinOpen(true);
       }else throw new Error("Unexpected session state");
     }catch{
-      setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();setScreen("startup");setPinOpen(false);
+      transport.stop();setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();setScreen("startup");setPinOpen(false);
       setMessage("Session unavailable. Retrying connection…");
     }finally{clearTimeout(timeout);action.current=false;setPending(false);}
   }
@@ -307,4 +315,4 @@ function App() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
-createRoot(root).render(<StrictMode><App /></StrictMode>);
+createRoot(root).render(<StrictMode><WebStateProvider><DataRuntimeProvider><App /></DataRuntimeProvider></WebStateProvider></StrictMode>);

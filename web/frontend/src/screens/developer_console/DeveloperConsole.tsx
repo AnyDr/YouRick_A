@@ -1,8 +1,9 @@
 import {useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {StatusTray} from "../../components/navigation/StatusTray";
 import {MissionBar,WorkingMenu,type TestMission} from "../main_hud/MainHUD";
-import {readComputing} from "../../services/computing";
-import {Metric,Source,Unknown,usePreviewSample,type StatusTab} from "../system_status/StatusWidgets";
+import {useLiveGroup} from "../../store/DataRuntimeProvider";
+import {COMPUTING_IDS,serviceLabel} from "../system_status/livePresentation";
+import {Metric,Source,Unknown,type StatusTab} from "../system_status/StatusWidgets";
 import {ServiceMonitor} from "../system_status/ComputingScreen";
 const tabs=["Control","Services","Configuration","System"] as const;
 export type DeveloperTab=typeof tabs[number];
@@ -28,7 +29,7 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
   const [audioOpen,setAudioOpen]=useState(false);
   const content=useRef<HTMLDivElement>(null);
   const positions=useRef<Partial<Record<DeveloperTab,number>>>({});
-  const computing=usePreviewSample(tab==="Services",readComputing);
+  const computing=useLiveGroup("computing",COMPUTING_IDS,1000,tab==="Services");
   const running=mission.program==="RUN";
   useLayoutEffect(()=>{if(content.current)content.current.scrollTop=positions.current[tab]??0;},[tab]);
   function chooseTab(next:DeveloperTab){if(content.current)positions.current[tab]=content.current.scrollTop;onTab(next);}
@@ -64,7 +65,7 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
         <Source name="Existing computing source" view={computing}/>
         <ServiceMonitor view={computing}/>
         <Panel title="Registered Service Actions">
-          <div className="developer-service"><div><strong>Web Backend</strong><small>Preview endpoint only</small></div><span>{computing.current?(computing.stale?"STALE":"Reachable"):"Unknown"}</span><button type="button" disabled>Restart</button></div>
+          <div className="developer-service"><div><strong>Web Backend</strong><small>Preview endpoint only</small></div><span>{serviceLabel(computing)}</span><button type="button" disabled>Restart</button></div>
           <Metric label="Startup / Health / Restart count">Unavailable</Metric>
           <p className="settings-note">No registered safe restart operations. Core maintenance remains protected; no arbitrary process controls.</p>
           <button type="button" onClick={()=>onStatus("Computing")}>Open Computing Diagnostics</button>

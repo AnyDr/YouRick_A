@@ -1,0 +1,64 @@
+import type { DataRecord, Validity } from "../../store/webStateStore";
+import type { LiveGroupView } from "../../store/DataRuntimeProvider";
+
+export const COMPUTING_IDS = [
+  "system.identity.model","system.uptime","system.cpu.utilization","system.cpu.cores",
+  "system.cpu.temperature","system.cpu.load_average","system.cooling.fan_speed",
+  "system.memory.total","system.memory.available","system.memory.swap.total","system.memory.swap.free"
+] as const;
+export const STORAGE_IDS = ["system.storage.total","system.storage.free","system.storage.used"] as const;
+export const NETWORK_IDS = ["network.interfaces"] as const;
+
+export type FieldQuality = Validity;
+export function quality(r: DataRecord|null|undefined): FieldQuality {
+  return r?.source==="LIVE" ? r.validity : "UNINITIALIZED";
+}
+export function usable(r: DataRecord|null|undefined): boolean {
+  return r?.source==="LIVE" && (r.validity==="VALID"||r.validity==="STALE"||r.validity==="SIGNAL_LOST");
+}
+export function liveValue(r: DataRecord|null|undefined) {
+  return usable(r) ? r!.value : null;
+}
+export function liveNumber(r: DataRecord|null|undefined): number|null {
+  const v=liveValue(r);return typeof v==="number"&&Number.isFinite(v)?v:null;
+}
+export function liveString(r: DataRecord|null|undefined): string|null {
+  const v=liveValue(r);return typeof v==="string"?v:null;
+}
+export function fieldText(value:string, q:FieldQuality):string {
+  return q==="VALID" ? value : value+" · "+q;
+}
+export function combinedQuality(...records:(DataRecord|null|undefined)[]):FieldQuality {
+  const states=records.map(quality);
+  for(const q of ["SIGNAL_LOST","INVALID","UNAVAILABLE","UNKNOWN","UNINITIALIZED","STALE"] as const)
+    if(states.includes(q))return q;
+  return "VALID";
+}
+export function groupLabel(view:LiveGroupView):string {
+  if(view.status==="AUTH_REQUIRED")return "AUTH REQUIRED";
+  const records=Object.values(view.records).filter(r=>r?.source==="LIVE");
+  if(records.some(r=>r?.validity==="SIGNAL_LOST"))return "SIGNAL_LOST · last sample";
+  if(records.some(r=>r?.validity==="STALE"))return "STALE · last sample";
+  if(records.some(r=>r?.validity==="VALID"))return "LIVE · OS";
+  if(records.some(r=>r?.validity==="INVALID"))return "INVALID · OS";
+  return records.length?"UNKNOWN · OS":view.status==="UNAVAILABLE"?"UNAVAILABLE":"WAITING FOR DATA";
+}
+export function groupReceivedTime(view:LiveGroupView):string|null {
+  // Receipt time from backend, not a physical measurement timestamp.
+  const times=Object.values(view.records).map(r=>r?.source==="LIVE"?r.received_time:null).filter((t):t is string=>typeof t==="string");
+  return times.length?times[0]:null;
+}
+export function serviceLabel(view:LiveGroupView):string {
+  const label=groupLabel(view);
+  return label==="LIVE · OS"?"Preview · reachable":label;
+}
+export function liveObject(r:DataRecord|null|undefined):Readonly<Record<string,unknown>>|null {
+  const v=liveValue(r);return v!==null&&typeof v==="object"&&!Array.isArray(v)?v as Readonly<Record<string,unknown>>:null;
+}
+export type InterfaceInfo={name:string;state:string|null;ipv4:string|null;wireless:boolean};
+export function interfaces(r:DataRecord|null|undefined):InterfaceInfo[] {
+  const v=liveObject(r)?.interfaces;
+  if(!Array.isArray(v))return [];
+  return v.filter((i):i is InterfaceInfo=>i!==null&&typeof i==="object"&&typeof i.name==="string"&&
+    typeof i.wireless==="boolean"&&(i.state===null||typeof i.state==="string")&&(i.ipv4===null||typeof i.ipv4==="string"));
+}

@@ -222,6 +222,13 @@ test("stale scheduled poll and freshness callbacks do not create extra timers",a
   assert.equal(s.timers.count(),count);assert.equal(s.calls.length,4);s.transport.stop();
 });
 
+test("accepted snapshot request duration is local and reset with access",async()=>{
+  const s=await ready(),d=deferred();s.state.handler=n=>n==="computing"?d.promise:undefined;
+  demand(s);await s.timers.advance(250);d.resolve(response(snapshot("computing")));await tick();
+  assert.equal(s.transport.getGroupRequestMs("computing"),250);
+  s.transport.stop();assert.equal(s.transport.getGroupRequestMs("computing"),null);
+});
+
 test("real loopback HTTP Backend Gateway → native fetch → Store", {timeout:15000}, async()=>{
   const {spawn}=await import("node:child_process");
   const {once}=await import("node:events");

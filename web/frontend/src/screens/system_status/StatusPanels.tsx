@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { LightingSchematic } from "../lighting_control/LightingControl";
-import { cpuPercent, type ComputingSnapshot } from "../../services/computing";
-import type { NetworkSnapshot } from "../../services/network";
-import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab, type SampleView } from "./StatusWidgets";
+import { useLiveGroup } from "../../store/DataRuntimeProvider";
+import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces } from "./livePresentation";
+import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
 
 const diagnosticIcons:Record<string,string>={
   Propulsion:"M4 6h4v12H4zM16 6h4v12h-4zM8 9h8M8 15h8M12 9v6",
@@ -18,19 +18,21 @@ const diagnosticIcons:Record<string,string>={
 function DiagnosticIcon({name}:{name:string}) {
   return <svg className="diagnostic-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={diagnosticIcons[name]??diagnosticIcons.Vision}/></svg>;
 }
-export function OverviewPanel({ view, onTab }: { view: SampleView<ComputingSnapshot>; onTab: (tab: StatusTab) => void }) {
-  const c = view.current;
-  const cpu = cpuPercent(view.previous?.cpu_times.cpu, c?.cpu_times.cpu);
-  const osStatus = view.stale ? c ? "STALE · OS" : "WAITING" : "LIVE · OS";
+export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
+  const computing=useLiveGroup("computing",COMPUTING_IDS,1000);
+  const storage=useLiveGroup("storage",STORAGE_IDS,5000);
+  const c=computing.records,s=storage.records;
+  const cpu=c["system.cpu.utilization"],temp=c["system.cpu.temperature"],free=s["system.storage.free"];
+  const osStatus=groupLabel(computing);
   const cards: { title: string; tab: StatusTab; detail: string; status?: string }[] = [
     { title:"Propulsion", tab:"Motion", detail:"4 motors · CAN" },
     { title:"Autonomous Power", tab:"Power", detail:"Makita A / B" },
-    { title:"Computing", tab:"Computing", detail:fmt(cpu,0,"%") + " · " + fmt(c?.temperature_c,1," °C"), status:osStatus },
+    { title:"Computing", tab:"Computing", detail:fieldText(fmt(liveNumber(cpu),0,"%"),quality(cpu)) + " · " + fieldText(fmt(liveNumber(temp),1," °C"),quality(temp)), status:osStatus },
     { title:"Vision", tab:"Vision", detail:"CAM01–05" },
     { title:"Navigation", tab:"Navigation", detail:"LiDAR · IMU · Odometry" },
     { title:"Peripherals", tab:"Peripherals", detail:"ESP32 · PTZ · Lighting" },
     { title:"Network", tab:"Network", detail:"Development Web connection" },
-    { title:"Storage", tab:"Computing", detail:gib(c?.system_storage?.free_bytes) + " free", status:osStatus },
+    { title:"Storage", tab:"Computing", detail:fieldText(gib(liveNumber(free))+" free",quality(free)), status:groupLabel(storage) },
     { title:"YAS Audio", tab:"Peripherals", detail:"Playback service" },
   ];
   return <>
@@ -45,7 +47,7 @@ export function OverviewPanel({ view, onTab }: { view: SampleView<ComputingSnaps
         <div key={label}><strong>{label}</strong><Unknown/></div>)}</div>
       <p className="muted compact">Development preview · No operational permissions or control lease</p>
     </Card>
-    <div className="system-source"><span>Control owner: {dash} · E-STOP: UNKNOWN · Uptime {elapsed(c?.uptime_seconds)}</span><strong className={view.stale ? "source-stale" : "source-live"}>{osStatus}</strong></div>
+    <div className="system-source"><span>Control owner: {dash} · E-STOP: UNKNOWN · Uptime {fieldText(elapsed(liveNumber(c["system.uptime"])),quality(c["system.uptime"]))}</span><strong className={osStatus==="LIVE · OS"?"source-live":"source-stale"}>{osStatus}</strong></div>
   </>;
 }
 
@@ -157,23 +159,25 @@ export function PeripheralsPanel() {
     </Card>
   </>;
 }
-export function NetworkPanel({ view }: { view: SampleView<NetworkSnapshot> }) {
+export function NetworkPanel() {
+  const view=useLiveGroup("network",NETWORK_IDS,1000);
   const [viewport,setViewport] = useState(() => window.innerWidth+" × "+window.innerHeight);
   useEffect(() => {
     const resize=()=>setViewport(window.innerWidth+" × "+window.innerHeight);
     window.addEventListener("resize",resize);
     return ()=>window.removeEventListener("resize",resize);
   },[]);
-  const current=view.current;
-  const wifi=current?.interfaces.find(i=>i.wireless);
+  const record=view.records["network.interfaces"];
+  const observed=interfaces(record);
+  const wifi=observed.find(i=>i.wireless);
   const browser=navigator.platform || "Unknown";
   return <>
     <Source name="Linux network interfaces · HTTP preview" view={view}/>
-    <div className={"system-grid"+(view.stale?" stale-grid":"")}>
+    <div className={"system-grid"+(groupLabel(view)!=="LIVE · OS"?" stale-grid":"")}>
       <Card title="External · Wi-Fi"><Metrics rows={[["Adapter",wifi?.name],["OS link state",wifi?.state?.toUpperCase()],["IPv4",wifi?.ipv4],"SSID / band","RSSI / quality","PHY link rate (Mbps)"]}/></Card>
-      <Card title="External · Application transport"><Metrics rows={[["HTTP request time",fmt(current?.http_ms,0," ms")],["Transport",window.location.protocol.toUpperCase().replace(":","")],"WebSocket / heartbeat","Video / command latency",["Control lease",<Unknown/>],["Control owner",<Unknown/>]]}/></Card>
+      <Card title="External · Application transport"><Metrics rows={[["HTTP request time",fieldText(fmt(view.requestMs,0," ms"),quality(record))],["Transport",window.location.protocol.toUpperCase().replace(":","")],"WebSocket / heartbeat","Video / command latency",["Control lease",<Unknown/>],["Control owner",<Unknown/>]]}/></Card>
       <Card title="Internal · Robot interfaces"><Metrics rows={["DJI CAN","ESP32 UART","PTZ UART","Pi Zero 01 / 02","LiDAR Ethernet","YBMS"]}/>
-        {current?.interfaces.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}
+        {observed.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}
       </Card>
       <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.11-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery","Reconnect count"]}/></Card>
     </div>
