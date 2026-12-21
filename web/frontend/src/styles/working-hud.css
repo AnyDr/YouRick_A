@@ -46,6 +46,7 @@
 .hud-outline-action:disabled,.home-group .hold-control:disabled{opacity:.52;cursor:default}
 .hud-outline-action:not(:disabled):active,.home-group .hold-control.holding{opacity:1;background:transparent}
 .home-group .hold-control{min-width:75px;touch-action:none;font-size:14px;border:1px solid #f5f7faad;border-radius:6px;background:none}
+.ptz-test-label{font-size:10px;color:#c084fc;text-shadow:0 1px 3px #101820}
 .ptz-readout{display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;font-size:12px;color:#f5f7fa;text-shadow:0 1px 3px #101820;text-align:center}
 @media(max-height:580px){.inspect-anchor,.capture-anchor{top:120px}.capture-action svg,.inspect-action svg{width:60px;height:60px}.home-group{bottom:calc(30% + 58px)}}
 @media(max-height:400px){.inspect-anchor,.capture-anchor{top:108px}.capture-action svg,.inspect-action svg{width:48px;height:48px}.light-anchor{top:54px}.light-action{min-height:54px}.light-action svg{width:46px;height:46px}.home-group{bottom:calc(30% + 24px)}}

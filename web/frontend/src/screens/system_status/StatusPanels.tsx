@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LightingSchematic } from "../lighting_control/LightingControl";
 import { useLiveGroup } from "../../store/DataRuntimeProvider";
+import { TestReadout } from "../../components/indicators/TestReadout";
 import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces } from "./livePresentation";
 import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
 
@@ -51,22 +52,26 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
   </>;
 }
 
-function BatteryCard({ title, cells }: { title: string; cells?: boolean }) {
+function BatteryCard({ title, battery, cells }: { title: string; battery:"a"|"b"|"dji"; cells?: boolean }) {
   return <Card title={title}>
-    <div className="battery-readout"><div className="battery-outline"><span>{dash} %</span></div><Unknown/></div>
-    <Metrics rows={["Voltage (V)","Current (A)","Power (W)","Temperature (°C)"]}/>
+    <div className="battery-readout"><div className="battery-outline"><span><TestReadout id={`power.battery.${battery}.soc`}/></span></div><Unknown/></div>
+    <Metrics rows={battery==="dji"?["Voltage (V)","Current (A)","Power (W)","Temperature (°C)"]:[
+      ["Voltage (V)",<TestReadout id={`power.battery.${battery}.voltage`} showUnit={false}/>],
+      ["Current (A)",<TestReadout id={`power.battery.${battery}.current`} showUnit={false}/>],
+      "Power (W)",["Temperature (°C)",<TestReadout id={`power.battery.${battery}.temperature`} showUnit={false}/>]
+    ]}/>
     {cells && <div className="cell-grid">{[1,2,3,4,5].map(i => <div key={i}><strong>{dash}</strong><small>C{i}</small></div>)}</div>}
     <Metric label={cells ? "Cell Δ / protection" : "Traction controller"}><Unknown/></Metric>
   </Card>;
 }
 export function PowerPanel() {
   return <>
-    <section className="power-domain"><h2>Autonomous power · AUX</h2><div className="system-grid"><BatteryCard title="Makita A" cells/><BatteryCard title="Makita B" cells/></div>
+    <section className="power-domain"><h2>Autonomous power · AUX</h2><div className="system-grid"><BatteryCard title="Makita A" battery="a" cells/><BatteryCard title="Makita B" battery="b" cells/></div>
       <div className="system-grid"><Card title="YPS / AUX"><Metrics rows={["VBAT (V)","Pi 5 / Peripherals / 12 V","Source current / power","Estimated runtime"]}/></Card>
       <Card title="YBMS Health"><Metrics rows={[["Diagnostic MCU",<Unknown/>],["A / B channels",<Unknown/>],["Hot-swap readiness",<Unknown/>],"Protection events"]}/></Card></div>
     </section>
     <div className="system-grid">
-      <section className="power-domain"><h2>Traction power</h2><BatteryCard title="DJI"/></section>
+      <section className="power-domain"><h2>Traction power</h2><BatteryCard title="DJI" battery="dji"/></section>
       <section className="power-domain"><h2>Operator Terminal</h2><Card title="Remote · independent battery">
         <div className="battery-readout"><div className="battery-outline"><span>— %</span></div><Unknown/></div>
         <Metric label="Charge state">—</Metric><p className="muted compact">Battery data not available from terminal.</p>
@@ -98,7 +103,7 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
         </div>
       </Card>
       <div className="stack">
-        <Card title="Kinematics"><Metrics rows={["Wheel diameter (mm)","Requested / actual speed (m/s)","Lateral speed (m/s)","Yaw rate (°/s)","Blade Station (m)","Start Offset (m)","Speed limit (m/s)",["Motion watchdog",<Unknown/>]]}/></Card>
+        <Card title="Kinematics"><Metrics rows={["Wheel diameter (mm)","Requested speed (m/s)",["Actual longitudinal speed (m/s)",<TestReadout id="motion.velocity.x.measured" showUnit={false}/>],["Lateral speed (m/s)",<TestReadout id="motion.velocity.y.measured" showUnit={false}/>],["Yaw rate (°/s)",<TestReadout id="motion.yaw_rate.measured" showUnit={false}/>],["Blade Station (m)",<TestReadout id="motion.blade_station" showUnit={false}/>],"Start Offset (m)","Speed limit (m/s)",["Motion watchdog",<Unknown/>]]}/></Card>
         <Card title="CAN / Motion Controller"><Metrics rows={[["Link",<Unknown/>],"Bus errors / timeout","Feedback age (ms)",["Stop request",<Unknown/>],["Actual motion",<Unknown/>]]}/></Card>
       </div>
     </div>
@@ -134,13 +139,13 @@ export function VisionPanel() {
 export function NavigationPanel() {
   return <div className="system-grid">
     <Card title="Clearance (m)">
-      <div className="clearance-grid"><span className="clearance-front">FRONT<br/>{dash}</span><span className="clearance-left">LEFT<br/>{dash}</span>
-        <div className="clearance-body">YORIK</div><span className="clearance-right">RIGHT<br/>{dash}</span><span className="clearance-rear">REAR<br/>{dash}</span></div>
-      <p className="muted compact">All directions unknown · No qualified clearance data</p>
+      <div className="clearance-grid"><span className="clearance-front">FRONT<br/><TestReadout id="navigation.clearance.front" showUnit={false}/></span><span className="clearance-left">LEFT<br/><TestReadout id="navigation.clearance.left" showUnit={false}/></span>
+        <div className="clearance-body">YORIK</div><span className="clearance-right">RIGHT<br/><TestReadout id="navigation.clearance.right" showUnit={false}/></span><span className="clearance-rear">REAR<br/><TestReadout id="navigation.clearance.rear" showUnit={false}/></span></div>
+      <p className="muted compact">Actual clearance unknown · No qualified clearance data</p>
     </Card>
     <Card title="Attitude · selected valid source">
       <div className="attitude-placeholder"><div className="attitude-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><path d="M50 8v9M50 83v9M8 50h9M83 50h9M25 25l5 5M75 25l-5 5M25 75l5-5M75 75l-5-5"/><path d="M30 50h13l7 7 7-7h13" strokeDasharray="3 4"/></svg><span>?</span></div><strong>NO VALID ORIENTATION</strong></div>
-      <Metrics rows={["Roll (°)","Pitch (°)","Yaw (°)"]}/>
+      <Metrics rows={[["Roll (°)",<TestReadout id="navigation.attitude.roll" showUnit={false}/>],["Pitch (°)",<TestReadout id="navigation.attitude.pitch" showUnit={false}/>],["Yaw (°)",<TestReadout id="navigation.attitude.yaw" showUnit={false}/>]]}/>
     </Card>
     <Card title="Livox / IMU"><Metrics rows={[["LiDAR data",<Unknown/>],"Point rate (pts/s)","Data age (ms)","LiDAR IMU","DJI MC IMU","Processing latency (ms)"]}/></Card>
     <Card title="Localization / Navigation"><Metrics rows={["Distance / X (m)","Heading (°)",["Pose validity",<Unknown/>],["Navigation service",<Unknown/>],"Reference / uncertainty"]}/></Card>
@@ -149,8 +154,8 @@ export function NavigationPanel() {
 export function PeripheralsPanel() {
   return <>
     <div className="system-grid">
-      <Card title="ESP32-S3"><Metrics rows={[["UART / firmware",<Unknown/>],"Core 0 / 1 (%)","Chip temp (°C)","SRAM / PSRAM","Min heap / watchdog","CRC errors / queue"]}/></Card>
-      <Card title="PTZ Servo / YAS"><Metrics rows={["PAN actual / target (°)","TILT actual / target (°)",["Servo link",<Unknown/>],["YAS service",<Unknown/>],"Volume / mute","Playback errors"]}/></Card>
+      <Card title="ESP32-S3"><Metrics rows={[["UART / firmware",<Unknown/>],"Core 0 / 1 (%)",["Chip temp (°C)",<TestReadout id="peripherals.esp32.temperature" showUnit={false}/>],"SRAM / PSRAM","Min heap / watchdog","CRC errors / queue"]}/></Card>
+      <Card title="PTZ Servo / YAS"><Metrics rows={[["PAN actual (°)",<TestReadout id="peripherals.ptz.pan.measured" showUnit={false}/>],"PAN target (°)",["TILT actual (°)",<TestReadout id="peripherals.ptz.tilt.measured" showUnit={false}/>],"TILT target (°)",["Servo link",<Unknown/>],["YAS service",<Unknown/>],"Volume / mute","Playback errors"]}/></Card>
     </div>
     <Card title="Lighting · applied setpoints">
       <LightingSchematic/>
@@ -174,7 +179,7 @@ export function NetworkPanel() {
   return <>
     <Source name="Linux network interfaces · HTTP preview" view={view}/>
     <div className={"system-grid"+(groupLabel(view)!=="LIVE · OS"?" stale-grid":"")}>
-      <Card title="External · Wi-Fi"><Metrics rows={[["Adapter",wifi?.name],["OS link state",wifi?.state?.toUpperCase()],["IPv4",wifi?.ipv4],"SSID / band","RSSI / quality","PHY link rate (Mbps)"]}/></Card>
+      <Card title="External · Wi-Fi"><Metrics rows={[["Adapter",wifi?.name],["OS link state",wifi?.state?.toUpperCase()],["IPv4",wifi?.ipv4],"SSID / band",["RSSI (dBm)",<TestReadout id="network.wifi.rssi" showUnit={false}/>],"Link quality","PHY link rate (Mbps)"]}/></Card>
       <Card title="External · Application transport"><Metrics rows={[["HTTP request time",fieldText(fmt(view.requestMs,0," ms"),quality(record))],["Transport",window.location.protocol.toUpperCase().replace(":","")],"WebSocket / heartbeat","Video / command latency",["Control lease",<Unknown/>],["Control owner",<Unknown/>]]}/></Card>
       <Card title="Internal · Robot interfaces"><Metrics rows={["DJI CAN","ESP32 UART","PTZ UART","Pi Zero 01 / 02","LiDAR Ethernet","YBMS"]}/>
         {observed.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}

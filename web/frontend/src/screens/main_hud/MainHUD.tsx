@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { DeveloperAccessPreview } from "../developer_console/DeveloperAccessPreview";
 import { StatusTray } from "../../components/navigation/StatusTray";
+import { useTestNumber } from "../../components/indicators/TestReadout";
+import { formatTestNumber } from "../../components/indicators/testPresentation";
 import { GesturePad, HoldButton } from "../../components/controls/PreviewControls";
 import type { StatusTab } from "../system_status/StatusWidgets";
 import type { SetupDraft } from "../inspection_setup/InspectionSetup";
@@ -73,6 +75,8 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
   const [notice,setNotice]=useState("");
   const leave=(action:()=>void)=>{setMenu(false);setObject(false);setParameter(null);action();};
   const gesturesDisabled=menu||object||parameter!==null||audioOpen;
+  const station=useTestNumber("motion.blade_station"),speed=useTestNumber("motion.velocity.x.measured");
+  const pan=useTestNumber("peripherals.ptz.pan.measured"),tilt=useTestNumber("peripherals.ptz.tilt.measured");
   return <main className="main-hud working-screen">
     <div className="test-camera-frame"><img src={backdrop} alt="Static illustrative blade interior, not live video" draggable={false}/>
       <div className="test-reticle" aria-hidden="true"><span/><i/></div>
@@ -98,16 +102,17 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
       </button>
     </div>
     <div className="home-group">
-        <div className="ptz-readout" aria-label="Pan and tilt orientation unknown"><span>PAN —°</span><span>TILT —°</span></div>
+        {(pan!==null||tilt!==null)&&<small className="ptz-test-label">TEST</small>}
+        <div className="ptz-readout" aria-label={pan===null&&tilt===null?"Pan and tilt orientation unknown":"TEST pan and tilt orientation"}><span>PAN {pan===null?"—°":formatTestNumber("peripherals.ptz.pan.measured",pan)}</span><span>TILT {tilt===null?"—°":formatTestNumber("peripherals.ptz.tilt.measured",tilt)}</span></div>
         <HoldButton label="HOME" duration={400} disabled={gesturesDisabled} onComplete={()=>setNotice("HOME hold completed · local test only")}/>
     </div>
     <div className="motion-anchor"><GesturePad key={mission.program+mission.mode} kind="motion" disabled={gesturesDisabled||mission.mode==="AUTO"||mission.program==="PAUSE"}/></div>
     <div className="ptz-anchor"><GesturePad kind="ptz" disabled={gesturesDisabled}/></div>
     <div className="slide-anchor"><GesturePad key={mission.program+mission.mode} kind="slide" disabled={gesturesDisabled||mission.mode==="AUTO"||mission.program==="PAUSE"}/></div>
     <div className="main-readings">
-      <button type="button" disabled={mission.program!=="IDLE"||gesturesDisabled} onClick={()=>setParameter("startOffset")} aria-label="Edit test start offset"><small>BLADE STATION</small><strong>— m</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m{mission.startOffset!==null?" · TEST":""}</small></button>
+      <button type="button" disabled={mission.program!=="IDLE"||gesturesDisabled} onClick={()=>setParameter("startOffset")} aria-label="Edit test start offset"><small>BLADE STATION{station!==null?" · TEST":""}</small><strong>{station===null?"— m":formatTestNumber("motion.blade_station",station)}</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m{mission.startOffset!==null?" · TEST":""}</small></button>
       <button type="button" disabled={gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit test max speed"><small>MAX SPEED</small><strong>{mission.maxSpeed===null?"—":mission.maxSpeed.toFixed(2)} m/s</strong><small>{mission.maxSpeed!==null?"TEST":""}</small></button>
-      <div><small>ACTUAL</small><strong>— m/s</strong></div>
+      <div><small>ACTUAL X{speed!==null?" · TEST":""}</small><strong>{speed===null?"— m/s":formatTestNumber("motion.velocity.x.measured",speed)}</strong></div>
     </div>
     {parameter&&<ParameterPopup key={parameter} parameter={parameter} value={mission[parameter]} onClose={()=>setParameter(null)}
       onApply={value=>{if(parameter==="maxSpeed"||mission.program==="IDLE")onChange({...mission,[parameter]:value});setParameter(null);}}/>}

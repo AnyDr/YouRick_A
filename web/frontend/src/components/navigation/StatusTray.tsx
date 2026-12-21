@@ -1,9 +1,11 @@
 import { createContext, useContext, useState, type CSSProperties } from "react";
 import type { StatusTab } from "../../screens/system_status/StatusWidgets";
+import { useTestNumber } from "../indicators/TestReadout";
+import { formatTestNumber } from "../indicators/testPresentation";
 
 type Icon = "wifi" | "battery" | "sys" | "camera" | "memory" | "audio" | "menu";
-function TrayIcon({kind}: {kind:Icon}) {
-  if(kind==="battery") return <svg viewBox="0 0 42 24" aria-hidden="true" className="tray-battery-icon"><rect x="1" y="3" width="36" height="18" rx="3"/><path d="M37 9h3v6h-3"/><text x="19" y="16" textAnchor="middle" fill="currentColor" stroke="none" fontSize="12">—</text></svg>;
+function TrayIcon({kind,charge="—"}: {kind:Icon;charge?:string}) {
+  if(kind==="battery") return <svg viewBox="0 0 42 24" aria-hidden="true" className="tray-battery-icon"><rect x="1" y="3" width="36" height="18" rx="3"/><path d="M37 9h3v6h-3"/><text x="19" y="16" textAnchor="middle" fill="currentColor" stroke="none" fontSize="12">{charge}</text></svg>;
   return <svg viewBox="0 0 24 24" aria-hidden="true">
     {kind==="wifi"&&<><path d="M2 9a16 16 0 0 1 20 0M6 13a10 10 0 0 1 12 0M10 17a3 3 0 0 1 4 0"/><circle cx="12" cy="21" r="1" fill="currentColor" stroke="none"/></>}
     {kind==="sys"&&<><path d="M12 2 23 21H1Z"/><text x="12" y="18" textAnchor="middle" fill="currentColor" stroke="none" fontSize="12">?</text></>}
@@ -14,6 +16,15 @@ function TrayIcon({kind}: {kind:Icon}) {
   </svg>;
 }
 
+type BatterySocId = "power.battery.a.soc"|"power.battery.b.soc"|"power.battery.dji.soc";
+function BatteryTrayButton({label,id,onStatus}:{label:string;id:BatterySocId;onStatus:()=>void}) {
+  const soc=useTestNumber(id);
+  const charge=formatTestNumber(id,soc);
+  return <button onClick={onStatus} type="button" aria-label={soc===null?label+" battery charge unknown":label+" "+charge+" TEST"}>
+    <TrayIcon kind="battery" charge={charge}/><span>{label}{soc!==null?" · TEST":""}</span>
+  </button>;
+}
+
 // Shared session-local requested volume; no OS volume or YAS hardware dispatch.
 export const AudioDraftContext = createContext<{volume:number; onVolume:(value:number)=>void}>({volume:50,onVolume:()=>{}});
 
@@ -22,14 +33,18 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
 }) {
   const {volume,onVolume}=useContext(AudioDraftContext);
   const [audioOpen,setAudioOpen]=useState(false);
+  const rssi=useTestNumber("network.wifi.rssi");
   function toggleAudio(open:boolean) {setAudioOpen(open);onAudioOpenChange?.(open);}
   return <>
     <div className="status-tray compact-tray" aria-label="Development status tray">
       <div className="tray-group tray-link-group">
-        <button onClick={()=>onStatus("Network")} type="button" aria-label="Wi-Fi quality unknown"><TrayIcon kind="wifi"/><span>Wi-Fi —%</span></button>
+        <button onClick={()=>onStatus("Network")} type="button" aria-label={rssi===null?"Wi-Fi RSSI unknown":"Wi-Fi "+formatTestNumber("network.wifi.rssi",rssi)+" TEST"}><TrayIcon kind="wifi"/><span>{rssi===null?"Wi-Fi —":formatTestNumber("network.wifi.rssi",rssi)+" · TEST"}</span></button>
       </div>
       <div className="tray-group tray-power-group">
-        {["Bat A","Bat B","DJI","Remote"].map(x=><button key={x} onClick={()=>onStatus("Power")} type="button" aria-label={x+" battery charge unknown"}><TrayIcon kind="battery"/><span>{x}</span></button>)}
+        <BatteryTrayButton label="Bat A" id="power.battery.a.soc" onStatus={()=>onStatus("Power")}/>
+        <BatteryTrayButton label="Bat B" id="power.battery.b.soc" onStatus={()=>onStatus("Power")}/>
+        <BatteryTrayButton label="DJI" id="power.battery.dji.soc" onStatus={()=>onStatus("Power")}/>
+        <button onClick={()=>onStatus("Power")} type="button" aria-label="Remote battery charge unknown"><TrayIcon kind="battery"/><span>Remote</span></button>
       </div>
       <div className="tray-group tray-health-group">
         <button className="tray-sys" onClick={()=>onStatus("Events")} type="button" aria-label="System state unknown"><TrayIcon kind="sys"/><span>SYS</span></button>

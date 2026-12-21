@@ -1,7 +1,8 @@
 import {useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {StatusTray} from "../../components/navigation/StatusTray";
 import {MissionBar,WorkingMenu,type TestMission} from "../main_hud/MainHUD";
-import {useLiveGroup} from "../../store/DataRuntimeProvider";
+import {useLiveGroup,useDataRuntime} from "../../store/DataRuntimeProvider";
+import {useRegistry} from "../../store/WebStateProvider";
 import {COMPUTING_IDS,serviceLabel} from "../system_status/livePresentation";
 import {Metric,Source,Unknown,type StatusTab} from "../system_status/StatusWidgets";
 import {ServiceMonitor} from "../system_status/ComputingScreen";
@@ -30,6 +31,8 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
   const content=useRef<HTMLDivElement>(null);
   const positions=useRef<Partial<Record<DeveloperTab,number>>>({});
   const computing=useLiveGroup("computing",COMPUTING_IDS,1000,tab==="Services");
+  const registry=useRegistry(),{status:dataStatus}=useDataRuntime();
+  const fixtureCount=dataStatus==="READY"&&registry?Object.values(registry.assignments).filter(source=>source==="TEST").length:null;
   const running=mission.program==="RUN";
   useLayoutEffect(()=>{if(content.current)content.current.scrollTop=positions.current[tab]??0;},[tab]);
   function chooseTab(next:DeveloperTab){if(content.current)positions.current[tab]=content.current.scrollTop;onTab(next);}
@@ -80,7 +83,7 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
           <p className="settings-note">Reference candidates only. Actual registered parameters, permitted limits and revisions are not available.</p>
           <div className="settings-actions developer-config-actions"><button type="button" disabled>Discard</button><button type="button" disabled>Apply</button></div>
         </Panel>
-        <Panel title="TEST Data"><Metric label="Source">Developer-maintained fixture · planned</Metric><Metric label="Fixture service">Not connected</Metric><small className="settings-note">No automatic LIVE substitution or runtime fixture editor.</small></Panel>
+        <Panel title="TEST Data"><Metric label="Source">Backend static fixture · TEST</Metric><Metric label="Fixture data">{fixtureCount===null?"Unavailable":fixtureCount+" records · TEST"}</Metric><small className="settings-note">No automatic LIVE substitution or runtime fixture editor.</small></Panel>
       </div>}
       {tab==="System"&&<div className="settings-grid">
         <Panel title="Developer PIN"><div className="settings-stack">{["Current PIN","New PIN","Repeat new PIN"].map(x=><label className="settings-field" key={x}><span>{x}</span><input type="password" disabled value="" readOnly placeholder="Unavailable"/></label>)}</div><button type="button" disabled>Change PIN</button><small className="settings-note">Separate Developer credential service is not connected.</small></Panel>
