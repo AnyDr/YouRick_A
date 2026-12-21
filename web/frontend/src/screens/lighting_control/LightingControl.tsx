@@ -87,7 +87,7 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onS
   function search(key:"mid"|"far",value:Partial<Search>) { onDraft(prev=>({...prev,[key]:{...prev[key],...value}})); }
   return <main className="working-screen lighting-screen">
     <StatusTray onStatus={onStatus} onMenu={()=>setMenu(true)}/>
-    <header className="system-top lighting-top"><h1>Lighting Control</h1><button type="button" onClick={onBack}>‹ Back</button></header>
+    <header className="system-top lighting-top"><h1>Lighting Control</h1><button className="lighting-back" type="button" onClick={onBack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span>Back</span></button></header>
     <div className="lighting-layout">
       <section className="system-card light-schematic">
         <h2>Inspection Zones <small>{selected.length} / 8 selected</small></h2>

@@ -36,7 +36,7 @@ export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,sev
       {tab==="Network" && <NetworkPanel view={network}/>}
       {tab==="Events" && <EventsPanel activeOnly={activeEvents} onActiveOnly={onActiveEvents} severity={severity} onSeverity={onSeverity} query={query} onQuery={onQuery}/>}
     </div></div>
-    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.7-dev</span><span>Read-only preview · No robot control</span></footer>
+    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.8-dev</span><span>Read-only preview · No robot control</span></footer>
     {menu&&<WorkingMenu current="status" onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose("Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }

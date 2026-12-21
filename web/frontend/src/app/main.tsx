@@ -7,6 +7,7 @@ import { LightingControl, initialLightingDraft, type LightingDraft } from "../sc
 import { MediaViewer } from "../screens/media_viewer/MediaViewer";
 import { DetailedInspection } from "../screens/detailed_inspection/DetailedInspection";
 import { InspectionSetup, blankSetup, type SetupDraft } from "../screens/inspection_setup/InspectionSetup";
+import { AudioDraftContext } from "../components/navigation/StatusTray";
 import type { StatusTab } from "../screens/system_status/StatusWidgets";
 import "../styles/startup.css";
 import "../styles/system-status.css";
@@ -31,6 +32,7 @@ function App() {
   const [screen, setScreen] = useState<WorkScreen>("startup");
   const [statusReturn, setStatusReturn] = useState<WorkScreen>("startup");
   const [mission, setMission] = useState<TestMission>(initialTestMission);
+  const [audioVolume,setAudioVolume]=useState(50);
   const [lighting, setLighting] = useState<LightingDraft>(initialLightingDraft);
   const lightingReturn=useRef<"main"|"detail">("main");
   const detailZones=useRef<LightingDraft["zones"]|null>(null);
@@ -92,11 +94,11 @@ function App() {
               throw new Error("Session unavailable");
             }
             setSession(result.state as SessionState);
-            if (result.state === "AUTH_REQUIRED") { if(entryDone.current){setDraft(blankSetup());setIdentity(null);} entryDone.current=false; setLogoutRequested(false); setScreen("startup"); setStatusTab("Overview"); resetStatusContext(); setMission(initialTestMission); setLighting(initialLightingDraft); resetDetail(); }
+            if (result.state === "AUTH_REQUIRED") { setAudioVolume(50); if(entryDone.current){setDraft(blankSetup());setIdentity(null);} entryDone.current=false; setLogoutRequested(false); setScreen("startup"); setStatusTab("Overview"); resetStatusContext(); setMission(initialTestMission); setLighting(initialLightingDraft); resetDetail(); }
             else {setPinOpen(false);if(!entryDone.current){entryDone.current=true;setScreen("setup");}}
           }
         } catch {
-          if (!stopped && current === generation.current && !action.current) { setSession("UNAVAILABLE"); setScreen("startup"); setPinOpen(false); setMission(initialTestMission); if(detailZones.current)setLighting(initialLightingDraft); resetDetail(); entryDone.current=false; }
+          if (!stopped && current === generation.current && !action.current) { setSession("UNAVAILABLE");setAudioVolume(50); setScreen("startup"); setPinOpen(false); setMission(initialTestMission); if(detailZones.current)setLighting(initialLightingDraft); resetDetail(); entryDone.current=false; }
         } finally {
           clearTimeout(timeout);
         }
@@ -113,7 +115,7 @@ function App() {
     action.current = true;
     setPending(true);
     setMessage("");
-    if(path==="/logout"){setLogoutRequested(true);setScreen("startup");setSession("CHECKING");setPinOpen(false);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();resetStatusContext();setDraft(blankSetup());setIdentity(null);}
+    if(path==="/logout"){setAudioVolume(50);setLogoutRequested(true);setScreen("startup");setSession("CHECKING");setPinOpen(false);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();resetStatusContext();setDraft(blankSetup());setIdentity(null);}
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
@@ -124,6 +126,7 @@ function App() {
         }),
       });
       if (result.ok && result.state === (path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED")) {
+        setAudioVolume(50);
         setSession(path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED");
         setPinOpen(false);
         setLogoutRequested(false);
@@ -140,7 +143,7 @@ function App() {
           result.state === "SESSION_LIMIT" ? "Development session limit reached." :
           result.state === "AUTH_REQUIRED" ? "Incorrect PIN." : "Request not accepted.");
       }
-    } catch { setMessage("Request not confirmed. Checking connection…"); if(path==="/logout")setSession("UNAVAILABLE"); }
+    } catch { setMessage("Request not confirmed. Checking connection…"); if(path==="/logout"){setSession("UNAVAILABLE");setAudioVolume(50);} }
     finally { clearTimeout(timeout); action.current = false; setPending(false); }
   }
 
@@ -163,12 +166,12 @@ function App() {
         setSession(result.state);entryDone.current=true;setPinOpen(false);
         setScreen(returnScreen.current==="startup"?"setup":returnScreen.current);
       }else if(result.state==="AUTH_REQUIRED"){
-        setSession("AUTH_REQUIRED");entryDone.current=false;returnScreen.current="setup";
+        setSession("AUTH_REQUIRED");setAudioVolume(50);entryDone.current=false;returnScreen.current="setup";
         setDraft(blankSetup());setIdentity(null);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();
         setStatusTab("Overview");resetStatusContext();setScreen("startup");setPinOpen(true);
       }else throw new Error("Unexpected session state");
     }catch{
-      setSession("UNAVAILABLE");setScreen("startup");setPinOpen(false);
+      setSession("UNAVAILABLE");setAudioVolume(50);setScreen("startup");setPinOpen(false);
       setMessage("Session unavailable. Retrying connection…");
     }finally{clearTimeout(timeout);action.current=false;setPending(false);}
   }
@@ -187,7 +190,7 @@ function App() {
   if (!authorized || screen==="startup") return <StartupScreen session={session} pending={pending} workAllowed={authorized} logoutRequested={logoutRequested} message={message} pinOpen={pinOpen&&session==="AUTH_REQUIRED"}
     onLogin={()=>{if(authorized){void resumeSession();}else if(session==="AUTH_REQUIRED"){setMessage("");setPinOpen(true);}}} onPin={pin=>{void changeSession("/login",pin);}} onCancelPin={()=>{setPinOpen(false);setMessage("");}}
     onLogout={logout}/>;
-  return <>
+  return <AudioDraftContext.Provider value={{volume:audioVolume,onVolume:setAudioVolume}}>
     {screen === "setup" && <InspectionSetup initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
     {screen === "status" && <SystemStatusScreen tab={statusTab} onTab={setStatusTab} activeEvents={activeEvents} onActiveEvents={setActiveEvents} severity={eventSeverity} onSeverity={setEventSeverity} query={eventQuery} onQuery={setEventQuery} positions={statusPositions.current} onSetup={mission.program==="IDLE"?()=>statusNavigate("setup"):undefined} onMain={()=>statusNavigate("main")} onLighting={()=>statusNavigate("lighting")} onStartup={openStartup} onLogout={logout} />}
     {screen === "main" && <MainHUD identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
@@ -195,7 +198,7 @@ function App() {
     {screen==="detail"&&<DetailedInspection zoom={detailZoom} onZoom={setDetailZoom} onLighting={()=>openLighting("detail")} onClose={()=>leaveDetail("main")} onViewSample={()=>setScreen("viewer")}/>}
     {screen==="viewer"&&<MediaViewer onClose={()=>setScreen("detail")}/>}
     {message && <div role="status" className="session-notice">{message}</div>}
-  </>;
+  </AudioDraftContext.Provider>;
 }
 
 const root = document.getElementById("root");

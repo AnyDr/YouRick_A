@@ -76,8 +76,8 @@ export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" 
   </div>;
 }
 
-export function HoldButton({ label, duration, onComplete, disabled, tone = "", children, className = "" }: {
-  label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string; children?:ReactNode; className?:string;
+export function HoldButton({ label, duration, onComplete, disabled, tone = "", children, className = "", progress = "svg" }: {
+  label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string; children?:ReactNode; className?:string; progress?:"svg"|"edges";
 }) {
   const owner = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -116,6 +116,6 @@ export function HoldButton({ label, duration, onComplete, disabled, tone = "", c
     aria-label={label} className={"hold-control "+tone+(holding?" holding":"")+(className?" "+className:"")} style={{"--hold-time":duration+"ms"} as CSSProperties}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
     {children??label}
-    <svg className="hold-outline" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><rect x="2" y="2" width="96" height="46" rx="6" pathLength="100"/></svg>
+    {progress==="edges"?<span className="hold-edges" aria-hidden="true"><i/><i/><i/><i/></span>:<svg className="hold-outline" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><rect x="2" y="2" width="96" height="46" rx="6" pathLength="100"/></svg>}
   </button>;
 }

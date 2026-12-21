@@ -1,6 +1,5 @@
 .setup-screen{height:100vh;height:100dvh;min-height:320px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden;padding:0 12px;color:#f5f7fa;background:#101820}
-.setup-screen .compact-tray{height:48px;min-height:48px;padding:0 6px;gap:0;align-items:center;margin:0 -12px;background:#0b121b;border-bottom:1px solid #475569}
-.setup-screen .compact-tray button,.setup-screen .compact-tray .tray-icon-only,.setup-screen .compact-tray .tray-role{align-items:center;padding-top:0}
+.setup-screen .compact-tray{height:48px;min-height:48px;padding:0 6px;gap:0;align-items:center;margin:0 -12px;background:#0b121b;border-bottom:1px solid #475569;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .setup-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0}
 .setup-heading h1{font-size:20px;margin:0}
 .setup-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 8px;display:grid;gap:8px;align-content:start}

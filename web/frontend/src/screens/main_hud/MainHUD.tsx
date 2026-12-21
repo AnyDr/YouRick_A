@@ -64,22 +64,23 @@ export function WorkingMenu({ current,onSetup, onClose, onMain, onLighting, onSt
 type MainProps = { identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
 export function MainHUD({ identity,onSetup,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
+  const [audioOpen,setAudioOpen]=useState(false);
   const [object,setObject]=useState(false);
   const [parameter,setParameter]=useState<Parameter|null>(null);
   const [notice,setNotice]=useState("");
   const leave=(action:()=>void)=>{setMenu(false);setObject(false);setParameter(null);action();};
-  const gesturesDisabled=menu||object||parameter!==null;
+  const gesturesDisabled=menu||object||parameter!==null||audioOpen;
   return <main className="main-hud working-screen">
     <div className="test-camera-frame"><img src={backdrop} alt="Static illustrative blade interior, not live video" draggable={false}/>
       <div className="test-reticle" aria-hidden="true"><span/><i/></div>
       <div className="camera-test-label">TEST · MECANUM LAYOUT · NO LIVE VIDEO</div>
     </div>
-    <StatusTray onStatus={tab=>leave(()=>onStatus(tab))} onMenu={()=>{setObject(false);setParameter(null);setMenu(true);}}/>
-    <div className={"main-program"+(parameter?" parameter-open":"")}><MissionBar compact mission={mission} blocked={gesturesDisabled} allowPause={parameter!==null} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
+    <StatusTray onAudioOpenChange={open=>{setAudioOpen(open);if(open){setObject(false);setParameter(null);setMenu(false);}}} onStatus={tab=>leave(()=>onStatus(tab))} onMenu={()=>{setObject(false);setParameter(null);setMenu(true);}}/>
+    <div className={"main-program"+(parameter||audioOpen?" parameter-open":"")+(audioOpen?" audio-open":"")}><MissionBar compact mission={mission} blocked={gesturesDisabled} allowPause={parameter!==null||audioOpen} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
     </div>
     <button className="object-id" disabled={gesturesDisabled} onClick={()=>setObject(true)} type="button"><strong>{identity?((identity.farm||"—")+" · "+(identity.number||"—")):"UNREGISTERED"}</strong><span>Blade {identity?.blade??"—"} / {identity?.chamber??"CH —"}{identity?" · TEST":""}</span></button>
     <div className="inspect-anchor">
-      <HoldButton label="INSPECT" duration={400} className="hud-outline-action inspect-action" disabled={gesturesDisabled} onComplete={()=>leave(onInspect)}>
+      <HoldButton label="INSPECT" duration={400} progress="edges" className="hud-outline-action inspect-action" disabled={gesturesDisabled} onComplete={()=>leave(onInspect)}>
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="13" r="10"/><path d="m20 20 9 9M8 13h10M13 8v10"/></svg><span>INSPECT</span>
       </HoldButton>
     </div>

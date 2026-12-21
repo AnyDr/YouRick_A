@@ -65,7 +65,7 @@ export function PowerPanel() {
     </section>
     <div className="system-grid">
       <section className="power-domain"><h2>Traction power</h2><BatteryCard title="DJI"/></section>
-      <section className="power-domain"><h2>Operator Terminal</h2><Card title="TERM · independent battery">
+      <section className="power-domain"><h2>Operator Terminal</h2><Card title="Remote · independent battery">
         <div className="battery-readout"><div className="battery-outline"><span>— %</span></div><Unknown/></div>
         <Metric label="Charge state">—</Metric><p className="muted compact">Battery data not available from terminal.</p>
       </Card></section>
@@ -175,7 +175,7 @@ export function NetworkPanel({ view }: { view: SampleView<NetworkSnapshot> }) {
       <Card title="Internal · Robot interfaces"><Metrics rows={["DJI CAN","ESP32 UART","PTZ UART","Pi Zero 01 / 02","LiDAR Ethernet","YBMS"]}/>
         {current?.interfaces.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}
       </Card>
-      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.7-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"TERM battery","Reconnect count"]}/></Card>
+      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.8-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery","Reconnect count"]}/></Card>
     </div>
   </>;
 }

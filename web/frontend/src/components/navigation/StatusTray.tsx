@@ -1,3 +1,4 @@
+import { createContext, useContext, useState, type CSSProperties } from "react";
 import type { StatusTab } from "../../screens/system_status/StatusWidgets";
 
 type Icon = "wifi" | "battery" | "sys" | "camera" | "memory" | "audio" | "menu";
@@ -13,15 +14,40 @@ function TrayIcon({kind}: {kind:Icon}) {
   </svg>;
 }
 
-export function StatusTray({ onStatus, onMenu }: { onStatus: (tab: StatusTab) => void; onMenu?: () => void }) {
-  return <div className="status-tray compact-tray" aria-label="Development status tray">
-    <button onClick={()=>onStatus("Network")} type="button" aria-label="Wi-Fi quality unknown"><TrayIcon kind="wifi"/><span>—%</span></button>
-    {["DJI","A","B"].map(x=><button key={x} onClick={()=>onStatus("Power")} type="button" aria-label={x+" battery charge unknown"}><TrayIcon kind="battery"/><span>{x}</span></button>)}
-    <button type="button" className="tray-terminal" onClick={()=>onStatus("Power")} aria-label="Operator terminal battery charge unknown"><TrayIcon kind="battery"/><span>TERM</span></button>
-    <button className="tray-sys" onClick={()=>onStatus("Events")} type="button" aria-label="System state unknown"><TrayIcon kind="sys"/><span>SYS</span></button>
-    <button onClick={()=>onStatus("Vision")} type="button" aria-label="Camera availability unknown"><TrayIcon kind="camera"/><span>—/5</span></button>
-    <button onClick={()=>onStatus("Computing")} type="button" aria-label="Storage state unknown"><TrayIcon kind="memory"/><span>MEM</span></button>
-    <button type="button" className="tray-audio" onClick={()=>onStatus("Peripherals")} aria-label="Audio state unknown"><TrayIcon kind="audio"/></button>
-    {onMenu && <><span className="tray-role">TEST</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/></button></>}
-  </div>;
+// Shared session-local requested volume; no OS volume or YAS hardware dispatch.
+export const AudioDraftContext = createContext<{volume:number; onVolume:(value:number)=>void}>({volume:50,onVolume:()=>{}});
+
+export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
+  onStatus: (tab: StatusTab) => void; onMenu?: () => void; onAudioOpenChange?: (open:boolean)=>void;
+}) {
+  const {volume,onVolume}=useContext(AudioDraftContext);
+  const [audioOpen,setAudioOpen]=useState(false);
+  function toggleAudio(open:boolean) {setAudioOpen(open);onAudioOpenChange?.(open);}
+  return <>
+    <div className="status-tray compact-tray" aria-label="Development status tray">
+      <div className="tray-group tray-link-group">
+        <button onClick={()=>onStatus("Network")} type="button" aria-label="Wi-Fi quality unknown"><TrayIcon kind="wifi"/><span>Wi-Fi —%</span></button>
+      </div>
+      <div className="tray-group tray-power-group">
+        {["Bat A","Bat B","DJI","Remote"].map(x=><button key={x} onClick={()=>onStatus("Power")} type="button" aria-label={x+" battery charge unknown"}><TrayIcon kind="battery"/><span>{x}</span></button>)}
+      </div>
+      <div className="tray-group tray-health-group">
+        <button className="tray-sys" onClick={()=>onStatus("Events")} type="button" aria-label="System state unknown"><TrayIcon kind="sys"/><span>SYS</span></button>
+        <button onClick={()=>onStatus("Vision")} type="button" aria-label="Camera availability unknown"><TrayIcon kind="camera"/><span>CAM —/5</span></button>
+        <button onClick={()=>onStatus("Computing")} type="button" aria-label="Storage state unknown"><TrayIcon kind="memory"/><span>MEM</span></button>
+      </div>
+      <div className="tray-group tray-operator-group">
+        <button type="button" className="tray-audio" onClick={()=>toggleAudio(!audioOpen)} aria-label="Audio volume preview" aria-expanded={audioOpen}><TrayIcon kind="audio"/><span>Audio</span></button>
+        {onMenu && <><span className="tray-role">TEST</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/><span>Menu</span></button></>}
+      </div>
+    </div>
+    {audioOpen && <div className="audio-popup-overlay" onClick={()=>toggleAudio(false)} onKeyDown={e=>{if(e.key==="Escape")toggleAudio(false);}}>
+      <section className="audio-popup" role="dialog" aria-label="Audio volume preview" onClick={e=>e.stopPropagation()}>
+        <header><strong>Audio</strong><button type="button" onClick={()=>toggleAudio(false)} aria-label="Close audio">×</button></header>
+        <label htmlFor="audio-draft-volume"><span>TEST volume</span><strong>{volume}%</strong></label>
+        <input id="audio-draft-volume" type="range" min="0" max="100" step="1" value={volume} onChange={e=>onVolume(Number(e.currentTarget.value))} style={{"--volume":volume+"%"} as CSSProperties}/>
+        <footer><small>Actual —</small><button type="button" onClick={()=>{toggleAudio(false);onStatus("Peripherals");}}>Diagnostics</button></footer>
+      </section>
+    </div>}
+  </>;
 }

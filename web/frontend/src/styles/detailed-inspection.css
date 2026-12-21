@@ -20,7 +20,19 @@
 .main-hud .inspect-action.hold-control{flex-direction:column;justify-content:flex-start;background:none;padding:4px;min-height:48px}
 /* Keep the progress SVG invisible at rest: Safari can show a dash seam
    even at the full normalized dash offset on a closed rounded rectangle. */
-.main-hud .inspect-action.hold-control .hold-outline{width:100%;height:100%;stroke:none;filter:none;opacity:0}
-.main-hud .inspect-action.hold-control.holding .hold-outline{opacity:1}
-.main-hud .inspect-action.hold-control .hold-outline rect{stroke:#22d3ee;stroke-width:2}
 @media(max-height:500px){.detail-top .hud-outline-action{width:48px;height:48px}.detail-top svg{width:28px;height:28px}.detail-shutter{top:64px;width:64px;height:64px}.detail-shutter svg{width:44px;height:44px;padding:8px}.detail-zoom{top:124px;--zoom-track:clamp(42px,12vh,72px);gap:0;padding:3px 2px}}
+
+/* Four CSS edges avoid SVG dash seams and non-uniform SVG scaling. */
+.hold-edges{position:absolute;inset:1px;pointer-events:none;overflow:hidden}
+.hold-edges i{position:absolute;background:#22d3ee;opacity:0}
+.hold-edges i:nth-child(1){top:0;left:0;right:0;height:2px;transform-origin:left}
+.hold-edges i:nth-child(2){top:0;right:0;bottom:0;width:2px;transform-origin:top}
+.hold-edges i:nth-child(3){bottom:0;left:0;right:0;height:2px;transform-origin:right}
+.hold-edges i:nth-child(4){top:0;left:0;bottom:0;width:2px;transform-origin:bottom}
+.holding .hold-edges i{animation-duration:calc(var(--hold-time) / 4);animation-fill-mode:forwards;animation-timing-function:linear}
+.holding .hold-edges i:nth-child(1){animation-name:hold-edge-x}
+.holding .hold-edges i:nth-child(2){animation-name:hold-edge-y;animation-delay:calc(var(--hold-time) / 4)}
+.holding .hold-edges i:nth-child(3){animation-name:hold-edge-x;animation-delay:calc(var(--hold-time) / 2)}
+.holding .hold-edges i:nth-child(4){animation-name:hold-edge-y;animation-delay:calc(var(--hold-time) * .75)}
+@keyframes hold-edge-x{from{opacity:1;transform:scaleX(0)}to{opacity:1;transform:scaleX(1)}}
+@keyframes hold-edge-y{from{opacity:1;transform:scaleY(0)}to{opacity:1;transform:scaleY(1)}}

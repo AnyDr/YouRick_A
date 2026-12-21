@@ -126,12 +126,16 @@
 @media(max-width:720px){.main-program{grid-template-columns:minmax(0,1fr) minmax(110px,.35fr);gap:6px}.mission-bar{gap:4px;grid-template-columns:minmax(100px,1.3fr) minmax(54px,.6fr) minmax(64px,.8fr) minmax(68px,.9fr)}.hold-control{font-size:14px;padding:0 5px}.main-readings{left:24%;width:48%}.main-readings small{font-size:10px}.lighting-layout{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* HUD-02 tablet tuning: visual bounds are deliberately smaller than hit areas. */
-.main-hud .compact-tray{z-index:6;height:48px;min-height:48px;padding:0 6px;gap:0;align-items:start;background:linear-gradient(to bottom,#0b121be8 0 25px,transparent 25px);border:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.main-hud .compact-tray{z-index:6;height:48px;min-height:48px;padding:0 6px;gap:0;align-items:start;background:linear-gradient(to bottom,#0b121bee 0 39px,transparent 48px);border:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .main-hud .compact-tray::-webkit-scrollbar{display:none}
-.compact-tray button,.compact-tray .tray-icon-only,.compact-tray .tray-role{display:flex;align-items:flex-start;justify-content:center;gap:4px;flex:1;min-width:48px;min-height:48px;height:48px;padding:2px 3px 0;border:0;border-radius:0;background:transparent;color:#94a3b8;font-size:12px;line-height:21px;white-space:nowrap}
-.compact-tray .tray-icon-only{flex:0 0 auto}
-.compact-tray .tray-role{color:#c084fc;flex:0 0 auto}
-.compact-tray button[aria-label="Menu"]{color:#f5f7fa;flex:0 0 48px}
+.compact-tray .tray-group{display:flex;flex:1 0 auto;align-items:center;justify-content:space-evenly;min-width:0;gap:4px;padding:0 clamp(5px,1vw,12px);height:48px}
+.compact-tray .tray-group+.tray-group{border-left:1px solid #47556999}
+.compact-tray .tray-power-group{flex-grow:4}
+.compact-tray .tray-health-group{flex-grow:3}
+.compact-tray .tray-operator-group{flex-grow:1}
+.compact-tray .tray-group>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex:1 0 auto;min-width:48px;min-height:48px;height:48px;padding:0 3px;border:0;border-radius:0;background:transparent;color:#94a3b8;font-size:11px;line-height:13px;white-space:nowrap}
+.compact-tray .tray-group>button[aria-label="Menu"]{color:#f5f7fa}
+.compact-tray .tray-role{display:grid;place-items:center;align-self:stretch;color:#c084fc;font-size:10px;padding:0 2px}
 .compact-tray svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .compact-tray .tray-battery-icon{width:36px}
 .main-hud .main-program{top:50px;right:auto;display:block;width:max-content;max-width:96%}
@@ -185,6 +189,26 @@
 
 /* Common compact tray on all working pages; HUD-02 keeps its overlay treatment. */
 .working-screen:not(.main-hud) .compact-tray{height:48px;min-height:48px;padding:0 6px;gap:0;align-items:center;background:#0b121b;border:0;border-bottom:1px solid #475569;border-radius:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
-.working-screen:not(.main-hud) .compact-tray button,.working-screen:not(.main-hud) .compact-tray .tray-role{align-items:center;padding-top:0}
-.compact-tray .tray-terminal,.compact-tray .tray-audio{flex:0 0 auto}
+
 .detail-hud .sample-view-link{pointer-events:auto;min-height:48px;cursor:pointer;text-transform:none}
+
+/* Fixed sibling of the scrolling tray; keep the Main HUD PAUSE reachable. */
+.audio-popup-overlay{position:fixed;inset:0;z-index:10;background:transparent;display:flex;justify-content:flex-end;align-items:flex-start;padding:50px 12px 0}
+.audio-popup{width:min(310px,100%);background:#1b2735;border:1px solid #64748b;border-radius:10px;padding:12px 14px;box-shadow:0 8px 26px #0008;color:#f5f7fa}
+.audio-popup header,.audio-popup label,.audio-popup footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.audio-popup header strong{font-size:18px}
+.audio-popup label{font-size:14px;color:#cbd5e1}
+.audio-popup label strong{color:#22d3ee;font-variant-numeric:tabular-nums}
+.audio-popup header button,.audio-popup footer button{min-height:44px;background:transparent;border:0;padding:4px 8px;color:#cbd5e1}
+.audio-popup header button{font-size:22px;min-width:44px}
+.audio-popup footer small{color:#94a3b8}
+.audio-popup input{appearance:none;-webkit-appearance:none;display:block;width:100%;height:44px;padding:0;margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
+.audio-popup input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,#22d3ee 0 var(--volume),#475569 var(--volume) 100%)}
+.audio-popup input::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(to right,#22d3ee 0 var(--volume),#475569 var(--volume) 100%)}
+.audio-popup input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:#cbd5e1;border:1px solid #f5f7fa}
+.audio-popup input::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#cbd5e1;border:1px solid #f5f7fa}
+.main-program.audio-open{z-index:11}
+.lighting-top .lighting-back{display:flex;align-items:center;justify-content:center;gap:9px;min-width:112px;min-height:48px;padding:0 16px;border:1px solid #64748b;border-radius:8px;background:#1b2735;color:#f5f7fa;font-weight:600}
+.lighting-back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+@media(max-width:720px){.main-hud .audio-popup-overlay{padding-top:110px}}
