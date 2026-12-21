@@ -29,6 +29,6 @@ export function SystemStatusScreen({ tab, onTab, onBack, onLogout }: {
       {tab==="Network" && <NetworkPanel view={network}/>}
       {tab==="Events" && <EventsPanel/>}
     </div>
-    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.0.5-dev</span><span>Read-only preview · No robot control</span></footer>
+    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.0.6-dev</span><span>Read-only preview · No robot control</span></footer>
   </main>;
 }

@@ -52,12 +52,22 @@ export function MainHUD({ mission,onChange,onStatus,onLighting,onStartup,onLogou
     <div className={"main-program"+(parameter?" parameter-open":"")}><MissionBar compact mission={mission} blocked={gesturesDisabled} allowPause={parameter!==null} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
       <button className="object-id" disabled={parameter!==null} onClick={()=>setObject(v=>!v)} type="button"><strong>UNREGISTERED</strong><span>Blade — / CH —</span></button>
     </div>
-    <div className="main-actions">
-      <div><button disabled title="Camera service unavailable" type="button" aria-label="Panorama capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 7h5l2-3h4l2 3h5v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
-      <button type="button" onClick={()=>leave(onLighting)} aria-label="Lighting control"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M9 17c0-3-4-4-4-9a7 7 0 0 1 14 0c0 5-4 6-4 9zM9 20h6m-5 3h4"/></svg></button></div>
-      <button disabled title="Detailed Inspection is not implemented" type="button">⌕ INSPECT</button>
-      <HoldButton label="HOME" duration={400} disabled={gesturesDisabled} onComplete={()=>setNotice("HOME hold completed · local test only")}/>
-      <span className="ptz-readout">PTZ ?</span>
+    <div className="capture-anchor">
+      <button className="hud-outline-action capture-action" disabled title="Camera service unavailable" type="button" aria-label="Panorama capture">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h5l2-3h8l2 3h5a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z"/><circle cx="16" cy="18" r="7"/><path d="M24 12h2"/></svg>
+      </button>
+    </div>
+    <div className="right-hud-actions">
+      <button className="hud-outline-action inspect-action" disabled title="Detailed Inspection is not implemented" type="button">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="13" r="10"/><path d="m20 20 9 9M8 13h10M13 8v10"/></svg><span>INSPECT</span>
+      </button>
+      <button className="hud-outline-action light-action" type="button" disabled={gesturesDisabled} onClick={()=>leave(onLighting)} aria-label="Lighting control">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 23c0-4-5-5-5-11a9 9 0 0 1 18 0c0 6-5 7-5 11ZM12 26h8M14 29h4M16 1v2M3 5l3 3M29 5l-3 3M1 14h3M28 14h3"/></svg>
+      </button>
+      <div className="home-group">
+        <div className="ptz-readout" aria-label="Pan and tilt orientation unknown"><span>PAN —°</span><span>TILT —°</span></div>
+        <HoldButton label="HOME" duration={400} disabled={gesturesDisabled} onComplete={()=>setNotice("HOME hold completed · local test only")}/>
+      </div>
     </div>
     <div className="motion-anchor"><GesturePad key={mission.program+mission.mode} kind="motion" disabled={gesturesDisabled||mission.mode==="AUTO"||mission.program==="PAUSE"}/></div>
     <div className="ptz-anchor"><GesturePad kind="ptz" disabled={gesturesDisabled}/></div>

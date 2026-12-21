@@ -64,6 +64,8 @@
 
 **D02.D · HUD-02 tablet refinement** — owner confirmed 0.0.4-dev build and approved compact icon tray (including terminal battery TERM, no data source), less opaque controls, equal joystick grip size, white Slide grip and compact readings with local TEST parameter popups. No other screen visual changes, physical dispatch or G1–G3 verification. Owner target review pending. [Handover](../../../web/Developing.md).
 
+**D02.D · HUD-02 action placement** — owner reported improved 0.0.5 layout; requested transparent outline capture left, INSPECT/LIGHT/HOME right with horizontal PTZ indication above HOME. Static TEST backdrop fills viewport with Cover only; live video Contain contract unchanged. Target review pending. [Handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)
