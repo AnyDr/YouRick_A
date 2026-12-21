@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "registry_revision": 1,
+  "parameters": [
+    {
+      "id": "system.identity.model",
+      "owner": "system.computing",
+      "type": "string",
+      "unit": null,
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.uptime",
+      "owner": "system.computing",
+      "type": "float",
+      "unit": "s",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.cpu.utilization",
+      "owner": "system.computing",
+      "type": "float",
+      "unit": "%",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.cpu.cores",
+      "owner": "system.computing",
+      "type": "object",
+      "unit": null,
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.cpu.temperature",
+      "owner": "system.computing",
+      "type": "float",
+      "unit": "°C",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.cpu.load_average",
+      "owner": "system.computing",
+      "type": "object",
+      "unit": null,
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.cooling.fan_speed",
+      "owner": "system.computing",
+      "type": "integer",
+      "unit": "RPM",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.memory.total",
+      "owner": "system.computing",
+      "type": "integer",
+      "unit": "B",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.memory.available",
+      "owner": "system.computing",
+      "type": "integer",
+      "unit": "B",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.memory.swap.total",
+      "owner": "system.computing",
+      "type": "integer",
+      "unit": "B",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.memory.swap.free",
+      "owner": "system.computing",
+      "type": "integer",
+      "unit": "B",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.storage.total",
+      "owner": "system.computing",
+      "type": "integer",
+      "unit": "B",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.storage.free",
+      "owner": "system.computing",
+      "type": "integer",
+      "unit": "B",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "system.storage.used",
+      "owner": "system.computing",
+      "type": "integer",
+      "unit": "B",
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "network.interfaces",
+      "owner": "network.os",
+      "type": "object",
+      "unit": null,
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 1000,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    }
+  ]
+}
