@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { StartupScreen } from "../screens/startup/StartupScreen";
-import { ComputingScreen } from "../screens/system_status/ComputingScreen";
+import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
+import type { StatusTab } from "../screens/system_status/StatusWidgets";
 import "../styles/startup.css";
 import "../styles/system-status.css";
 
@@ -18,6 +19,7 @@ async function sessionRequest(path: string, init: RequestInit = {}) {
 function App() {
   const [session, setSession] = useState<SessionState>("CHECKING");
   const [computing, setComputing] = useState(false);
+  const [statusTab, setStatusTab] = useState<StatusTab>("Overview");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -40,7 +42,7 @@ function App() {
               throw new Error("Session unavailable");
             }
             setSession(result.state as SessionState);
-            if (result.state === "AUTH_REQUIRED") setComputing(false);
+            if (result.state === "AUTH_REQUIRED") { setComputing(false); setStatusTab("Overview"); }
           }
         } catch {
           if (!stopped && current === generation.current && !action.current) setSession("UNAVAILABLE");
@@ -72,6 +74,7 @@ function App() {
       if (result.ok && result.state === (path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED")) {
         setSession(path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED");
         setComputing(false);
+        setStatusTab("Overview");
       } else {
         setMessage(result.state === "RETRY_LATER" ? "Wait a moment and retry." :
           result.state === "SESSION_LIMIT" ? "Development session limit reached." :
@@ -90,7 +93,7 @@ function App() {
   const logout = session === "AUTHENTICATED" ? () => { void changeSession("/logout"); } : undefined;
   if (session === "AUTHENTICATED" || session === "LOCAL_PREVIEW") {
     return <>
-      {computing ? <ComputingScreen onBack={() => setComputing(false)} onLogout={logout} /> :
+      {computing ? <SystemStatusScreen tab={statusTab} onTab={setStatusTab} onBack={() => setComputing(false)} onLogout={logout} /> :
         <StartupScreen onComputing={() => setComputing(true)} onLogout={logout} />}
       {message && <div role="status" className="session-notice">{message}</div>}
     </>;

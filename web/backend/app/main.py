@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.computing import snapshot
+from app.api.network import snapshot as network_snapshot
 from app.sessions.preview import PreviewAccess
 
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None, openapi_url=None)
@@ -52,7 +53,7 @@ async def preview_logout(request: Request):
 @app.get("/api/v1/development/status")
 async def development_status():
     return JSONResponse(
-        {"mode": "DEVELOPMENT", "status": "REACHABLE", "backend_version": "0.0.2-dev", "hardware_dispatch": False},
+        {"mode": "DEVELOPMENT", "status": "REACHABLE", "backend_version": "0.0.3-dev", "hardware_dispatch": False},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -60,6 +61,11 @@ async def development_status():
 @app.get("/api/v1/development/computing")
 def development_computing():
     return JSONResponse(snapshot(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/v1/development/network")
+def development_network():
+    return JSONResponse(network_snapshot(), headers={"Cache-Control": "no-store"})
 
 
 if DIST.is_dir():
