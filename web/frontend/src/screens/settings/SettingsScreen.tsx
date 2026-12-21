@@ -5,7 +5,7 @@ import {LightingSchematic,LightRange} from "../lighting_control/LightingControl"
 import type {StatusTab} from "../system_status/StatusWidgets";
 import {cameraOptions,cameraValue,changeCameras,settingsDirty,settingsTabs,validSettingsDraft,type CameraDraft,type SettingsDraft,type SettingsPreview,type SettingsTab} from "./SettingsDraft";
 
-type Props={preview:SettingsPreview;onApply:(v:SettingsDraft)=>void;tab:SettingsTab;onTab:(t:SettingsTab)=>void;
+type Props={onDeveloper:()=>void;preview:SettingsPreview;onApply:(v:SettingsDraft)=>void;tab:SettingsTab;onTab:(t:SettingsTab)=>void;
   mission:TestMission;onMission:(m:TestMission)=>void;onBack:()=>void;onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStatus:(t:StatusTab)=>void;onWheelProfile:()=>void;onArchive:()=>void;onStartup:()=>void;onLogout?:()=>void};
 function Panel({title,children,className=""}:{title:string;children:ReactNode;className?:string}) {
   return <section className={"system-card settings-panel "+className}><h2>{title}</h2>{children}</section>;
@@ -24,7 +24,7 @@ function Toggle({label,checked,onChange}:{label:string;checked:boolean;onChange:
 function Range({label,value,onChange}:{label:string;value:number;onChange:(v:number)=>void}){return <LightRange title={label} value={value} min={0} max={100} step={1} unit="%" onChange={onChange}/>;}
 const cameraLabels:Record<keyof CameraDraft,string>={format:"Image Format",resolution:"Resolution",quality:"JPEG Quality",exposure:"Exposure",gain:"Gain",whiteBalance:"White Balance",antiFlicker:"Anti-Flicker"};
 
-export function SettingsScreen({preview,onApply,tab,onTab,mission,onMission,onBack,onSetup,onMain,onLighting,onStatus,onWheelProfile,onArchive,onStartup,onLogout}:Props) {
+export function SettingsScreen({preview,onApply,tab,onTab,mission,onMission,onBack,onSetup,onMain,onLighting,onStatus,onWheelProfile,onArchive,onStartup,onLogout,onDeveloper}:Props) {
   const [draft,setDraft]=useState(preview.values);
   const [menu,setMenu]=useState(false);
   const [leave,setLeave]=useState<(()=>void)|null>(null);
@@ -95,13 +95,13 @@ export function SettingsScreen({preview,onApply,tab,onTab,mission,onMission,onBa
         <Panel title="Export Server" className="settings-span"><Metric label="Server / Authorization" value="Unknown"/><Metric label="Last sync" value="—"/><button type="button" disabled>Test Connection</button></Panel>
       </div>}
       {tab==="System"&&<div className="settings-grid">
-        <Panel title="General"><Metric label="Robot identity" value="YORIK-A · TEST"/><SelectField label="Interface language" value={draft.system.language} options={["English","Russian"]} onChange={language=>update("system",{language})}/><Metric label="Date & Time / RTC" value="Unknown"/><SelectField label="Time zone" value={draft.system.timezone} options={["Europe/Berlin","UTC","Europe/London"]} onChange={timezone=>update("system",{timezone})}/><Metric label="Time synchronization" value="Unknown"/><Metric label="Software version" value="0.1.10-dev"/></Panel>
+        <Panel title="General"><Metric label="Robot identity" value="YORIK-A · TEST"/><SelectField label="Interface language" value={draft.system.language} options={["English","Russian"]} onChange={language=>update("system",{language})}/><Metric label="Date & Time / RTC" value="Unknown"/><SelectField label="Time zone" value={draft.system.timezone} options={["Europe/Berlin","UTC","Europe/London"]} onChange={timezone=>update("system",{timezone})}/><Metric label="Time synchronization" value="Unknown"/><Metric label="Software version" value="0.1.11-dev"/></Panel>
         <Panel title="Appearance"><SelectField label="Theme" value={draft.system.theme} options={["Dark","Night Mode"]} onChange={theme=>update("system",{theme})}/><SelectField label="Font" value={draft.system.font} options={["Current","Inter","Roboto","IBM Plex Sans"]} onChange={font=>update("system",{font})}/><Toggle label="Crosshair" checked={draft.system.crosshair} onChange={crosshair=>update("system",{crosshair})}/><Metric label="HUD profile" value="Source maintained"/><SelectField label="Terminal profile" value={draft.system.terminal} options={["iPad mini","iPad A16","Desktop"]} onChange={terminal=>update("system",{terminal})}/><small className="settings-note">TEST preferences; no change to the running HUD layout.</small></Panel>
         <Panel title="Configuration · Developer" className="settings-span"><div className="settings-actions">{["Export config","Import config","Restore defaults"].map(x=><button key={x} type="button" disabled>{x}</button>)}</div></Panel>
       </div>}
     </div>
     <footer className="settings-footer"><div><strong>TEST revision {preview.revision}</strong><small className={dirty?"settings-dirty":""}>{!valid?"Invalid TEST numeric range":dirty?(mission.program==="IDLE"?"Unapplied TEST changes":"Unapplied · requires TEST IDLE"):"No pending TEST changes"} · Actual configuration unknown</small></div><div className="settings-actions"><button type="button" disabled={!dirty||adjusting} onClick={discard}>Discard</button><button type="button" className="settings-apply" disabled={!canApply} onClick={apply}>Apply TEST</button></div></footer>
-    {menu&&<WorkingMenu current="settings" onSettings={()=>setMenu(false)} onClose={()=>setMenu(false)} onArchive={()=>navigate(onArchive)} onMain={()=>navigate(onMain)} onSetup={onSetup?()=>navigate(onSetup):undefined} onLighting={()=>navigate(onLighting)} onStatus={()=>navigate(()=>onStatus("Overview"))} onStartup={()=>navigate(onStartup)} onLogout={onLogout?()=>navigate(onLogout):undefined}/>}
+    {menu&&<WorkingMenu current="settings" onDeveloper={()=>navigate(onDeveloper)} onSettings={()=>setMenu(false)} onClose={()=>setMenu(false)} onArchive={()=>navigate(onArchive)} onMain={()=>navigate(onMain)} onSetup={onSetup?()=>navigate(onSetup):undefined} onLighting={()=>navigate(onLighting)} onStatus={()=>navigate(()=>onStatus("Overview"))} onStartup={()=>navigate(onStartup)} onLogout={onLogout?()=>navigate(onLogout):undefined}/>}
     {leave&&<div className="overlay settings-leave" onClick={()=>setLeave(null)}><section className="dialog" role="dialog" aria-modal="true" aria-label="Unapplied TEST changes" onClick={e=>e.stopPropagation()}><h2>Unapplied changes</h2><p>Discard local TEST settings and leave? Actual robot configuration is unchanged.</p><div className="actions"><button type="button" onClick={()=>setLeave(null)}>Keep editing</button><button type="button" onClick={()=>{discard();leave();}}>Discard &amp; leave</button></div></section></div>}
   </main>;
 }

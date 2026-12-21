@@ -57,9 +57,9 @@ export function LightRange({ title,value,min,max,step,unit,onChange,disabled,onS
     <small><span>{min}{unit}</span><span>{max}{unit}</span></small>
   </label>;
 }
-type Props = { onSettings:()=>void; onArchive:()=>void; draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:TestMission;
+type Props = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:TestMission;
   onSetup?:()=>void; onBack:()=>void; onMain:()=>void; onStatus:(t:StatusTab)=>void; onStartup:()=>void; onLogout?:()=>void };
-export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onStatus,onStartup,onLogout,onArchive,onSettings}:Props) {
+export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onStatus,onStartup,onLogout,onArchive,onSettings,onDeveloper}:Props) {
   const [menu,setMenu]=useState(false);
   const frozen=useRef<number[]|null>(null);
   const [adjusting,setAdjusting]=useState(false);
@@ -114,6 +114,6 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onS
       </section>
       <p className="muted compact lighting-note">TEST values are local drafts from the reference layout. No applied or measured light output.</p>
     </div>
-    {menu&&<WorkingMenu current="lighting" onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onSetup={mission.program==="IDLE"?onSetup:undefined} onClose={()=>setMenu(false)} onMain={onMain} onLighting={()=>setMenu(false)} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
+    {menu&&<WorkingMenu current="lighting" onDeveloper={()=>{setMenu(false);onDeveloper();}} onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onSetup={mission.program==="IDLE"?onSetup:undefined} onClose={()=>setMenu(false)} onMain={onMain} onLighting={()=>setMenu(false)} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }

@@ -36,11 +36,16 @@ export function ComputingScreen({ view }: { view: SampleView<ComputingSnapshot> 
         <Metric label="NVMe SMART">Not available</Metric>
         <Metric label="Pending saves / exports"/>
       </Card>
-      <Card title="Service Monitor" className="span-full">
-        <Metric label="Web Backend">{c ? (view.stale ? "STALE · last sample" : "Preview · reachable") : "Waiting for data"}</Metric>
-        <Metric label="SDH / SCH / SSM / SRM">Not integrated</Metric>
-        <Metric label="Motion / Vision / Navigation">Not integrated</Metric>
-      </Card>
+      <ServiceMonitor view={view}/>
     </section>
   </>;
+}
+
+
+export function ServiceMonitor({view}:{view:SampleView<ComputingSnapshot>}) {
+  return <Card title="Service Monitor" className="span-full">
+    <Metric label="Web Backend">{view.current ? (view.stale ? "STALE · last sample" : "Preview · reachable") : "Waiting for data"}</Metric>
+    <Metric label="SDH / SCH / SSM / SRM">Not integrated</Metric>
+    <Metric label="Motion / Vision / Navigation">Not integrated</Metric>
+  </Card>;
 }

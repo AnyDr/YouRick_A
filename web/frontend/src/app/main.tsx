@@ -4,6 +4,7 @@ import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
 import { MainHUD, initialTestMission, type TestMission } from "../screens/main_hud/MainHUD";
 import { LightingControl, initialLightingDraft, type LightingDraft } from "../screens/lighting_control/LightingControl";
+import { DeveloperConsole,type DeveloperTab } from "../screens/developer_console/DeveloperConsole";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { initialSettings,type SettingsTab } from "../screens/settings/SettingsDraft";
 import { InspectionArchive } from "../screens/inspection_archive/InspectionArchive";
@@ -21,8 +22,9 @@ import "../styles/detailed-inspection.css";
 import "../styles/media-viewer.css";
 import "../styles/inspection-archive.css";
 import "../styles/settings.css";
+import "../styles/developer-console.css";
 
-type WorkScreen = "setup" | "startup" | "status" | "main" | "lighting" | "detail" | "viewer" | "archive" | "settings";
+type WorkScreen = "setup" | "startup" | "status" | "main" | "lighting" | "detail" | "viewer" | "archive" | "settings" | "developer";
 export type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" | "CHECKING" | "UNAVAILABLE";
 const sessionPath = "/api/v1/development/session";
 
@@ -36,6 +38,9 @@ async function sessionRequest(path: string, init: RequestInit = {}) {
 function App() {
   const [session, setSession] = useState<SessionState>("CHECKING");
   const [screen, setScreen] = useState<WorkScreen>("startup");
+  const [developerTab,setDeveloperTab]=useState<DeveloperTab>("Control");
+  const developerReturn=useRef<WorkScreen>("main");
+  const developerOrigin=useRef<"setup"|"main"|"lighting">("main");
   const [settings,setSettings]=useState(initialSettings);
   const [settingsTab,setSettingsTab]=useState<SettingsTab>("Operation");
   const settingsReturn=useRef<WorkScreen>("main");
@@ -80,6 +85,7 @@ function App() {
   function resetDetail() {
     detailZones.current=null;lightingReturn.current="main";setDetailZoom(1);setSetupIntent(undefined);
   }
+  function resetDeveloper(){setDeveloperTab("Control");developerReturn.current="main";developerOrigin.current="main";}
   function resetSettings() {setSettings(initialSettings());setSettingsTab("Operation");settingsReturn.current="main";settingsOrigin.current="main";setWheelPickerRequested(false);}
   function resetArchive() { setArchiveView(initialArchive());archivePositions.current={};archiveReturn.current="main";archiveOrigin.current="main"; }
   function resetStatusContext() {
@@ -111,11 +117,11 @@ function App() {
               throw new Error("Session unavailable");
             }
             setSession(result.state as SessionState);
-            if (result.state === "AUTH_REQUIRED") { setAudioVolume(50);resetArchive();resetSettings(); if(entryDone.current){setDraft(blankSetup());setIdentity(null);} entryDone.current=false; setLogoutRequested(false); setScreen("startup"); setStatusTab("Overview"); resetStatusContext(); setMission(initialTestMission); setLighting(initialLightingDraft); resetDetail(); }
+            if (result.state === "AUTH_REQUIRED") { setAudioVolume(50);resetArchive();resetSettings();resetDeveloper(); if(entryDone.current){setDraft(blankSetup());setIdentity(null);} entryDone.current=false; setLogoutRequested(false); setScreen("startup"); setStatusTab("Overview"); resetStatusContext(); setMission(initialTestMission); setLighting(initialLightingDraft); resetDetail(); }
             else {setPinOpen(false);if(!entryDone.current){entryDone.current=true;setScreen("setup");}}
           }
         } catch {
-          if (!stopped && current === generation.current && !action.current) { setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings(); setScreen("startup"); setPinOpen(false); setMission(initialTestMission); if(detailZones.current)setLighting(initialLightingDraft); resetDetail(); entryDone.current=false; }
+          if (!stopped && current === generation.current && !action.current) { setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper(); setScreen("startup"); setPinOpen(false); setMission(initialTestMission); if(detailZones.current)setLighting(initialLightingDraft); resetDetail(); entryDone.current=false; }
         } finally {
           clearTimeout(timeout);
         }
@@ -132,7 +138,7 @@ function App() {
     action.current = true;
     setPending(true);
     setMessage("");
-    if(path==="/logout"){setAudioVolume(50);resetArchive();resetSettings();setLogoutRequested(true);setScreen("startup");setSession("CHECKING");setPinOpen(false);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();resetStatusContext();setDraft(blankSetup());setIdentity(null);}
+    if(path==="/logout"){setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();setLogoutRequested(true);setScreen("startup");setSession("CHECKING");setPinOpen(false);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();resetStatusContext();setDraft(blankSetup());setIdentity(null);}
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
@@ -143,7 +149,7 @@ function App() {
         }),
       });
       if (result.ok && result.state === (path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED")) {
-        setAudioVolume(50);resetArchive();resetSettings();
+        setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();
         setSession(path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED");
         setPinOpen(false);
         setLogoutRequested(false);
@@ -160,7 +166,7 @@ function App() {
           result.state === "SESSION_LIMIT" ? "Development session limit reached." :
           result.state === "AUTH_REQUIRED" ? "Incorrect PIN." : "Request not accepted.");
       }
-    } catch { setMessage("Request not confirmed. Checking connection…"); if(path==="/logout"){setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings();} }
+    } catch { setMessage("Request not confirmed. Checking connection…"); if(path==="/logout"){setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();} }
     finally { clearTimeout(timeout); action.current = false; setPending(false); }
   }
 
@@ -183,36 +189,62 @@ function App() {
         setSession(result.state);entryDone.current=true;setPinOpen(false);
         setScreen(returnScreen.current==="startup"?"setup":returnScreen.current);
       }else if(result.state==="AUTH_REQUIRED"){
-        setSession("AUTH_REQUIRED");setAudioVolume(50);resetArchive();resetSettings();entryDone.current=false;returnScreen.current="setup";
+        setSession("AUTH_REQUIRED");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();entryDone.current=false;returnScreen.current="setup";
         setDraft(blankSetup());setIdentity(null);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();
         setStatusTab("Overview");resetStatusContext();setScreen("startup");setPinOpen(true);
       }else throw new Error("Unexpected session state");
     }catch{
-      setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings();setScreen("startup");setPinOpen(false);
+      setSession("UNAVAILABLE");setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();setScreen("startup");setPinOpen(false);
       setMessage("Session unavailable. Retrying connection…");
     }finally{clearTimeout(timeout);action.current=false;setPending(false);}
   }
 
   // Aux views retain their caller when navigating back up an existing chain.
   // Bounded traversal prevents Back cycles (e.g. Status → Settings → Status).
-  function hasAuxAncestor(caller:WorkScreen,target:WorkScreen) {
+  function auxParent(cursor:WorkScreen):WorkScreen|null {
+    return cursor==="status"?statusReturn:cursor==="archive"?archiveReturn.current:cursor==="settings"?settingsReturn.current:cursor==="developer"?developerReturn.current:null;
+  }
+  function auxLink(caller:WorkScreen,target:WorkScreen):WorkScreen|null {
     const seen=new Set<WorkScreen>();
     let cursor:WorkScreen=caller;
     while(!seen.has(cursor)){
       seen.add(cursor);
-      const parent:WorkScreen|null=cursor==="status"?statusReturn:cursor==="archive"?archiveReturn.current:cursor==="settings"?settingsReturn.current:null;
-      if(parent===null)return false;
-      if(parent===target)return true;
+      const parent=auxParent(cursor);
+      if(parent===null)return null;
+      if(parent===target)return cursor;
       cursor=parent;
     }
-    return false;
+    return null;
   }
-  function openStatus(tab: StatusTab) { setWheelPickerRequested(false);if(!hasAuxAncestor(screen,"status"))setStatusReturn(screen); setActiveEvents(tab==="Events");setStatusTab(tab); setScreen("status"); }
+  function hasAuxAncestor(caller:WorkScreen,target:WorkScreen) {return auxLink(caller,target)!==null;}
+  function openStatus(tab: StatusTab) {
+    // Back now returns to the immediate opener. If Status was an ancestor,
+    // detach its old incoming caller link before moving it to the front.
+    const child=auxLink(screen,"status");
+    if(child==="archive")archiveReturn.current=statusReturn;
+    else if(child==="settings")settingsReturn.current=statusReturn;
+    else if(child==="developer")developerReturn.current=statusReturn;
+    setWheelPickerRequested(false);setStatusReturn(screen);
+    setActiveEvents(tab==="Events");setStatusTab(tab);setScreen("status");
+  }
   function workingOrigin(caller:WorkScreen):"setup"|"main"|"lighting" {
     const source=caller==="status"?statusReturn:caller;
     if(source==="archive")return archiveOrigin.current;
     if(source==="settings")return settingsOrigin.current;
+    if(source==="developer")return developerOrigin.current;
     return source==="setup"||source==="lighting"?source:"main";
+  }
+  function openDeveloper() {
+    // Explicit TEST preview only; no role or lease is granted.
+    if(hasAuxAncestor(screen,"developer")){setScreen("developer");return;}
+    developerReturn.current=screen;developerOrigin.current=workingOrigin(screen);setScreen("developer");
+  }
+  function developerNavigate(destination:"main"|"lighting"|"setup") {
+    if(destination==="setup"){leaveDetail("setup");return;}
+    if(developerOrigin.current==="setup"){setSetupIntent(destination);setScreen("setup");return;}
+    if(destination==="main"){leaveDetail("main");return;}
+    if(developerOrigin.current==="lighting"){setScreen("lighting");return;}
+    openLighting("main");
   }
   function openSettings() {
     // Returning through a child view must not replace the original Settings caller.
@@ -247,6 +279,7 @@ function App() {
     if(destination==="setup"){setSetupIntent(undefined);leaveDetail("setup");return;}
     if(statusReturn==="archive"){archiveNavigate(destination);return;}
     if(statusReturn==="settings"){settingsNavigate(destination);return;}
+    if(statusReturn==="developer"){developerNavigate(destination);return;}
     // A diagnostic visit from Setup must not bypass its omission confirmation.
     if(statusReturn==="setup"){setSetupIntent(destination);setScreen("setup");return;}
     if(destination==="main"){leaveDetail("main");return;}
@@ -259,12 +292,13 @@ function App() {
     onLogin={()=>{if(authorized){void resumeSession();}else if(session==="AUTH_REQUIRED"){setMessage("");setPinOpen(true);}}} onPin={pin=>{void changeSession("/login",pin);}} onCancelPin={()=>{setPinOpen(false);setMessage("");}}
     onLogout={logout}/>;
   return <AudioDraftContext.Provider value={{volume:audioVolume,onVolume:setAudioVolume}}>
-    {screen === "setup" && <InspectionSetup onSettings={openSettings} onArchive={openArchive} initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
-    {screen === "status" && <SystemStatusScreen onSettings={openSettings} wheelPickerRequested={wheelPickerRequested} onWheelPickerConsumed={()=>setWheelPickerRequested(false)} onArchive={openArchive} tab={statusTab} onTab={setStatusTab} activeEvents={activeEvents} onActiveEvents={setActiveEvents} severity={eventSeverity} onSeverity={setEventSeverity} query={eventQuery} onQuery={setEventQuery} positions={statusPositions.current} onSetup={mission.program==="IDLE"?()=>statusNavigate("setup"):undefined} onMain={()=>statusNavigate("main")} onLighting={()=>statusNavigate("lighting")} onStartup={openStartup} onLogout={logout} />}
-    {screen === "main" && <MainHUD onSettings={openSettings} onArchive={openArchive} identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
-    {screen === "lighting" && <LightingControl onSettings={openSettings} onArchive={openArchive} onSetup={()=>leaveDetail("setup")} draft={lighting} onDraft={setLighting} mission={mission} onBack={()=>setScreen(lightingReturn.current)} onMain={()=>leaveDetail("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
-    {screen==="archive"&&<InspectionArchive onSettings={openSettings} view={archiveView} onView={setArchiveView} positions={archivePositions.current} mission={mission} onMission={setMission} onBack={()=>setScreen(archiveReturn.current)} onSetup={mission.program==="IDLE"?()=>archiveNavigate("setup"):undefined} onMain={()=>archiveNavigate("main")} onLighting={()=>archiveNavigate("lighting")} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
-    {screen==="settings"&&<SettingsScreen preview={settings} onApply={values=>setSettings(prev=>({revision:prev.revision+1,values}))} tab={settingsTab} onTab={setSettingsTab} mission={mission} onMission={setMission} onBack={()=>setScreen(settingsReturn.current)} onSetup={mission.program==="IDLE"?()=>settingsNavigate("setup"):undefined} onMain={()=>settingsNavigate("main")} onLighting={()=>settingsNavigate("lighting")} onStatus={openStatus} onWheelProfile={openWheelProfile} onArchive={openArchive} onStartup={openStartup} onLogout={logout}/>}
+    {screen === "setup" && <InspectionSetup onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
+    {screen === "status" && <SystemStatusScreen onDeveloper={openDeveloper} onBack={()=>setScreen(statusReturn==="startup"?"setup":statusReturn)} onSettings={openSettings} wheelPickerRequested={wheelPickerRequested} onWheelPickerConsumed={()=>setWheelPickerRequested(false)} onArchive={openArchive} tab={statusTab} onTab={setStatusTab} activeEvents={activeEvents} onActiveEvents={setActiveEvents} severity={eventSeverity} onSeverity={setEventSeverity} query={eventQuery} onQuery={setEventQuery} positions={statusPositions.current} onSetup={mission.program==="IDLE"?()=>statusNavigate("setup"):undefined} onMain={()=>statusNavigate("main")} onLighting={()=>statusNavigate("lighting")} onStartup={openStartup} onLogout={logout} />}
+    {screen === "main" && <MainHUD onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
+    {screen === "lighting" && <LightingControl onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} onSetup={()=>leaveDetail("setup")} draft={lighting} onDraft={setLighting} mission={mission} onBack={()=>setScreen(lightingReturn.current)} onMain={()=>leaveDetail("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
+    {screen==="archive"&&<InspectionArchive onDeveloper={openDeveloper} onSettings={openSettings} view={archiveView} onView={setArchiveView} positions={archivePositions.current} mission={mission} onMission={setMission} onBack={()=>setScreen(archiveReturn.current)} onSetup={mission.program==="IDLE"?()=>archiveNavigate("setup"):undefined} onMain={()=>archiveNavigate("main")} onLighting={()=>archiveNavigate("lighting")} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
+    {screen==="settings"&&<SettingsScreen onDeveloper={openDeveloper} preview={settings} onApply={values=>setSettings(prev=>({revision:prev.revision+1,values}))} tab={settingsTab} onTab={setSettingsTab} mission={mission} onMission={setMission} onBack={()=>setScreen(settingsReturn.current)} onSetup={mission.program==="IDLE"?()=>settingsNavigate("setup"):undefined} onMain={()=>settingsNavigate("main")} onLighting={()=>settingsNavigate("lighting")} onStatus={openStatus} onWheelProfile={openWheelProfile} onArchive={openArchive} onStartup={openStartup} onLogout={logout}/>}
+    {screen==="developer"&&<DeveloperConsole tab={developerTab} onTab={setDeveloperTab} mission={mission} onMission={setMission} onBack={()=>setScreen(developerReturn.current)} onSetup={mission.program==="IDLE"?()=>developerNavigate("setup"):undefined} onMain={()=>developerNavigate("main")} onLighting={()=>developerNavigate("lighting")} onStatus={openStatus} onArchive={openArchive} onSettings={openSettings} onStartup={openStartup} onLogout={logout}/>}
     {screen==="detail"&&<DetailedInspection zoom={detailZoom} onZoom={setDetailZoom} onLighting={()=>openLighting("detail")} onClose={()=>leaveDetail("main")} onViewSample={()=>setScreen("viewer")}/>}
     {screen==="viewer"&&<MediaViewer onClose={()=>setScreen("detail")}/>}
     {message && <div role="status" className="session-notice">{message}</div>}

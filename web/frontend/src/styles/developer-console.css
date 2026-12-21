@@ -1,0 +1,27 @@
+/* Developer layout preview: authority and all privileged actions remain locked. */
+.developer-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border:1px solid #6b4987;background:#201b2b;border-radius:8px;padding:10px 12px;color:#cbd5e1;font-size:13px;margin-bottom:12px}
+.developer-banner strong,.developer-test{color:#c084fc}
+.developer-banner>span:last-child{font-size:12px;color:#94a3b8}
+.developer-auth-overlay{z-index:25;background:#000b}
+.developer-auth .developer-preview-button{border-color:#6b4987;background:#332444;color:#e9d5ff}
+.developer-auth .developer-access-note{color:#94a3b8;font-size:12px}
+.working-menu .menu-lock{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.working-menu .menu-lock svg{width:18px;height:18px;stroke:#c084fc;fill:none;stroke-width:1.6}
+.developer-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.developer-actions button{min-height:56px;padding:6px;white-space:normal;font-weight:600;opacity:.65;border-color:#64748b}
+.developer-actions .developer-inhibit{border-color:#b45353;color:#fda4af;background:#3d2429}
+.developer-terminal{display:flex;align-items:center;gap:12px;min-height:60px;border-bottom:1px solid #405164;padding-bottom:8px}
+.developer-terminal svg{width:36px;height:36px;stroke:#94a3b8;fill:none;stroke-width:1.6;flex:none}
+.developer-terminal>div{flex:1;display:grid;gap:5px}
+.developer-terminal small,.developer-service small{color:#94a3b8;font-size:12px}
+.developer-service{display:flex;align-items:center;gap:12px;justify-content:space-between;border-bottom:1px solid #405164;padding:8px 0}
+.developer-service>div{display:grid;gap:5px;flex:1}
+.developer-parameter-wrap{overflow:auto;min-width:0;margin:10px 0}
+.developer-parameters{border-collapse:collapse;min-width:580px;width:100%;font-size:14px;text-align:left}
+.developer-parameters th,.developer-parameters td{padding:7px 8px;border-bottom:1px solid #405164;color:#cbd5e1}
+.developer-parameters thead th{font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:#94a3b8}
+.developer-parameters tbody th{font-weight:500;color:#f5f7fa}
+.developer-parameters input{width:80px;min-height:40px;text-align:right;font:inherit;background:#101820;border:1px solid #475569;border-radius:6px;color:#cbd5e1;padding:0 6px}
+.developer-parameters small{display:block;color:#94a3b8;font-size:11px;margin-top:3px}
+.developer-config-actions{justify-content:flex-end}
+@media(max-width:540px){.developer-actions{grid-template-columns:1fr}.developer-banner{font-size:12px}}

@@ -1,0 +1,93 @@
+import {useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {StatusTray} from "../../components/navigation/StatusTray";
+import {MissionBar,WorkingMenu,type TestMission} from "../main_hud/MainHUD";
+import {readComputing} from "../../services/computing";
+import {Metric,Source,Unknown,usePreviewSample,type StatusTab} from "../system_status/StatusWidgets";
+import {ServiceMonitor} from "../system_status/ComputingScreen";
+const tabs=["Control","Services","Configuration","System"] as const;
+export type DeveloperTab=typeof tabs[number];
+type Props={tab:DeveloperTab;onTab:(t:DeveloperTab)=>void;mission:TestMission;onMission:(m:TestMission)=>void;onBack:()=>void;onSetup?:()=>void;
+  onMain:()=>void;onLighting:()=>void;onStatus:(t:StatusTab)=>void;onArchive:()=>void;onSettings:()=>void;onStartup:()=>void;onLogout?:()=>void};
+
+function Panel({title,children,className=""}:{title:string;children:ReactNode;className?:string}) {
+  return <section className={"system-card settings-panel "+className}><h2>{title}</h2>{children}</section>;
+}
+// Reference candidates from approved D02.B.05/07/10, not registered limits.
+const candidates=[
+  {name:"Detailed inspection speed",value:"50",unit:"% Max Speed",scope:"Operational"},
+  {name:"Drive dead zone",value:"4",unit:"px @ 40 px",scope:"Terminal"},
+  {name:"Turn dead zone",value:"6",unit:"px @ 40 px",scope:"Terminal"},
+  {name:"Slide dead zone",value:"5",unit:"px",scope:"Terminal"},
+  {name:"Slide Expo",value:"50",unit:"%",scope:"Terminal"},
+  {name:"Max Slide Speed",value:"50",unit:"% Max Speed",scope:"Wheel"},
+  {name:"PTZ dead zone",value:"10",unit:"%",scope:"Terminal"},
+  {name:"PTZ Expo",value:"60",unit:"%",scope:"Terminal"}
+] as const;
+export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onMain,onLighting,onStatus,onArchive,onSettings,onStartup,onLogout}:Props) {
+  const [menu,setMenu]=useState(false);
+  const [audioOpen,setAudioOpen]=useState(false);
+  const content=useRef<HTMLDivElement>(null);
+  const positions=useRef<Partial<Record<DeveloperTab,number>>>({});
+  const computing=usePreviewSample(tab==="Services",readComputing);
+  const running=mission.program==="RUN";
+  useLayoutEffect(()=>{if(content.current)content.current.scrollTop=positions.current[tab]??0;},[tab]);
+  function chooseTab(next:DeveloperTab){if(content.current)positions.current[tab]=content.current.scrollTop;onTab(next);}
+  return <main className={"working-screen archive-screen settings-screen developer-screen"+(running&&audioOpen?" audio-running":"")}>
+    <StatusTray onMenu={()=>setMenu(true)} onStatus={onStatus} onAudioOpenChange={setAudioOpen}/>
+    <header className="archive-header"><h1>Developer Console</h1><button type="button" className="lighting-back" onClick={onBack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button></header>
+    <nav className="system-tabs archive-tabs" aria-label="Developer Console tabs">{tabs.map(t=><button type="button" key={t} aria-current={tab===t?"page":undefined} onClick={()=>chooseTab(t)}>{t}</button>)}</nav>
+    {running&&<div className={"archive-run"+(audioOpen?" audio-open":"")}><MissionBar mission={mission} onChange={onMission} blocked allowPause compact/><span>TEST program only · no physical control.</span></div>}
+    <div className="archive-scroll developer-scroll" ref={content} onScroll={e=>{positions.current[tab]=e.currentTarget.scrollTop;}}>
+      <div className="developer-banner"><span><strong>TEST PREVIEW</strong> · Developer role not granted</span><span>Privileged operations locked</span></div>
+      {tab==="Control"&&<div className="settings-grid">
+        <Panel title="Control Authority">
+          <Metric label="Access level">Development preview</Metric><Metric label="Developer authorization">Locked</Metric>
+          <Metric label="Control owner"><Unknown/></Metric><Metric label="Control lease"><Unknown/></Metric>
+          <Metric label="Actual motion state"><Unknown/></Metric><Metric label="Mission state"><span className="developer-test">{mission.program} · TEST</span></Metric>
+          <Metric label="Developer inhibit"><Unknown/></Metric>
+        </Panel>
+        <Panel title="Control Actions">
+          <div className="developer-actions">
+            <button type="button" className="developer-control-button" disabled>TAKE CONTROL</button>
+            <button type="button" className="developer-control-button" disabled>RELEASE CONTROL</button>
+            <button type="button" className="developer-control-button developer-inhibit" disabled>INHIBIT CONTROL</button>
+            <button type="button" className="developer-control-button" disabled>CLEAR INHIBIT</button>
+          </div>
+          <p className="settings-note">Confirmed authorization, lease, standstill and protection state are required before control transfer. No command dispatch.</p>
+        </Panel>
+        <Panel title="Connected Terminals" className="settings-span">
+          <div className="developer-terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><div><strong>Current browser</strong><small>Development session · no assigned control role</small></div><span className="developer-test">TEST</span></div>
+          <Metric label="Other terminals / roles">Unavailable</Metric>
+        </Panel>
+      </div>}
+      {tab==="Services"&&<div className="settings-stack">
+        <Source name="Existing computing source" view={computing}/>
+        <ServiceMonitor view={computing}/>
+        <Panel title="Registered Service Actions">
+          <div className="developer-service"><div><strong>Web Backend</strong><small>Preview endpoint only</small></div><span>{computing.current?(computing.stale?"STALE":"Reachable"):"Unknown"}</span><button type="button" disabled>Restart</button></div>
+          <Metric label="Startup / Health / Restart count">Unavailable</Metric>
+          <p className="settings-note">No registered safe restart operations. Core maintenance remains protected; no arbitrary process controls.</p>
+          <button type="button" onClick={()=>onStatus("Computing")}>Open Computing Diagnostics</button>
+        </Panel>
+      </div>}
+      {tab==="Configuration"&&<div className="settings-stack">
+        <Panel title="Configuration Registry">
+          <Metric label="Registry / Actual revision">Unavailable</Metric><Metric label="Apply class">Not registered</Metric>
+          <div className="developer-parameter-wrap"><table className="developer-parameters"><thead><tr><th>Parameter</th><th>Scope</th><th>Actual</th><th>Reference draft</th><th>Unit / range</th></tr></thead><tbody>
+            {candidates.map(p=><tr key={p.name}><th>{p.name}</th><td>{p.scope}</td><td>—</td><td><input aria-label={p.name+" reference"} value={p.value} disabled readOnly/></td><td>{p.unit}<small>Range unknown</small></td></tr>)}
+          </tbody></table></div>
+          <p className="settings-note">Reference candidates only. Actual registered parameters, permitted limits and revisions are not available.</p>
+          <div className="settings-actions developer-config-actions"><button type="button" disabled>Discard</button><button type="button" disabled>Apply</button></div>
+        </Panel>
+        <Panel title="TEST Data"><Metric label="Source">Developer-maintained fixture · planned</Metric><Metric label="Fixture service">Not connected</Metric><small className="settings-note">No automatic LIVE substitution or runtime fixture editor.</small></Panel>
+      </div>}
+      {tab==="System"&&<div className="settings-grid">
+        <Panel title="Developer PIN"><div className="settings-stack">{["Current PIN","New PIN","Repeat new PIN"].map(x=><label className="settings-field" key={x}><span>{x}</span><input type="password" disabled value="" readOnly placeholder="Unavailable"/></label>)}</div><button type="button" disabled>Change PIN</button><small className="settings-note">Separate Developer credential service is not connected.</small></Panel>
+        <Panel title="Configuration Management"><Metric label="Active configuration">Unknown</Metric><Metric label="Last known good">Unknown</Metric><Metric label="Backup / Recovery">Unavailable</Metric><div className="settings-actions">{["Export config","Import config","Restore defaults"].map(x=><button type="button" key={x} disabled>{x}</button>)}</div></Panel>
+        <Panel title="System" className="settings-span"><Metric label="Software build">0.1.11-dev</Metric><Metric label="HUD layout">Source maintained · Git</Metric><Metric label="Authorization / Lease">Not connected</Metric></Panel>
+      </div>}
+    </div>
+    <footer className="system-footer"><span>YORIK-A · Developer Console · 0.1.11-dev</span><span>Read-only TEST layout · No privileged access</span></footer>
+    {menu&&<WorkingMenu current="developer" onDeveloper={()=>setMenu(false)} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>onStatus("Overview")} onArchive={onArchive} onSettings={onSettings} onStartup={onStartup} onLogout={onLogout}/>}
+  </main>;
+}

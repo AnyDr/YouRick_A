@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DeveloperAccessPreview } from "../developer_console/DeveloperAccessPreview";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { GesturePad, HoldButton } from "../../components/controls/PreviewControls";
 import type { StatusTab } from "../system_status/StatusWidgets";
@@ -24,7 +25,7 @@ export function MissionBar({ mission, onChange, blocked = false, allowPause = fa
   </div>;
 }
 type MenuPage = "startup" | "setup" | "main" | "lighting" | "status" | "archive" | "settings" | "developer" | "logout";
-type MenuProps = { current:"setup"|"main"|"lighting"|"status"|"archive"|"settings"; onSettings?:()=>void; onArchive?:()=>void; onSetup?:()=>void; onClose: () => void; onMain: () => void; onLighting: () => void; onStatus: () => void; onStartup: () => void; onLogout?:()=>void };
+type MenuProps = { current:"setup"|"main"|"lighting"|"status"|"archive"|"settings"|"developer"; onDeveloper?:()=>void; onSettings?:()=>void; onArchive?:()=>void; onSetup?:()=>void; onClose: () => void; onMain: () => void; onLighting: () => void; onStatus: () => void; onStartup: () => void; onLogout?:()=>void };
 const menuIcons:Record<MenuPage,string> = {
   startup:"M12 3v9M6 5a9 9 0 1 0 12 0",
   setup:"M8 5H5v16h14V5h-3M8 3h8v4H8zM8 11h8M8 15h8M8 18h5",
@@ -39,7 +40,8 @@ const menuIcons:Record<MenuPage,string> = {
 function MenuIcon({page}:{page:MenuPage}) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={menuIcons[page]}/></svg>;
 }
-export function WorkingMenu({ current,onSetup,onArchive,onSettings, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
+export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
+  const [developerAuth,setDeveloperAuth]=useState(false);
   const entries:{page:MenuPage;label:string;action?:()=>void}[]=[
     {page:"startup",label:"Startup & Connection",action:onStartup},
     {page:"setup",label:"Inspection Setup",action:onSetup},
@@ -48,21 +50,22 @@ export function WorkingMenu({ current,onSetup,onArchive,onSettings, onClose, onM
     {page:"status",label:"System Status",action:onStatus},
     {page:"archive",label:"Inspection Archive",action:onArchive},
     {page:"settings",label:"Settings",action:onSettings},
-    {page:"developer",label:"Developer Console"}
+    {page:"developer",label:"Developer Console",action:onDeveloper?(current==="developer"?onDeveloper:()=>setDeveloperAuth(true)):undefined}
   ];
   return <div className="working-menu-overlay" onClick={onClose}>
     <aside className="working-menu" aria-label="Development navigation" onClick={e=>e.stopPropagation()}>
       <header><div className="menu-brand"><strong>YORIK-A</strong><small>TEST</small></div>
         <button className="menu-close" onClick={onClose} type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg></button></header>
       <nav className="menu-links" aria-label="Screens">
-        {entries.map(({page,label,action})=><button key={page} className="menu-link" type="button" disabled={!action} aria-current={page===current?"page":undefined} onClick={action}><MenuIcon page={page}/><span>{label}</span>{page===current&&<span className="menu-current-dot" aria-hidden="true"/>}</button>)}
+        {entries.map(({page,label,action})=><button key={page} className="menu-link" type="button" disabled={!action} aria-current={page===current?"page":undefined} onClick={action}><MenuIcon page={page}/><span>{label}</span>{page===current&&<span className="menu-current-dot" aria-hidden="true"/>}{page==="developer"&&<span className="menu-lock" title="Developer authorization locked"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>}</button>)}
       </nav>
       <div className="menu-bottom">{onLogout&&<button className="menu-link menu-logout" onClick={onLogout} type="button"><MenuIcon page="logout"/><span>Logout</span></button>}</div>
     </aside>
+    {developerAuth&&onDeveloper&&<DeveloperAccessPreview onClose={()=>setDeveloperAuth(false)} onPreview={()=>{setDeveloperAuth(false);onDeveloper();}}/>}
   </div>;
 }
-type MainProps = { onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
-export function MainHUD({ identity,onSetup,onArchive,onSettings,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
+type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
+export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
   const [audioOpen,setAudioOpen]=useState(false);
   const [object,setObject]=useState(false);
@@ -110,6 +113,6 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,mission,onChange
       onApply={value=>{if(parameter==="maxSpeed"||mission.program==="IDLE")onChange({...mission,[parameter]:value});setParameter(null);}}/>}
     {notice&&<div className="main-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")}>×</button></div>}
     {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog" onClick={e=>e.stopPropagation()}><h2>Inspection identity</h2><p>No registered mission. Test layout only.</p><dl>{[["Wind Farm",identity?.farm],["Turbine Number",identity?.number],["Turbine Name",identity?.name],["Turbine Type",identity?.turbineType],["Blade",identity?.blade],["Blade Serial",identity?.serial],["Blade Type",identity?.bladeType],["Chamber",identity?.chamber],["Inspection Date",identity?.date],["Inspector",identity?.operator]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"—"}</dd></div>)}</dl><button onClick={()=>setObject(false)} type="button">Close</button></section></div>}
-    {menu&&<WorkingMenu current="main" onSettings={()=>leave(onSettings)} onArchive={()=>leave(onArchive)} onSetup={onSetup&&mission.program==="IDLE"?()=>leave(onSetup):undefined} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
+    {menu&&<WorkingMenu current="main" onDeveloper={()=>leave(onDeveloper)} onSettings={()=>leave(onSettings)} onArchive={()=>leave(onArchive)} onSetup={onSetup&&mission.program==="IDLE"?()=>leave(onSetup):undefined} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
   </main>;
 }
