@@ -75,7 +75,7 @@ export function StartupScreen({ onComputing, onMain, onLogout }: { onComputing: 
       <h3>{status ? "DEVELOPMENT BACKEND REACHABLE" : "WAITING FOR BACKEND"}</h3>
       <p>{status ? "Preview only · Robot state unknown · No control" : "Retrying local development connection…"}</p>
     </section>
-    <footer><span>HUD-00 · 0.0.6-dev</span><div className="startup-actions"><button type="button" onClick={onMain}>Main HUD</button><button type="button" onClick={onComputing}>System Status</button><button type="button" onClick={() => setSettings(true)}>Connection Settings</button>{onLogout && <button type="button" onClick={onLogout}>Logout</button>}</div></footer>
+    <footer><span>HUD-00 · 0.0.7-dev</span><div className="startup-actions"><button type="button" onClick={onMain}>Main HUD</button><button type="button" onClick={onComputing}>System Status</button><button type="button" onClick={() => setSettings(true)}>Connection Settings</button>{onLogout && <button type="button" onClick={onLogout}>Logout</button>}</div></footer>
     {settings && <div className="overlay" onClick={() => setSettings(false)}>
       <section className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" onClick={e => e.stopPropagation()}>
         <h2 id="dialog-title">Connection Settings</h2>

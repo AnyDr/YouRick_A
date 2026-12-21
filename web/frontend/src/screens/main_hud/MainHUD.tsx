@@ -50,16 +50,16 @@ export function MainHUD({ mission,onChange,onStatus,onLighting,onStartup,onLogou
     </div>
     <StatusTray compact onStatus={tab=>leave(()=>onStatus(tab))} onMenu={()=>{setObject(false);setParameter(null);setMenu(true);}}/>
     <div className={"main-program"+(parameter?" parameter-open":"")}><MissionBar compact mission={mission} blocked={gesturesDisabled} allowPause={parameter!==null} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
-      <button className="object-id" disabled={parameter!==null} onClick={()=>setObject(v=>!v)} type="button"><strong>UNREGISTERED</strong><span>Blade — / CH —</span></button>
     </div>
-    <div className="capture-anchor">
-      <button className="hud-outline-action capture-action" disabled title="Camera service unavailable" type="button" aria-label="Panorama capture">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h5l2-3h8l2 3h5a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z"/><circle cx="16" cy="18" r="7"/><path d="M24 12h2"/></svg>
+    <button className="object-id" disabled={gesturesDisabled} onClick={()=>setObject(true)} type="button"><strong>UNREGISTERED</strong><span>Blade — / CH —</span></button>
+    <div className="inspect-anchor">
+      <button className="hud-outline-action inspect-action" disabled title="Detailed Inspection is not implemented" type="button">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="13" r="10"/><path d="m20 20 9 9M8 13h10M13 8v10"/></svg><span>INSPECT</span>
       </button>
     </div>
     <div className="right-hud-actions">
-      <button className="hud-outline-action inspect-action" disabled title="Detailed Inspection is not implemented" type="button">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="13" r="10"/><path d="m20 20 9 9M8 13h10M13 8v10"/></svg><span>INSPECT</span>
+      <button className="hud-outline-action capture-action" disabled title="Camera service unavailable" type="button" aria-label="Panorama capture">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h5l2-3h8l2 3h5a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z"/><circle cx="16" cy="18" r="7"/><path d="M24 12h2"/></svg>
       </button>
       <button className="hud-outline-action light-action" type="button" disabled={gesturesDisabled} onClick={()=>leave(onLighting)} aria-label="Lighting control">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 23c0-4-5-5-5-11a9 9 0 0 1 18 0c0 6-5 7-5 11ZM12 26h8M14 29h4M16 1v2M3 5l3 3M29 5l-3 3M1 14h3M28 14h3"/></svg>

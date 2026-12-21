@@ -16,7 +16,7 @@ export function ParameterPopup({parameter,value,onApply,onClose}: {
   const parsed = Number(offset);
   const valid = speed || (offset.trim()!=="" && Number.isFinite(parsed) && parsed>=0 && /^\d+(\.\d{0,2})?$/.test(offset.trim()));
   return <div className="parameter-overlay" onClick={onClose}>
-    <section className="parameter-popup" role="dialog" aria-label={speed?"Max Speed test":"Start Offset test"} onClick={e=>e.stopPropagation()}>
+    <section className={"parameter-popup"+(speed?" speed-parameter":"")} role="dialog" aria-label={speed?"Max Speed test":"Start Offset test"} onClick={e=>e.stopPropagation()}>
       <header><h2>{speed?"MAX SPEED":"START OFFSET"}</h2><button type="button" onClick={onClose} aria-label="Cancel">×</button></header>
       <small className="parameter-test">TEST · LOCAL ONLY</small>
       {speed?<div className="picker-frame">
