@@ -270,6 +270,46 @@ test("fixture and envelope failures are distinguished without admitting any data
   s.transport.stop();assert.equal(s.transport.syncFailure,null);
 });
 
+test("native browser-style timer receiver restriction permits full synchronization and stop", {timeout:3000}, async()=>{
+  const nativeClear=globalThis.clearTimeout;
+  let enforce=true,transport,canceled=0;
+  // Some browser global methods reject a foreign receiver. Import a fresh
+  // module while the restriction is installed to exercise DEFAULT timers.
+  globalThis.clearTimeout=function(timer){
+    if(enforce&&this!==undefined&&this!==globalThis)throw new TypeError("Illegal invocation: foreign timer receiver");
+    canceled++;
+    return nativeClear(timer);
+  };
+  const loader=registerHooks({resolve(specifier,context,next){
+    return next(specifier==="./subscriptionManager"&&context.parentURL?.includes("/dataTransport.ts")
+      ?specifier+".ts":specifier,context);
+  }});
+  try {
+    const {DataTransport:BrowserTimersTransport}=await import("../frontend/src/services/dataTransport.ts?browser-timer-receiver");
+    const store=new WebStateStore(),calls=[];
+    transport=new BrowserTimersTransport(store,{maxConsumers:4,fetch:async path=>{
+      const group=path.split("/").at(-1);calls.push(group);
+      return response(group==="registry"?envelope():snapshot(group));
+    }});
+    transport.start();await tick();
+    assert.equal(transport.status,"READY");
+    for(const g of groups.filter(g=>g.mode==="PERIODIC"))transport.acquire(g.id,"Screen",g.interval_ms);
+    const deadline=performance.now()+1000;
+    while(store.getStats().records!==39&&performance.now()<deadline)await new Promise(r=>setTimeout(r,10));
+    assert.equal(store.getStats().records,39);
+    assert.deepEqual(calls.slice(0,2),["registry","test"]);
+    assert.equal(store.getData(CPU).validity,"VALID");
+    assert.ok(canceled>=5);
+    transport.stop();
+    assert.equal(transport.status,"STOPPED");assert.equal(store.getStats().records,0);
+  } finally {
+    // Cleanup even if the historical buggy implementation fails the assertion.
+    enforce=false;
+    try {transport?.stop();}
+    finally {loader.deregister();globalThis.clearTimeout=nativeClear;}
+  }
+});
+
 test("real loopback HTTP Backend Gateway → native fetch → Store", {timeout:15000}, async()=>{
   const {spawn}=await import("node:child_process");
   const {once}=await import("node:events");

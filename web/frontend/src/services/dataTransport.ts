@@ -24,7 +24,8 @@ type Options = { maxConsumers: number; fetch?: typeof fetch; now?: () => number;
 
 class AccessLost extends Error {}
 class ResyncRequired extends Error {}
-const timersDefault: TimerDriver = { schedule: (cb, ms) => setTimeout(cb, ms), cancel: clearTimeout };
+// Browser timer APIs must not be called with the TimerDriver object as receiver.
+const timersDefault: TimerDriver = { schedule: (cb, ms) => setTimeout(cb, ms), cancel: timer => clearTimeout(timer) };
 const positive = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
