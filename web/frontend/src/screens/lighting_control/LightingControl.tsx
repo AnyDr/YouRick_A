@@ -9,10 +9,10 @@ export type LightingDraft = { zones:Light[]; selected:number[]; mid:Search; far:
 export const initialLightingDraft:LightingDraft={zones:Array.from({length:8},()=>({brightness:60,cct:4500})),selected:[0,1,2,3,4,5,6,7],mid:{brightness:70,on:true},far:{brightness:40,on:false}};
 
 type SearchKey = "mid" | "far";
-function SearchBeam({kind, light, forward=false}: {kind:SearchKey; light:Search; forward?:boolean}) {
-  const active=light.on&&light.brightness>0;
+function SearchBeam({kind, light, forward=false}: {kind:SearchKey; light?:Search; forward?:boolean}) {
+  const active=!!light&&light.on&&light.brightness>0;
   // Both representations show the same local draft, never measured light output.
-  const level=active?0.25+0.65*light.brightness/100:0;
+  const level=active&&light?0.25+0.65*light.brightness/100:0;
   const appearance={"--beam-level":level} as CSSProperties;
   return <svg viewBox={forward?"0 0 32 34":"0 0 100 48"}
     className={(forward?"course-lamp":"search-beam")+(active?" beam-active":"")}
@@ -20,6 +20,29 @@ function SearchBeam({kind, light, forward=false}: {kind:SearchKey; light:Search;
     {forward?<><rect x="10" y="24" width="12" height="7" rx="2"/><path className="beam-cone" d={kind==="mid"?"M11 24L3 10h26l-8 14Z":"M13 24L12 2h8l-1 22Z"}/></>:
       <><rect x="4" y="16" width="18" height="16" rx="3"/><path className="beam-cone" d={kind==="mid"?"M22 18L90 3v42L22 30Z":"M22 20L96 16v16L22 28Z"}/></>}
   </svg>;
+}
+
+// Read-only diagnostics use this same topology without a draft or command callback.
+export function LightingSchematic({draft,adjusting,onToggle}: {draft?:LightingDraft;adjusting?:boolean;onToggle?:(z:number)=>void}) {
+  const selected=draft?.selected??[];
+  return <div className="robot-schematic"><div className="robot-front">FRONT</div>
+    <div className="course-head" aria-label="CAM05 and paired search lights">
+      <SearchBeam kind="far" light={draft?.far} forward/><SearchBeam kind="mid" light={draft?.mid} forward/>
+      <div className="course-camera">CAM05</div>
+      <SearchBeam kind="mid" light={draft?.mid} forward/><SearchBeam kind="far" light={draft?.far} forward/>
+    </div>
+    {Array.from({length:4},(_,i)=><div className="light-pair" key={i}>
+      {[i,i+4].map((z,j)=>{
+        const zone=draft?.zones[z];
+        const label=<><strong>Z{z+1} {selected.includes(z)?"✓":""}</strong><small>{zone?zone.brightness+"% · "+zone.cct+"K":"—% · —K"}</small></>;
+        return <div key={z} style={{gridColumn:j===0?1:3,gridRow:1}}>{onToggle?<button type="button" disabled={adjusting}
+          className={"light-zone"+(selected.includes(z)?" selected-zone":"")+(zone?.brightness===0?" off-zone":"")}
+          aria-pressed={selected.includes(z)} onClick={()=>onToggle(z)}>{label}</button>:<div className="light-zone zone-readonly">{label}</div>}</div>;
+      })}
+      <span className="camera-label">CAM0{i+1}</span>
+    </div>)}
+    <div className="robot-front">REAR</div>
+  </div>;
 }
 
 function LightRange({ title,value,min,max,step,unit,onChange,disabled,onStart,onEnd,gradient }: {
@@ -68,22 +91,7 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onS
     <div className="lighting-layout">
       <section className="system-card light-schematic">
         <h2>Inspection Zones <small>{selected.length} / 8 selected</small></h2>
-        <div className="robot-schematic"><div className="robot-front">FRONT</div>
-          <div className="course-head" aria-label="CAM05 and paired search lights, local TEST draft">
-            <SearchBeam kind="far" light={draft.far} forward/>
-            <SearchBeam kind="mid" light={draft.mid} forward/>
-            <div className="course-camera">CAM05</div>
-            <SearchBeam kind="mid" light={draft.mid} forward/>
-            <SearchBeam kind="far" light={draft.far} forward/>
-          </div>
-          {Array.from({length:4},(_,i)=><div className="light-pair" key={i}>
-            {[i,i+4].map((z,j)=><div key={z} style={{gridColumn:j===0?1:3,gridRow:1}}><button type="button" disabled={adjusting}
-              className={"light-zone"+(selected.includes(z)?" selected-zone":"")+(draft.zones[z].brightness===0?" off-zone":"")}
-              aria-pressed={selected.includes(z)} onClick={()=>toggle(z)}><strong>Z{z+1} {selected.includes(z)?"✓":""}</strong><small>{draft.zones[z].brightness}% · {draft.zones[z].cct}K</small></button></div>)}
-            <span className="camera-label">CAM0{i+1}</span>
-          </div>)}
-          <div className="robot-front">REAR</div>
-        </div>
+        <LightingSchematic draft={draft} adjusting={adjusting} onToggle={toggle}/>
         <div className="selection-actions"><button disabled={adjusting} type="button" onClick={()=>setSelected([0,1,2,3,4,5,6,7])}>Select All</button><button disabled={adjusting} type="button" onClick={()=>setSelected([])}>Clear Selection</button></div>
       </section>
       <section className="system-card inspection-settings"><h2>Inspection Lighting</h2>

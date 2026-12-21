@@ -4,6 +4,7 @@ import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
 import { MainHUD, initialTestMission, type TestMission } from "../screens/main_hud/MainHUD";
 import { LightingControl, initialLightingDraft, type LightingDraft } from "../screens/lighting_control/LightingControl";
+import { MediaViewer } from "../screens/media_viewer/MediaViewer";
 import { DetailedInspection } from "../screens/detailed_inspection/DetailedInspection";
 import { InspectionSetup, blankSetup, type SetupDraft } from "../screens/inspection_setup/InspectionSetup";
 import type { StatusTab } from "../screens/system_status/StatusWidgets";
@@ -12,8 +13,9 @@ import "../styles/system-status.css";
 import "../styles/working-hud.css";
 import "../styles/inspection-setup.css";
 import "../styles/detailed-inspection.css";
+import "../styles/media-viewer.css";
 
-type WorkScreen = "setup" | "startup" | "status" | "main" | "lighting" | "detail";
+type WorkScreen = "setup" | "startup" | "status" | "main" | "lighting" | "detail" | "viewer";
 export type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" | "CHECKING" | "UNAVAILABLE";
 const sessionPath = "/api/v1/development/session";
 
@@ -33,6 +35,11 @@ function App() {
   const lightingReturn=useRef<"main"|"detail">("main");
   const detailZones=useRef<LightingDraft["zones"]|null>(null);
   const [detailZoom,setDetailZoom]=useState(1);
+  const [setupIntent,setSetupIntent]=useState<"main"|"lighting"|undefined>();
+  const [activeEvents,setActiveEvents]=useState(false);
+  const [eventSeverity,setEventSeverity]=useState("All");
+  const [eventQuery,setEventQuery]=useState("");
+  const statusPositions=useRef<Partial<Record<StatusTab,number>>>({});
   const [statusTab, setStatusTab] = useState<StatusTab>("Overview");
   const [pinOpen, setPinOpen] = useState(false);
   const [draft,setDraft]=useState<SetupDraft>(blankSetup);
@@ -51,10 +58,13 @@ function App() {
     lightingReturn.current="main";
     setDetailZoom(1);
     if(original)setLighting(prev=>({...prev,zones:original}));
-    setScreen(destination);
+    setSetupIntent(undefined);setScreen(destination);
   }
   function resetDetail() {
-    detailZones.current=null;lightingReturn.current="main";setDetailZoom(1);
+    detailZones.current=null;lightingReturn.current="main";setDetailZoom(1);setSetupIntent(undefined);
+  }
+  function resetStatusContext() {
+    statusPositions.current={};setActiveEvents(false);setEventSeverity("All");setEventQuery("");
   }
   function enterDetail() {
     detailZones.current=lighting.zones;
@@ -82,7 +92,7 @@ function App() {
               throw new Error("Session unavailable");
             }
             setSession(result.state as SessionState);
-            if (result.state === "AUTH_REQUIRED") { if(entryDone.current){setDraft(blankSetup());setIdentity(null);} entryDone.current=false; setLogoutRequested(false); setScreen("startup"); setStatusTab("Overview"); setMission(initialTestMission); setLighting(initialLightingDraft); resetDetail(); }
+            if (result.state === "AUTH_REQUIRED") { if(entryDone.current){setDraft(blankSetup());setIdentity(null);} entryDone.current=false; setLogoutRequested(false); setScreen("startup"); setStatusTab("Overview"); resetStatusContext(); setMission(initialTestMission); setLighting(initialLightingDraft); resetDetail(); }
             else {setPinOpen(false);if(!entryDone.current){entryDone.current=true;setScreen("setup");}}
           }
         } catch {
@@ -103,7 +113,7 @@ function App() {
     action.current = true;
     setPending(true);
     setMessage("");
-    if(path==="/logout"){setLogoutRequested(true);setScreen("startup");setSession("CHECKING");setPinOpen(false);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();setDraft(blankSetup());setIdentity(null);}
+    if(path==="/logout"){setLogoutRequested(true);setScreen("startup");setSession("CHECKING");setPinOpen(false);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();resetStatusContext();setDraft(blankSetup());setIdentity(null);}
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
@@ -121,7 +131,7 @@ function App() {
         returnScreen.current="setup";
         setScreen(path==="/login"?"setup":"startup");
         setDraft(blankSetup());setIdentity(null);
-        setStatusTab("Overview");
+        setStatusTab("Overview");resetStatusContext();
         setMission(initialTestMission);
         setLighting(initialLightingDraft);resetDetail();
       } else {
@@ -155,7 +165,7 @@ function App() {
       }else if(result.state==="AUTH_REQUIRED"){
         setSession("AUTH_REQUIRED");entryDone.current=false;returnScreen.current="setup";
         setDraft(blankSetup());setIdentity(null);setMission(initialTestMission);setLighting(initialLightingDraft);resetDetail();
-        setStatusTab("Overview");setScreen("startup");setPinOpen(true);
+        setStatusTab("Overview");resetStatusContext();setScreen("startup");setPinOpen(true);
       }else throw new Error("Unexpected session state");
     }catch{
       setSession("UNAVAILABLE");setScreen("startup");setPinOpen(false);
@@ -163,18 +173,27 @@ function App() {
     }finally{clearTimeout(timeout);action.current=false;setPending(false);}
   }
 
-  function openStatus(tab: StatusTab) { setStatusReturn(screen); setStatusTab(tab); setScreen("status"); }
+  function openStatus(tab: StatusTab) { setStatusReturn(screen); setActiveEvents(tab==="Events");setStatusTab(tab); setScreen("status"); }
+  function statusNavigate(destination:"main"|"lighting"|"setup") {
+    if(destination==="setup"){setSetupIntent(undefined);leaveDetail("setup");return;}
+    // A diagnostic visit from Setup must not bypass its omission confirmation.
+    if(statusReturn==="setup"){setSetupIntent(destination);setScreen("setup");return;}
+    if(destination==="main"){leaveDetail("main");return;}
+    if(statusReturn==="lighting"){setScreen("lighting");return;}
+    openLighting("main");
+  }
   const authorized = !logoutRequested && (session === "AUTHENTICATED" || session === "LOCAL_PREVIEW");
   const logout = session === "AUTHENTICATED" && !pending ? () => { void changeSession("/logout"); } : undefined;
   if (!authorized || screen==="startup") return <StartupScreen session={session} pending={pending} workAllowed={authorized} logoutRequested={logoutRequested} message={message} pinOpen={pinOpen&&session==="AUTH_REQUIRED"}
     onLogin={()=>{if(authorized){void resumeSession();}else if(session==="AUTH_REQUIRED"){setMessage("");setPinOpen(true);}}} onPin={pin=>{void changeSession("/login",pin);}} onCancelPin={()=>{setPinOpen(false);setMessage("");}}
     onLogout={logout}/>;
   return <>
-    {screen === "setup" && <InspectionSetup draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
-    {screen === "status" && <SystemStatusScreen tab={statusTab} onTab={setStatusTab} onBack={() => setScreen(statusReturn)} onLogout={logout} />}
-    {screen === "main" && <MainHUD identity={identity} onSetup={()=>setScreen("setup")} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
+    {screen === "setup" && <InspectionSetup initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
+    {screen === "status" && <SystemStatusScreen tab={statusTab} onTab={setStatusTab} activeEvents={activeEvents} onActiveEvents={setActiveEvents} severity={eventSeverity} onSeverity={setEventSeverity} query={eventQuery} onQuery={setEventQuery} positions={statusPositions.current} onSetup={mission.program==="IDLE"?()=>statusNavigate("setup"):undefined} onMain={()=>statusNavigate("main")} onLighting={()=>statusNavigate("lighting")} onStartup={openStartup} onLogout={logout} />}
+    {screen === "main" && <MainHUD identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
     {screen === "lighting" && <LightingControl onSetup={()=>leaveDetail("setup")} draft={lighting} onDraft={setLighting} mission={mission} onBack={()=>setScreen(lightingReturn.current)} onMain={()=>leaveDetail("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
-    {screen==="detail"&&<DetailedInspection zoom={detailZoom} onZoom={setDetailZoom} onLighting={()=>openLighting("detail")} onClose={()=>leaveDetail("main")}/>}
+    {screen==="detail"&&<DetailedInspection zoom={detailZoom} onZoom={setDetailZoom} onLighting={()=>openLighting("detail")} onClose={()=>leaveDetail("main")} onViewSample={()=>setScreen("viewer")}/>}
+    {screen==="viewer"&&<MediaViewer onClose={()=>setScreen("detail")}/>}
     {message && <div role="status" className="session-notice">{message}</div>}
   </>;
 }

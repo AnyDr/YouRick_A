@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { WorkingMenu } from "../main_hud/MainHUD";
 import type { StatusTab } from "../system_status/StatusWidgets";
@@ -28,15 +28,16 @@ export function missingFields(draft:SetupDraft) {
 }
 type Destination="main"|"lighting";
 type Dialog="clear"|"omissions"|"critical"|"change-object"|null;
-type Props={draft:SetupDraft;onDraft:Dispatch<SetStateAction<SetupDraft>>;onContinue:(draft:SetupDraft,destination:Destination)=>void;
+type Props={initialDestination?:Destination;onIntentConsumed?:()=>void;draft:SetupDraft;onDraft:Dispatch<SetStateAction<SetupDraft>>;onContinue:(draft:SetupDraft,destination:Destination)=>void;
   onStatus:(tab:StatusTab)=>void;onStartup:()=>void;onLogout?:()=>void};
-export function InspectionSetup({draft,onDraft,onContinue,onStatus,onStartup,onLogout}:Props) {
-  const [dialog,setDialog]=useState<Dialog>(null);
+export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDraft,onContinue,onStatus,onStartup,onLogout}:Props) {
+  const [dialog,setDialog]=useState<Dialog>(initialDestination?"omissions":null);
   const [menu,setMenu]=useState(false);
-  const [destination,setDestination]=useState<Destination>("main");
+  const [destination,setDestination]=useState<Destination>(initialDestination??"main");
   const [pendingBlade,setPendingBlade]=useState<{blade:Blade;chamber:Chamber}|null>(null);
   const [focused,setFocused]=useState(false);
   const missing=missingFields(draft);
+  useEffect(()=>{if(initialDestination)onIntentConsumed?.();},[initialDestination,onIntentConsumed]);
   function setField(key:TextField|"date",value:string) {
     onDraft(prev=>({...prev,[key]:value,
       // Identity for a different turbine may not silently inherit another blade's serial/selection.
@@ -54,7 +55,7 @@ export function InspectionSetup({draft,onDraft,onContinue,onStatus,onStartup,onL
   function close(){setDialog(null);setPendingBlade(null);}
   const editing=focused;
   return <main className="setup-screen working-screen">
-    <StatusTray compact onStatus={t=>{setMenu(false);close();onStatus(t);}} onMenu={()=>{close();setMenu(true);}}/>
+    <StatusTray onStatus={t=>{setMenu(false);close();onStatus(t);}} onMenu={()=>{close();setMenu(true);}}/>
     <header className="setup-heading"><h1>Inspection Setup</h1><span className="preview-tag">TEST · LOCAL DRAFT</span></header>
     <div className="setup-content" onPointerDown={e=>{if(e.target instanceof Element&&!e.target.closest("input,textarea,label,button")&&(document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement))document.activeElement.blur();}} onFocus={e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)setFocused(true);}}
       onBlur={e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)setFocused(false);}}>

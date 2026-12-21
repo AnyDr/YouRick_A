@@ -1,5 +1,4 @@
 import type { StatusTab } from "../../screens/system_status/StatusWidgets";
-import { Unknown } from "../../screens/system_status/StatusWidgets";
 
 type Icon = "wifi" | "battery" | "sys" | "camera" | "memory" | "audio" | "menu";
 function TrayIcon({kind}: {kind:Icon}) {
@@ -14,24 +13,15 @@ function TrayIcon({kind}: {kind:Icon}) {
   </svg>;
 }
 
-export function StatusTray({ onStatus, onMenu, compact = false }: { onStatus: (tab: StatusTab) => void; onMenu?: () => void; compact?:boolean }) {
-  // The compact design is validated on HUD-02 first; other screens keep their existing layout.
-  if(compact) return <div className="status-tray compact-tray" aria-label="Development status tray">
+export function StatusTray({ onStatus, onMenu }: { onStatus: (tab: StatusTab) => void; onMenu?: () => void }) {
+  return <div className="status-tray compact-tray" aria-label="Development status tray">
     <button onClick={()=>onStatus("Network")} type="button" aria-label="Wi-Fi quality unknown"><TrayIcon kind="wifi"/><span>—%</span></button>
     {["DJI","A","B"].map(x=><button key={x} onClick={()=>onStatus("Power")} type="button" aria-label={x+" battery charge unknown"}><TrayIcon kind="battery"/><span>{x}</span></button>)}
-    <span className="tray-icon-only" aria-label="Terminal battery charge unknown"><TrayIcon kind="battery"/><span>TERM</span></span>
+    <button type="button" className="tray-terminal" onClick={()=>onStatus("Power")} aria-label="Operator terminal battery charge unknown"><TrayIcon kind="battery"/><span>TERM</span></button>
     <button className="tray-sys" onClick={()=>onStatus("Events")} type="button" aria-label="System state unknown"><TrayIcon kind="sys"/><span>SYS</span></button>
     <button onClick={()=>onStatus("Vision")} type="button" aria-label="Camera availability unknown"><TrayIcon kind="camera"/><span>—/5</span></button>
     <button onClick={()=>onStatus("Computing")} type="button" aria-label="Storage state unknown"><TrayIcon kind="memory"/><span>MEM</span></button>
-    <span className="tray-icon-only" aria-label="Audio state unknown"><TrayIcon kind="audio"/></span>
+    <button type="button" className="tray-audio" onClick={()=>onStatus("Peripherals")} aria-label="Audio state unknown"><TrayIcon kind="audio"/></button>
     {onMenu && <><span className="tray-role">TEST</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/></button></>}
-  </div>;
-  return <div className="status-tray" aria-label="Development status tray">
-    <button onClick={()=>onStatus("Network")} type="button"><small>LINK</small><span>— %</span></button>
-    {["DJI","A","B"].map(x=><button key={x} onClick={()=>onStatus("Power")} type="button"><small>{x}</small><span>— %</span></button>)}
-    <button className="tray-sys" onClick={()=>onStatus("Events")} type="button"><small>SYS</small><Unknown/></button>
-    <button onClick={()=>onStatus("Computing")} type="button"><small>MEM</small><span>—</span></button>
-    <button onClick={()=>onStatus("Vision")} type="button"><small>CAM</small><span>— / 5</span></button>
-    {onMenu && <><span className="tray-role">TEST</span><button type="button" aria-label="Menu" onClick={onMenu}><span className="menu-glyph">☰</span></button></>}
   </div>;
 }

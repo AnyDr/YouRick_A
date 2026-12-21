@@ -1,13 +1,13 @@
 import { GesturePad } from "../../components/controls/PreviewControls";
 import backdrop from "../../assets/test-detail.svg";
 
-type Props={zoom:number;onZoom:(value:number)=>void;onLighting:()=>void;onClose:()=>void};
+type Props={zoom:number;onZoom:(value:number)=>void;onLighting:()=>void;onClose:()=>void;onViewSample:()=>void};
 
-export function DetailedInspection({zoom,onZoom,onLighting,onClose}:Props) {
+export function DetailedInspection({zoom,onZoom,onLighting,onClose,onViewSample}:Props) {
   return <main className="main-hud working-screen detail-hud">
     <div className="test-camera-frame"><img src={backdrop} alt="Illustrative blade surface, not live video" draggable={false}/>
       <div className="test-reticle" aria-hidden="true"><span/><i/></div>
-      <div className="camera-test-label">TEST · NO LIVE VIDEO</div>
+      <button type="button" className="camera-test-label sample-view-link" onClick={onViewSample}>TEST · View sample photo</button>
     </div>
     <div className="slow-drive">SLOW DRIVE</div>
     <div className="detail-top">

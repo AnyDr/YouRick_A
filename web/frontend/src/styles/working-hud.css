@@ -182,3 +182,9 @@
 
 
 @media(max-width:620px){.lighting-layout{grid-template-columns:1fr}.inspection-ranges{gap:16px;padding:6px 0}.lighting-screen .system-top h1{font-size:17px}.lighting-top{grid-template-columns:minmax(0,1fr) auto}.lighting-top h1{grid-column:1;text-align:left}.lighting-top button{grid-column:2}}
+
+/* Common compact tray on all working pages; HUD-02 keeps its overlay treatment. */
+.working-screen:not(.main-hud) .compact-tray{height:48px;min-height:48px;padding:0 6px;gap:0;align-items:center;background:#0b121b;border:0;border-bottom:1px solid #475569;border-radius:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.working-screen:not(.main-hud) .compact-tray button,.working-screen:not(.main-hud) .compact-tray .tray-role{align-items:center;padding-top:0}
+.compact-tray .tray-terminal,.compact-tray .tray-audio{flex:0 0 auto}
+.detail-hud .sample-view-link{pointer-events:auto;min-height:48px;cursor:pointer;text-transform:none}

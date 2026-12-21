@@ -12,7 +12,7 @@ export function ComputingScreen({ view }: { view: SampleView<ComputingSnapshot> 
     <Source name={c?.model ?? "Computing source"} view={view}/>
     <section className={"system-grid" + (view.stale ? " stale-grid" : "")} aria-label="Computing diagnostics">
       <Card title="Computing">
-        <Metric label="CPU load">{fmt(total, 0, "%")}</Metric>
+        <Gauge label="CPU load" value={total}/>
         <Metric label="Temperature">{fmt(c?.temperature_c, 1, " °C")}</Metric>
         <Metric label="Cooling fan">{fmt(c?.fan_rpm, 0, " RPM")}</Metric>
         <Metric label="Uptime">{elapsed(c?.uptime_seconds)}</Metric>

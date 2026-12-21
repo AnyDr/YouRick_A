@@ -24,7 +24,7 @@ export function MissionBar({ mission, onChange, blocked = false, allowPause = fa
   </div>;
 }
 type MenuPage = "startup" | "setup" | "main" | "lighting" | "status" | "archive" | "settings" | "developer" | "logout";
-type MenuProps = { current:"setup"|"main"|"lighting"; onSetup?:()=>void; onClose: () => void; onMain: () => void; onLighting: () => void; onStatus: () => void; onStartup: () => void; onLogout?:()=>void };
+type MenuProps = { current:"setup"|"main"|"lighting"|"status"; onSetup?:()=>void; onClose: () => void; onMain: () => void; onLighting: () => void; onStatus: () => void; onStartup: () => void; onLogout?:()=>void };
 const menuIcons:Record<MenuPage,string> = {
   startup:"M12 3v9M6 5a9 9 0 1 0 12 0",
   setup:"M8 5H5v16h14V5h-3M8 3h8v4H8zM8 11h8M8 15h8M8 18h5",
@@ -74,7 +74,7 @@ export function MainHUD({ identity,onSetup,mission,onChange,onStatus,onLighting,
       <div className="test-reticle" aria-hidden="true"><span/><i/></div>
       <div className="camera-test-label">TEST · MECANUM LAYOUT · NO LIVE VIDEO</div>
     </div>
-    <StatusTray compact onStatus={tab=>leave(()=>onStatus(tab))} onMenu={()=>{setObject(false);setParameter(null);setMenu(true);}}/>
+    <StatusTray onStatus={tab=>leave(()=>onStatus(tab))} onMenu={()=>{setObject(false);setParameter(null);setMenu(true);}}/>
     <div className={"main-program"+(parameter?" parameter-open":"")}><MissionBar compact mission={mission} blocked={gesturesDisabled} allowPause={parameter!==null} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
     </div>
     <button className="object-id" disabled={gesturesDisabled} onClick={()=>setObject(true)} type="button"><strong>{identity?((identity.farm||"—")+" · "+(identity.number||"—")):"UNREGISTERED"}</strong><span>Blade {identity?.blade??"—"} / {identity?.chamber??"CH —"}{identity?" · TEST":""}</span></button>

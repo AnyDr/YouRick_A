@@ -1,25 +1,32 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { readComputing } from "../../services/computing";
 import { readNetwork } from "../../services/network";
 import { tabs, type StatusTab, usePreviewSample } from "./StatusWidgets";
 import { StatusTray } from "../../components/navigation/StatusTray";
+import { WorkingMenu } from "../main_hud/MainHUD";
 import { ComputingScreen } from "./ComputingScreen";
 import { OverviewPanel, PowerPanel, MotionPanel, VisionPanel, NavigationPanel, PeripheralsPanel, NetworkPanel, EventsPanel } from "./StatusPanels";
 
-export function SystemStatusScreen({ tab, onTab, onBack, onLogout }: {
-  tab: StatusTab; onTab: (tab: StatusTab) => void; onBack: () => void; onLogout?: () => void;
+export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,severity,onSeverity,query,onQuery,positions,onSetup,onMain,onLighting,onStartup,onLogout }: {
+  tab: StatusTab; onTab: (tab: StatusTab) => void; activeEvents:boolean;onActiveEvents:(v:boolean)=>void;severity:string;onSeverity:(v:string)=>void;query:string;onQuery:(v:string)=>void;positions:Partial<Record<StatusTab,number>>;
+  onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStartup:()=>void;onLogout?:()=>void;
 }) {
+  const [menu,setMenu]=useState(false);
+  const content=useRef<HTMLDivElement>(null);
   const computing = usePreviewSample(tab === "Overview" || tab === "Computing", readComputing);
   const network = usePreviewSample(tab === "Network", readNetwork);
-  return <main className="system-screen">
-    <StatusTray onStatus={onTab}/>
-    <header className="system-top">
-      <button onClick={onBack} type="button" aria-label="Return to previous screen">‹ Back</button>
-      <h1>System Status</h1><span className="preview-tag">DEVELOPMENT</span>
-      {onLogout && <button type="button" onClick={onLogout}>Logout</button>}
-    </header>
-    <nav className="system-tabs" aria-label="System Status tabs">{tabs.map(t => <button key={t} type="button" onClick={()=>onTab(t)} aria-current={t===tab?"page":undefined}>{t}</button>)}</nav>
-    <div className="status-content" key={tab}>
-      {tab==="Overview" && <OverviewPanel view={computing} onTab={onTab}/>}
+  function choose(next:StatusTab, fromTray=false) {
+    if(content.current)positions[tab]=content.current.scrollTop;
+    if(next==="Events"&&fromTray)onActiveEvents(true);
+    onTab(next);
+  }
+  useLayoutEffect(()=>{if(content.current)content.current.scrollTop=positions[tab]??0;},[tab,positions]);
+  return <main className="system-screen working-screen">
+    <StatusTray onStatus={t=>choose(t,true)} onMenu={()=>setMenu(true)}/>
+    <header className="system-top status-heading"><h1>System Status</h1></header>
+    <nav className="system-tabs" aria-label="System Status tabs">{tabs.map(t => <button key={t} type="button" onClick={()=>choose(t)} aria-current={t===tab?"page":undefined}>{t}</button>)}</nav>
+    <div className="status-scroll" ref={content} onScroll={e=>{positions[tab]=e.currentTarget.scrollTop;}}><div className="status-content" key={tab}>
+      {tab==="Overview" && <OverviewPanel view={computing} onTab={choose}/>}
       {tab==="Power" && <PowerPanel/>}
       {tab==="Computing" && <ComputingScreen view={computing}/>}
       {tab==="Motion" && <MotionPanel/>}
@@ -27,8 +34,9 @@ export function SystemStatusScreen({ tab, onTab, onBack, onLogout }: {
       {tab==="Navigation" && <NavigationPanel/>}
       {tab==="Peripherals" && <PeripheralsPanel/>}
       {tab==="Network" && <NetworkPanel view={network}/>}
-      {tab==="Events" && <EventsPanel/>}
-    </div>
-    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.6-dev</span><span>Read-only preview · No robot control</span></footer>
+      {tab==="Events" && <EventsPanel activeOnly={activeEvents} onActiveOnly={onActiveEvents} severity={severity} onSeverity={onSeverity} query={query} onQuery={onQuery}/>}
+    </div></div>
+    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.7-dev</span><span>Read-only preview · No robot control</span></footer>
+    {menu&&<WorkingMenu current="status" onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose("Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }
