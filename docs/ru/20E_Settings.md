@@ -12,7 +12,7 @@
 
 | Вкладка | Доступные настройки (по поддержке оборудования/правам) |
 |---|---|
-| Operation | Шаг съёмки по дистанции, рабочий профиль/параметры новой инспекции, default max speed m/s, detailed speed относительно Max Speed (начально 50%, настраивает Developer), разрешённые параметры MAN/AUTO; параметры текущей миссии не менять молча |
+| Operation | Шаг съёмки по дистанции, рабочий профиль/параметры новой инспекции, Record Mission Video (default OFF, фиксируется при авторизованном START, CAM05; независимая запись до подтверждённого FINISH), default max speed m/s, detailed speed относительно Max Speed (начально 50%, настраивает Developer), разрешённые параметры MAN/AUTO; параметры текущей миссии не менять молча |
 | Vision | All Cameras / CAM01–04, MIXED, JPEG/RAW по поддержке, разрешение/качество оригиналов, обязательный AF при съёмке, exposure/gain/white balance/anti-flicker if supported, разрешение/FPS/bitrate live stream, ограничения ресурса; оригиналы не заменять preview; PTZ course/detailed limits и sensitivity в рамках квалифицированных профилей |
 | Motion | Просмотр applied wheel profile, ссылка Change profile → 20B, настройка только разрешённых ограничений и чувствительности органов управления; калибровка диаметра/кинематики — сервисный уровень |
 | Light / Audio | Допустимые стартовые CCT/brightness presets Z1…Z8, brightness presets MID/FAR с фиксированной CCT, MAN/AUTO автоматически определяет владение инспекционным светом, без отдельного режима, YAS volume/mute/voice/notification mode; runtime-свет и его сохранение разные операции |

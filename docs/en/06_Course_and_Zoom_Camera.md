@@ -93,13 +93,17 @@ flowchart LR
 
 | Mode | Purpose |
 |---|---|
-| HD 720p | Operation with limited Wi-Fi bandwidth |
-| Full HD 1080p | Main course video stream |
-| 4K 2160p | Detailed visual examination |
+| 640×360 / 15 FPS | LOW, degraded link |
+| 1280×720 / 30 FPS | NORMAL, default live profile |
+| 1920×1080 / 30 FPS | HIGH, optional live profile |
+| Custom | Qualified settings |
+| Maximum verified native quality (4K30 MJPEG candidate) | Local recording, not baseline streaming |
 
 These modes are target streaming profiles, not confirmed camera and browser operating modes. Local recording resolution may differ from streaming resolution. Two independent hardware streams from the camera are not required: the stream generation method is determined during software development.
 
-Requirements: minimum practical latency, quality switching, stream recovery after a connection loss, local recording independent of the wireless connection and no unacceptable impact of video processing on control and navigation. Codec, bitrate, FPS, transport protocol and acceptable latency are determined during testing.
+Requirements: minimum practical latency, quality switching, stream recovery after a connection loss, local recording independent of the wireless connection and no unacceptable impact of video processing on control and navigation. D02.C.05 selects WebRTC/H.264 as the primary candidate, MJPEG over HTTP as diagnostic fallback, native MJPEG streamcopy for maximum-quality recording if concurrently verified. Exact modes, bitrate, codec implementation, latency, container and total load remain subject to testing.
+
+Automatic Mission Video Recording: registered Operation Settings toggle **Record Mission Video** (default OFF), fixed at authorized START in MAN/AUTO; preferably begin before motion. PAUSE, RESUME, Detailed Inspection and tablet link loss do not stop an active recording. Confirmed FINISH finalizes the logical recording (segmented files; exact container/duration TBD); cancelled Finish does not close the Mission. REC only from confirmed recording state. Preserve original compressed source quality independently of reduced live video, report gaps/failures and prioritize mandatory inspection photographs if resources are limited. [Approved media design](../Build_Development/01_Operator_HUD/VideoMedia.md).
 
 Additional photographs and video recordings are stored on NVMe with the camera identifier, timestamps and associated telemetry; export is performed on operator command. Storage organization: [03_Storage.md](03_Storage.md).
 

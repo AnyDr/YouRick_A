@@ -12,7 +12,7 @@ Shared shell as specified in 20B. Settings modifies only registered permitted pa
 
 | Tab | Available settings (subject to hardware support/permissions) |
 |---|---|
-| Operation | Distance capture interval, operating profile/parameters for a new inspection, default max speed m/s, detailed speed relative to effective Max Speed (initial 50%, Developer adjustment), permitted MAN/AUTO settings; do not silently change current mission parameters |
+| Operation | Distance capture interval, operating profile/parameters for a new inspection, Record Mission Video (default OFF, fixed at authorized START, CAM05; independent local recording until confirmed FINISH), default max speed m/s, detailed speed relative to effective Max Speed (initial 50%, Developer adjustment), permitted MAN/AUTO settings; do not silently change current mission parameters |
 | Vision | All Cameras / CAM01–04 selector, MIXED, supported JPEG/RAW, original resolution/quality, mandatory AF at capture, exposure/gain/white balance/anti-flicker if supported, live stream resolution/FPS/bitrate, resource limits; do not replace originals with preview; PTZ course/detailed limits and sensitivity within qualified profiles |
 | Motion | View applied wheel profile, Change profile link → 20B; adjust only permitted limits and control sensitivity; diameter/kinematics calibration is service-level |
 | Light / Audio | Permitted startup CCT/brightness presets for Z1…Z8, brightness presets for fixed-CCT MID/FAR, MAN/AUTO owns inspection light automatically; no separate lighting mode, YAS volume/mute/voice/notification mode; runtime lighting and saving presets are separate operations |

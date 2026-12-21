@@ -82,6 +82,8 @@ HUD-01 registers the mission per §20A. Acknowledged documentation gaps alone do
 
 Before START, confirm the installed Wheel Profile, origin at the entrance, longitudinal axis direction, capture spacing, expected camera plan and applied revisions. For continuation verify actual position and orientation; previously saved distance is not current position. Storage Service checks reserve for the complete set, pending transfers, journal and safe completion. On failure, leave the program unauthorized and show the reason.
 
+Record Mission Video (default OFF) is assigned at authorized MAN/AUTO START and starts optional local CAM05 recording, preferably before movement. PAUSE/RESUME, Detailed Inspection and terminal link loss do not end recording. Confirmed FINISH finalizes the recording and reconciles resulting media/metadata before durable closure; Cancel leaves Mission OPEN. Recording failures/gaps explicitly reported; optional video never overrides mandatory photos or protective response. Recovered Missions resume recording only with explicit renewed operation and linked segment/recording, no automatic movement. [D02.C.05](../Build_Development/01_Operator_HUD/VideoMedia.md).
+
 ## 5. Motion and distance
 
 | Parameter | Logic |
