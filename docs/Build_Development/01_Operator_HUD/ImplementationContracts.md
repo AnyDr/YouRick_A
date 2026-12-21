@@ -1,0 +1,92 @@
+# D02.C — implementation contracts and environment evidence
+
+Historical approval checkpoint, 21 Dec 2026; later follow-up requirements are in chapter 20 and linked design contracts.
+
+## D02.C.01 — approved decisions
+
+### 01. Software Stack
+
+- Frontend: TypeScript + React + Vite, HTML/CSS and SVG; SPA/PWA; Lucide plus original YORIK SVG. ECharts only where necessary, not a mandatory Main HUD dependency. JSON for configuration.
+- Backend: Python + FastAPI + Uvicorn + Pydantic; HTTPS/WSS JSON on local Wi-Fi, separate video transport. Start with one process (yorik-web) and one worker. Scale only from measured need.
+- Production Pi 5 serves compiled static frontend with the Web Backend, systemd lifecycle; Node.js/Vite/compiler not required on robot at runtime. No separate frontend server. No cloud/internet dependency for operation.
+- Existing storage: SQLite catalogue and NVMe filesystem via Storage Service, not a duplicate HUD DB. Core remains C++17/Python per §19. Internal communications remain ZeroMQ over local Unix Domain Sockets, Protobuf contracts (shared root contracts/).
+- Avoid Electron, Flutter, Next.js, Three.js, Tailwind, Material UI, Redux, GridStack, Redis and Docker for HUD. Existing ROS 2 Navigation container stays. No runtime HUD Editor, simulator, custom profiler, signal generator or diagnostic framework. Use standard development tools.
+- Exact versions and browser target are not fixed yet; verify iPad mini 5 Safari, desktop Windows and future Samsung Galaxy Tab Active. Prefer compatible, pinned versions rather than latest for its own sake. Verify license/provenance.
+
+### 02. Frontend Architecture
+
+One persistent React application: Application Shell, Screens, Components, Services, Store. One shared store/subscription per data group per client, selective updates; subscribe only when needed. Preserve state between screens without reconnecting; no per-widget sockets or unnecessary whole-screen rendering. Separate locally rendered gestures/animation and video from network rate. Lazy-load heavy charts where useful.
+
+Reuse Status Tray, Mission Control Bar, Motion/PTZ Joysticks, Slide, dialogs, menu, sliders, input fields, notifications, media viewer and graphs. Main and Detailed Inspection share controls with applicable restrictions. Design tokens and developer-maintained source/static configuration govern color/font/size/spacing/opacity/animation. No universal widget editor.
+
+Pi owns confirmed robot facts, access/lease, mission, applied settings, original media. Browser owns UI view, local drafts/gestures, selected zones and rendering; requested state never substitutes for confirmed state. Use existing Registry for actual robot parameters, do not duplicate hardware limits in frontend. TEST JSON developer fixture is explicit and independent of LIVE; never fallback from missing LIVE to TEST, never dispatch physical commands or pollute mission data with TEST.
+
+### 03. Web Backend Architecture
+
+One yorik-web process, six logical responsibilities:
+- Web Server: serve compiled HUD.
+- Session Manager: authentication and terminal sessions.
+- Telemetry Gateway: receive confirmed SDH state once, distribute permitted data; snapshot/deltas/resync.
+- Command Gateway: validate input/session and forward to SCH; SCH remains sole normal software command arbiter, SSM/executor protections independent.
+- Media Gateway: authorized access to existing Storage/Media services, bounded streaming, not a second archive or image processor.
+- Configuration Gateway: existing Configuration Registry/Manager, validate and route requests, do not invent hardware state.
+
+One Inspector, up to three Observers, one Developer; exclusive Control Lease remains separate from access role. Requested/accepted/applied/measured states distinct, errors and unavailable/stale values explicit. No direct CAN/UART/PWM from web. JSON browser interface, native ZeroMQ/Protobuf boundary. Slow clients and long file operations must not block other requests; bounded queues, latest-value control updates, no old setpoint accumulation. Standard Python asynchronous mechanisms; optimize based on measured load. Backend restart does not restart mission or replay motion. Use existing loss-of-control safeguards and resync on reconnect; physical reaction remains unverified.
+
+### 04. Source organization
+
+web/frontend/src/{app,screens,components,services,store,styles,assets,config}; frontend/public. Screens: startup, inspection_setup, main_hud, detailed_inspection, media_viewer, system_status, inspection_archive, settings, lighting_control, developer_console. Components: controls, indicators, navigation, dialogs, charts, media. web/backend/app/{api,sessions,gateways,config}; web/tests. Shared contracts remain at repo root when implemented; no duplicate data/protocol definitions.
+
+Separate design configuration, application configuration and actual robot configuration. Keep each module focused; no unnecessary micro-files, abstractions, code duplication or dummy services. This directory tree establishes ownership only; source is not implemented. Git excludes generated builds/dependencies, secrets, operational data, original media and archives. Existing docs layout remains authoritative.
+
+### 05. Development Environment, Build & Deployment
+
+- Owner uses Windows VS Code Remote SSH already connected to Pi 5. Agent publishes approved changes to GitHub main; owner pulls on Pi 5, builds, installs as agreed and runs tests there. No separate Windows Node.js/npm/Python installation or transfer of build artifacts from Windows.
+- Pi 5 (Raspberry Pi OS 64-bit, selected Debian Trixie baseline, actual image to verify) is both target and development/build host. Begin with read-only environment/repository inventory; only install missing, compatible tools after confirming versions and scope. No OS upgrade, package removal, firmware/kernel change, new network exposure or automatic deployment by default. Keep other subsystems and system Python/Picamera2 unaffected: isolated Web Python venv; frontend project-local packages and lockfile. Pin chosen versions after actual OS/architecture and browser compatibility checks; record versions and source.
+- Development: Vite locally on Pi 5 for rapid UI iteration, optionally via existing SSH port forwarding for desktop preview; real terminal checks use Pi-served build. Development server is not production and must not expose hardware command paths. Production: Vite-generated static assets served by existing FastAPI/Uvicorn process; systemd manages service in later agreed implementation. Node/npm only for build (may remain on development Pi). Preserve known working build/config, no automated replay or unsafe service restart.
+- First vertical slice after D02.C contracts: connection, shell, actual available Pi computing telemetry + explicitly marked TEST fixture for unimplemented signals, disconnected/reconnect and resync; no physical dispatch. Build Frontend against shared contracts/ and gateway boundaries defined in §§19/21, SDH/SCH/SSM/Robot Logic/Storage/Configuration are owners. Do not invent future hardware-specific APIs or fake readiness. Develop and validate reusable parts progressively; future subsystems should implement the same contract, not require UI rewrite. Changes of capability/schema are explicit and versioned.
+- Practical order proposed: environment and basic React/FastAPI → connection/shell and shared components → HUD-00/01/02+09/03/04/05/06/07/Console → grouped integration. Finalized sequence and criteria in D02.C.08. Preparation only now; coding remains D02.D.
+
+## Current HUD decisions relevant to implementation
+
+- [HUD-00 StartupConnection](StartupConnection.md): offline PWA shell, confirmed subsystem initialization, local photo-based layered SVG when assembled; no fake readiness.
+- [HUD-01 InspectionSetup](InspectionSetup.md): identity, mandatory photos, warnings, prior turbine/blade detection including historical catalogue.
+- [HUD-02 MainHUD](MainHUD.md): translucent controls, signed longitudinal station, explicit START position confirmation, FINISH 3000 ms, common panorama cycle and Mission Lifecycle.
+- [HUD-03 DetailedInspection](DetailedInspection.md): video first, shared lighting and limited manual controls.
+- [HUD-04 MediaViewer](MediaViewer.md): shared viewer with non-destructive annotations.
+- [HUD-05 SystemStatus](SystemStatus.md): nine tabs, Developer detail, existing diagnosis.
+- [HUD-06 InspectionArchive](InspectionArchive.md): catalogue, completeness, files, export, durable receipts and revision-aware sync.
+- [HUD-07 Settings](Settings.md): PIN/authorization, lease, Logout, normal software Shutdown, Wi-Fi Forget.
+- HUD-08 editor rejected; [HUD-09 Lighting](MainHUD.md) standalone shared screen. [Developer Console](DeveloperConsole.md): four minimal tabs and existing tools only.
+- Navigation-specific AUTO travel to missed capture point and post-FINISH behavior deferred to Navigation; all actual hardware capabilities, positions, joystick timing, contrast, frame quality, video and safe stop must be verified.
+
+## Environment preparation evidence · 2026-12-21
+
+- Owner terminal evidence: Debian 13.8 Trixie, ARM64, Git 2.47.3, Python 3.13.5; RAM 6.7 GiB available and NVMe 872 GiB free at inventory. Node.js 24.24.0 and npm 11.21.3 installed under the owner-local Node distribution, no system-wide installation. Working copy `/home/yorick/YouRick_A` clean and synchronized at c4d3aa8 before dependency installation.
+- Backend: isolated `~/.local/venvs/yorik-web`, pip 25.1.1. Binary-only dry run resolved 15 packages from PyPI/piwheels. FastAPI 0.168.3, Uvicorn 0.58.0, Pydantic 2.14.4 and websockets 17.4 installed; all 15 exact versions recorded in [backend/requirements.txt](../../../web/backend/requirements.txt).
+- Owner terminal: `pip check` → No broken requirements found; import test for all four direct packages → PASS. Dependency integrity/import evidence only; no HTTP/WebSocket server, application runtime or hardware behavior verified. No native build needed.
+- Reinstall inside the same venv: `python -m pip install --only-binary=:all: -r web/backend/requirements.txt` from repository root with the venv interpreter. Frontend: [package.json](../../../web/frontend/package.json) and [package-lock.json](../../../web/frontend/package-lock.json), lockfile version 3. React/React DOM 19.3.1, TypeScript 7.1.2, Vite 8.4.4, Vite React plugin 6.3.1, React types 19.3.4, React DOM types 19.3.0, Lucide React 1.94.0. Owner terminal `npm install` added 25 packages, `npm ls --depth=0` matched all eight direct versions, Vite and tsc version commands PASS, npm reported zero known vulnerabilities at install time. Lockfile generated natively on Pi and pushed at [b059d4f](https://github.com/AnyDr/YouRick_A/commit/b059d4f1f056f564d6f2057f57ba7f6ecf981aaa); manifest/lock direct versions and recorded integrity fields verified in repository. `node_modules/`, `dist/` and `.vite/` ignored. Reinstall using `npm ci` in `web/frontend` when needed; clean reinstall and application build not yet tested. No ECharts or PWA dependencies added.
+
+## D02.C.02 — approved decisions
+
+[Data Model & State Management](DataModel.md) · [Русский](DataModel.ru.md): five approved blocks. One authoritative owner per data parameter; separate Robot/Session/Local/Draft state. Registry metadata separate from dynamic Live Data and coherent Domain Objects; separate Requested/Authorized/Applied/Measured. Explicit value/validity/provenance/freshness; registered static TEST only, no automatic fallback or physical dispatch. One selective shared Store with local gestures and bounded caches. Core/Operational/Screen/Extended subscriptions, common 1 Hz visual baseline with registered overrides; immediate important state transitions and confirmations, independent command and video timing. G1–G3 still NOT TESTED; exact wire contracts next.
+
+## D02.C.03 — approved decisions
+
+[Communication / API / WebSocket](Communication.md) · [Русский](Communication.ru.md): five blocks. HTTPS REST, separate WSS State and WSS Control, independent video, one Backend worker. Versioned message envelope and per-stream sequence/generation; REST endpoints and async request status; state subscription, Snapshot/Delta and full current resync; State heartbeat 1 s/timeout 3 s and message size limits are provisional. Control receipts distinct from execution, latest setpoints vs discrete requests, bounded queues, no replay. Next .04 defines command registry/roles, lease, TTL and timing. Developer exit REST route removed under D02.C.04; common Logout only per B.10. No runtime test.
+
+## D02.C.04 — approved decisions
+
+[Commands / Authorization / Control Ownership](CommandControl.md) · [Русский](CommandControl.ru.md): six blocks. Server sessions/role separate from exclusive terminal Control Lease; common Logout only, no Developer downgrade. SCH Command Registry, separate Registered/Available, ownership generation and confirmed handover; distinct Request/Operation IDs, no blind duplicate operations, receipt ≠ execution. Continuous coherent chassis vector and independent PTZ, 20 Hz/250 ms/500 ms/1 s/2 s prior bench candidates, additional Pi-issued freshness window 250 ms lifetime/100 ms renewal to reject delayed buffered commands; not qualified safety timings. Independent P0/P1 protection, resource arbitration, explicit recovery and fresh gesture/no replay. G1–G3, physical stop and full typed payloads pending. 
+
+## D02.C.05 — approved decisions
+
+[Video & Media Pipeline](VideoMedia.md) · [Русский](VideoMedia.ru.md) — five blocks. Single acquisition per camera, separate original/preview/thumbnail and live. WebRTC/H.264 primary candidate, local connection, MJPEG diagnostic fallback; NORMAL 720p30, LOW 360p15, HIGH 1080p30, Custom, initial bitrates only. Owner requests Record Mission Video (Operation Settings, OFF by default, START/FINISH in MAN/AUTO, survives PAUSE/RESUME and tablet loss), maximum verified native CAM05 streamcopy while reduced live encoded independently. One logical segmented recording, REC only confirmed, gaps/failures explicit and optional video below primary photo priority. Media API by ID, supported Range, independent live recovery. No tested 4K concurrency, encoding/codec/container/latency/browser capability guarantee. Next .06.
+ 
+## D02.C.06 — approved decisions
+
+[Storage / Mission / Server Sync](StorageMissionSync.md) · [Русский](StorageMissionSync.ru.md): six blocks. NVMe and isolated SD test directories, ordinary originals plus SQLite catalogue, durable staged write and reconciliation, bounded persistent camera spool, versioned Mission Manifest, incremental HTTPS synchronization and per-object/mission receipts. External drive detection and unique export folder with preserved hierarchy, destination hash verification and safe detach. Explicit cleanup only with verified current revision and confirmed external copy; 80/90% provisional thresholds and absolute reserve, mandatory photo ahead of optional video. No runtime tests.
+
+## D02.C.07–08 — approved decisions
+
+[Terminal / Deployment / Roadmap](TerminalDeployment.md) · [Русский](TerminalDeployment.ru.md). Single Web app, Touch/Desktop profiles, offline shell only, trusted local CA and stable AP endpoint, explicit version activation at IDLE, Pi-native build and service lifecycle; retain known working build. Existing A.08 implementation order and G1–G3 unchanged. Owner identified repetition of earlier design; closed the specification without further duplicate review.

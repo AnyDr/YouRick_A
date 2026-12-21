@@ -121,6 +121,10 @@ The EN/RU technical baseline is organized by subsystem:
 | 20D — Inspection Archive | [RU](docs/ru/20D_Inspection_Archive.md) | [EN](docs/en/20D_Inspection_Archive.md) |
 | 20E — Settings | [RU](docs/ru/20E_Settings.md) | [EN](docs/en/20E_Settings.md) |
 | 20F — Developer Console | [RU](docs/ru/20F_Developer_Console.md) | [EN](docs/en/20F_Developer_Console.md) |
+| 20G — Main HUD | [RU](docs/ru/20G_Main_HUD.md) | [EN](docs/en/20G_Main_HUD.md) |
+| 20H — Detailed Inspection | [RU](docs/ru/20H_Detailed_Inspection.md) | [EN](docs/en/20H_Detailed_Inspection.md) |
+| 20I — Media Viewer | [RU](docs/ru/20I_Media_Viewer.md) | [EN](docs/en/20I_Media_Viewer.md) |
+| 20J — Lighting Control | [RU](docs/ru/20J_Lighting_Control.md) | [EN](docs/en/20J_Lighting_Control.md) |
 | 21 — Robot Logic | [RU](docs/ru/21_Robot_Logic.md) | [EN](docs/en/21_Robot_Logic.md) |
 
 ## 6. Shared resources

@@ -25,3 +25,9 @@ Pi detects attached drive, identifies it and checks usable filesystem/mount, wri
 ## 06 · Capacity, retention and acceptance
 
 Initial adjustable 80% warning and 90% critical thresholds plus absolute free space and reserved capacity; admit writes against remaining reserve and prioritize mandatory inspection photo over optional CAM05 mission recording. Never auto-delete originals. Explicit confirmed cleanup only for current verified revision with external copy availability established; exclude active Missions, unverified objects, outstanding dependent inspections and sole copies. Retain catalogue, metadata, annotations and historical receipts; derivatives/temporary data bounded separately. Verify in G1–G3: capture/manifest consistency, interruption/power-loss recovery, duplicate and corrupt objects, metadata revision, lost receipt, receiver retirement vs loss, disk removal/reconnection, insufficient space, eligibility and concurrent load. Use isolated test data on NVMe/SD/external disk; no production data or boot/recovery modifications. No runtime, filesystem durability, server or hardware qualification claimed.
+
+
+
+## Current approved follow-up
+
+[Inspection Archive](../../en/20D_Inspection_Archive.md#approved-follow-up--direct-viewer-and-separate-synchronization). See the new requirement; previous contracts remain valid unless explicitly superseded. No implementation.

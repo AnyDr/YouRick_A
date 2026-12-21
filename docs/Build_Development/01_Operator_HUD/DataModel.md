@@ -47,3 +47,9 @@ Provisional targets: 60 FPS, p95 frame interval ≤20 ms, p95 local feedback ≤
 ## Verification and handover
 
 No app code, runtime or hardware result yet. G1: registry, LIVE/TEST isolation, source loss, freshness, reconnect and selective subscriptions. G2: permissions/lease invalidation, no stale command replay; isolated from actuators until protected integration. G3: load, frame timing, bounded queues and caches, recovery with existing tools. Reuse grouped checks, no new test campaign. D02.C.03 defines versioned transport/envelopes, subscription/snapshot protocol and API; .04 defines command authorization, timing and lifecycle.
+
+
+
+## Current approved follow-up
+
+[Inspection Setup](../../en/20A_Inspection_Setup.md#approved-follow-up--offline-turbine-catalogue). See the new requirement; previous contracts remain valid unless explicitly superseded. No implementation.

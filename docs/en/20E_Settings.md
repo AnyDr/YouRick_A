@@ -6,6 +6,30 @@
 
 ![Settings](../assets/20E_HUD_assets/20E_01_Settings.svg)
 
+
+
+## Current visual reference
+
+> **Implemented visual reference · 0.1.11-dev · 21 December 2026.** Owner-provided iPad screenshots. TEST fixtures are not real robot measurements or operational permission. OS values, where marked LIVE · OS, were observed at capture time. Screenshots do not qualify hardware, control, transport, persistence or safety. Earlier SVG drawings below are historical design references, not current screenshots.
+
+![Operation](../assets/HUD/Screenshots/IMG_2283.png)
+
+![Vision](../assets/HUD/Screenshots/IMG_2284.png)
+
+![Motion](../assets/HUD/Screenshots/IMG_2285.png)
+
+![Light / Audio](../assets/HUD/Screenshots/IMG_2286(1).png)
+
+![Light / Audio — sliders](../assets/HUD/Screenshots/IMG_2287.png)
+
+![Network](../assets/HUD/Screenshots/IMG_2288.png)
+
+![System](../assets/HUD/Screenshots/IMG_2289.png)
+
+**Implementation boundary:** Session-local draft/revision, Apply TEST in IDLE only, shared volume preview. Real registry, applied configuration, role/lease, actual camera/motion/light/network/audio/appearance operations pending.
+
+Detailed approved design and outstanding contracts: [Settings](../Build_Development/01_Operator_HUD/Settings.md).
+
 ## 20E.1. Tabs and parameters
 
 Shared shell as specified in 20B. Settings modifies only registered permitted parameters; System Status displays actual state. Do not duplicate quick runtime controls from Main HUD/Detail or Wheel Profile. Use standard fields, toggles, selectors and numeric fields with units/ranges. Permitted values come from the Configuration Registry and active Hardware/Calibration/Safety profiles, not hardcoded mockup values.
@@ -45,14 +69,14 @@ Integration checks: valid/invalid ranges, permissions, active mission, revision 
 
 [Settings & Developer Authorization](../Build_Development/01_Operator_HUD/Settings.md) defines individual parameter roles, shared Apply/Discard, Factory Default/Active/Last Known Good and bounded history. Drafts persist between tabs; never equate requested and applied. Scope restore by group or permitted set without deleting archive/accounts/history. Runtime commands do not overwrite defaults. Pin entry, role display, lease ownership and Logout/Shutdown are specified in §20B/20C. Initial tuning and supported hardware ranges await testing.
 
-![Vision](../assets/20E_HUD_assets/20E_02_Vision.svg)
+[SVG · Vision](../assets/20E_HUD_assets/20E_02_Vision.svg)
 
-![Motion](../assets/20E_HUD_assets/20E_03_Motion.svg)
+[SVG · Motion](../assets/20E_HUD_assets/20E_03_Motion.svg)
 
-![Light Audio](../assets/20E_HUD_assets/20E_04_Light_Audio.svg)
+[SVG · Light Audio](../assets/20E_HUD_assets/20E_04_Light_Audio.svg)
 
-![Network](../assets/20E_HUD_assets/20E_05_Network.svg)
+[SVG · Network](../assets/20E_HUD_assets/20E_05_Network.svg)
 
-![System](../assets/20E_HUD_assets/20E_06_System.svg)
+[SVG · System](../assets/20E_HUD_assets/20E_06_System.svg)
 
-![Developer Authorization](../assets/20E_HUD_assets/20E_07_Developer_Authorization.svg)
+[SVG · Developer Authorization](../assets/20E_HUD_assets/20E_07_Developer_Authorization.svg)

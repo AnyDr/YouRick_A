@@ -6,11 +6,23 @@
 
 Owner decision, 21 December 2026: HUD-00 is restricted to Login, Logout and minimal connection/session indication. It has no direct working-screen shortcuts or Connection Settings entry. The authorized entry flow opens HUD-01 automatically; profile provisioning/settings placement remains open. This supersedes any HUD-00 Connection Settings control in earlier illustrations or text, without removing the requirement for secure robot provisioning.
 
+
+
+## Current visual reference
+
+> **Implemented visual reference · 0.1.11-dev · 21 December 2026.** Owner-provided iPad screenshots. TEST fixtures are not real robot measurements or operational permission. OS values, where marked LIVE · OS, were observed at capture time. Screenshots do not qualify hardware, control, transport, persistence or safety. Earlier SVG drawings below are historical design references, not current screenshots.
+
+![Startup](../assets/HUD/Screenshots/IMG_2257.png)
+
+**Implementation boundary:** Preview login/logout and session recheck; real identity/profile, Boot ID/capability sync, role/lease, reconnect and offline PWA pending.
+
+Detailed approved design and outstanding contracts: [StartupConnection](../Build_Development/01_Operator_HUD/StartupConnection.md).
+
 ## 20C.1. Appearance
 
-![Waiting for robot](../assets/20C_HUD_assets/20C_01_Waiting.svg)
+[SVG · Waiting for robot](../assets/20C_HUD_assets/20C_01_Waiting.svg)
 
-![Connection established](../assets/20C_HUD_assets/20C_02_Connected.svg)
+[SVG · Connection established](../assets/20C_HUD_assets/20C_02_Connected.svg)
 
 The SVGs above are historical sketches. [D02.B.03](../Build_Development/01_Operator_HUD/StartupConnection.md) defines the approved layout and animation. Use a local photograph of the assembled robot with SVG highlights and independent subsystem icons. The final photo session is pending. No external resources, video or 3D engine.
 

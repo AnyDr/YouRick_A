@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" font-family="Inter, Roboto, DejaVu Sans, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">YORIK-A Lighting Control — full-screen design mockup</title>
+<desc id="desc">Illustrative MAN RUN stationary state. Eight inspection zones in two rows Z1 to Z4 and Z5 to Z8, cameras between; selection Z1, Z2, Z5, Z6. Four light controls: selected brightness and CCT, independent MID and FAR. FINISH and PAUSE are visible. This is a static reference, not a working interface.</desc>
+<defs><linearGradient id="cct"><stop offset="0" stop-color="#f8c784"/><stop offset=".5" stop-color="#fff5df"/><stop offset="1" stop-color="#a8d1ff"/></linearGradient><linearGradient id="body" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#455461"/><stop offset="1" stop-color="#253340"/></linearGradient><linearGradient id="beam" x1="0" x2="0" y1="1" y2="0"><stop stop-color="#f6e5ad" stop-opacity=".38"/><stop offset="1" stop-color="#f6e5ad" stop-opacity=".04"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="600" rx="0" fill="#101820" stroke="none" stroke-width="1" />
+<rect x="0" y="0" width="800" height="32" rx="0" fill="#172330" stroke="none" stroke-width="1" />
+<rect x="16" y="17" width="3" height="5" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<rect x="21" y="14" width="3" height="8" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<rect x="26" y="11" width="3" height="11" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<rect x="31" y="7" width="3" height="15" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<text x="42" y="21" font-size="13" fill="#4ADE80" font-weight="600" text-anchor="start">92%</text>
+<rect x="105" y="8" width="35" height="15" rx="3" fill="none" stroke="#4ADE80" stroke-width="1" />
+<rect x="140" y="12" width="3" height="7" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<rect x="108" y="11" width="24" height="9" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<text x="150" y="21" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="start">DJI</text>
+<text x="181" y="21" font-size="13" fill="#F5F7FA" font-weight="600" text-anchor="start">91%</text>
+<rect x="218" y="8" width="35" height="15" rx="3" fill="none" stroke="#4ADE80" stroke-width="1" />
+<rect x="253" y="12" width="3" height="7" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<rect x="221" y="11" width="24" height="9" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<text x="263" y="21" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="start">A</text>
+<text x="280" y="21" font-size="13" fill="#F5F7FA" font-weight="600" text-anchor="start">82%</text>
+<rect x="320" y="8" width="35" height="15" rx="3" fill="none" stroke="#4ADE80" stroke-width="1" />
+<rect x="355" y="12" width="3" height="7" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<rect x="323" y="11" width="24" height="9" rx="1" fill="#4ADE80" stroke="none" stroke-width="1" />
+<text x="365" y="21" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="start">B</text>
+<text x="382" y="21" font-size="13" fill="#F5F7FA" font-weight="600" text-anchor="start">76%</text>
+<path d="M440 8L448 22H432Z" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linejoin="round"/>
+<text x="456" y="21" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="start">SYS OK</text>
+<text x="544" y="21" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="start">CAM 5/5</text>
+<text x="643" y="21" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="start">MEM OK</text>
+<text x="784" y="21" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="end">21:00</text>
+<path d="M0 32L800 32" stroke="#475569" stroke-width="1" fill="none" stroke-linecap="round" />
+<rect x="12" y="40" width="52" height="56" rx="8" fill="#243344" stroke="#475569" stroke-width="1" />
+<text x="38.0" y="73.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle"></text>
+<path d="M42 54L28 68L42 82M28 68H51" fill="none" stroke="#F5F7FA" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="80" y="63" font-size="20" fill="#F5F7FA" font-weight="650" text-anchor="start">Lighting Control</text>
+<text x="80" y="82" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="start">YORIK-A · 001</text>
+<rect x="320" y="44" width="70" height="48" rx="7" fill="#203246" stroke="#60A5FA" stroke-width="1" />
+<text x="355" y="65" font-size="16" fill="#F5F7FA" font-weight="700" text-anchor="middle">MAN</text>
+<text x="355" y="82" font-size="12" fill="#4ADE80" font-weight="600" text-anchor="middle">RUN</text>
+<text x="400" y="62" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="start">Standstill</text>
+<text x="400" y="82" font-size="13" fill="#F5F7FA" font-weight="600" text-anchor="start">0.00 m/s</text>
+<rect x="486" y="40" width="94" height="56" rx="8" fill="#574927" stroke="#FACC15" stroke-width="1" />
+<text x="533.0" y="73.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">PAUSE</text>
+<rect x="602" y="40" width="108" height="56" rx="8" fill="#9B292E" stroke="#EF4444" stroke-width="1" />
+<text x="656.0" y="73.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">FINISH</text>
+<rect x="730" y="40" width="58" height="56" rx="8" fill="#243344" stroke="#475569" stroke-width="1" />
+<text x="759.0" y="73.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle"></text>
+<path d="M746 57L772 57" stroke="#F5F7FA" stroke-width="2" fill="none" stroke-linecap="round" />
+<path d="M746 68L772 68" stroke="#F5F7FA" stroke-width="2" fill="none" stroke-linecap="round" />
+<path d="M746 79L772 79" stroke="#F5F7FA" stroke-width="2" fill="none" stroke-linecap="round" />
+<rect x="16" y="108" width="356" height="476" rx="10" fill="#182431" stroke="#334155" stroke-width="1" />
+<rect x="388" y="108" width="396" height="476" rx="10" fill="#182431" stroke="#334155" stroke-width="1" />
+<text x="30" y="134" font-size="17" fill="#F5F7FA" font-weight="650" text-anchor="start">Inspection zones</text>
+<text x="358" y="134" font-size="12" fill="#CBD5E1" font-weight="500" text-anchor="end">4 / 8 selected</text>
+<rect x="61" y="205" width="266" height="267" rx="20" fill="url(#body)" stroke="#64748B" stroke-width="1.5" />
+<rect x="46" y="220" width="31" height="53" rx="7" fill="#0B121B" stroke="#475569" stroke-width="1" />
+<path d="M51 228L72 228" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M51 238L72 238" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M51 248L72 248" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M51 258L72 258" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<rect x="46" y="405" width="31" height="53" rx="7" fill="#0B121B" stroke="#475569" stroke-width="1" />
+<path d="M51 413L72 413" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M51 423L72 423" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M51 433L72 433" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M51 443L72 443" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<rect x="311" y="220" width="31" height="53" rx="7" fill="#0B121B" stroke="#475569" stroke-width="1" />
+<path d="M316 228L337 228" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M316 238L337 238" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M316 248L337 248" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M316 258L337 258" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<rect x="311" y="405" width="31" height="53" rx="7" fill="#0B121B" stroke="#475569" stroke-width="1" />
+<path d="M316 413L337 413" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M316 423L337 423" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M316 433L337 433" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<path d="M316 443L337 443" stroke="#64748B" stroke-width="1" fill="none" stroke-linecap="round" />
+<text x="194" y="152" font-size="12" fill="#CBD5E1" font-weight="600" text-anchor="middle">FRONT</text>
+<path d="M194 158L185 169H203Z" fill="#CBD5E1"/>
+<path d="M194 208L116 169Q194 142 272 169Z" fill="url(#beam)" stroke="#d4c598" stroke-opacity=".35" stroke-width="1"/>
+<path d="M194 208L178 160L210 160Z" fill="none" stroke="#94A3B8" stroke-opacity=".6" stroke-dasharray="4 3"/>
+<circle cx="194" cy="214" r="21" fill="#101820" stroke="#64748B" stroke-width="1.6"/>
+<rect x="180" y="198" width="28" height="21" rx="5" fill="#24394B" stroke="#94A3B8" stroke-width="1" />
+<circle cx="194" cy="204" r="6" fill="#101820" stroke="#60A5FA" stroke-width="1.4"/>
+<text x="144" y="194" font-size="11" fill="#F8E3B1" font-weight="600" text-anchor="end">MID</text>
+<text x="245" y="194" font-size="11" fill="#94A3B8" font-weight="600" text-anchor="start">FAR</text>
+<text x="194" y="247" font-size="11" fill="#CBD5E1" font-weight="500" text-anchor="middle">CAM05</text>
+<path d="M75 313L313 313" stroke="#64748B" stroke-width="1.5" fill="none" stroke-linecap="round" />
+<path d="M75 398L313 398" stroke="#64748B" stroke-width="1.5" fill="none" stroke-linecap="round" />
+<rect x="68" y="264" width="55" height="48" rx="6" fill="#253342" stroke="#60A5FA" stroke-width="1.6" />
+<rect x="75" y="270" width="41" height="12" rx="3" fill="#edcf9f" stroke="none" stroke-width="1" />
+<text x="74" y="299" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="start">Z1</text>
+<rect x="101" y="287" width="15" height="15" rx="3" fill="#60A5FA" stroke="none" stroke-width="1" />
+<path d="M104 294l3 3 6 -7" fill="none" stroke="#101820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="78" y="329" width="35" height="37" rx="6" fill="#1B2A38" stroke="#94A3B8" stroke-width="1" />
+<circle cx="95.5" cy="343" r="9" fill="#101820" stroke="#B3C5D7" stroke-width="1.2"/>
+<circle cx="95.5" cy="343" r="4" fill="#405A76" stroke="none" stroke-width="1"/>
+<text x="95.5" y="381" font-size="11" fill="#CBD5E1" font-weight="500" text-anchor="middle">CAM01</text>
+<rect x="68" y="401" width="55" height="48" rx="6" fill="#253342" stroke="#60A5FA" stroke-width="1.6" />
+<rect x="75" y="407" width="41" height="12" rx="3" fill="#edcf9f" stroke="none" stroke-width="1" />
+<text x="74" y="436" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="start">Z5</text>
+<rect x="101" y="424" width="15" height="15" rx="3" fill="#60A5FA" stroke="none" stroke-width="1" />
+<path d="M104 431l3 3 6 -7" fill="none" stroke="#101820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="133" y="264" width="55" height="48" rx="6" fill="#253342" stroke="#60A5FA" stroke-width="1.6" />
+<rect x="140" y="270" width="41" height="12" rx="3" fill="#edcf9f" stroke="none" stroke-width="1" />
+<text x="139" y="299" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="start">Z2</text>
+<rect x="166" y="287" width="15" height="15" rx="3" fill="#60A5FA" stroke="none" stroke-width="1" />
+<path d="M169 294l3 3 6 -7" fill="none" stroke="#101820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="143" y="329" width="35" height="37" rx="6" fill="#1B2A38" stroke="#94A3B8" stroke-width="1" />
+<circle cx="160.5" cy="343" r="9" fill="#101820" stroke="#B3C5D7" stroke-width="1.2"/>
+<circle cx="160.5" cy="343" r="4" fill="#405A76" stroke="none" stroke-width="1"/>
+<text x="160.5" y="381" font-size="11" fill="#CBD5E1" font-weight="500" text-anchor="middle">CAM02</text>
+<rect x="133" y="401" width="55" height="48" rx="6" fill="#253342" stroke="#60A5FA" stroke-width="1.6" />
+<rect x="140" y="407" width="41" height="12" rx="3" fill="#edcf9f" stroke="none" stroke-width="1" />
+<text x="139" y="436" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="start">Z6</text>
+<rect x="166" y="424" width="15" height="15" rx="3" fill="#60A5FA" stroke="none" stroke-width="1" />
+<path d="M169 431l3 3 6 -7" fill="none" stroke="#101820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="198" y="264" width="55" height="48" rx="6" fill="#253342" stroke="#526273" stroke-width="1" />
+<rect x="205" y="270" width="41" height="12" rx="3" fill="#f3e7d0" stroke="none" stroke-width="1" />
+<text x="204" y="299" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="start">Z3</text>
+<rect x="231" y="287" width="15" height="15" rx="3" fill="none" stroke="#94A3B8" stroke-width="1" />
+<rect x="208" y="329" width="35" height="37" rx="6" fill="#1B2A38" stroke="#94A3B8" stroke-width="1" />
+<circle cx="225.5" cy="343" r="9" fill="#101820" stroke="#B3C5D7" stroke-width="1.2"/>
+<circle cx="225.5" cy="343" r="4" fill="#405A76" stroke="none" stroke-width="1"/>
+<text x="225.5" y="381" font-size="11" fill="#CBD5E1" font-weight="500" text-anchor="middle">CAM03</text>
+<rect x="198" y="401" width="55" height="48" rx="6" fill="#253342" stroke="#526273" stroke-width="1" />
+<rect x="205" y="407" width="41" height="12" rx="3" fill="#98adc5" stroke="none" stroke-width="1" />
+<text x="204" y="436" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="start">Z7</text>
+<rect x="231" y="424" width="15" height="15" rx="3" fill="none" stroke="#94A3B8" stroke-width="1" />
+<rect x="263" y="264" width="55" height="48" rx="6" fill="#253342" stroke="#526273" stroke-width="1" />
+<rect x="270" y="270" width="41" height="12" rx="3" fill="#7896b3" stroke="none" stroke-width="1" />
+<text x="269" y="299" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="start">Z4</text>
+<rect x="296" y="287" width="15" height="15" rx="3" fill="none" stroke="#94A3B8" stroke-width="1" />
+<rect x="273" y="329" width="35" height="37" rx="6" fill="#1B2A38" stroke="#94A3B8" stroke-width="1" />
+<circle cx="290.5" cy="343" r="9" fill="#101820" stroke="#B3C5D7" stroke-width="1.2"/>
+<circle cx="290.5" cy="343" r="4" fill="#405A76" stroke="none" stroke-width="1"/>
+<text x="290.5" y="381" font-size="11" fill="#CBD5E1" font-weight="500" text-anchor="middle">CAM04</text>
+<rect x="263" y="401" width="55" height="48" rx="6" fill="#253342" stroke="#526273" stroke-width="1" />
+<rect x="270" y="407" width="41" height="12" rx="3" fill="#697782" stroke="none" stroke-width="1" />
+<text x="269" y="436" font-size="12" fill="#F5F7FA" font-weight="600" text-anchor="start">Z8</text>
+<rect x="296" y="424" width="15" height="15" rx="3" fill="none" stroke="#94A3B8" stroke-width="1" />
+<text x="194" y="466" font-size="11" fill="#CBD5E1" font-weight="600" text-anchor="middle">REAR</text>
+<rect x="30" y="506" width="152" height="52" rx="8" fill="#263647" stroke="#475569" stroke-width="1" />
+<text x="106.0" y="537.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">Select All</text>
+<rect x="194" y="506" width="164" height="52" rx="8" fill="#263647" stroke="#475569" stroke-width="1" />
+<text x="276.0" y="537.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">Clear Selection</text>
+<text x="406" y="135" font-size="17" fill="#F5F7FA" font-weight="650" text-anchor="start">Inspection Lighting</text>
+<text x="406" y="165" font-size="14" fill="#CBD5E1" font-weight="500" text-anchor="start">Brightness</text>
+<text x="764" y="165" font-size="18" fill="#F5F7FA" font-weight="650" text-anchor="end">60%</text>
+<rect x="418" y="185" width="334" height="10" rx="5" fill="#354456" stroke="none" stroke-width="1" />
+<rect x="418" y="185" width="200.4" height="10" rx="5" fill="#60A5FA" stroke="none" stroke-width="1" />
+<circle cx="618.4" cy="190" r="10" fill="#F5F7FA" stroke="#101820" stroke-width="2"/>
+<text x="418" y="218" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="start">0%</text>
+<text x="752" y="218" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="end">100%</text>
+<text x="406" y="245" font-size="14" fill="#CBD5E1" font-weight="500" text-anchor="start">Color temperature</text>
+<text x="764" y="245" font-size="18" fill="#F5F7FA" font-weight="650" text-anchor="end">4500 K</text>
+<rect x="418" y="266" width="334" height="10" rx="5" fill="url(#cct)" stroke="none" stroke-width="1" />
+<circle cx="576.2105263157895" cy="271" r="10" fill="#F5F7FA" stroke="#101820" stroke-width="2"/>
+<text x="418" y="299" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="start">2700 K</text>
+<text x="752" y="299" font-size="12" fill="#CBD5E1" font-weight="400" text-anchor="end">6500 K</text>
+<path d="M404 316L768 316" stroke="#475569" stroke-width="1" fill="none" stroke-linecap="round" />
+<text x="406" y="343" font-size="17" fill="#F5F7FA" font-weight="650" text-anchor="start">Search Lighting</text>
+<text x="406" y="380" font-size="16" fill="#F5F7FA" font-weight="700" text-anchor="start">MID</text>
+<text x="764" y="380" font-size="18" fill="#F5F7FA" font-weight="650" text-anchor="end">70%</text>
+<rect x="406" y="390" width="72" height="48" rx="8" fill="#205745" stroke="#4ADE80" stroke-width="1" />
+<text x="442.0" y="419.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">ON</text>
+<rect x="502" y="407" width="250" height="10" rx="5" fill="#354456" stroke="none" stroke-width="1" />
+<rect x="502" y="407" width="175.0" height="10" rx="5" fill="#60A5FA" stroke="none" stroke-width="1" />
+<circle cx="677.0" cy="412" r="10" fill="#F5F7FA" stroke="#101820" stroke-width="2"/>
+<path d="M404 451L768 451" stroke="#475569" stroke-width="1" fill="none" stroke-linecap="round" />
+<text x="406" y="484" font-size="16" fill="#F5F7FA" font-weight="700" text-anchor="start">FAR</text>
+<text x="764" y="484" font-size="18" fill="#CBD5E1" font-weight="650" text-anchor="end">40%</text>
+<rect x="406" y="494" width="72" height="48" rx="8" fill="#273443" stroke="#64748B" stroke-width="1" />
+<text x="442.0" y="523.0" font-size="14" fill="#F5F7FA" font-weight="600" text-anchor="middle">OFF</text>
+<rect x="502" y="511" width="250" height="10" rx="5" fill="#354456" stroke="none" stroke-width="1" />
+<rect x="502" y="511" width="100.0" height="10" rx="5" fill="#60A5FA" stroke="none" stroke-width="1" />
+<circle cx="602.0" cy="516" r="10" fill="#F5F7FA" stroke="#101820" stroke-width="2"/>
+<text x="502" y="556" font-size="12" fill="#94A3B8" font-weight="400" text-anchor="start">Stored brightness</text>
+</svg>

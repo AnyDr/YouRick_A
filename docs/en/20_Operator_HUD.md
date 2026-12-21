@@ -2,7 +2,7 @@
 
 [Русский](../ru/20_Operator_HUD.md) · English
 
-> YORIK-A · Rev. 1.1 · 08.12.2026 · Web HUD: graphics platform, Main HUD (HUD-02), Detailed Inspection (HUD-03) and Media Viewer (HUD-04). Vector mockups are layout specifications, not a working application or hardware test result.
+> YORIK-A · Rev. 1.2 · 21.12.2026 · Common architecture and screen index. Visual evidence: 0.1.11-dev.
 
 ## 20.A — Graphics platform
 
@@ -35,41 +35,31 @@ Reuse React components, responsive anchors, design tokens, registered data/comma
 
 | ID | Name | Purpose |
 |---|---|---|
-| HUD-01 | Inspection Setup | Object registration; displayed before Main HUD on initial connection |
-| HUD-02 | Main HUD | Primary FPV screen; motion, inspection start, course camera and lighting |
-| HUD-03 | Detailed Inspection | Main HUD working mode with extended PTZ, zoom, lighting and capture |
-| HUD-04 | Media Viewer | Photo/video, annotation, return to invoking view (§20.F) |
-| HUD-05 | System Status | Subsystem diagnostics, access from status tray and menu |
-| HUD-06 | Inspection Archive | Archive, completeness, search, repeat capture, export |
-| HUD-07 | Settings | Robot and terminal settings; subsystem tabs |
-| — | Developer Console | Restricted service and control functions (§20F); HUD-08 retired |
-| HUD-09 | Lighting Control | Dedicated inspection and search lighting screen, LIGHT and navigation menu |
+| HUD-00 | [Startup & Connection](20C_Startup_Connection.md) | Startup / connection |
+| HUD-01 | [Inspection Setup](20A_Inspection_Setup.md) | Object registration; displayed before Main HUD on initial connection |
+| HUD-02 | [Main HUD](20G_Main_HUD.md) | Primary FPV screen; motion, inspection start, course camera and lighting |
+| HUD-03 | [Detailed Inspection](20H_Detailed_Inspection.md) | Main HUD working mode with extended PTZ, zoom, lighting and capture |
+| HUD-04 | [Media Viewer](20I_Media_Viewer.md) | Photo/video, annotation, return to invoking view (§20.F) |
+| HUD-05 | [System Status](20B_System_Status.md) | Subsystem diagnostics, access from status tray and menu |
+| HUD-06 | [Inspection Archive](20D_Inspection_Archive.md) | Archive, completeness, search, repeat capture, export |
+| HUD-07 | [Settings](20E_Settings.md) | Robot and terminal settings; subsystem tabs |
+| HUD-08 | [Developer Console](20F_Developer_Console.md) | Restricted service and control functions |
+| HUD-09 | [Lighting Control](20J_Lighting_Control.md) | Dedicated inspection and search lighting screen, LIGHT and navigation menu |
 
-No runtime HUD editor; Developer Console is a restricted screen. The specification of working views HUD-02, HUD-03 and HUD-04 follows below; other views describe navigation boundaries and are detailed separately. Help can be a simple local instruction. Camera, traction and communication settings do not require separate full-screen applications. Lighting Control is a dedicated screen within the same SPA.
+No runtime HUD editor; Developer Console is a restricted screen. Each view is specified in its linked chapter. Help can be a simple local instruction. Camera, traction and communication settings do not require separate full-screen applications. Lighting Control is a dedicated screen within the same SPA.
 
 The first controlling Operator enters HUD-01. Acknowledged omissions per §20A allow MAN and AUTO subject to valid mission registration and operational checks. Test images are not mixed with the regular inspection archive. Brief reconnect does not create a new mission or reset already entered data. After reconnection, control resumes only after checking state and obtaining a valid lease.
 
+
+The HUD-08 identifier now denotes Developer Console; the former visual editor remains retired. [Historical SVG reference](../assets/HUD/Design_Reference/README.md).
+
 ## 20.C — HUD-02 Main HUD
+
+[Main HUD](20G_Main_HUD.md)
 
 ### C.1. Appearance
 
-![Main HUD — IDLE](../assets/20_HUD_assets/20_01_Main_IDLE.svg)
-
-**Fig. 20.1.** Main screen, program not started. All numeric readings in figures are illustrative. The background simulates a camera image and is replaced by the actual video stream.
-
-Landscape orientation. Mockup reference viewport is 800 × 600 logical units (4:3), not the tablet's physical resolution. Layout scales relative to the available viewport; video retains its own aspect ratio without geometric distortion. The visible image area and actual optical axis must be considered for crosshair placement; with crop/letterbox, do not use the center of the whole window as an unverified image center.
-
-| Area | Elements |
-|---|---|
-| Top status tray | Wi-Fi, DJI, A, B, TERM, SYS, Current Activity, CAM, MEM, Audio, Menu |
-| Upper left below tray | LIGHT, MAN/AUTO, IDLE/RUN/PAUSE, FINISH, START/PAUSE/RESUME |
-| Upper right | Brief object identification |
-| Center | Live video, thin axes and crosshair |
-| Left | Motion Joystick (Drive + Turn) |
-| Right | INSPECT, PTZ joystick and separate horizontal Slide at bottom right for Mecanum |
-| Bottom center | Translucent readouts for Distance, Max Speed and Actual Speed |
-
-Status tray in the mockup is 25 of 600 units high, approximately 4.2% of screen. Outside the tray, transparent/translucent borders and backgrounds, without a permanent wide sidebar or massive bottom strip. Large elements are motion controls and clearly readable distance; other buttons and labels are compact. A visually small icon may have a larger invisible touch area. Contrast over video is provided by a soft shadow/backing as needed. Mockup dimensions and specific shades are not rigid physical parameters.
+[Main HUD](20G_Main_HUD.md)
 
 ### C.2. Top Status Tray
 
@@ -98,141 +88,27 @@ On communication loss or stale values, do not leave a green icon and present las
 
 ### C.3. Inspection modes and program
 
-![Main HUD — RUN](../assets/20_HUD_assets/20_02_Main_RUN.svg)
-
-**Fig. 20.2.** Program running: FINISH and PAUSE (earlier sketch historical).
-
-![Main HUD — PAUSE](../assets/20_HUD_assets/20_03_Main_PAUSE.svg)
-
-**Fig. 20.3.** Program paused: PAUSE is replaced by RESUME.
-
-| Element | Function |
-|---|---|
-| MAN / AUTO | New Mission defaults to MAN. Continue Existing restores the saved mode. Reconnect reflects the confirmed mode without automatic motion. Selection never starts the program. |
-| IDLE / RUN / PAUSE | Read-only [two-line indicator](../Build_Development/01_Operator_HUD/MainHUD.md) beside MAN/AUTO. Show confirmed state above operation, pending transition or pause reason. Use UNKNOWN with a reason if state is unreliable. |
-| START (IDLE) | MAN: start inspection program with manual control and automatic photography at specified distance interval; AUTO: start full automatic cycle |
-| FINISH (OPEN Mission) | 3000 ms hold, stop program, verify completeness, confirm and durably close Mission |
-| PAUSE (RUN) | Request program pause; after confirmation — RESUME. Finish an existing series only under §21 Complete Current Station conditions. Protective STOP overrides completion |
-| RESUME (PAUSE) | Continue same program after permission checks, without creating new mission |
-
-Hold any Mission Control Bar command within its original target until the progress outline completes. FINISH hold is 3000 ms; PAUSE and protective stop timings are unchanged. Protective actions remain independent of this gesture.
-
-For a blocked action show the primary inhibit and count of further reasons on tap, without starting a hold. List all reasons in Events. SSM may lift a temporary limit. A paused program still requires explicit RESUME and renewed admission under §21.
-
-| Current state | Mode selector | Finish button | Program button |
-|---|---|---|---|
-| IDLE | Operator with lease and confirmed standstill | FINISH | START subject to admission |
-| RUN | Locked | FINISH | PAUSE |
-| PAUSE | After confirmed standstill | FINISH | RESUME |
-
-Lock AUTO if unsupported. Temporary unavailability permits selection but blocks START. Show the reason on tap. In AUTO keep manual traction controls visible but disabled where fitted, with PTZ subject to its limits.
-
-START refers to the inspection program, not robot power or initial permission for manual testing. In MAN, motion is commanded by the operator; photographs from the four fixed cameras are taken according to the inspection algorithm after stopping, with independent autofocus before each image. Interval, stop sequence, reverse and slip behavior, completion of current set and resumption are defined in Robot Logic. AUTO is not simulated if corresponding capabilities are not implemented/ready. Full inspection START requires registered object and readiness of necessary subsystems; manual testing with incomplete registration does not imply authorization for normal mission.
-
-Program STOP removed from UI; FINISH replaces it. PAUSE cancels motion and old setpoints; explicit RESUME with admission only. Internal protective STOP, E-STOP and watchdog unchanged. HUD-03 allows fresh restricted gestures after confirmed standstill.
-
-Transitions follow confirmed state of the program owner. Pending response, the button shows waiting or blocks repeated sending; PAUSE and protective stops are not blocked by pending ordinary commands. Error/timeout is displayed as indeterminate state with refresh via SDH, not fictitious RUN/IDLE. Failure, lease loss, stale video or protective restriction must not be masked by changing color to green. Automatic repetition of old START/RESUME command after reconnect is prohibited.
+[Main HUD](20G_Main_HUD.md)
 
 ### C.4. Video and navigation
 
-| Element | Function and changes |
-|---|---|
-| Live video | CAM05 course stream outside SDH/JSON. [Contain + Adaptive HUD](../Build_Development/01_Operator_HUD/MainHUD.md) preserves the full frame and uses spare bands for overlays. Video accepts no camera gestures. INSPECT opens HUD-03 without a separate HUD-02 full-screen mode. |
-| Crosshair | Thin translucent vertical/horizontal axes and central crosshair; visibility and appearance configurable |
-| Object ID | Wind Farm · Turbine Number above Blade Position / Chamber. [Object ID](../Build_Development/01_Operator_HUD/MainHUD.md) uses a grey border for noncritical omissions only, yellow for critical gaps and no status border when complete. Tap for full details, photo counts and permitted access to HUD-01. Show UNREGISTERED or TEST as applicable. |
-| INSPECT | Hold with animated progress to enter HUD-03. Preserve context without a snapshot per [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md). |
-
-Course and detailed functions use the same PTZ camera. A separate NAV CAM button on Main HUD is not needed. Return to course mode on exit from Detailed Inspection; HOME in Course PTZ restores initial orientation without switching physical device. On entering Detailed Inspection, permitted motion is restricted to low speed if allowed by current mode and protections; old control gesture is not carried to new screen. Transition must not silently change Control Lease ownership between operator and automation. Entering from active MAN or AUTO pauses the program with confirmed stopping of autonomous motion and transfer of permitted manual control according to 20.E. On exit, the program remains paused.
-
-Crosshair marks the calibrated camera axis. Display measured Pan/Tilt deviations beside HOME. Hide at confirmed HOME and show PTZ ? if feedback is missing or stale. HUD-02 has no motion direction indicator. Defer clearance guides to Navigation/LiDAR.
-
-Keep the camera count separate from the stream status border. Show numeric video latency on Main HUD only above the provisional 200 ms target. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for display bands and Camera popup diagnostics.
-
-Mark VIDEO FROZEN / VIDEO LOST explicitly. Show the invalid last frame dimmed in grayscale without the reticle. Offer Retry Video after failed automatic recovery. Cancel current manual chassis gestures once per confirmed video outage. CAM05 loss alone does not lock a fresh authorized manual return gesture under direct sight of robot and path. AUTO pauses. Control loss and independent protections remain governed by §21. Verify detection thresholds in tests.
+[Main HUD](20G_Main_HUD.md)
 
 ### C.5. Motion controls
 
-![Motion Slider — compact / precision](../assets/20_HUD_assets/20_07_Motion_Slider.svg)
-
-**Fig. 20.4.** Compact slider and expanded working range on touch. Only Slide retains a slider for HUD-02 motion.
-
-| Element | Geometry | Control |
-|---|---|---|
-| Turn | Left Motion Joystick, horizontal axis | Yaw |
-| Slide | Bottom-right horizontal slider. Touch the central grip to establish neutral. Ignore vertical displacement. | Chassis-relative lateral motion for Mecanum, independent of reverse and PTZ. Per-profile speed fraction per §21. |
-| Drive | Vertical axis of the same Motion Joystick | Forward and reverse |
-
-Each control is proportional, normalized range −100…+100%, neutral at center. An inactive element is compact. On direct touch, the slider expands, increasing effective finger travel and decreasing sensitivity per unit of travel. A nonlinear response near center is allowed after practical tuning; full travel retains the full requested range. Touch, animation, expansion and geometry changes must not cause command jumps or unintended motion: start at neutral, reference the gesture origin, do not interpret an accidental edge touch as full travel. Use browser pointer capture if necessary; verify support and touch behavior on target terminals.
-
-| Event | Response |
-|---|---|
-| Pointer down | Motion Joystick starts at zero. The rest anchor is fixed. The first valid contact sets both ring centre and neutral for the entire gesture. |
-| Axis dead zones | Drive and Turn independently command zero up to and including their own thresholds. Scale remaining travel continuously from zero. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for tuning and diagnostics. |
-| Drive + Turn | Normalize the pair to the unit disc after independent dead zones and before Expo. Automotive Steering reverses yaw for the same steering input in reverse. Pivot turns available at neutral Drive. If a Drive transition would invert yaw with held Turn, zero and inhibit Turn until its axis returns to the dead zone. Independent Max Turn Rate in Developer Settings. |
-| Adjustable Expo | Independent linear/cubic blend for Drive, Turn and Slide after applicable dead zones. Max Speed scales Drive after shaping. No HUD time smoothing. |
-| Pointer move | Update normalized setpoint within permitted range |
-| Hold | Periodically transmit current setpoint only while gesture and lease are valid |
-| Pointer up / cancel / lost capture | Immediately zero affected axes and send zero without waiting for periodic transmission; preserve independent permitted gestures |
-| Gesture or focus loss / navigation | Clear manual inputs. For controller background or lock apply §20B protective stop |
-| Link loss / lease expiration | Server and execution watchdogs terminate expired setpoint independently of browser zero delivery |
-
-Concurrent permitted gestures combine into a latest-value vector of longitudinal, lateral and angular velocities. Releasing one element zeros all axes owned by that gesture; it must not cancel other valid gestures without a protective reason. Actual coordinate transformation, overall velocity normalization, wheel limits, acceleration and angular velocity are handled on the motion side. With a non-Mecanum profile, Slide is hidden; backend/SCH and execution layer prohibit lateral motion regardless of element visibility. Motion controls do not take over manual control during AUTO without explicit permission and control transfer according to Robot Logic.
-
-Control feedback uses the [approved visual states](../Build_Development/01_Operator_HUD/MainHUD.md#8--control-feedback--approved). The grip tracks finger displacement, not measured motion. A brief cyan perimeter glow after confirmed renewed admission signals fresh input availability, not motion. No sound or vibration.
-
-Each control keeps its first pointer. Crossing another target or releasing the first pointer never transfers ownership. Allow Motion Joystick, Slide and PTZ together. Unobstructed nonmodal information overlays preserve active gestures. Full-screen Lighting Control cancels manual gestures. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for Multi-Touch requirements.
-
-Expanded elements must not obscure PAUSE/FINISH of an active program or cause accidental control of an adjacent axis. Opening a modal settings window terminates active motion gestures; PTZ Correction is a nonmodal working overlay designed for concurrent permitted course and camera control. Browser events do not replace watchdogs on Pi and execution layer. Motion commands do not accumulate in FIFO; they have seq/TTL and current session/lease according to chapter 19.
+[Main HUD](20G_Main_HUD.md)
 
 ### C.6. Distance and speed
 
-![Max Speed picker](../assets/20_HUD_assets/20_05_Max_Speed.svg)
-
-**Fig. 20.5.** Translucent speed limit selection window; figures are illustrative.
-
-| Element | Function |
-|---|---|
-| Distance | One widget in metres. Large Blade Station shows estimated distance from the root. Small Start Offset shows the initial reference. Travelled Distance is optional if space permits. |
-| Start Offset | Tap Distance to expand the editor like Max Speed. At confirmed standstill before START set the initial reference, including 0 m. Apply confirms. Tap outside or Cancel to collapse without changing it. |
-| Max Speed | Current applied user limit in m/s; press opens translucent picker |
-| Actual Speed | Actual instantaneous speed in m/s from current telemetry/motion estimate. If no valid measurement, unavailable; do not substitute target value |
-| Speed picker | Numeric scrolling wheel, step 0.25 m/s; APPLY submits request, ×/Cancel closes without change |
-
-Normalized Drive command `u ∈ [−1, +1]`. Nominal longitudinal setpoint: `v_x_target = u × V_max`. For example, at 100% and Max Speed 0.50 m/s the target speed is +0.50 m/s; at −100%, −0.50 m/s; at 50%, +0.25 m/s. This does not guarantee actual speed: load, slip, traction limits, resultant vector, navigation and SSM can reduce the achievable value. Actual Speed displays actual estimate, not slider position. Motion direction and speed magnitude are distinct; selected source of actual estimate and accuracy are refined during integration.
-
-Numeric range of interface mockup: 0.25…15.00 m/s in 0.25 m/s steps (60 positions). **15.00 m/s is solely the preliminary mockup upper limit, not a permitted chassis speed**; it corresponds to 54 km/h. The actual picker receives the safe range from the active profile/SCH. Do not permit an unproven limit before measurements; UI cannot increase a hardware or protective limit. If the validated permitted range requires a step smaller than 0.25 m/s, this is a separate decision during hardware platform tuning. Detailed Inspection, angular motion and PTZ speed limits are refined separately. Before APPLY the limit remains unchanged; after APPLY display applied value from feedback, not merely local selection. Changing the limit does not resume previously terminated motion.
-
-Blade Station = Start Offset + signed longitudinal displacement from the start. Travel towards the tip increases the value, return towards the root decreases it. Accumulated path is separate. Lock the reference at START and preserve it on continuation. Do not shift local odometry, capture spacing or historical coordinates. Mark invalid localization explicitly. Verify Mission ID, Capture Point ID and actual reference for recapture.
+[Main HUD](20G_Main_HUD.md)
 
 ### C.7. Course PTZ Correction
 
-![Course PTZ joystick](../assets/20_HUD_assets/20_04_Course_PTZ.svg)
-
-**Fig. 20.6.** Historical PTZ sketch. The current [HUD-02 touch layout](../Build_Development/01_Operator_HUD/HUD02_Touch.svg) supersedes the close button.
-
-| Element | Function and states |
-|---|---|
-| PTZ Ball | Translucent white ball with thin X/Y arrows. Touch adds a thin translucent ring without fill, as on Motion Joystick. |
-| Joystick X | Proportional horizontal Pan correction speed |
-| Joystick Y | Proportional vertical Tilt correction speed |
-| Neutral | Release terminates rotation on both axes; graphical lever returns to center, camera retains achieved angles |
-| HOME | Explicit return to configured course position; does not switch camera or change robot position |
-
-Motion and PTZ each zero both command axes immediately on release. Only the ring hides after a short delay. A new touch cancels that pending visual change and starts at neutral.
-
-The joystick permits simultaneous correction of both axes during motion within permitted course range. This is a PTZ rate setpoint, not an absolute position based on finger coordinates. Start at neutral on touch; terminate rotation on release, cancellation or lost capture. Angles, Pan/Tilt speed limits, HOME tolerances, Soft Limits and mechanical limits are determined after assembly and calibration. PTZ orientation does not by itself restrict chassis speed; retain Max Speed, the separate reduced Detailed Inspection speed and independent protections. If telemetry is unavailable, do not invent actual angle. Holding a command at a mechanical limit must not continue movement beyond it. HOME return is executed by Device Service through SCH; result is displayed from feedback. The command must not cause unexpected camera rotation on reconnect. [B.05.05 Course PTZ Control](../Build_Development/01_Operator_HUD/MainHUD.md#05--course-ptz-control--approved-77) defines independent input profiles, zoom-dependent Precision Mode, directional limit feedback, hold-to-HOME with separate return rate and interruption by a fresh PTZ touch, and actual position indication and fault handling.
+[Main HUD](20G_Main_HUD.md)
 
 ### C.8. Lighting Control (HUD-09)
 
-![Lighting Control full-screen reference](../Build_Development/01_Operator_HUD/HUD-09_Lighting_Control.svg)
-
-**Fig. 20.7.** Approved reference layout, illustrative MAN RUN at standstill. The [earlier popup sketch](../assets/20_HUD_assets/20_06_Light_Control.svg) is historical, including its zone numbering. See [B.05.06](../Build_Development/01_Operator_HUD/MainHUD.md#06--lighting-control-hud-09--approved-77) for detailed design.
-
-Dedicated auxiliary screen, accessible by LIGHT from HUD-02 and common menu; LIGHT in HUD-03 uses the same screen. Back returns to caller. Cancel manual chassis/PTZ inputs and neutralize MAN; no implicit Program STOP. Authorized AUTO continues only with valid supervision and operating conditions. Keep applicable Mission Control Bar, PAUSE/FINISH and critical state visible. Require new manual gestures after return. No separate application or new hardware interface.
-
-Left: functional top-view schematic, front Z1–Z4, rear Z5–Z8, CAM01–04 between; pairs follow §08. Right: shared absolute Brightness 0–100% and CCT, and separate MID/FAR ON/OFF and brightness. Checkmarks select zones, not power. Select All/Clear Selection, select all initially then preserve selection in session/robot. Mixed values show MIXED separately; no selection disables shared sliders. Changes affect only selected zones and only the adjusted parameter; no hidden ON when changing CCT on an off zone. Lock selection during gestures; rate-limit intermediate commands, valid release sends final value, no APPLY. Hardware Profile supplies calibrated limits (initial 5% and 2700–6500 K / 100 K). HUD shows applied not measured light. Confirmed MAN permits manual inspection brightness/CCT; confirmed AUTO hands pair brightness to Adaptive Lighting Manager, retains CCT, and locks manual inspection adjustment. No separate lighting-mode switch. On return to MAN retain applied values. MID/FAR manually available in both modes, except capture lock/protection; share state with HUD-03 and retain both values and ON/OFF across screens.
-
-Freeze light affecting capture before final AF and through all exposures; no deferred manual commands. Commands through SCH/Peripheral Service; distinguish requested/applied/measured and validity via SDH. Indicate affected zone/group and reason using existing Design System/YAS/System Status. Partial failure may leave qualified groups operational; UART loss state unknown. Recovery reads fresh state; no old commands replay. AUTO adaptation continues only with valid fresh measurements and program admission. Verification in existing G2/G3 and §08 bench groups.
+[Lighting Control](20J_Lighting_Control.md)
 
 ### C.9. Popups and interaction
 
@@ -278,42 +154,20 @@ Related documents: [19 — Software Architecture](19_Software_Architecture.md), 
 
 ## 20.E — HUD-03 Detailed Inspection
 
-[Approved detailed design (7/7)](../Build_Development/01_Operator_HUD/DetailedInspection.md) takes precedence over earlier sketches.
-
-![Detailed Inspection](../Build_Development/01_Operator_HUD/HUD-03_Detailed_Inspection.svg)
-
-**Fig. 20.8.** Static reference, illustrative blade surface and readings. Specialized Main HUD view: no Status Tray, Mission Control Bar, speed/distance readings, HOME, PTZ LIGHT or routine popups. Background diagnostics/protection and critical warnings remain active. Motion Joystick, compatible Slide, PTZ Joystick, SLOW DRIVE, LIGHT (shared HUD-09), Optical Zoom, AF, CAPTURE, crosshair and × only. Legacy figures 20.8/20.9 are historical; no separate lighting popup.
+[Detailed Inspection](20H_Detailed_Inspection.md)
 
 ### E.1. Entry, exit and controls
 
-INSPECT (initial 400 ms hold) cancels gestures, confirms stop/pause and manual admission; IDLE or PAUSE persists. One Pi-owned Inspection Context retains requested/actual stop position, plan/progress, mode, speed, inspection lighting and camera settings; no snapshot. Drive ceiling 50% of ordinary operator Max Speed, Slide profile fraction of reduced limit (initial 50%), Turn 50% of ordinary Max Turn Rate (tunable); independent limits apply. Reuse gestures and Automotive Steering, no angle/zoom-dependent chassis cap. PTZ Rate Control, Precision Mode, Soft Limits; vertical absolute Optical Zoom, initial 1–10× subject to camera support, no digital zoom. Supported continuous AF, final AF on capture; distinguish confirmed/unknown feedback.
-
-× ordinary tap cancels gestures, requests course HOME and optical 1×, restores applicable previous camera/inspection light settings, retains latest MID/FAR; ordinary speed only after confirmed transition. Remains available on PTZ failure, report cause and retain restrictions; no false HOME. Program PAUSE/IDLE, no auto-resume. MAN reports missed stations, AUTO explicit RESUME targets next required station per §21.
+[Detailed Inspection](20H_Detailed_Inspection.md)
 
 ### E.2. Capture and recovery
 
-CAPTURE hold (initial 400 ms) once; confirm standstill of chassis/PTZ, freeze affected lighting/zoom, final AF/exposure, native full-resolution original or maximum supported video frame (identify source), save to NVMe with available capture-time telemetry and metadata. No HUD screenshot/recompression. HUD-04 opens only on durable confirmation; no duplicate or auto-overwrite. Return to HUD-03 with achieved camera/light state and fresh gesture. Unregistered material separately TEST. Failure local indication and critical alerts; video loss policy C.4 unchanged. On recovery reconcile Mission, state and Capture ID before new input. G1–G3 and physical tests pending.
+[Detailed Inspection](20H_Detailed_Inspection.md)
 
 ## 20.F — HUD-04 Media Viewer
 
-[Approved design (5/5)](../Build_Development/01_Operator_HUD/MediaViewer.md). Same HUD-04, now for photo/video.
-
-![Media Viewer](../Build_Development/01_Operator_HUD/HUD-04_Media_Viewer.svg)
-
-![Annotation](../Build_Development/01_Operator_HUD/HUD-04_Annotation.svg)
-
-**Fig. 20.10–11.** Static illustrative photo from HUD-03, clean and annotation views; original historical SVG retained.
-
-One viewer for HUD-01, HUD-03, HUD-06 Inspections and Files. Fit original aspect, pinch/pan, double tap Fit/1:1, no swipe paging. × accessible, context Previous/Next and HUD-01 Retake only. Video playback with Play/Pause, seek/time and optional mute, same visual gestures. No control gestures; Archive RUN retains tray and program controls with existing supervision. Critical alerts always available. Return to caller/selection/filters/scroll without auto-resume, no commands replayed.
-
-Annotation panel Marker, Rectangle, Note, optional comment. Video creation pauses and stores video-relative timestamp, selecting mark seeks. Store stable ID, media/frame ID, normalized original coordinates, type, comment, author, creation/modification time separately in existing archive metadata; authorized Operator editing, no original changes, no extra DB. Individual confirmed save; preserve failed draft, save/discard unfinished changes on paging/close. Export current metadata revision; retained after verified local media removal. HUD-01 Retake preserves superseded original and marks; no mark transfer. Failed load displays reason and ×; stream selected media from Pi, no persistent duplicate on tablet. Support/format and verification per D02.C/D and G1–G3. Files detail in §20D.
+[Media Viewer](20I_Media_Viewer.md)
 
 ### F.1. Practical HUD-03 / HUD-04 implementation parameters
 
-Reuse VideoSurface, MotionJoystick, SlideSlider, PTZJoystick and shared LightingControl; add ZoomSlider, CaptureButton and simple full-screen MediaViewer. Coordinate UVC AF, optical zoom, actual maximum resolution, delay to full-resolution frame acquisition and storage confirmation availability. Determine safe detailed speed limit, relationship between PTZ speed and zoom, angular limits, control method for two MID/FAR channels. Perform checks in existing camera, lighting, traction and HUD integration stages: MID/FAR independence in shared HUD-09, MAN/AUTO pause, stop before frame, AF, original and metadata storage, absence of control touches in Media Viewer, return to live video without spontaneous motion. Do not create separate simulation environment.
-
-[Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.md) is the final D02.B policy.
-
-Earlier SVGs 20_01–20_10 are historical sketches; current states: [RUN](../Build_Development/01_Operator_HUD/HUD-02_Main.svg) · [IDLE](../Build_Development/01_Operator_HUD/HUD-02_IDLE.svg) · [PAUSE](../Build_Development/01_Operator_HUD/HUD-02_PAUSE.svg) · [FINISH](../Build_Development/01_Operator_HUD/HUD-02_Finish.svg).
-
-[Current Web technical specification and development handover](../../web/Developing.md).
+[Media Viewer](20I_Media_Viewer.md)

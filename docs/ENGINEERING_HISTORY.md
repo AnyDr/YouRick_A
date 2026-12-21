@@ -177,3 +177,9 @@ Completion date — 2026-12-21
 
 
 21 December 2026 · Owner accepted HUD-07 visually and requested Developer Console plus System Status Back. Implemented reduced four-tab Console as explicit read-only TEST layout behind locked authorization screen; no PIN collection or elevation, actual authority unknown, privileged actions disabled. Reused Computing service monitor, retained TEST PAUSE and existing access/mission guards. Restored System Status Back with immediate-caller return and detachment of prior incoming link when revisiting an ancestor; six isolated source-helper path checks passed. Target UI/build and operational qualification pending. All planned visual screens now present; Viewer refinements and runtime integration remain open. [Handover](../web/Developing.md).
+
+
+
+## 2026-12-21 — Operator HUD documentation refresh
+
+Owner supplied 41 iPad screenshots of 0.1.11-dev visual preview. Chapter 20 reorganized by HUD-00–09, previous SVG artwork retained, current TEST/OS distinctions and remaining work documented. Approved follow-ups: offline Turbine Catalogue, lightweight metadata/catalogue synchronization separate from original media transfer, direct thumbnail Viewer entry with existing guards. No runtime source, hardware or safety changes; no new tests or operational acceptance.

@@ -4,13 +4,29 @@
 
 > YORIK-A · Object registration. SVGs are historical illustrations. See [HUD-01](../Build_Development/01_Operator_HUD/InspectionSetup.md) for current decisions.
 
+
+
+## Current visual reference
+
+> **Implemented visual reference · 0.1.11-dev · 21 December 2026.** Owner-provided iPad screenshots. TEST fixtures are not real robot measurements or operational permission. OS values, where marked LIVE · OS, were observed at capture time. Screenshots do not qualify hardware, control, transport, persistence or safety. Earlier SVG drawings below are historical design references, not current screenshots.
+
+![Setup](../assets/HUD/Screenshots/IMG_2258.png)
+
+![Incomplete data](../assets/HUD/Screenshots/IMG_2259.png)
+
+![Critical omissions](../assets/HUD/Screenshots/IMG_2260.png)
+
+**Implementation boundary:** Local form/matrix and omission confirmation; catalogue, durable identity/Mission IDs, applicability/N/A, RTC, original identification photos, draft reconciliation, stationary PAUSE access and FINISH review pending.
+
+Detailed approved design and outstanding contracts: [InspectionSetup](../Build_Development/01_Operator_HUD/InspectionSetup.md).
+
 ## 20A.1. Purpose
 
 Inspection Setup opens when an authorized operator first connects to the robot. The screen supports entering and confirming the identification of the turbine, blade and chamber, selecting a new or incomplete inspection, displaying turbine inspection progress and adding identification photographs from the operator terminal.
 
 The application uses the common React/TypeScript, HTML/CSS/SVG graphics platform and Web Backend of [20 — Operator HUD](20_Operator_HUD.md). Actual states come from SDH and the inspection catalog on Pi 5. Registration and context changes are performed through the authorized backend in accordance with SCH and Robot Logic. This screen does not directly control equipment. Internet access is not required.
 
-![Current HUD-01](../Build_Development/01_Operator_HUD/HUD-01_Inspection_Setup.svg)
+[SVG · Current HUD-01](../Build_Development/01_Operator_HUD/HUD-01_Inspection_Setup.svg)
 
 The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen, this uses an opaque dark background and a full form: object parameters on the left, progress, identification photographs and operator information on the right, with clear and confirm controls below. Smaller screens may scroll the form without losing access to confirmation. Hide the form action bar while the on-screen keyboard is open and restore it on dismissal.
 
@@ -58,7 +74,7 @@ The Complete / Total counter reflects actual applicable chambers. The sources ar
 
 For existing images use the shared viewer with Previous, Next, Close, Retake and Add Photo for incomplete sets. For a new image offer capture with the terminal's built-in camera or select an existing photograph from terminal storage. The browser's native capture/file picker mechanism is preferred, without a separate native application. If an integrated live preview is required, `navigator.mediaDevices.getUserMedia()` may be used with HTTPS, a trusted certificate and camera permission. Availability and quality of the resulting file are verified on Safari on iPad mini 5 and the future Android terminal. If permission is denied, show the reason and retain existing file selection. GPS, OCR and microphone access are not required. No mandatory cloud integration.
 
-![Adding an identification photograph](../assets/20A_HUD_assets/20A_04_Identification_Photos.svg)
+[SVG · Adding an identification photograph](../assets/20A_HUD_assets/20A_04_Identification_Photos.svg)
 
 ### Storage and unified export
 
@@ -73,7 +89,7 @@ One Turbine ID photo per turbine per campaign. Capture a fresh Blade S/N ×1 and
 
 ## 20A.5. Form confirmation
 
-![Incomplete data warning](../assets/20A_HUD_assets/20A_02_Incomplete_Data.svg)
+[SVG · Incomplete data warning](../assets/20A_HUD_assets/20A_02_Incomplete_Data.svg)
 
 | Form state | Confirm & Continue action |
 |---|---|
@@ -88,7 +104,7 @@ Clear Fields clears only the current form after confirmation. It does not delete
 
 ## 20A.6. Continuing a previously started inspection
 
-![Selecting an existing inspection](../assets/20A_HUD_assets/20A_03_Existing_Inspection.svg)
+[SVG · Selecting an existing inspection](../assets/20A_HUD_assets/20A_03_Existing_Inspection.svg)
 
 If an incomplete inspection matches the selected object and chamber, show its date, state, progress and last recorded distance. If several records match, allow selection of the appropriate record rather than choosing arbitrarily.
 
@@ -141,3 +157,7 @@ Related documents: [20 — Operator HUD](20_Operator_HUD.md), [19 — Software A
 [Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.md) is the final D02.B policy.
 
 On turbine or blade selection, check catalogue history across campaigns, including records after verified local original removal. For a match, warn with the latest known date and matching identity and allow explicit continuation or cancellation. Do not block a new inspection or automatically activate an older Mission.
+
+## Approved follow-up — offline Turbine Catalogue
+
+Central server is authoritative for the catalogue; robot retains a versioned offline copy (revision, last successful sync, stable IDs). Park → turbine → blade model/designations → applicable chambers. The operator selects the actual object, blade and chamber; turbine properties and applicability come from the catalogue. Inspector enters blade serial and required identification photos; existing operator/date sources remain. Freeze the selected catalogue identity/revision per Mission. Missing/unavailable catalogue entries and conflicts require an explicit policy before implementation; do not silently invent identities. Catalogue sync shares the lightweight metadata operation, not the original media transfer. Implementation pending.

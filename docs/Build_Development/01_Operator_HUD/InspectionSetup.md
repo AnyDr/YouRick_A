@@ -47,3 +47,9 @@ One Distance widget per §20.C.6. Large Blade Station, small Start Offset. Show 
 [Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.
 
 On turbine or blade selection, check catalogue history across campaigns, including records after verified local original removal. For a match, warn with the latest known date and matching identity and allow explicit continuation or cancellation. Do not block a new inspection or automatically activate an older Mission.
+
+
+
+## Current approved follow-up
+
+[Inspection Setup](../../en/20A_Inspection_Setup.md#approved-follow-up--offline-turbine-catalogue). See the new requirement; previous contracts remain valid unless explicitly superseded. No implementation.

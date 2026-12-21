@@ -6,6 +6,30 @@
 
 ![Settings](../assets/20E_HUD_assets/20E_01_Settings.svg)
 
+
+
+## Актуальный визуальный референс
+
+> **Визуальная реализация · 0.1.11-dev · 21.12.2026.** Скриншоты iPad предоставлены владельцем. TEST fixtures не являются измерениями робота или разрешением управления. Значения LIVE · OS относятся к моменту снимка. Скриншоты не подтверждают работоспособность оборудования, управления, транспорта, хранения или safety. Прежние SVG ниже — исторические проектные референсы, не актуальные скриншоты.
+
+![Operation](../assets/HUD/Screenshots/IMG_2283.png)
+
+![Vision](../assets/HUD/Screenshots/IMG_2284.png)
+
+![Motion](../assets/HUD/Screenshots/IMG_2285.png)
+
+![Light / Audio](../assets/HUD/Screenshots/IMG_2286(1).png)
+
+![Light / Audio — sliders](../assets/HUD/Screenshots/IMG_2287.png)
+
+![Network](../assets/HUD/Screenshots/IMG_2288.png)
+
+![System](../assets/HUD/Screenshots/IMG_2289.png)
+
+**Граница реализации:** Session-local draft/revision, Apply TEST только в IDLE, общий preview громкости. Реальные registry, applied configuration, role/lease, camera/motion/light/network/audio/appearance не интегрированы.
+
+Детальные согласованные требования и открытые контракты: [Settings](../Build_Development/01_Operator_HUD/Settings.ru.md).
+
 ## 20E.1. Вкладки и параметры
 
 Общая оболочка 20B. Settings меняет только зарегистрированные разрешённые параметры, System Status отображает фактическое состояние. Не дублировать быстрые runtime-controls Main HUD/Detail или Wheel Profile. Использовать стандартные поля, переключатели, выбор из списка и числовые поля с единицами/диапазоном. Источник допустимых значений — Configuration Registry и действующие Hardware/Calibration/Safety profiles, а не hardcode макета.
@@ -45,14 +69,14 @@ Observer не имеет доступа к Settings. Developer Authorization ч�
 
 [Settings & Developer Authorization](../Build_Development/01_Operator_HUD/Settings.ru.md) определяет права по параметрам, общие Apply/Discard, Factory Default/Active/Last Known Good и ограниченную историю. Черновики сохраняются между вкладками; заданное не равно применённому. Восстановление группы/допустимого набора без удаления архива/аккаунтов/истории. Runtime-команды не записывают default. PIN, роль, владение Lease и Logout/Shutdown по §20B/20C. Начальные настройки и аппаратные диапазоны ожидают испытаний.
 
-![Vision](../assets/20E_HUD_assets/20E_02_Vision.svg)
+[SVG · Vision](../assets/20E_HUD_assets/20E_02_Vision.svg)
 
-![Motion](../assets/20E_HUD_assets/20E_03_Motion.svg)
+[SVG · Motion](../assets/20E_HUD_assets/20E_03_Motion.svg)
 
-![Light Audio](../assets/20E_HUD_assets/20E_04_Light_Audio.svg)
+[SVG · Light Audio](../assets/20E_HUD_assets/20E_04_Light_Audio.svg)
 
-![Network](../assets/20E_HUD_assets/20E_05_Network.svg)
+[SVG · Network](../assets/20E_HUD_assets/20E_05_Network.svg)
 
-![System](../assets/20E_HUD_assets/20E_06_System.svg)
+[SVG · System](../assets/20E_HUD_assets/20E_06_System.svg)
 
-![Developer Authorization](../assets/20E_HUD_assets/20E_07_Developer_Authorization.svg)
+[SVG · Developer Authorization](../assets/20E_HUD_assets/20E_07_Developer_Authorization.svg)

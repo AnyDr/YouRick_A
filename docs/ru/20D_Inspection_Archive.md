@@ -4,9 +4,29 @@
 
 > YORIK-A · Rev. 1.0 · Локальный каталог, комплектность и экспорт. Функциональная спецификация на основе главы 19.J и HUD-01–04; значения на макетах условные.
 
+
+
+## Актуальный визуальный референс
+
+> **Визуальная реализация · 0.1.11-dev · 21.12.2026.** Скриншоты iPad предоставлены владельцем. TEST fixtures не являются измерениями робота или разрешением управления. Значения LIVE · OS относятся к моменту снимка. Скриншоты не подтверждают работоспособность оборудования, управления, транспорта, хранения или safety. Прежние SVG ниже — исторические проектные референсы, не актуальные скриншоты.
+
+![Inspections](../assets/HUD/Screenshots/IMG_2278.png)
+
+![Completeness](../assets/HUD/Screenshots/IMG_2279.png)
+
+![Completeness — matrix](../assets/HUD/Screenshots/IMG_2280.png)
+
+![Files](../assets/HUD/Screenshots/IMG_2281.png)
+
+![Export](../assets/HUD/Screenshots/IMG_2282.png)
+
+**Граница реализации:** Только локальные TEST fixtures, Grid/List, фильтры и выбор слотов; 20/23 accepted, 3/6 complete points. Export/cleanup выключены, оригиналы, Catalogue/server и receipts не интегрированы; реального видео нет.
+
+Детальные согласованные требования и открытые контракты: [InspectionArchive](../Build_Development/01_Operator_HUD/InspectionArchive.ru.md).
+
 ## 20D.1. Inspections
 
-![Inspection Archive](../assets/20D_HUD_assets/20D_01_Archive.svg)
+[SVG · Inspection Archive](../assets/20D_HUD_assets/20D_01_Archive.svg)
 
 Только Operator и Developer, без доступа Observer к архиву. Первый вход Inspections; в сессии восстанавливаются вкладка, папка, фильтры и прокрутка. Единая страница с вкладками Inspections, Completeness, Files, Export, общим Status Tray и Back/Home/Menu согласно 20B. Backend использует существующий SQLite `catalog/mission_index.sqlite3`, manifest и Storage Service; отдельной БД для HUD не требуется. Иерархия park/site → turbine → campaign (start date + Campaign ID) → blade (Blade Record ID, serial/position) → chamber → mission/pass. Каталог сохраняется на протяжении службы робота и после удаления тяжёлых файлов. Тестовые снимки отдельной категорией. Поиск по парку/турбине/серийному номеру/положению/отсеку/дате/камере/дистанции с допуском/угловой привязке; история прошлых инспекций. Сортировка по дате и состоянию, фильтр local/verified/missing. Данные результатов загружаются постранично; миниатюры по необходимости, оригинал только по запросу.
 
@@ -25,13 +45,13 @@
 
 ## 20D.2. Completeness
 
-![Completeness](../assets/20D_HUD_assets/20D_02_Completeness.svg)
+[SVG · Completeness](../assets/20D_HUD_assets/20D_02_Completeness.svg)
 
 Комплектность считается по ожидаемым слотам Capture Point × Camera, не количеству файлов. Цвет/текст: accepted зелёный, missing жёлтый, failed/rejected красный, pending transfer голубой, not required (N/A) и unknown серый с различимым текстом; accepted только после подтверждённого сохранения и критериев качества. CAM05 включается только в реально запланированные слоты, а дополнительные PTZ-фото не превращают незапланированный слот в обязательный. Incomplete Only скрывает завершённые строки. Процент accepted/expected, плановые/полные точки, отсутствующие файлы и ожидание передачи; Documentation Completeness отдельно. Accepted открывает HUD-04; при выборе ячейки раскрываются плановые и фактические координаты, ожидаемая камера, причина и история попыток. Если оригинал находится в spool удалённой камеры, сначала восстановить передачу. Completeness не выдаёт команд движения; ручное продолжение исходного Mission ID/Capture Point ID определяется отдельно в Mission Lifecycle. Проверить реальную позицию/ориентацию, исходную систему координат и неопределённость одометрии. Повторная съёмка получает новый Frame ID/Operation ID, старый оригинал и история не перезаписываются. Manifest revision обновляется после durable commit; экспорт прежней ревизии не подтверждает новый кадр. Прогресс турбины в 20A использует те же данные. Критерии качества, допуски сопоставления и завершение миссии — Robot Logic.
 
 ## 20D.3. Export
 
-![Export](../assets/20D_HUD_assets/20D_03_Export.svg)
+[SVG · Export](../assets/20D_HUD_assets/20D_03_Export.svg)
 
 | Элемент | Функция / состояние |
 |---|---|
@@ -49,13 +69,13 @@
 
 ## 20D.4. Files
 
-![Files](../assets/20D_HUD_assets/20D_04_Files.svg)
+[SVG · Files](../assets/20D_HUD_assets/20D_04_Files.svg)
 
 Read-only проводник медиа в разрешённой области материалов Pi NVMe, не корень Linux. Папки, список фото/видео, имя/дата/размер, сортировка/поиск, выбранное поддерживаемое медиа открывается в [HUD-04 Media Viewer](../Build_Development/01_Operator_HUD/MediaViewer.ru.md) с контекстом папки. Без записи/удаления файлов и неограниченного доступа по пути; действуют прежние права, проверка Storage Service и разрешённое удаление через Export. Пометки изменяют только существующие метаданные, не файл. Стабильный ID файла, пометки сохраняются после удаления, экспорт актуальной ревизии метаданных. Inspections — каталог/метаданные, Files — фактически имеющиеся файлы. Без обязательной непрерывной записи видео. Grid по умолчанию/List; новые первыми; дерево папок, путь, камера если известна, отметка аннотации. Без rename, move, внутреннего copy и delete. Previous/Next по сортировке/фильтру папки; закрытие восстанавливает выбор и прокрутку. Без обязательного кэша оригиналов на планшете.
 
 ## 20D.5. Storage Management
 
-![Storage Management](../assets/20D_HUD_assets/20D_05_Storage_Management.svg)
+[SVG · Storage Management](../assets/20D_HUD_assets/20D_05_Storage_Management.svg)
 
 Внутри Export, не новый экран. Ёмкость раздела данных, used/free, verified/pending, прочее и reclaimable как подмножество. Selective Cleanup или Clean All Verified; число/размер и отдельное явное подтверждение. Исключить активные миссии, unverified/partial, зависимые невыгруженные инспекции и единственные копии. Исторический receipt сам не подтверждает текущую доступность внешнего оригинала. Сохранить каталог, метаданные, аннотации, receipts, backup и историю. Без автоудаления оригиналов; ограниченная очистка производных/временных файлов сохраняет единственный оригинал. Удалённые оригиналы Not Stored Locally. Начальные настраиваемые Warning ≥80%, Critical ≥90%; допуск съёмки только с достаточным резервом записи, принятые операции завершать по возможности. Нехватка места сама не блокирует разрешённое ручное управление.
 
@@ -64,3 +84,7 @@ Read-only проводник медиа в разрешённой области
 Связанные: 19.J, [20A](20A_Inspection_Setup.md), [20](20_Operator_HUD.md), [20B](20B_System_Status.md). Проверка в существующих этапах: поиск и продолжение, spool recovery, новые кадры после verified, общий экспорт планшета и робота, hash/receipt, прерывание и восстановление, удаление оригиналов без потери индекса.
 
 [Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.ru.md) — итоговая логика D02.B имеет приоритет.
+
+## Согласованное развитие — прямой Viewer и отдельная синхронизация
+
+Нажатие на доступную миниатюру или запись фото/видео непосредственно открывает HUD-04; выбор для операций — через отдельный checkbox/selection mode. Недоступные slots открывают детали, не фиктивное медиа. Сохраняются RUN/standstill/permission guards. Mission/catalogue metadata синхронизируются единой лёгкой операцией отдельно от передачи крупных оригиналов фото/видео; отдельно показываются metadata sync и media transfer/verification/receipt, в том числе offline. Captured/accepted не равен server-verified original. Стабильные ID и замороженная revision сохраняются при sync; API, конфликты и resume требуют проектирования. Реальная синхронизация и новые действия Viewer не реализованы.

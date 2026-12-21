@@ -1,7 +1,29 @@
-# 20F — Developer Console
+# 20F — Developer Console (HUD-08)
 
 [Русский](../ru/20F_Developer_Console.md) · English
 
-Developer-only compact Control, Services, Configuration, System view. [Detailed approved design](../Build_Development/01_Operator_HUD/DeveloperConsole.md). Reuse existing control authorization, Configuration Manager, System Status, Logger and service recovery. Static JSON TEST fixtures via developer access; no simulator, dedicated editor, profiler, overlay or incident recording obligations. HUD-08 visual editor rejected; [historical concept](../Design_Development/Operator_HUD/HUD_Editor.md). Layout maintained directly in source/build with Git. All implementation and hardware tests pending.
+Developer-only compact Control, Services, Configuration, System view. [Detailed approved design](../Build_Development/01_Operator_HUD/DeveloperConsole.md). Reuse existing control authorization, Configuration Manager, System Status, Logger and service recovery. Static JSON TEST fixtures via developer access; no simulator, dedicated editor, profiler, overlay or incident recording obligations. Former runtime visual editor rejected; HUD-08 now designates Developer Console; [historical concept](../Design_Development/Operator_HUD/HUD_Editor.md). Layout maintained directly in source/build with Git. Visual preview implemented; operational integration and hardware tests pending.
 
-![Developer Console](../assets/20F_HUD_assets/20F_01_Developer_Console.svg)
+[SVG · Developer Console](../assets/20F_HUD_assets/20F_01_Developer_Console.svg)
+
+
+
+## Current visual reference
+
+> **Implemented visual reference · 0.1.11-dev · 21 December 2026.** Owner-provided iPad screenshots. TEST fixtures are not real robot measurements or operational permission. OS values, where marked LIVE · OS, were observed at capture time. Screenshots do not qualify hardware, control, transport, persistence or safety. Earlier SVG drawings below are historical design references, not current screenshots.
+
+![Developer authorization](../assets/HUD/Screenshots/IMG_2290.png)
+
+![Control](../assets/HUD/Screenshots/IMG_2291.png)
+
+![Services](../assets/HUD/Screenshots/IMG_2292.png)
+
+![Configuration](../assets/HUD/Screenshots/IMG_2293.png)
+
+![Configuration — TEST data](../assets/HUD/Screenshots/IMG_2294.png)
+
+![System](../assets/HUD/Screenshots/IMG_2295.png)
+
+**Implementation boundary:** Read-only TEST entry; separate Developer authorization unavailable, no role or lease granted. Privileged actions, registry, recovery, PIN and service control disabled; OS reachability not service health.
+
+Detailed approved design and outstanding contracts: [DeveloperConsole](../Build_Development/01_Operator_HUD/DeveloperConsole.md).

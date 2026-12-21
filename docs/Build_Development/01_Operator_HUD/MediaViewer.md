@@ -40,3 +40,9 @@ Missing/corrupt/unsupported file displays reason and ×; load selected item only
 G1: missing files, reconnect, durable annotation and context recovery. G2: gestures, navigation, Retake, permissions, anchor coordinates at zoom/position, video timestamp, context and no unintended commands; persist marks across restarts. G3: large originals, video playback, memory/queues, repeated transitions under load. Original hash identical before/after view and edit. Verify latest metadata revision in export and retention after authorized deletion. Use G1–G3 and §18 evidence, no tests passed yet.
 
 Next: HUD-05 System Status. Files details and archive lifecycle remain for HUD-06.
+
+
+
+## Current approved follow-up
+
+[Inspection Archive](../../en/20D_Inspection_Archive.md#approved-follow-up--direct-viewer-and-separate-synchronization). See the new requirement; previous contracts remain valid unless explicitly superseded. No implementation.

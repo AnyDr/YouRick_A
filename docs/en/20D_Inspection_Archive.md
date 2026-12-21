@@ -4,9 +4,29 @@
 
 > YORIK-A · Rev. 1.0 · Local catalog, completeness and export. Functional specification based on chapter 19.J and HUD-01–04; mockup values are illustrative.
 
+
+
+## Current visual reference
+
+> **Implemented visual reference · 0.1.11-dev · 21 December 2026.** Owner-provided iPad screenshots. TEST fixtures are not real robot measurements or operational permission. OS values, where marked LIVE · OS, were observed at capture time. Screenshots do not qualify hardware, control, transport, persistence or safety. Earlier SVG drawings below are historical design references, not current screenshots.
+
+![Inspections](../assets/HUD/Screenshots/IMG_2278.png)
+
+![Completeness](../assets/HUD/Screenshots/IMG_2279.png)
+
+![Completeness — matrix](../assets/HUD/Screenshots/IMG_2280.png)
+
+![Files](../assets/HUD/Screenshots/IMG_2281.png)
+
+![Export](../assets/HUD/Screenshots/IMG_2282.png)
+
+**Implementation boundary:** Local TEST fixtures only, Grid/List, filters and selectable slots; 20/23 accepted, 3/6 complete points. Export/cleanup disabled, actual original/catalogue/server integration and receipts pending; no actual video.
+
+Detailed approved design and outstanding contracts: [InspectionArchive](../Build_Development/01_Operator_HUD/InspectionArchive.md).
+
 ## 20D.1. Inspections
 
-![Inspection Archive](../assets/20D_HUD_assets/20D_01_Archive.svg)
+[SVG · Inspection Archive](../assets/20D_HUD_assets/20D_01_Archive.svg)
 
 Operator and Developer only; no Archive access for Observer. First open Inspections; restore last tab, selected folder, filters and scroll within session. A single page with Inspections, Completeness, Files and Export tabs, shared Status Tray and Back/Home/Menu according to 20B. The backend uses the existing SQLite `catalog/mission_index.sqlite3`, manifest and Storage Service; no separate HUD database is required. Hierarchy: park/site → turbine → campaign (start date + Campaign ID) → blade (Blade Record ID, serial/position) → chamber → mission/pass. Retain the catalog throughout the robot's service life and after deleting large files. Test captures are a separate category. Search by park, turbine, serial number, position, chamber, date, camera, distance with tolerance and angular reference, including previous inspections. Sort by date and state, filter local/verified/missing. Fetch paginated results, thumbnails as required and originals only on request.
 
@@ -25,13 +45,13 @@ If an original has been deleted after verified export, show its retained index, 
 
 ## 20D.2. Completeness
 
-![Completeness](../assets/20D_HUD_assets/20D_02_Completeness.svg)
+[SVG · Completeness](../assets/20D_HUD_assets/20D_02_Completeness.svg)
 
 Completeness is calculated from expected Capture Point × Camera slots, not the number of files. Color/text: accepted green, missing yellow, failed/rejected red, pending transfer cyan, not required (N/A) and unknown gray with distinct text; accepted only after confirmed storage and quality criteria. CAM05 is included only in actually planned slots; additional PTZ images do not turn an unplanned slot into a mandatory one. Incomplete Only hides complete rows. Show accepted/expected percentage, number of planned and fully completed points, missing files and pending transfer; Documentation Completeness separately. Tap accepted opens HUD-04. Selecting a cell reveals planned and actual coordinates, expected camera, reason and attempt history. If the original is in a remote camera spool, recover the transfer first. Completeness issues no movement commands; manual continuation of the original Mission ID/Capture Point ID is defined by Mission Lifecycle. Verify actual position/orientation, original coordinate system and odometry uncertainty. A repeat capture receives a new Frame ID/Operation ID; previous original and history are not overwritten. Update Manifest revision after durable commit; export of an older revision does not verify a new frame. Turbine progress in 20A uses the same data. Quality criteria, matching tolerances and mission completion are defined by Robot Logic.
 
 ## 20D.3. Export
 
-![Export](../assets/20D_HUD_assets/20D_03_Export.svg)
+[SVG · Export](../assets/20D_HUD_assets/20D_03_Export.svg)
 
 | Element | Function / state |
 |---|---|
@@ -49,13 +69,13 @@ Originals + identification photos + manifest + metadata are transferred as one p
 
 ## 20D.4. Files
 
-![Files](../assets/20D_HUD_assets/20D_04_Files.svg)
+[SVG · Files](../assets/20D_HUD_assets/20D_04_Files.svg)
 
 Read-only media browser of the approved inspection-material root on Pi NVMe, not Linux root. Folder navigation, photo/video listing, name/date/size, sort/search, open selected supported media in [HUD-04 Media Viewer](../Build_Development/01_Operator_HUD/MediaViewer.md) with folder context. No filesystem write/delete or unrestricted path access; existing roles, Storage Service validation and authorized Export deletion policy apply. Annotation edits only in existing metadata, not media files. Retain stable file identity, annotation records after deletion, export current metadata revision. Existing Inspections remains catalogue/metadata-oriented; Files shows actual present files. No mandatory continuous video recording. Grid default/List; newest first; folder tree, path, camera if known and annotation indicator. No rename, move, internal copy or deletion. Previous/Next follows folder sort/filter; close restores selection and scroll. No mandatory original cache on tablet.
 
 ## 20D.5. Storage Management
 
-![Storage Management](../assets/20D_HUD_assets/20D_05_Storage_Management.svg)
+[SVG · Storage Management](../assets/20D_HUD_assets/20D_05_Storage_Management.svg)
 
 Inside Export, not a new screen. Show data partition used/free/total, verified/pending data, other and reclaimable subset. Selective Cleanup or Clean All Verified; count/size and separate explicit confirmation. Exclude active missions, unverified/partial materials, dependent unexported inspections and sole remaining copies. A historical receipt alone does not establish current availability of an external original. Keep catalogue, metadata, annotations, receipts, backups and history. No automatic original deletion; bounded cleanup of derivative/temporary files must preserve sole originals. Deleted originals show Not Stored Locally. Initial adjustable Warning ≥80%, Critical ≥90%; admit capture only with sufficient reserved write capacity, complete already admitted operations where possible. Low storage alone does not inhibit authorized manual control.
 
@@ -64,3 +84,7 @@ Detailed approved design, SVG references and G1–G3 criteria: [HUD-06](../Build
 Related: 19.J, [20A](20A_Inspection_Setup.md), [20](20_Operator_HUD.md), [20B](20B_System_Status.md). Verify during existing integration stages: search and continuation, spool recovery, new frames after verified export, combined tablet and robot export, hash/receipt, interruption and recovery, removal of originals without losing the index.
 
 [Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.md) is the final D02.B policy.
+
+## Approved follow-up — direct viewer and separate synchronization
+
+Tap an available photo/video thumbnail or record to open HUD-04 directly; separate selection via checkbox/selection mode. Unavailable capture slots retain details rather than opening fabricated media. Existing RUN/standstill/permission guards remain. Synchronize Mission/catalogue metadata together as a lightweight operation separate from large original photo/video transfer; independently show metadata sync and media transfer/verification/receipt status, including offline. Captured or accepted does not mean server-verified original. Stable IDs and frozen catalogue revision survive sync; API, conflict handling and resume rules remain to be designed. No actual sync or new Viewer behavior implemented.

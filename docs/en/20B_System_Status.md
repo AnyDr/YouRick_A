@@ -7,9 +7,47 @@ Approved detailed design: [HUD-05](../Build_Development/01_Operator_HUD/SystemSt
 
 > YORIK-A · Rev. 1.0 · Diagnostics, wheel profile selection and common Operator HUD navigation. All SVG values are illustrative; the mockups do not establish hardware telemetry availability.
 
+
+
+## Current visual reference
+
+> **Implemented visual reference · 0.1.11-dev · 21 December 2026.** Owner-provided iPad screenshots. TEST fixtures are not real robot measurements or operational permission. OS values, where marked LIVE · OS, were observed at capture time. Screenshots do not qualify hardware, control, transport, persistence or safety. Earlier SVG drawings below are historical design references, not current screenshots.
+
+![Overview](../assets/HUD/Screenshots/IMG_2264.png)
+
+![Power — AUX](../assets/HUD/Screenshots/IMG_2265.png)
+
+![Power — traction / terminal](../assets/HUD/Screenshots/IMG_2266.png)
+
+![Computing](../assets/HUD/Screenshots/IMG_2267.png)
+
+![Computing — services](../assets/HUD/Screenshots/IMG_2268.png)
+
+![Motion](../assets/HUD/Screenshots/IMG_2269.png)
+
+![Motion — controller](../assets/HUD/Screenshots/IMG_2270.png)
+
+![Vision](../assets/HUD/Screenshots/IMG_2271.png)
+
+![Vision — capture](../assets/HUD/Screenshots/IMG_2272.png)
+
+![Navigation](../assets/HUD/Screenshots/IMG_2273.png)
+
+![Peripherals](../assets/HUD/Screenshots/IMG_2274.png)
+
+![Peripherals — lighting](../assets/HUD/Screenshots/IMG_2275.png)
+
+![Network](../assets/HUD/Screenshots/IMG_2276.png)
+
+![Events](../assets/HUD/Screenshots/IMG_2277.png)
+
+**Implementation boundary:** Nine tabs; OS computing/network only. Actual SDH/SSM, operation permissions, wheel transaction, camera preview, RTC/SMART, detailed diagnostics/Data Explorer and Logger/ACK/export pending. Remote battery data unavailable.
+
+Detailed approved design and outstanding contracts: [SystemStatus](../Build_Development/01_Operator_HUD/SystemStatus.md).
+
 ## 20B.1. Common navigation
 
-![Navigation Drawer](../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg)
+[SVG · Navigation Drawer](../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg)
 
 The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenManager, OverlayManager and shared state. Navigation between pages does not reload the application or require recreation of the WebSocket. SDH is the source of actual data; commands go through Web Backend and SCH. In the baseline implementation, current screen state and navigation history are sufficient; a separate routing library is not mandatory. Mission context and connection state belong to the common shell, not to an individual screen.
 
@@ -47,7 +85,7 @@ System Status is one screen with nine tabs: Overview, Power, Computing, Motion, 
 
 ### 20B.3. Overview
 
-![Overview](../assets/20B_HUD_assets/20B_01_Overview.svg)
+[SVG · Overview](../assets/20B_HUD_assets/20B_01_Overview.svg)
 
 | Element | Function |
 |---|---|
@@ -68,7 +106,7 @@ System Status is one screen with nine tabs: Overview, Power, Computing, Motion, 
 
 ### 20B.4. Power
 
-![Power](../assets/20B_HUD_assets/20B_02_Power.svg)
+[SVG · Power](../assets/20B_HUD_assets/20B_02_Power.svg)
 
 The DJI traction battery is visually separate from Makita A/B; two individual YBMS cards within the tab implement the chapter 15 requirement for a separate YBMS view. Developer may open all available parameters, including numeric measurement history. Do not combine remaining energy from independent domains.
 
@@ -83,7 +121,7 @@ P=V×I (W), Wh is integrated over time in hours; total source power is not exact
 
 ### 20B.5. Computing
 
-![Computing](../assets/20B_HUD_assets/20B_03_Computing.svg)
+[SVG · Computing](../assets/20B_HUD_assets/20B_03_Computing.svg)
 
 | Group | Parameters |
 |---|---|
@@ -100,7 +138,7 @@ Detailed charts and expanded service parameter rows are available after Develope
 
 ### 20B.6. Motion
 
-![Motion](../assets/20B_HUD_assets/20B_04_Motion.svg)
+[SVG · Motion](../assets/20B_HUD_assets/20B_04_Motion.svg)
 
 Top-view diagram with four wheels FL/FR/RL/RR; each wheel opens a motor card. Chassis heading and speed signs must match the actual coordinate system.
 
@@ -112,13 +150,13 @@ Top-view diagram with four wheels FL/FR/RL/RR; each wheel opens a motor card. Ch
 
 #### Wheel Profile — contextual selector
 
-![Wheel Profile](../assets/20B_HUD_assets/20B_10_Wheel_Profile.svg)
+[SVG · Wheel Profile](../assets/20B_HUD_assets/20B_10_Wheel_Profile.svg)
 
 The active profile is always visible. Change profile opens a dropdown list with an easily recognizable thumbnail of each wheel type registered in the catalog, its name and supported axes. Four physical profiles: DJI Mecanum, goBILDA GripForce Mecanum, GripForce Gecko and All-Terrain. Two kinematic models, Mecanum and Skid Steering. The retained SVG shows two illustrative categories, not an exhaustive list of sets. Thumbnails in the original SVG are illustrative; actual set images are used during UI implementation after mechanical selection; the original mockup is retained. Additional types are added as profile data without changing the component. Cancel changes nothing; Apply confirms physical replacement. Apply is prohibited during an incomplete program, motion, lack of authorization or invalid configuration. After stopping and checking the expected revision, the request goes through SCH/Config Manager; Motion Service applies a verified diameter, kinematics and odometry profile; only the confirmed active revision is displayed in HUD and saved. On error, retain the previous confirmed profile or inhibit motion until reconciliation; do not mix parameters. For conventional wheels, Slide is hidden on HUD-02/03 and lateral motion is prohibited in SCH and the execution layer. Old odometry/metadata are not recalculated. Changes require new referencing if necessary. The operator confirms the physical set; HUD does not claim automatic wheel recognition. Diameters, coefficients and permitted speeds come from validated hardware/calibration profiles. Motion settings in HUD-07 lead here; there is no second independent selector.
 
 ### 20B.7. Vision
 
-![Vision](../assets/20B_HUD_assets/20B_05_Vision.svg)
+[SVG · Vision](../assets/20B_HUD_assets/20B_05_Vision.svg)
 
 | Group | Parameters |
 |---|---|
@@ -133,7 +171,7 @@ Developer can expand the full parameter set. One selected supported live preview
 
 ### 20B.8. Navigation
 
-![Navigation](../assets/20B_HUD_assets/20B_06_Navigation.svg)
+[SVG · Navigation](../assets/20B_HUD_assets/20B_06_Navigation.svg)
 
 | Group | Parameters |
 |---|---|
@@ -146,7 +184,7 @@ Clearance diagram displays known directions; an unknown sector is not regarded a
 
 ### 20B.9. Peripherals
 
-![Peripherals](../assets/20B_HUD_assets/20B_07_Peripherals.svg)
+[SVG · Peripherals](../assets/20B_HUD_assets/20B_07_Peripherals.svg)
 
 | Group | Parameters |
 |---|---|
@@ -160,7 +198,7 @@ The read-only diagram follows HUD-09: front Z1–4, rear Z5–8, paired Z1/Z5 th
 
 ### 20B.10. Network
 
-![Network](../assets/20B_HUD_assets/20B_08_Network.svg)
+[SVG · Network](../assets/20B_HUD_assets/20B_08_Network.svg)
 
 | Group | Parameters |
 |---|---|
@@ -173,7 +211,7 @@ Show connected roles against limits (1 Operator, 3 Observers, 1 Developer); sess
 
 ### 20B.11. Events
 
-![Events](../assets/20B_HUD_assets/20B_09_Events.svg)
+[SVG · Events](../assets/20B_HUD_assets/20B_09_Events.svg)
 
 Application event log, not all Linux stdout. Filters: source/subsystem, severity, time interval, active/history/acknowledged, text/ID search. The event card expands; Copy/Export generates a filtered diagnostic file without secrets. Auto-refresh retains viewing position; active critical events are accessible from Overview.
 
@@ -204,3 +242,5 @@ Related documents: [20 — Operator HUD](20_Operator_HUD.md), [20A — Inspectio
 Navigation follow-up: Developer Console, Logout and Shutdown Robot occupy the bottom of the drawer. No role badge/menu added to clean views without a Status Tray/menu. Role and lease independent; the old Inspector receives CONTROL OVERRIDDEN after confirmed takeover, with persistent control status and live viewing. See [settings design](../Build_Development/01_Operator_HUD/Settings.md) and §20C.
 
 [Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.md) is the final D02.B policy.
+
+**Screenshot observations:** Network reports iPad, viewport 1024 × 736 CSS px, five touch points, and one 36 ms HTTP request sample; this is not command/video latency or a multitouch test. Computing shows 0% load, 48.5 °C, 2309 RPM, RAM 0.95/7.87 GiB at the captured instant. Check filesystem percentage definition against free/total and reserved blocks before interpreting the 1% reading.

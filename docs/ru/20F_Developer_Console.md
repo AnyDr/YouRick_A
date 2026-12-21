@@ -1,7 +1,29 @@
-# 20F — Developer Console
+# 20F — Developer Console (HUD-08)
 
 Русский · [English](../en/20F_Developer_Console.md)
 
-Компактный экран только Developer: Control, Services, Configuration, System. [Утверждённое детальное проектирование](../Build_Development/01_Operator_HUD/DeveloperConsole.ru.md). Использовать существующие права управления, Configuration Manager, System Status, Logger и восстановление сервисов. Статические TEST JSON через доступ разработчика; без симулятора, отдельного редактора, Profiler, Overlay и обязательного Incident Recorder. HUD-08 visual editor отклонён; [историческая концепция](../Design_Development/Operator_HUD/HUD_Editor.ru.md). Компоновка меняется в исходниках/билде с Git. Реализация и аппаратные проверки ожидаются.
+Компактный экран только Developer: Control, Services, Configuration, System. [Утверждённое детальное проектирование](../Build_Development/01_Operator_HUD/DeveloperConsole.ru.md). Использовать существующие права управления, Configuration Manager, System Status, Logger и восстановление сервисов. Статические TEST JSON через доступ разработчика; без симулятора, отдельного редактора, Profiler, Overlay и обязательного Incident Recorder. Прежний runtime visual editor отклонён; HUD-08 теперь обозначает Developer Console; [историческая концепция](../Design_Development/Operator_HUD/HUD_Editor.ru.md). Компоновка меняется в исходниках/билде с Git. Визуальный preview реализован; интеграция и аппаратные проверки ожидаются.
 
-![Developer Console](../assets/20F_HUD_assets/20F_01_Developer_Console.svg)
+[SVG · Developer Console](../assets/20F_HUD_assets/20F_01_Developer_Console.svg)
+
+
+
+## Актуальный визуальный референс
+
+> **Визуальная реализация · 0.1.11-dev · 21.12.2026.** Скриншоты iPad предоставлены владельцем. TEST fixtures не являются измерениями робота или разрешением управления. Значения LIVE · OS относятся к моменту снимка. Скриншоты не подтверждают работоспособность оборудования, управления, транспорта, хранения или safety. Прежние SVG ниже — исторические проектные референсы, не актуальные скриншоты.
+
+![Developer authorization](../assets/HUD/Screenshots/IMG_2290.png)
+
+![Control](../assets/HUD/Screenshots/IMG_2291.png)
+
+![Services](../assets/HUD/Screenshots/IMG_2292.png)
+
+![Configuration](../assets/HUD/Screenshots/IMG_2293.png)
+
+![Configuration — TEST data](../assets/HUD/Screenshots/IMG_2294.png)
+
+![System](../assets/HUD/Screenshots/IMG_2295.png)
+
+**Граница реализации:** Read-only TEST entry; отдельная Developer authorization недоступна, роли/lease не выдаются. Privileged actions, registry, recovery, PIN и service control выключены; достижимость OS endpoint не равна здоровью сервиса.
+
+Детальные согласованные требования и открытые контракты: [DeveloperConsole](../Build_Development/01_Operator_HUD/DeveloperConsole.ru.md).

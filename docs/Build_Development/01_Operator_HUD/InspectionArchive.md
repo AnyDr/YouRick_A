@@ -28,3 +28,9 @@ D02.C.06 refines the export transaction and proposes versioned API routes. Pi de
 G1: catalogue, filters, Files, completeness, HUD-04/context, annotation, deleted-original records, reconnect. G2: hash mismatch, interrupted/repeated transfer, lost receipt, changed metadata/manifest, job restart, deliberate retention versus unexpected loss, deletion gates and no loss of catalogue; test independently from physical motion. G3: large catalogues, photo/video memory, wired/USB/Wi-Fi throughput, resource contention, storage pressure and reserved writes. Verify all five static SVGs and terminal fit in existing grouped runs; no new test campaign. Actual server, protocol, hardware and performance evidence pending.
 
 [Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.
+
+
+
+## Current approved follow-up
+
+[Inspection Archive](../../en/20D_Inspection_Archive.md#approved-follow-up--direct-viewer-and-separate-synchronization). See the new requirement; previous contracts remain valid unless explicitly superseded. No implementation.

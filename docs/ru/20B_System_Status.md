@@ -7,9 +7,47 @@
 
 > YORIK-A · Rev. 1.0 · Диагностика, выбор профиля колёс и общая навигация Operator HUD. Все значения на SVG являются демонстрационными; макеты не подтверждают наличие аппаратной телеметрии.
 
+
+
+## Актуальный визуальный референс
+
+> **Визуальная реализация · 0.1.11-dev · 21.12.2026.** Скриншоты iPad предоставлены владельцем. TEST fixtures не являются измерениями робота или разрешением управления. Значения LIVE · OS относятся к моменту снимка. Скриншоты не подтверждают работоспособность оборудования, управления, транспорта, хранения или safety. Прежние SVG ниже — исторические проектные референсы, не актуальные скриншоты.
+
+![Overview](../assets/HUD/Screenshots/IMG_2264.png)
+
+![Power — AUX](../assets/HUD/Screenshots/IMG_2265.png)
+
+![Power — traction / terminal](../assets/HUD/Screenshots/IMG_2266.png)
+
+![Computing](../assets/HUD/Screenshots/IMG_2267.png)
+
+![Computing — services](../assets/HUD/Screenshots/IMG_2268.png)
+
+![Motion](../assets/HUD/Screenshots/IMG_2269.png)
+
+![Motion — controller](../assets/HUD/Screenshots/IMG_2270.png)
+
+![Vision](../assets/HUD/Screenshots/IMG_2271.png)
+
+![Vision — capture](../assets/HUD/Screenshots/IMG_2272.png)
+
+![Navigation](../assets/HUD/Screenshots/IMG_2273.png)
+
+![Peripherals](../assets/HUD/Screenshots/IMG_2274.png)
+
+![Peripherals — lighting](../assets/HUD/Screenshots/IMG_2275.png)
+
+![Network](../assets/HUD/Screenshots/IMG_2276.png)
+
+![Events](../assets/HUD/Screenshots/IMG_2277.png)
+
+**Граница реализации:** Девять вкладок; реальные данные только OS computing/network. Не интегрированы SDH/SSM, operation permissions, wheel transaction, camera preview, RTC/SMART, расширенная диагностика/Data Explorer и Logger/ACK/export. Remote battery недоступна.
+
+Детальные согласованные требования и открытые контракты: [SystemStatus](../Build_Development/01_Operator_HUD/SystemStatus.ru.md).
+
 ## 20B.1. Общая навигация
 
-![Navigation Drawer](../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg)
+[SVG · Navigation Drawer](../assets/20B_HUD_assets/20B_11_Navigation_Drawer.svg)
 
 React SPA использует общую оболочку AppShell, StatusTray, NavigationDrawer, ScreenManager, OverlayManager и shared state. Переход между страницами не перезагружает приложение и не требует пересоздания WebSocket. Источник фактических данных — SDH; команды через Web Backend и SCH. В базовой реализации достаточно состояния текущего экрана и истории переходов, отдельная библиотека маршрутизации не обязательна. Контекст миссии и состояние соединения принадлежат общей оболочке, не отдельному экрану.
 
@@ -47,7 +85,7 @@ System Status — один экран с девятью вкладками Overv
 
 ### 20B.3. Overview
 
-![Overview](../assets/20B_HUD_assets/20B_01_Overview.svg)
+[SVG · Overview](../assets/20B_HUD_assets/20B_01_Overview.svg)
 
 | Элемент | Функция |
 |---|---|
@@ -68,7 +106,7 @@ System Status — один экран с девятью вкладками Overv
 
 ### 20B.4. Power
 
-![Power](../assets/20B_HUD_assets/20B_02_Power.svg)
+[SVG · Power](../assets/20B_HUD_assets/20B_02_Power.svg)
 
 Тяговая DJI батарея визуально отделена от Makita A/B; две индивидуальные карточки YBMS внутри вкладки реализуют требование главы 15 об отдельном представлении YBMS. Developer может открыть все доступные параметры, включая историю числовых измерений. Не объединять остатки энергии независимых доменов.
 
@@ -83,7 +121,7 @@ P=V×I (W), Wh интегрируется по времени в часах; с�
 
 ### 20B.5. Computing
 
-![Computing](../assets/20B_HUD_assets/20B_03_Computing.svg)
+[SVG · Computing](../assets/20B_HUD_assets/20B_03_Computing.svg)
 
 | Группа | Параметры |
 |---|---|
@@ -100,7 +138,7 @@ P=V×I (W), Wh интегрируется по времени в часах; с�
 
 ### 20B.6. Motion
 
-![Motion](../assets/20B_HUD_assets/20B_04_Motion.svg)
+[SVG · Motion](../assets/20B_HUD_assets/20B_04_Motion.svg)
 
 Схема сверху с четырьмя колёсами FL/FR/RL/RR; каждое колесо открывает карточку двигателя. Направление корпуса и знак скоростей должны соответствовать реальной системе координат.
 
@@ -112,13 +150,13 @@ P=V×I (W), Wh интегрируется по времени в часах; с�
 
 #### Wheel Profile — контекстный селектор
 
-![Wheel Profile](../assets/20B_HUD_assets/20B_10_Wheel_Profile.svg)
+[SVG · Wheel Profile](../assets/20B_HUD_assets/20B_10_Wheel_Profile.svg)
 
 Активный профиль виден постоянно. Change profile раскрывает выпадающий список с хорошо узнаваемой миниатюрой каждого установленного в каталог типа колёс, названием и поддерживаемыми осями. Четыре физических профиля: DJI Mecanum, goBILDA GripForce Mecanum, GripForce Gecko и All-Terrain. Две кинематические модели Mecanum и Skid Steering. В сохранённом SVG показаны две иллюстративные категории, а не исчерпывающий список комплектов. Миниатюры в исходном SVG условные; реальные изображения комплектов используются при реализации UI после выбора механики; исходный макет сохранён. Дополнительные типы добавляются данными профиля, без изменения компонента. Cancel не меняет ничего; Apply подтверждает физическую замену. При незавершённой программе, движении, отсутствии прав либо невалидной конфигурации Apply запрещён. После остановки и проверки ожидаемой ревизии запрос через SCH/Config Manager, Motion Service применяет проверенный профиль диаметра, кинематики и одометрии; только подтверждённая активная ревизия отображается в HUD и сохраняется. При ошибке — прежний подтверждённый профиль или блокировка движения до reconciliation, не смешивать параметры. Для conventional Slide скрыт на HUD-02/03, lateral запрещён в SCH и исполнительном уровне. Старая одометрия/метаданные не пересчитываются. Изменение требует новой привязки при необходимости. Оператор подтверждает соответствие физического комплекта; HUD не заявляет автоматическое распознавание колеса. Диаметры, коэффициенты и допустимые скорости берутся из валидированных hardware/calibration profiles. Настройки Motion в HUD-07 ведут сюда, второго независимого селектора нет.
 
 ### 20B.7. Vision
 
-![Vision](../assets/20B_HUD_assets/20B_05_Vision.svg)
+[SVG · Vision](../assets/20B_HUD_assets/20B_05_Vision.svg)
 
 | Группа | Параметры |
 |---|---|
@@ -135,7 +173,7 @@ Test Capture только Developer, приоритет у инспекции, T
 
 ### 20B.8. Navigation
 
-![Navigation](../assets/20B_HUD_assets/20B_06_Navigation.svg)
+[SVG · Navigation](../assets/20B_HUD_assets/20B_06_Navigation.svg)
 
 | Группа | Параметры |
 |---|---|
@@ -148,7 +186,7 @@ Clearance diagram отображает известные направления
 
 ### 20B.9. Peripherals
 
-![Peripherals](../assets/20B_HUD_assets/20B_07_Peripherals.svg)
+[SVG · Peripherals](../assets/20B_HUD_assets/20B_07_Peripherals.svg)
 
 | Группа | Параметры |
 |---|---|
@@ -162,7 +200,7 @@ Read-only схема повторяет HUD-09: перед Z1–4, зад Z5–8
 
 ### 20B.10. Network
 
-![Network](../assets/20B_HUD_assets/20B_08_Network.svg)
+[SVG · Network](../assets/20B_HUD_assets/20B_08_Network.svg)
 
 | Группа | Параметры |
 |---|---|
@@ -177,7 +215,7 @@ Read-only схема повторяет HUD-09: перед Z1–4, зад Z5–8
 
 ### 20B.11. Events
 
-![Events](../assets/20B_HUD_assets/20B_09_Events.svg)
+[SVG · Events](../assets/20B_HUD_assets/20B_09_Events.svg)
 
 Журнал прикладных событий, а не весь stdout Linux. Фильтры: source/subsystem, severity, time interval, active/history/acknowledged, поиск по тексту/ID. Карточка события раскрывается; Copy/Export формирует отфильтрованный диагностический файл, без секретов. Автообновление сохраняет позицию просмотра; активные критические события доступны с Overview.
 
@@ -208,3 +246,5 @@ Read-only схема повторяет HUD-09: перед Z1–4, зад Z5–8
 Дополнение навигации: Developer Console, Logout и Shutdown Robot внизу меню. Без роли/меню на чистых представлениях без трея/меню. Роль и Lease независимы; прежний Inspector после подтверждённого перехвата получает CONTROL OVERRIDDEN, постоянный статус перехвата и живое видео. См. [настройки](../Build_Development/01_Operator_HUD/Settings.ru.md) и §20C.
 
 [Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.ru.md) — итоговая логика D02.B имеет приоритет.
+
+**Наблюдения по скриншотам:** Network сообщает iPad, viewport 1024 × 736 CSS px, пять touch points и один HTTP request 36 ms; это не command/video latency и не тест multitouch. Computing в момент снимка: 0% load, 48.5 °C, 2309 RPM, RAM 0.95/7.87 GiB. Перед интерпретацией 1% filesystem проверить определение показателя с учётом free/total и reserved blocks.
