@@ -35,8 +35,8 @@ function LightRange({ title,value,min,max,step,unit,onChange,disabled,onStart,on
   </label>;
 }
 type Props = { draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:TestMission;
-  onSetup?:()=>void; onBack:()=>void; onStatus:(t:StatusTab)=>void; onStartup:()=>void; onLogout?:()=>void };
-export function LightingControl({draft,onDraft,mission,onSetup,onBack,onStatus,onStartup,onLogout}:Props) {
+  onSetup?:()=>void; onBack:()=>void; onMain:()=>void; onStatus:(t:StatusTab)=>void; onStartup:()=>void; onLogout?:()=>void };
+export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onStatus,onStartup,onLogout}:Props) {
   const [menu,setMenu]=useState(false);
   const frozen=useRef<number[]|null>(null);
   const [adjusting,setAdjusting]=useState(false);
@@ -106,6 +106,6 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onStatus,o
       </section>
       <p className="muted compact lighting-note">TEST values are local drafts from the reference layout. No applied or measured light output.</p>
     </div>
-    {menu&&<WorkingMenu current="lighting" onSetup={mission.program==="IDLE"?onSetup:undefined} onClose={()=>setMenu(false)} onMain={onBack} onLighting={()=>setMenu(false)} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
+    {menu&&<WorkingMenu current="lighting" onSetup={mission.program==="IDLE"?onSetup:undefined} onClose={()=>setMenu(false)} onMain={onMain} onLighting={()=>setMenu(false)} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }

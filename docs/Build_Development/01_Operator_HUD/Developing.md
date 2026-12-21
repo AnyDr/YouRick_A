@@ -82,6 +82,8 @@
 
 **D02.D · CAM05 indicators** — owner accepted navigation and lighting layout. Added mirrored forward-facing MID/FAR indicators around CAM05, synchronized with lower search diagram and draft brightness; moved Back upper-right, retaining TEST notice below. No new light channels or measured output. Target verification pending. [Handover](../../../web/Developing.md).
 
+**D02.D · HUD-03 preview** — owner accepted CAM05 indication and requested next screen. Added approved Detail layout with local INSPECT hold entry, paused TEST program, contained illustrative surface, gesture controls, local zoom target/unknown actual, AF? and unavailable capture. Shared HUD-09 caller return and local inspection zone restore (MID/FAR retained). No physical motion, camera or durable save; target verification pending. [Handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)

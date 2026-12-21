@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 
 type Point = { x: number; y: number };
 const zero = { x: 0, y: 0 };
@@ -76,8 +76,8 @@ export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" 
   </div>;
 }
 
-export function HoldButton({ label, duration, onComplete, disabled, tone = "" }: {
-  label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string;
+export function HoldButton({ label, duration, onComplete, disabled, tone = "", children, className = "" }: {
+  label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string; children?:ReactNode; className?:string;
 }) {
   const owner = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -113,9 +113,9 @@ export function HoldButton({ label, duration, onComplete, disabled, tone = "" }:
   }
   function up(e: PointerEvent<HTMLButtonElement>) { if (owner.current === e.pointerId) cancel(); }
   return <button ref={ref} type="button" disabled={disabled} title={"Hold "+duration+" ms · local UI test"}
-    className={"hold-control "+tone+(holding?" holding":"")} style={{"--hold-time":duration+"ms"} as CSSProperties}
+    aria-label={label} className={"hold-control "+tone+(holding?" holding":"")+(className?" "+className:"")} style={{"--hold-time":duration+"ms"} as CSSProperties}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
-    {label}
+    {children??label}
     <svg className="hold-outline" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><rect x="2" y="2" width="96" height="46" rx="6" pathLength="100"/></svg>
   </button>;
 }

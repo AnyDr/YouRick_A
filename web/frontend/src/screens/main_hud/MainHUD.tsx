@@ -63,8 +63,8 @@ export function WorkingMenu({ current,onSetup, onClose, onMain, onLighting, onSt
     </aside>
   </div>;
 }
-type MainProps = { identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onStartup:()=>void; onLogout?:()=>void };
-export function MainHUD({ identity,onSetup,mission,onChange,onStatus,onLighting,onStartup,onLogout }: MainProps) {
+type MainProps = { identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
+export function MainHUD({ identity,onSetup,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
   const [object,setObject]=useState(false);
   const [parameter,setParameter]=useState<Parameter|null>(null);
@@ -81,9 +81,9 @@ export function MainHUD({ identity,onSetup,mission,onChange,onStatus,onLighting,
     </div>
     <button className="object-id" disabled={gesturesDisabled} onClick={()=>setObject(true)} type="button"><strong>{identity?((identity.farm||"—")+" · "+(identity.number||"—")):"UNREGISTERED"}</strong><span>Blade {identity?.blade??"—"} / {identity?.chamber??"CH —"}{identity?" · TEST":""}</span></button>
     <div className="inspect-anchor">
-      <button className="hud-outline-action inspect-action" disabled title="Detailed Inspection is not implemented" type="button">
+      <HoldButton label="INSPECT" duration={400} className="hud-outline-action inspect-action" disabled={gesturesDisabled} onComplete={()=>leave(onInspect)}>
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="13" r="10"/><path d="m20 20 9 9M8 13h10M13 8v10"/></svg><span>INSPECT</span>
-      </button>
+      </HoldButton>
     </div>
     <div className="capture-anchor">
       <button className="hud-outline-action capture-action" disabled title="Camera service unavailable" type="button" aria-label="Panorama capture">
