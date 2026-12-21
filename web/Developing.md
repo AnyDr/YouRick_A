@@ -110,7 +110,7 @@ Separate design configuration, application configuration and actual robot config
 
 ## D02.D — initial HUD-00 development preview
 
-First source slice: React/Vite startup layout based on approved illustration, ten UNKNOWN subsystem icons, connection status and local preview dialog; FastAPI static serving and read-only development status endpoint. The status is backend reachability only, no authentication, control, robot readiness or TLS/PWA. No physical dispatch paths. Loopback-only preview via SSH forwarding. Interim font Arial/system; locally bundled approved font comparison pending. Backend smoke verified on auxiliary Python 3.12/FastAPI 0.141.1 only (HTTP status, static root, no POST handler, remote client rejection); this is not target verification. Pi build/runtime and visual checks pending, no G1–G3 PASS.
+First source slice: React/Vite startup layout based on approved illustration, ten UNKNOWN subsystem icons, connection status and local preview dialog; FastAPI static serving and read-only development status endpoint. The status is backend reachability only, no authentication, control, robot readiness or TLS/PWA. No physical dispatch paths. Loopback-only preview via SSH forwarding. Interim font Arial/system; locally bundled approved font comparison pending. Backend smoke verified on auxiliary Python 3.12/FastAPI 0.141.1 only (HTTP status, static root, no POST handler, remote client rejection); this is not target verification. Pi first build failed before bundling: TS2882 missing declaration for CSS side-effect import. Added standard vite/client type reference in assets.d.ts (replaces redundant custom SVG declaration); repeat target build. Runtime and visual checks pending, no G1–G3 PASS.
 
 ## Remaining work / next action
 
