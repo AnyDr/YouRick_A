@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { StatusTray } from "../../components/navigation/StatusTray";
-import { MissionBar, WorkingMenu, type TestMission } from "../main_hud/MainHUD";
+import { WorkingMenu, type TestMission } from "../main_hud/MainHUD";
 import type { StatusTab } from "../system_status/StatusWidgets";
 
 type Light = { brightness:number; cct:number };
@@ -20,9 +20,9 @@ function LightRange({ title,value,min,max,step,unit,onChange,disabled,onStart,on
     <small><span>{min}{unit}</span><span>{max}{unit}</span></small>
   </label>;
 }
-type Props = { draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:TestMission; onMission:(m:TestMission)=>void;
+type Props = { draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:TestMission;
   onSetup?:()=>void; onBack:()=>void; onStatus:(t:StatusTab)=>void; onStartup:()=>void; onLogout?:()=>void };
-export function LightingControl({draft,onDraft,mission,onMission,onSetup,onBack,onStatus,onStartup,onLogout}:Props) {
+export function LightingControl({draft,onDraft,mission,onSetup,onBack,onStatus,onStartup,onLogout}:Props) {
   const [menu,setMenu]=useState(false);
   const frozen=useRef<number[]|null>(null);
   const [adjusting,setAdjusting]=useState(false);
@@ -51,12 +51,10 @@ export function LightingControl({draft,onDraft,mission,onMission,onSetup,onBack,
   return <main className="working-screen lighting-screen">
     <StatusTray onStatus={onStatus} onMenu={()=>setMenu(true)}/>
     <header className="system-top"><button type="button" onClick={onBack}>‹ Back</button><h1>Lighting Control</h1><span className="preview-tag">TEST · LOCAL DRAFT</span></header>
-    <MissionBar mission={mission} onChange={onMission} blocked={menu}/>
     <div className="lighting-layout">
       <section className="system-card light-schematic">
         <h2>Inspection Zones <small>{selected.length} / 8 selected</small></h2>
         <div className="robot-schematic"><div className="robot-front">FRONT</div>
-          <div className="search-beams"><span className={draft.mid.on?"beam-active":""}>MID</span><span className={draft.far.on?"beam-active":""}>FAR</span></div>
           <div className="course-camera">CAM05</div>
           {Array.from({length:4},(_,i)=><div className="light-pair" key={i}>
             {[i,i+4].map((z,j)=><div key={z} style={{gridColumn:j===0?1:3,gridRow:1}}><button type="button" disabled={adjusting}
@@ -68,20 +66,28 @@ export function LightingControl({draft,onDraft,mission,onMission,onSetup,onBack,
         </div>
         <div className="selection-actions"><button disabled={adjusting} type="button" onClick={()=>setSelected([0,1,2,3,4,5,6,7])}>Select All</button><button disabled={adjusting} type="button" onClick={()=>setSelected([])}>Clear Selection</button></div>
       </section>
-      <div className="light-settings">
-        <section className="system-card"><h2>Inspection Lighting</h2>
+      <section className="system-card inspection-settings"><h2>Inspection Lighting</h2>
+        <div className="inspection-ranges">
           <LightRange title="Brightness" value={common("brightness")} min={0} max={100} step={5} unit="%" disabled={!selected.length||mission.mode==="AUTO"} onStart={begin} onEnd={end} onChange={v=>update("brightness",v)}/>
           <LightRange title="Color temperature" value={common("cct")} min={2700} max={6500} step={100} unit=" K" gradient disabled={!selected.length||mission.mode==="AUTO"} onStart={begin} onEnd={end} onChange={v=>update("cct",v)}/>
           {mission.mode==="AUTO"&&<p className="muted">AUTO layout · inspection lighting read-only</p>}
-        </section>
-        <section className="system-card"><h2>Search Lighting</h2>
-          {(["mid","far"] as const).map(key=><div className="search-control" key={key}><div><strong>{key.toUpperCase()}</strong><button type="button" aria-pressed={draft[key].on} className={draft[key].on?"search-on":""} onClick={()=>search(key,{on:!draft[key].on})}>{draft[key].on?"ON":"OFF"}</button></div>
+        </div>
+      </section>
+      <section className="system-card search-schematic"><h2>Search Beams <small>CAM05</small></h2>
+        {(["mid","far"] as const).map(key=><div className="search-beam-row" key={key}>
+          <svg viewBox="0 0 100 48" className={"search-beam "+(draft[key].on&&draft[key].brightness>0?"beam-active":"")} aria-hidden="true">
+            <rect x="4" y="16" width="18" height="16" rx="3"/><path d={key==="mid"?"M22 18L90 3v42L22 30Z":"M22 20L96 16v16L22 28Z"}/>
+          </svg>
+          <div><strong>{key.toUpperCase()}</strong><small>{draft[key].on?"ON":"OFF"} · {draft[key].brightness}%</small></div>
+        </div>)}
+      </section>
+      <section className="system-card search-settings"><h2>Search Lighting</h2>
+          {(["mid","far"] as const).map(key=><div className="search-control" key={key}><div className="search-toggle"><strong>{key.toUpperCase()}</strong><button type="button" aria-pressed={draft[key].on} className={draft[key].on?"search-on":""} onClick={()=>search(key,{on:!draft[key].on})}>{draft[key].on?"ON":"OFF"}</button></div>
             <LightRange title="Stored brightness" value={draft[key].brightness} min={0} max={100} step={5} unit="%" onChange={brightness=>search(key,{brightness})}/>
           </div>)}
-        </section>
-        <p className="muted compact">TEST values are local drafts from the reference layout. No applied or measured light output.</p>
-      </div>
+      </section>
+      <p className="muted compact lighting-note">TEST values are local drafts from the reference layout. No applied or measured light output.</p>
     </div>
-    {menu&&<WorkingMenu onSetup={mission.program==="IDLE"?onSetup:undefined} onClose={()=>setMenu(false)} onMain={onBack} onLighting={()=>setMenu(false)} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
+    {menu&&<WorkingMenu current="lighting" onSetup={mission.program==="IDLE"?onSetup:undefined} onClose={()=>setMenu(false)} onMain={onBack} onLighting={()=>setMenu(false)} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }

@@ -147,7 +147,7 @@ function App() {
     {screen === "setup" && <InspectionSetup draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
     {screen === "status" && <SystemStatusScreen tab={statusTab} onTab={setStatusTab} onBack={() => setScreen(statusReturn)} onLogout={logout} />}
     {screen === "main" && <MainHUD identity={identity} onSetup={()=>setScreen("setup")} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={() => setScreen("lighting")} onStartup={openStartup} onLogout={logout} />}
-    {screen === "lighting" && <LightingControl onSetup={()=>setScreen("setup")} draft={lighting} onDraft={setLighting} mission={mission} onMission={setMission} onBack={() => setScreen("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
+    {screen === "lighting" && <LightingControl onSetup={()=>setScreen("setup")} draft={lighting} onDraft={setLighting} mission={mission} onBack={() => setScreen("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
     {message && <div role="status" className="session-notice">{message}</div>}
   </>;
 }

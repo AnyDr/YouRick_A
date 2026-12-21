@@ -78,6 +78,8 @@
 
 **D02.D · HUD-00 re-entry correction** — owner found valid-session Login disabled on return to HUD-00. Now recheck current session and restore caller view without new PIN; invalid session requires PIN. Owner reported HUD-01 layout satisfactory; camera/photo storage absent as planned. Target regression pending. [Handover](../../../web/Developing.md).
 
+**D02.D · Navigation / HUD-09 refinement** — owner confirmed valid-session re-entry and prefers existing Main HUD return. Preview drawer restyled, Lighting split into inspection/search rows with aligned schematic/control columns and slimmer sliders. Mission Control Bar removed from TEST HUD-09 by owner request; operational PAUSE/protective stop and supervision remain unresolved before enabling live control. Target verification pending. [Handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)

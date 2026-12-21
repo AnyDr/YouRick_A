@@ -55,7 +55,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
       <h3>{logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND"}</h3>
       <p>{logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown · No control":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…"}</p>
     </section>
-    <footer><span>HUD-00 · 0.1.2-dev</span><div className="startup-actions">
+    <footer><span>HUD-00 · 0.1.3-dev</span><div className="startup-actions">
       <button type="button" disabled={(!authorized&&session!=="AUTH_REQUIRED")||pending||logoutRequested} onClick={onLogin}>{pending&&authorized?"Checking…":"Login"}</button>
       <button type="button" disabled={!onLogout||pending} onClick={onLogout}>Logout</button>
     </div></footer>
