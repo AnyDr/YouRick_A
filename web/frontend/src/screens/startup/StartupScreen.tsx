@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react";
-import robot from "../../assets/startup-robot.svg";
 import { readDevelopmentStatus, type DevelopmentStatus } from "../../services/developmentStatus";
 
 const left = [
@@ -60,7 +59,14 @@ export function StartupScreen() {
     <header className="brand"><h1>YORIK</h1><p>BLADE INSPECTION SYSTEM</p></header>
     <section className="visual" aria-label="Robot overview">
       <div className="subsystems">{left.map(([label, kind]) => <Subsystem key={label} label={label} kind={kind}/>)}</div>
-      <img className="robot" src={robot} alt="Provisional YORIK robot illustration"/>
+      <div className="opening-sign">
+        <div className="opening-stripe" aria-hidden="true"/>
+        <div className="opening-copy">
+          <h2>OPENING SOON</h2>
+          <p>Some assembly required.</p>
+        </div>
+        <div className="opening-stripe" aria-hidden="true"/>
+      </div>
       <div className="subsystems">{right.map(([label, kind]) => <Subsystem key={label} label={label} kind={kind}/>)}</div>
     </section>
     <h2 className="identity">YORIK-A</h2>
