@@ -8,7 +8,7 @@ One working document for the Web subsystem (SubS06). Read before resuming develo
 
 - D02.A Overview: approved. D02.B Detailed Design: complete (Mission Lifecycle 5/5), baseline [4861718](https://github.com/AnyDr/YouRick_A/commit/4861718a114e89625bb7d17de3296f7903770e8c).
 - D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02–08 pending.
-- Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, build, deployment or hardware test performed. Pi-native tooling preparation is underway; Backend dependencies installed and verified.
+- Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, build, deployment or hardware test performed. Pi-native tooling preparation complete; Backend and Frontend dependencies installed and preliminary tool checks passed.
 - One main branch; scope is design/specification until D02.D. Do not start implementation early.
 
 ## Sources of truth
@@ -82,13 +82,13 @@ Separate design configuration, application configuration and actual robot config
 - Owner terminal evidence: Debian 13.8 Trixie, ARM64, Git 2.47.3, Python 3.13.5; RAM 6.7 GiB available and NVMe 872 GiB free at inventory. Node.js 24.24.0 and npm 11.21.3 installed under the owner-local Node distribution, no system-wide installation. Working copy `/home/yorick/YouRick_A` clean and synchronized at c4d3aa8 before dependency installation.
 - Backend: isolated `~/.local/venvs/yorik-web`, pip 25.1.1. Binary-only dry run resolved 15 packages from PyPI/piwheels. FastAPI 0.168.3, Uvicorn 0.58.0, Pydantic 2.14.4 and websockets 17.4 installed; all 15 exact versions recorded in [backend/requirements.txt](backend/requirements.txt).
 - Owner terminal: `pip check` → No broken requirements found; import test for all four direct packages → PASS. Dependency integrity/import evidence only; no HTTP/WebSocket server, application runtime or hardware behavior verified. No native build needed.
-- Reinstall inside the same venv: `python -m pip install --only-binary=:all: -r web/backend/requirements.txt` from repository root with the venv interpreter. Frontend packages not yet installed.
+- Reinstall inside the same venv: `python -m pip install --only-binary=:all: -r web/backend/requirements.txt` from repository root with the venv interpreter. Frontend: [package.json](frontend/package.json) and [package-lock.json](frontend/package-lock.json), lockfile version 3. React/React DOM 19.3.1, TypeScript 7.1.2, Vite 8.4.4, Vite React plugin 6.3.1, React types 19.3.4, React DOM types 19.3.0, Lucide React 1.94.0. Owner terminal `npm install` added 25 packages, `npm ls --depth=0` matched all eight direct versions, Vite and tsc version commands PASS, npm reported zero known vulnerabilities at install time. Lockfile generated natively on Pi and pushed at [b059d4f](https://github.com/AnyDr/YouRick_A/commit/b059d4f1f056f564d6f2057f57ba7f6ecf981aaa); manifest/lock direct versions and recorded integrity fields verified in repository. `node_modules/`, `dist/` and `.vite/` ignored. Reinstall using `npm ci` in `web/frontend` when needed; clean reinstall and application build not yet tested. No ECharts or PWA dependencies added.
 
 ## Remaining work / next action
 
-- Next practical action: verify available frontend package versions, peer dependencies, Node compatibility and licenses; select and pin compatible React/TypeScript/Vite tooling. Browser compatibility (iPad mini 5 Safari) still to be verified. No app implementation before specification. Next design block D02.C.02.
+- Next action: D02.C.02 Data Model & State Management. Environment preparation complete at toolchain level; browser compatibility (iPad mini 5 Safari), application builds/runtime and G1–G3 remain unverified. No app implementation before specification.
 - D02.C.02 Data Model & State Management; .03 Communication/API/WebSocket; .04 Commands/Authorization/Control Ownership; .05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
-- Open: exact API/schema/IPC patterns, package versions, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
+- Open: exact API/schema/IPC patterns, future optional package choices, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No application/runtime PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
 
 ## Update rule
 

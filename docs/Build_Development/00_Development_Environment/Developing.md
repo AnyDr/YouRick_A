@@ -2,7 +2,7 @@
 
 **Progress** — Pi 5 boots from NVMe. Windows VS Code Remote SSH reconnects with a key. Headless boot verified.
 
-**Next** — Pi working copy confirmed clean and synchronized at c4d3aa8. Continue Web Frontend tooling preparation; see [Web handover](../../../web/Developing.md). Local Codex is optional.
+**Next** — Pi working copy clean and synchronized at b059d4f following owner lockfile commit. Web toolchain preparation complete; next D02.C.02, see [Web handover](../../../web/Developing.md). Local Codex is optional.
 
 **Bench note** — 2026-12-18: fan tachometer available, 0 RPM at 46.1 °C. Rotation under load has not been measured.
 
@@ -49,4 +49,4 @@ Choose one default. Check with `systemctl get-default`. Reboot with `sudo reboot
 
 ## Web toolchain · 2026-12-21
 
-Owner terminal inventory: Debian 13.8 / ARM64; Git 2.47.3; Python 3.13.5; Node.js 24.24.0 and npm 11.21.3 in owner-local installation. Python Web venv `~/.local/venvs/yorik-web`, pip 25.1.1. Repository `~/YouRick_A`, clean main at c4d3aa8. Backend 15 pinned binary packages installed; pip check and import test PASS. [Requirements](../../../web/backend/requirements.txt). Frontend dependencies and runtime tests pending.
+Owner terminal inventory: Debian 13.8 / ARM64; Git 2.47.3; Python 3.13.5; Node.js 24.24.0 and npm 11.21.3 in owner-local installation. Python Web venv `~/.local/venvs/yorik-web`, pip 25.1.1. Repository `~/YouRick_A`, clean main at c4d3aa8. Backend 15 pinned binary packages installed; pip check and import test PASS. [Requirements](../../../web/backend/requirements.txt). Frontend: 25 packages installed; all eight pinned direct dependencies present, Vite 8.4.4 (linux-arm64, Node 24.24.0) and TypeScript 7.1.2 executable version checks PASS. npm reported 0 vulnerabilities at installation. [Manifest](../../../web/frontend/package.json) and [lockfile](../../../web/frontend/package-lock.json); owner push b059d4f, clean main. First local commit needed repository-local Git author identity, configured successfully. Application build, clean npm ci, browser/runtime and hardware tests pending.
