@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "values": {
+    "power.battery.a.voltage": 19.4,
+    "power.battery.a.current": 2.8,
+    "power.battery.a.soc": 82,
+    "power.battery.a.temperature": 28.5,
+    "power.battery.b.voltage": 18.6,
+    "power.battery.b.current": 0.0,
+    "power.battery.b.soc": 46,
+    "power.battery.b.temperature": 25.2,
+    "power.battery.dji.soc": 74,
+    "motion.velocity.x.measured": 0.18,
+    "motion.velocity.y.measured": 0.0,
+    "motion.yaw_rate.measured": 0.0,
+    "motion.blade_station": 12.5,
+    "navigation.clearance.front": 1.25,
+    "navigation.clearance.rear": 0.85,
+    "navigation.clearance.left": 0.42,
+    "navigation.clearance.right": 0.38,
+    "navigation.attitude.roll": -2.5,
+    "navigation.attitude.pitch": 4.2,
+    "navigation.attitude.yaw": 12.8,
+    "peripherals.ptz.pan.measured": 15,
+    "peripherals.ptz.tilt.measured": -10,
+    "peripherals.esp32.temperature": 42.5,
+    "network.wifi.rssi": -58
+  }
+}

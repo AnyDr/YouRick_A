@@ -28,7 +28,7 @@ class DataRegistryTests(unittest.TestCase):
             "system.storage.free", "system.storage.used", "network.interfaces",
         }
         self.assertTrue(expected.issubset(self.registry.entries))
-        self.assertEqual(self.registry.revision, 1)
+        self.assertEqual(self.registry.revision, self.document["registry_revision"])
         self.assertEqual(self.registry.entries["system.cpu.temperature"]["unit"], "°C")
 
     def test_null_is_not_zero_and_unknown_id_rejected(self):
