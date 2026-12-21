@@ -33,6 +33,7 @@ function App() {
   const [draft,setDraft]=useState<SetupDraft>(blankSetup);
   const [identity,setIdentity]=useState<SetupDraft|null>(null);
   const entryDone=useRef(false);
+  const returnScreen=useRef<WorkScreen>("setup");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [logoutRequested,setLogoutRequested]=useState(false);
@@ -91,6 +92,7 @@ function App() {
         setPinOpen(false);
         setLogoutRequested(false);
         entryDone.current=path==="/login";
+        returnScreen.current="setup";
         setScreen(path==="/login"?"setup":"startup");
         setDraft(blankSetup());setIdentity(null);
         setStatusTab("Overview");
@@ -106,17 +108,46 @@ function App() {
     finally { clearTimeout(timeout); action.current = false; setPending(false); }
   }
 
+  function openStartup() {
+    // Navigation to the startup screen is not logout. Preserve only the local view context.
+    if(screen!=="startup")returnScreen.current=screen;
+    setMessage("");setScreen("startup");
+  }
+
+  async function resumeSession() {
+    if(action.current||logoutRequested)return;
+    generation.current++;
+    action.current=true;setPending(true);setMessage("");
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),2500);
+    try {
+      const result=await sessionRequest("",{signal:controller.signal});
+      if(!result.ok)throw new Error("Session unavailable");
+      if(result.state==="AUTHENTICATED"||result.state==="LOCAL_PREVIEW"){
+        setSession(result.state);entryDone.current=true;setPinOpen(false);
+        setScreen(returnScreen.current==="startup"?"setup":returnScreen.current);
+      }else if(result.state==="AUTH_REQUIRED"){
+        setSession("AUTH_REQUIRED");entryDone.current=false;returnScreen.current="setup";
+        setDraft(blankSetup());setIdentity(null);setMission(initialTestMission);setLighting(initialLightingDraft);
+        setStatusTab("Overview");setScreen("startup");setPinOpen(true);
+      }else throw new Error("Unexpected session state");
+    }catch{
+      setSession("UNAVAILABLE");setScreen("startup");setPinOpen(false);
+      setMessage("Session unavailable. Retrying connection…");
+    }finally{clearTimeout(timeout);action.current=false;setPending(false);}
+  }
+
   function openStatus(tab: StatusTab) { setStatusReturn(screen); setStatusTab(tab); setScreen("status"); }
   const authorized = !logoutRequested && (session === "AUTHENTICATED" || session === "LOCAL_PREVIEW");
   const logout = session === "AUTHENTICATED" && !pending ? () => { void changeSession("/logout"); } : undefined;
   if (!authorized || screen==="startup") return <StartupScreen session={session} pending={pending} workAllowed={authorized} logoutRequested={logoutRequested} message={message} pinOpen={pinOpen&&session==="AUTH_REQUIRED"}
-    onLogin={()=>{setMessage("");setPinOpen(true);}} onPin={pin=>{void changeSession("/login",pin);}} onCancelPin={()=>{setPinOpen(false);setMessage("");}}
+    onLogin={()=>{if(authorized){void resumeSession();}else if(session==="AUTH_REQUIRED"){setMessage("");setPinOpen(true);}}} onPin={pin=>{void changeSession("/login",pin);}} onCancelPin={()=>{setPinOpen(false);setMessage("");}}
     onLogout={logout}/>;
   return <>
-    {screen === "setup" && <InspectionSetup draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={()=>setScreen("startup")} onLogout={logout}/>}
+    {screen === "setup" && <InspectionSetup draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
     {screen === "status" && <SystemStatusScreen tab={statusTab} onTab={setStatusTab} onBack={() => setScreen(statusReturn)} onLogout={logout} />}
-    {screen === "main" && <MainHUD identity={identity} onSetup={()=>setScreen("setup")} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={() => setScreen("lighting")} onStartup={() => setScreen("startup")} onLogout={logout} />}
-    {screen === "lighting" && <LightingControl onSetup={()=>setScreen("setup")} draft={lighting} onDraft={setLighting} mission={mission} onMission={setMission} onBack={() => setScreen("main")} onStatus={openStatus} onStartup={() => setScreen("startup")} onLogout={logout} />}
+    {screen === "main" && <MainHUD identity={identity} onSetup={()=>setScreen("setup")} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={() => setScreen("lighting")} onStartup={openStartup} onLogout={logout} />}
+    {screen === "lighting" && <LightingControl onSetup={()=>setScreen("setup")} draft={lighting} onDraft={setLighting} mission={mission} onMission={setMission} onBack={() => setScreen("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
     {message && <div role="status" className="session-notice">{message}</div>}
   </>;
 }

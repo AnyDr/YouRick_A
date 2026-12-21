@@ -76,6 +76,8 @@
 
 **D02.D · HUD-00 audit / HUD-01 preview** — owner accepted PIN UI and restricted HUD-00 to Login/Logout and minimum connection status. Removed working shortcuts and Connection Settings; successful session enters HUD-01. Added local TEST form/date, common tray, matrix with unknown progress, disabled photo cards, validation/confirmation and TEST identity handoff. No actual catalogue, photo import, Mission registration, roles or lease. Detailed B.03 audit and pending checks in [handover](../../../web/Developing.md).
 
+**D02.D · HUD-00 re-entry correction** — owner found valid-session Login disabled on return to HUD-00. Now recheck current session and restore caller view without new PIN; invalid session requires PIN. Owner reported HUD-01 layout satisfactory; camera/photo storage absent as planned. Target regression pending. [Handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)
