@@ -7,7 +7,7 @@ One working document for the Web subsystem (SubS06). Read before resuming develo
 ## Current checkpoint
 
 - D02.A Overview: approved. D02.B Detailed Design: complete (Mission Lifecycle 5/5), baseline [4861718](https://github.com/AnyDr/YouRick_A/commit/4861718a114e89625bb7d17de3296f7903770e8c).
-- D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02–08 pending.
+- D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02 Data Model & State Management approved (5/5). D02.C.03–08 pending.
 - Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, build, deployment or hardware test performed. Pi-native tooling preparation complete; Backend and Frontend dependencies installed and preliminary tool checks passed.
 - One main branch; scope is design/specification until D02.D. Do not start implementation early.
 
@@ -84,10 +84,14 @@ Separate design configuration, application configuration and actual robot config
 - Owner terminal: `pip check` → No broken requirements found; import test for all four direct packages → PASS. Dependency integrity/import evidence only; no HTTP/WebSocket server, application runtime or hardware behavior verified. No native build needed.
 - Reinstall inside the same venv: `python -m pip install --only-binary=:all: -r web/backend/requirements.txt` from repository root with the venv interpreter. Frontend: [package.json](frontend/package.json) and [package-lock.json](frontend/package-lock.json), lockfile version 3. React/React DOM 19.3.1, TypeScript 7.1.2, Vite 8.4.4, Vite React plugin 6.3.1, React types 19.3.4, React DOM types 19.3.0, Lucide React 1.94.0. Owner terminal `npm install` added 25 packages, `npm ls --depth=0` matched all eight direct versions, Vite and tsc version commands PASS, npm reported zero known vulnerabilities at install time. Lockfile generated natively on Pi and pushed at [b059d4f](https://github.com/AnyDr/YouRick_A/commit/b059d4f1f056f564d6f2057f57ba7f6ecf981aaa); manifest/lock direct versions and recorded integrity fields verified in repository. `node_modules/`, `dist/` and `.vite/` ignored. Reinstall using `npm ci` in `web/frontend` when needed; clean reinstall and application build not yet tested. No ECharts or PWA dependencies added.
 
+## D02.C.02 — approved decisions
+
+[Data Model & State Management](../docs/Build_Development/01_Operator_HUD/DataModel.md) · [Русский](../docs/Build_Development/01_Operator_HUD/DataModel.ru.md): five approved blocks. One authoritative owner per data parameter; separate Robot/Session/Local/Draft state. Registry metadata separate from dynamic Live Data and coherent Domain Objects; separate Requested/Authorized/Applied/Measured. Explicit value/validity/provenance/freshness; registered static TEST only, no automatic fallback or physical dispatch. One selective shared Store with local gestures and bounded caches. Core/Operational/Screen/Extended subscriptions, common 1 Hz visual baseline with registered overrides; immediate important state transitions and confirmations, independent command and video timing. G1–G3 still NOT TESTED; exact wire contracts next.
+
 ## Remaining work / next action
 
-- Next action: D02.C.02 Data Model & State Management. Environment preparation complete at toolchain level; browser compatibility (iPad mini 5 Safari), application builds/runtime and G1–G3 remain unverified. No app implementation before specification.
-- D02.C.02 Data Model & State Management; .03 Communication/API/WebSocket; .04 Commands/Authorization/Control Ownership; .05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
+- Next action: D02.C.03 Communication / API / WebSocket. Environment preparation complete at toolchain level; browser compatibility (iPad mini 5 Safari), application builds/runtime and G1–G3 remain unverified. No app implementation before specification.
+- D02.C.03 Communication/API/WebSocket; .04 Commands/Authorization/Control Ownership; .05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
 - Open: exact API/schema/IPC patterns, future optional package choices, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No application/runtime PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
 
 ## Update rule
