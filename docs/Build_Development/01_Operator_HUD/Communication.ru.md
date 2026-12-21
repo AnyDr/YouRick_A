@@ -1,0 +1,52 @@
+# D02.C.03 — Communication / API / WebSocket
+
+21 декабря 2026 · Блоки 01–05 утверждены. [English](Communication.md) · [Data Model](DataModel.ru.md) · [Application Shell](ApplicationShell.ru.md) · [§19.I](../../ru/19_Software_Architecture.md). Спецификация коммуникации, не доказательство реализации или испытаний. Авторизация и тайминг команд — D02.C.04; медиа и архив — .05/.06.
+
+## 01 · Communication Architecture
+
+Один Pi-native Web Backend (FastAPI/Uvicorn, один процесс/worker): локальный HTTPS REST, WSS State, отдельный WSS Control и независимый видеотранспорт. Native Services связаны через ZeroMQ/Protobuf/YCL. Без прямого Browser-доступа к оборудованию. State и Control имеют отдельные очереди и состояние подключения; разделение снижает конкуренцию, не гарантирует задержки сети и не заменяет независимую защиту. Observer использует разрешённый REST, WSS State и видеопоток; обычному просмотру Control socket не нужен.
+
+## 02 · Message Structure & Versioning
+
+JSON Envelope: `version` (MAJOR.MINOR), `type`, `payload`; `stream_id`, `seq` и другие поля только когда необходимы. Пример State: `{"version":"1.0","type":"state.delta","stream_id":"stream-01","seq":1428,"payload":{"id":"system.cpu.temperature","value":46.5,"validity":"VALID","source":"LIVE"}}` (иллюстрация). Строковые Robot ID, Boot ID, Stream ID, Session ID, Request ID, Operation ID, Data ID различают идентичность, поколения, контекст авторизации и корреляцию. ID внутри Payload не является аутентификацией. Sequence отдельный для потока; глобального счётчика нет. Пропуск — Resync. Нумеровать отправляемые сообщения после фильтрации/объединения. Перезапуск Backend меняет поколение потока, перезапуск Pi — Boot ID. JSON-целые без потери точности, при необходимости строки.
+
+Раздельно Application Version, Protocol Version, Schema Version, Registry Revision, Configuration Revision. MINOR — совместимые расширения, MAJOR — несовместимые изменения требуют проверки совместимости и миграции. Неизвестные совместимые необязательные поля игнорируются; неизвестные критические состояния/команды не интерпретируются произвольно. Время измерения, приёма, публикации, UTC для журналов и Monotonic Time для таймаутов/возраста; возраст передавать только если известен, без предположения о синхронизации часов устройств. Backend преобразует JSON ↔ Protobuf без дублирования смысловой модели. Native-версии и номера полей по §19.I.8.
+
+## 03 · HTTPS REST API
+
+Префикс `/api/v1`.
+
+| Method и Path | Назначение |
+|---|---|
+| GET /info | Минимальная идентификация робота, Boot ID, версии; до авторизации только необходимая информация |
+| POST /session | Создать сессию |
+| GET /session | Подтверждённое состояние сессии/роли |
+| DELETE /session | Logout |
+| POST /session/developer | Developer Authorization |
+| DELETE /session/developer | Выход из Developer Authorization; согласовать с отсутствием отдельного Downgrade в B.10 на D02.C.04 до реализации |
+| GET /capabilities | Разрешённые возможности |
+| GET /registry | Разрешённый Data Registry |
+| GET /commands | Разрешённый Command Registry |
+| GET /configuration | Разрешённая конфигурация |
+| POST /requests | Разовые неоперативные действия (Apply Configuration, Export и др.) |
+| GET /requests/{id} | Чтение/сверка состояния запроса |
+
+Группы `/missions`, `/media`, `/archive` детализируются в .05/.06. Оперативные Motion/PTZ/Inspection-запросы через Control, не дублировать REST-маршрутом. Без постоянного REST polling телеметрии.
+
+HTTP: 200 обработано, 201 создано, 202 принято на обработку (не выполнено), 400 некорректный запрос, 401 нет авторизации, 403 запрещено, 404 не найдено, 409 конфликт/ревизия, 422 некорректные данные, 429 лимит запросов, 503 недоступно. Пример ошибки `{"error":{"code":"CONFIG_REVISION_MISMATCH","message":"Configuration has changed","request_id":"req-001"}}`; стабильный Code для логики, Message для человека. Длительные задачи асинхронно: ID запроса, прогресс через State, сверка GET при неопределённости; без автоматического дублирования операции. GET только чтение; PIN и Session Credentials не в URL; проверка прав каждого запроса Backend; без произвольного Shell/файлового/аппаратного доступа.
+
+## 04 · WSS State, Subscriptions & Synchronization
+
+`/ws/v1/state` — постоянное соединение на активную сессию между экранами. Типы: state.hello, state.subscribe, state.unsubscribe, state.subscription (подтверждение), state.snapshot, state.delta, state.event, state.heartbeat, state.resync, state.error. После авторизации: соединение → Hello/версия → Core Subscription → полный разрешённый Snapshot → более новые Delta → Synchronized. Подписка и Snapshot согласованы с обновлениями во время синхронизации. Обязательные начальные данные: разрешённые Robot, Safety, Subsystem, Mission, Session/Lease, активные события/ограничения; явный UNKNOWN присутствует, но не разрешает движение; пропуск обязательного поля означает неполную синхронизацию.
+
+Snapshot — полное актуальное состояние запрошенных групп; Delta — изменения, связанные поля обновляются согласованно. Одна общая подписка на группу, подтверждение её фактических параметров на основе прав, возможностей, реестра и разрешённой частоты. Не произвольная частота клиента. Sequence назначать реальным исходящим сообщениям после фильтрации/объединения. При пропуске, переподключении, изменении Boot/Stream ID, несогласованности или изменении прав: новый полный Snapshot активных групп, без повторной доставки каждого исторического пакета. Последнее известное — явно STALE/UNKNOWN до Resync; критические активные состояния из авторитетных источников, не только истории событий.
+
+Начальные кандидаты State Heartbeat Interval 1 s (при отсутствии иных подходящих сообщений) и Connection Timeout 3 s для G1/G3; не защитные таймауты и не Control Heartbeat. Heartbeat подтверждает только связь с Backend, не актуальность измерений и не физическую реакцию.
+
+## 05 · WSS Control, Reliability & Transport Limits
+
+`/ws/v1/control`; типы control.hello, control.request, control.setpoint, control.heartbeat, control.receipt, control.error. Receipt — только получение, не авторизация SCH и не исполнение. Подтверждённые результаты/значения через WSS State. Дискретные действия START/PAUSE/FINISH/CAPTURE/PTZ HOME отслеживаются по Request ID и итоговому результату, при неопределённости сверка вместо повторения. Непрерывное Motion/Slide/PTZ — Latest Valid Value Wins, ограниченные объединяемые ожидающие значения, согласованный Motion Vector. TTL, права, тайминги и Lifecycle в .04.
+
+Начальные верхние пределы размера JSON: Continuous Setpoint 4 KiB, Discrete Command 16 KiB, State Delta 64 KiB, State Snapshot 512 KiB. Проверять до обработки; уточнить после измерения размеров, избыточные Snapshot разделять по согласованным группам, не увеличивать лимит бесконтрольно. Без видео/оригиналов в этих каналах. Ограниченные очереди по клиенту/классу: объединять телеметрию, ограничивать второстепенный трафик медленного клиента, не блокировать остальных, отказывать при переполнении дискретной очереди, отбрасывать просроченный Setpoint, Resync при несогласованности. Потеря Control Channel аннулирует старые данные управления и вызывает предусмотренную защитную реакцию, не предполагаем физический STOP. Network, State, Control, Video и Session контролируются отдельно. Приоритетные пути P0/P1 и локальная/аппаратная защита независимы от UI; наличие WebSocket не гарантирует безопасность.
+
+Reconnect: Robot/Boot ID, сессия, State Resync, свежая проверка прав/Lease, сверка незавершённых операций, только новые осознанные действия. Без повторения старых команд/жестов/Setpoints. G1–G3 и физические тесты NOT TESTED; существующие групповые проверки без дополнительных инструментов.

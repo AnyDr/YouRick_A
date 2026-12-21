@@ -7,7 +7,7 @@ One working document for the Web subsystem (SubS06). Read before resuming develo
 ## Current checkpoint
 
 - D02.A Overview: approved. D02.B Detailed Design: complete (Mission Lifecycle 5/5), baseline [4861718](https://github.com/AnyDr/YouRick_A/commit/4861718a114e89625bb7d17de3296f7903770e8c).
-- D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02 Data Model & State Management approved (5/5). D02.C.03–08 pending.
+- D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02 Data Model & State Management approved (5/5). D02.C.03 Communication / API / WebSocket approved (5/5). D02.C.04–08 pending.
 - Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, build, deployment or hardware test performed. Pi-native tooling preparation complete; Backend and Frontend dependencies installed and preliminary tool checks passed.
 - One main branch; scope is design/specification until D02.D. Do not start implementation early.
 
@@ -88,11 +88,15 @@ Separate design configuration, application configuration and actual robot config
 
 [Data Model & State Management](../docs/Build_Development/01_Operator_HUD/DataModel.md) · [Русский](../docs/Build_Development/01_Operator_HUD/DataModel.ru.md): five approved blocks. One authoritative owner per data parameter; separate Robot/Session/Local/Draft state. Registry metadata separate from dynamic Live Data and coherent Domain Objects; separate Requested/Authorized/Applied/Measured. Explicit value/validity/provenance/freshness; registered static TEST only, no automatic fallback or physical dispatch. One selective shared Store with local gestures and bounded caches. Core/Operational/Screen/Extended subscriptions, common 1 Hz visual baseline with registered overrides; immediate important state transitions and confirmations, independent command and video timing. G1–G3 still NOT TESTED; exact wire contracts next.
 
+## D02.C.03 — approved decisions
+
+[Communication / API / WebSocket](../docs/Build_Development/01_Operator_HUD/Communication.md) · [Русский](../docs/Build_Development/01_Operator_HUD/Communication.ru.md): five blocks. HTTPS REST, separate WSS State and WSS Control, independent video, one Backend worker. Versioned message envelope and per-stream sequence/generation; REST endpoints and async request status; state subscription, Snapshot/Delta and full current resync; State heartbeat 1 s/timeout 3 s and message size limits are provisional. Control receipts distinct from execution, latest setpoints vs discrete requests, bounded queues, no replay. Next .04 defines command registry/roles, lease, TTL and timing. Reconcile developer exit REST route with B.10 no separate downgrade before implementation. No runtime test.
+
 ## Remaining work / next action
 
-- Next action: D02.C.03 Communication / API / WebSocket. Environment preparation complete at toolchain level; browser compatibility (iPad mini 5 Safari), application builds/runtime and G1–G3 remain unverified. No app implementation before specification.
-- D02.C.03 Communication/API/WebSocket; .04 Commands/Authorization/Control Ownership; .05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
-- Open: exact API/schema/IPC patterns, future optional package choices, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No application/runtime PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
+- Next action: D02.C.04 Commands / Authorization / Control Ownership. Environment preparation complete at toolchain level; browser compatibility (iPad mini 5 Safari), application builds/runtime and G1–G3 remain unverified. No app implementation before specification.
+- D02.C.04 Commands/Authorization/Control Ownership; .05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
+- Open: detailed typed payloads, native IPC/Protobuf schema and command timing, future optional package choices, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No application/runtime PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
 
 ## Update rule
 
