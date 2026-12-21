@@ -68,6 +68,8 @@
 
 **D02.D · HUD-02 reach refinement** — owner reported 0.0.6-dev visual improvement; Object ID lower left, enlarged INSPECT upper left and Capture upper right, HOME and orientation closer to right edge with outline and PTZ clearance, unfilled outlined speed popup. Layout is ergonomic, not an interlock. Target review pending. [Handover](../../../web/Developing.md).
 
+**D02.D · HUD-02 mirrored action layout** — owner reported 0.0.7-dev almost ideal; requested equal mirrored Capture/INSPECT icons, larger LIGHT upper right, HOME slightly lower and both parameter panels opaque with common styling. Source updated; target review pending. [Handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)

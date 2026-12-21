@@ -57,17 +57,19 @@ export function MainHUD({ mission,onChange,onStatus,onLighting,onStartup,onLogou
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="13" r="10"/><path d="m20 20 9 9M8 13h10M13 8v10"/></svg><span>INSPECT</span>
       </button>
     </div>
-    <div className="right-hud-actions">
+    <div className="capture-anchor">
       <button className="hud-outline-action capture-action" disabled title="Camera service unavailable" type="button" aria-label="Panorama capture">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h5l2-3h8l2 3h5a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z"/><circle cx="16" cy="18" r="7"/><path d="M24 12h2"/></svg>
       </button>
+    </div>
+    <div className="light-anchor">
       <button className="hud-outline-action light-action" type="button" disabled={gesturesDisabled} onClick={()=>leave(onLighting)} aria-label="Lighting control">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 23c0-4-5-5-5-11a9 9 0 0 1 18 0c0 6-5 7-5 11ZM12 26h8M14 29h4M16 1v2M3 5l3 3M29 5l-3 3M1 14h3M28 14h3"/></svg>
       </button>
-      <div className="home-group">
+    </div>
+    <div className="home-group">
         <div className="ptz-readout" aria-label="Pan and tilt orientation unknown"><span>PAN —°</span><span>TILT —°</span></div>
         <HoldButton label="HOME" duration={400} disabled={gesturesDisabled} onComplete={()=>setNotice("HOME hold completed · local test only")}/>
-      </div>
     </div>
     <div className="motion-anchor"><GesturePad key={mission.program+mission.mode} kind="motion" disabled={gesturesDisabled||mission.mode==="AUTO"||mission.program==="PAUSE"}/></div>
     <div className="ptz-anchor"><GesturePad kind="ptz" disabled={gesturesDisabled}/></div>

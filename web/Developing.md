@@ -150,6 +150,10 @@ Owner reported the 0.0.5-dev layout improved. Requested clearer transparent outl
 
 Owner reported the 0.0.6-dev layout improved. Requested Object ID beneath left joystick; enlarged INSPECT upper left, Capture upper right for right-hand reach, HOME/PAN/TILT shifted towards right edge with unfilled HOME border and extra clearance from PTZ gesture ring; transparent outlined Max Speed popup without panel/selection fill. Normal landscape icon dimensions increased from 30 to 60 CSS px (INSPECT) and 40 to 80 CSS px (Capture), with smaller fallback on short displays. Keep disabled capture/inspection and existing local HOME hold; layout encourages release of driving input but is not a safety interlock. Future INSPECT still requires confirmed standstill and authorized transfer. Start Offset popup unchanged. No operational speed/telemetry, gesture processing or hardware dispatch changes. Target build, reach, overlap including active PTZ ring and speed popup contrast pending.
 
+## D02.D — HUD-02 mirrored action layout (0.0.8-dev)
+
+Owner described 0.0.7-dev as almost ideal and approved final positional corrections: matching Capture/INSPECT icon dimensions (70 CSS px in normal landscape), mirrored side offsets and common height slightly below prior INSPECT; larger LIGHT in upper right; HOME and PAN/TILT slightly lower. Short viewport fallback keeps both icons equal. Restore both Max Speed and Start Offset to one opaque dark parameter panel with shared header, border and APPLY styling, replacing the transparent speed-only experiment; wheel and numeric entry behavior unchanged. No operational control, data, joystick anchors or auth changes. Target build and iPad alignment/active ring clearance/popup readability pending.
+
 ## Remaining work / next action
 
 - Next: owner builds and verifies HUD-02 refinements on Pi/iPad; review HUD-09 before remaining previews. Common Data Registry/Store and operational session/commands remain pending; migrate preview OS readings before full integration. Capture idle reference before controlled performance comparisons. Do not redo D02.A–C.
