@@ -65,7 +65,10 @@ export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" 
     {slide && <div className="slide-track"><span>←</span><span>→</span></div>}
     {!slide && <div className={"pad-ring"+(ring?" visible":"")} style={{transform:"translate(calc(-50% + "+origin.x+"px), calc(-50% + "+origin.y+"px))"}}/>}
     <div className="pad-grip" style={{transform:"translate(calc(-50% + "+grip.x+"px), calc(-50% + "+grip.y+"px))"}}>
-      {slide ? "SLIDE" : <><span className="arrow-up">↑</span><span className="arrow-down">↓</span><span className="arrow-left">←</span><span className="arrow-right">→</span></>}
+      {slide ? "SLIDE" : (["up","down","left","right"] as const).map(direction=>
+        <svg key={direction} className={"pad-arrow arrow-"+direction} viewBox="0 0 26 26" aria-hidden="true">
+          <path d="M13 24V2M6 9l7-7 7 7"/>
+        </svg>)}
     </div>
     <div ref={target} className="pad-hit" aria-label={kind.toUpperCase()+" local test gesture"} role="application"
       aria-disabled={disabled} onPointerDown={down} onPointerMove={move}

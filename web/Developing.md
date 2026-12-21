@@ -154,6 +154,10 @@ Owner reported the 0.0.6-dev layout improved. Requested Object ID beneath left j
 
 Owner described 0.0.7-dev as almost ideal and approved final positional corrections: matching Capture/INSPECT icon dimensions (70 CSS px in normal landscape), mirrored side offsets and common height slightly below prior INSPECT; larger LIGHT in upper right; HOME and PAN/TILT slightly lower. Short viewport fallback keeps both icons equal. Restore both Max Speed and Start Offset to one opaque dark parameter panel with shared header, border and APPLY styling, replacing the transparent speed-only experiment; wheel and numeric entry behavior unchanged. No operational control, data, joystick anchors or auth changes. Target build and iPad alignment/active ring clearance/popup readability pending.
 
+## D02.D — HUD-02 final owner-requested visual alignment (0.0.9-dev)
+
+Owner accepted 0.0.8-dev visual direction and requested HOME centred on the same right-side vertical axis as Capture/LIGHT, LIGHT slightly lower, and uniform larger joystick arrows with a small gap. Aligned HOME axis to the 96 px side action centre; LIGHT lowered 8 CSS px in normal landscape. Replaced font glyphs on Motion/PTZ with four rotations of one 26 px outline arrow, nominal 8 px gap from the grip. No changes to joystick anchors, hit regions, throw, gesture processing, Slide, parameter dialogs, authentication or hardware dispatch. Target build and iPad visual/gesture verification pending before lighting review.
+
 ## Remaining work / next action
 
 - Next: owner builds and verifies HUD-02 refinements on Pi/iPad; review HUD-09 before remaining previews. Common Data Registry/Store and operational session/commands remain pending; migrate preview OS readings before full integration. Capture idle reference before controlled performance comparisons. Do not redo D02.A–C.
