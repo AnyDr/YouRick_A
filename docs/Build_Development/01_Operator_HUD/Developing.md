@@ -54,7 +54,7 @@
 
 **D02.D · HUD-00 initial preview** — initial Pi build and desktop preview confirmed by owner screenshot; replacement placeholder build/visual confirmed by owner. React startup with temporary opening-soon sign and UNKNOWN icons; read-only loopback Backend reachability (not CONNECTED or authority). No TLS/session/PWA/physical dispatch. See [handover](../../../web/Developing.md).
 
-**D02.D · HUD-05 Computing preview** — partial source added: read-only actual Linux CPU/RAM/swap/uptime/load, optional temperature/fan and system filesystem through loopback-only development route, temporary HUD-00 navigation. Remaining tabs disabled; full shell, registry, SDH and physical dispatch not implemented. Target build and metrics pending; no G1–G3 PASS.
+**D02.D · HUD-05 Computing preview** — partial source added: read-only actual Linux CPU/RAM/swap/uptime/load, optional temperature/fan and system filesystem through loopback-only development route, temporary HUD-00 navigation. Remaining tabs disabled; full shell, registry, SDH and physical dispatch not implemented. Pi target build and desktop live OS preview confirmed by owner screenshot (21 Dec: CPU 1%, 47.4 °C, fan 2215 RPM, RAM 1.07/7.87 GiB). No G1–G3 PASS. Next: authenticated connection/shell and common data contract.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
