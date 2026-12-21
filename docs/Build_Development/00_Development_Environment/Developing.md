@@ -2,7 +2,7 @@
 
 **Progress** — Pi 5 boots from NVMe. Windows VS Code Remote SSH reconnects with a key. Headless boot verified.
 
-**Next** — Confirm the working copy on the Pi (origin, main, clean status) before D02. Local Codex is optional.
+**Next** — Pi working copy confirmed clean and synchronized at c4d3aa8. Continue Web Frontend tooling preparation; see [Web handover](../../../web/Developing.md). Local Codex is optional.
 
 **Bench note** — 2026-12-18: fan tachometer available, 0 RPM at 46.1 °C. Rotation under load has not been measured.
 
@@ -46,3 +46,7 @@ sudo systemctl set-default multi-user.target
 ```
 
 Choose one default. Check with `systemctl get-default`. Reboot with `sudo reboot` when safe. SSH will disconnect. Only headless startup was tested.
+
+## Web toolchain · 2026-12-21
+
+Owner terminal inventory: Debian 13.8 / ARM64; Git 2.47.3; Python 3.13.5; Node.js 24.24.0 and npm 11.21.3 in owner-local installation. Python Web venv `~/.local/venvs/yorik-web`, pip 25.1.1. Repository `~/YouRick_A`, clean main at c4d3aa8. Backend 15 pinned binary packages installed; pip check and import test PASS. [Requirements](../../../web/backend/requirements.txt). Frontend dependencies and runtime tests pending.

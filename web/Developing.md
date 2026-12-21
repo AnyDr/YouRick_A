@@ -8,7 +8,7 @@ One working document for the Web subsystem (SubS06). Read before resuming develo
 
 - D02.A Overview: approved. D02.B Detailed Design: complete (Mission Lifecycle 5/5), baseline [4861718](https://github.com/AnyDr/YouRick_A/commit/4861718a114e89625bb7d17de3296f7903770e8c).
 - D02.C.01 Software Stack & Application Architecture: blocks 1–5 approved on 2026-12-21. D02.C.01 complete; environment inventory/preparation authorized separately from application coding. D02.C.02–08 pending.
-- Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, package install, build, deployment or hardware test performed.
+- Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, build, deployment or hardware test performed. Pi-native tooling preparation is underway; Backend dependencies installed and verified.
 - One main branch; scope is design/specification until D02.D. Do not start implementation early.
 
 ## Sources of truth
@@ -77,9 +77,16 @@ Separate design configuration, application configuration and actual robot config
 - HUD-08 editor rejected; [HUD-09 Lighting](../docs/Build_Development/01_Operator_HUD/MainHUD.md) standalone shared screen. [Developer Console](../docs/Build_Development/01_Operator_HUD/DeveloperConsole.md): four minimal tabs and existing tools only.
 - Navigation-specific AUTO travel to missed capture point and post-FINISH behavior deferred to Navigation; all actual hardware capabilities, positions, joystick timing, contrast, frame quality, video and safe stop must be verified.
 
+## Environment preparation evidence · 2026-12-21
+
+- Owner terminal evidence: Debian 13.8 Trixie, ARM64, Git 2.47.3, Python 3.13.5; RAM 6.7 GiB available and NVMe 872 GiB free at inventory. Node.js 24.24.0 and npm 11.21.3 installed under the owner-local Node distribution, no system-wide installation. Working copy `/home/yorick/YouRick_A` clean and synchronized at c4d3aa8 before dependency installation.
+- Backend: isolated `~/.local/venvs/yorik-web`, pip 25.1.1. Binary-only dry run resolved 15 packages from PyPI/piwheels. FastAPI 0.168.3, Uvicorn 0.58.0, Pydantic 2.14.4 and websockets 17.4 installed; all 15 exact versions recorded in [backend/requirements.txt](backend/requirements.txt).
+- Owner terminal: `pip check` → No broken requirements found; import test for all four direct packages → PASS. Dependency integrity/import evidence only; no HTTP/WebSocket server, application runtime or hardware behavior verified. No native build needed.
+- Reinstall inside the same venv: `python -m pip install --only-binary=:all: -r web/backend/requirements.txt` from repository root with the venv interpreter. Frontend packages not yet installed.
+
 ## Remaining work / next action
 
-- Next practical action authorized: owner runs read-only Pi 5 environment inventory via Remote SSH; actual versions and installed packages not yet verified. Then agree/install only needed compatible tooling on Pi, not Windows; do not write app code or start hardware control before specification. Next design block D02.C.02.
+- Next practical action: verify available frontend package versions, peer dependencies, Node compatibility and licenses; select and pin compatible React/TypeScript/Vite tooling. Browser compatibility (iPad mini 5 Safari) still to be verified. No app implementation before specification. Next design block D02.C.02.
 - D02.C.02 Data Model & State Management; .03 Communication/API/WebSocket; .04 Commands/Authorization/Control Ownership; .05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
 - Open: exact API/schema/IPC patterns, package versions, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
 
