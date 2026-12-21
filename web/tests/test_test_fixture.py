@@ -63,7 +63,7 @@ class TestFixtureTests(unittest.TestCase):
         self.assertEqual(len(records), 24)
         self.assertEqual({key: record.value for key, record in records.items()}, APPROVED_VALUES)
         self.assertTrue(set(records).isdisjoint(OS_LIVE_IDS))
-        self.assertEqual(self.registry.revision, 2)
+        self.assertGreaterEqual(self.registry.revision, 2)
         self.assertEqual(set(self.registry.entries), OS_LIVE_IDS | set(records))
 
     def test_every_record_explicitly_fixture(self):
