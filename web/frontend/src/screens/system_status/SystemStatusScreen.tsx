@@ -7,7 +7,8 @@ import { WorkingMenu } from "../main_hud/MainHUD";
 import { ComputingScreen } from "./ComputingScreen";
 import { OverviewPanel, PowerPanel, MotionPanel, VisionPanel, NavigationPanel, PeripheralsPanel, NetworkPanel, EventsPanel } from "./StatusPanels";
 
-export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,severity,onSeverity,query,onQuery,positions,onSetup,onMain,onLighting,onStartup,onLogout }: {
+export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,severity,onSeverity,query,onQuery,positions,onSetup,onMain,onLighting,onStartup,onLogout,onArchive }: {
+  onArchive:()=>void;
   tab: StatusTab; onTab: (tab: StatusTab) => void; activeEvents:boolean;onActiveEvents:(v:boolean)=>void;severity:string;onSeverity:(v:string)=>void;query:string;onQuery:(v:string)=>void;positions:Partial<Record<StatusTab,number>>;
   onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStartup:()=>void;onLogout?:()=>void;
 }) {
@@ -36,7 +37,7 @@ export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,sev
       {tab==="Network" && <NetworkPanel view={network}/>}
       {tab==="Events" && <EventsPanel activeOnly={activeEvents} onActiveOnly={onActiveEvents} severity={severity} onSeverity={onSeverity} query={query} onQuery={onQuery}/>}
     </div></div>
-    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.8-dev</span><span>Read-only preview · No robot control</span></footer>
-    {menu&&<WorkingMenu current="status" onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose("Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
+    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.9-dev</span><span>Read-only preview · No robot control</span></footer>
+    {menu&&<WorkingMenu current="status" onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose("Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }

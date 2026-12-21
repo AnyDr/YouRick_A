@@ -28,9 +28,9 @@ export function missingFields(draft:SetupDraft) {
 }
 type Destination="main"|"lighting";
 type Dialog="clear"|"omissions"|"critical"|"change-object"|null;
-type Props={initialDestination?:Destination;onIntentConsumed?:()=>void;draft:SetupDraft;onDraft:Dispatch<SetStateAction<SetupDraft>>;onContinue:(draft:SetupDraft,destination:Destination)=>void;
+type Props={onArchive:()=>void;initialDestination?:Destination;onIntentConsumed?:()=>void;draft:SetupDraft;onDraft:Dispatch<SetStateAction<SetupDraft>>;onContinue:(draft:SetupDraft,destination:Destination)=>void;
   onStatus:(tab:StatusTab)=>void;onStartup:()=>void;onLogout?:()=>void};
-export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDraft,onContinue,onStatus,onStartup,onLogout}:Props) {
+export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDraft,onContinue,onStatus,onStartup,onLogout,onArchive}:Props) {
   const [dialog,setDialog]=useState<Dialog>(initialDestination?"omissions":null);
   const [menu,setMenu]=useState(false);
   const [destination,setDestination]=useState<Destination>(initialDestination??"main");
@@ -86,7 +86,7 @@ export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDra
     </div>
     {!editing&&<footer className="setup-footer"><button type="button" onClick={()=>setDialog("clear")}>Clear Fields</button>
       <span>{missing.critical.length} critical · {missing.noncritical.length} noncritical gaps</span><button type="button" className="setup-continue" onClick={()=>requestContinue("main")}>Confirm &amp; Continue</button></footer>}
-    {menu&&<WorkingMenu current="setup" onClose={()=>setMenu(false)} onMain={()=>requestContinue("main")} onSetup={()=>setMenu(false)} onLighting={()=>requestContinue("lighting")} onStatus={()=>{setMenu(false);onStatus("Overview");}} onStartup={onStartup} onLogout={onLogout}/>}
+    {menu&&<WorkingMenu current="setup" onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={()=>requestContinue("main")} onSetup={()=>setMenu(false)} onLighting={()=>requestContinue("lighting")} onStatus={()=>{setMenu(false);onStatus("Overview");}} onStartup={onStartup} onLogout={onLogout}/>}
     {dialog&&<div className="overlay" onClick={close}><section className="dialog setup-dialog" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
       {dialog==="clear"?<><h2>Clear fields?</h2><p>Clear only this local TEST draft. No records or photographs are deleted.</p><div className="actions"><button type="button" onClick={close}>Cancel</button><button type="button" onClick={()=>{onDraft(blankSetup());close();}}>Clear Fields</button></div></>:
       dialog==="change-object"?<><h2>Change blade?</h2><p>The entered serial belongs to the previous blade context. Clear it before selecting another blade.</p><div className="actions"><button type="button" onClick={close}>Cancel</button><button type="button" onClick={()=>{if(pendingBlade)onDraft(prev=>({...prev,...pendingBlade,serial:""}));close();}}>Change blade</button></div></>:
