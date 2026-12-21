@@ -70,3 +70,58 @@
 .search-control{border-top:1px solid #475569;padding:12px 0}.search-control>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.search-control button{min-width:70px}.search-on{border-color:#60a5fa;background:#255999}
 @media(max-height:500px){.main-program{top:54px}.main-actions{gap:4px;top:29%}.main-actions .ptz-readout{position:absolute;right:0;bottom:0}.camera-test-label{top:61%;font-size:11px}.main-readings{padding:5px 3px}.main-readings strong{font-size:18px}.main-readings small{font-size:10px}}
 @media(max-width:720px){.main-program{grid-template-columns:minmax(0,1fr) minmax(110px,.35fr);gap:6px}.mission-bar{gap:4px;grid-template-columns:minmax(100px,1.3fr) minmax(54px,.6fr) minmax(64px,.8fr) minmax(68px,.9fr)}.hold-control{font-size:14px;padding:0 5px}.main-readings{left:24%;width:48%}.main-readings small{font-size:10px}.lighting-layout{grid-template-columns:1fr}.lighting-screen .mission-bar{width:100%}}
+
+/* HUD-02 tablet tuning: visual bounds are deliberately smaller than hit areas. */
+.main-hud .compact-tray{z-index:6;height:48px;min-height:48px;padding:0 6px;gap:0;align-items:start;background:linear-gradient(to bottom,#0b121be8 0 25px,transparent 25px);border:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.main-hud .compact-tray::-webkit-scrollbar{display:none}
+.compact-tray button,.compact-tray .tray-icon-only,.compact-tray .tray-role{display:flex;align-items:flex-start;justify-content:center;gap:4px;flex:1;min-width:48px;min-height:48px;height:48px;padding:2px 3px 0;border:0;border-radius:0;background:transparent;color:#94a3b8;font-size:12px;line-height:21px;white-space:nowrap}
+.compact-tray .tray-icon-only{flex:0 0 auto}
+.compact-tray .tray-role{color:#c084fc;flex:0 0 auto}
+.compact-tray button[aria-label="Menu"]{color:#f5f7fa;flex:0 0 48px}
+.compact-tray svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.compact-tray .tray-battery-icon{width:36px}
+.main-hud .main-program{top:50px;grid-template-columns:minmax(0,1fr) minmax(110px,auto);align-items:start;gap:10px}
+.main-hud .mission-bar{width:max-content;max-width:100%;grid-template-columns:104px auto 80px 88px;gap:10px}
+.main-hud .mode-segment{padding:0;gap:4px;background:none;border-radius:0}
+.main-hud .mission-bar .hold-control{min-height:56px;padding:0 5px;background:none;border:0;box-shadow:none;font-size:14px;text-shadow:0 1px 3px #101820;z-index:0}
+.main-hud .mission-bar .hold-control::before{content:"";position:absolute;inset:8px 0;border:1px solid #cbd5e16b;border-radius:6px;background:#10182055;z-index:-1;pointer-events:none}
+.main-hud .mode-segment .hold-control{min-height:56px}
+.main-hud .mission-bar .hold-control.selected::before{background:#25599970;border-color:#60a5fa}
+.main-hud .mission-bar .hold-control.start::before{background:#15803d66;border-color:#4ade80}
+.main-hud .mission-bar .hold-control.pause{color:#fef9c3}
+.main-hud .mission-bar .hold-control.pause::before{background:#a1620766;border-color:#facc15}
+.main-hud .mission-bar .hold-control.finish::before{background:#bc252f66;border-color:#ef4444}
+.main-hud .mission-bar .hold-outline{inset:8px 0;height:calc(100% - 16px)}
+.main-hud .program-state,.main-hud .object-id{background:none;border:0;padding:0 4px;min-height:56px;text-shadow:0 1px 3px #0b121b,0 0 4px #0b121b}
+.main-hud .object-id{justify-items:end;text-align:right}
+.main-hud .object-id span{color:#f5f7fa}
+.main-hud .ptz .pad-grip{width:clamp(26px,3.3vw,40px);height:clamp(26px,3.3vw,40px)}
+.main-hud .slide-track{background:none;text-shadow:0 1px 3px #101820}
+.main-hud .slide .pad-grip{background:#ffffff55;border:1.5px solid #ffffffcf;text-shadow:0 1px 3px #101820}
+.main-hud .slide.active .pad-grip{background:#ffffffa0}
+.main-hud .main-readings{bottom:2.7%;left:50%;transform:translateX(-50%);width:min(36%,300px);padding:0;background:none;border:0;grid-template-columns:1.35fr 1fr 1fr;gap:5px;text-shadow:0 1px 3px #101820,0 0 4px #101820}
+.main-hud .main-readings>button,.main-hud .main-readings>div{display:grid;align-content:center;justify-items:center;gap:1px;min-height:48px;border:0;background:none;padding:0;text-align:center;white-space:nowrap}
+.main-hud .main-readings small{font-size:clamp(9px,1.3vw,11px);color:#f5f7fa}
+.main-hud .main-readings strong{font-size:clamp(14px,1.9vw,19px)}
+.main-hud .main-readings button:disabled{cursor:default}
+.parameter-overlay{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:transparent}
+.main-program.parameter-open{z-index:6}
+.parameter-open .mission-bar{pointer-events:none}
+.parameter-open .hold-control:not(:disabled){pointer-events:auto}
+.parameter-popup{width:min(260px,70vw);background:#101820de;border:1px solid #cbd5e166;border-radius:12px;padding:12px;text-align:center;display:grid;gap:6px;box-shadow:0 4px 20px #0005}
+.parameter-popup header{display:flex;align-items:center;justify-content:space-between}
+.parameter-popup h2{margin:0;font-size:16px}
+.parameter-popup header button{border:0;background:none;font-size:24px;padding:0}
+.parameter-test{color:#c084fc;font-size:11px}
+.picker-frame{position:relative;height:240px}
+.picker-focus{position:absolute;top:96px;height:48px;left:8px;right:8px;border:1px solid #cbd5e166;border-radius:7px;background:#cbd5e11f;pointer-events:none}
+.speed-wheel{position:relative;height:240px;overflow-y:auto;scroll-snap-type:y mandatory;padding:96px 0;scrollbar-width:none;touch-action:pan-y;overscroll-behavior:contain}
+.speed-wheel::-webkit-scrollbar{display:none}
+.speed-wheel button{display:block;width:100%;height:48px;min-height:48px;padding:0;border:0;background:none;scroll-snap-align:center;font-size:16px;color:#cbd5e1}
+.speed-wheel .wheel-selected{color:#f5f7fa;font-size:22px;font-weight:600}
+.parameter-popup .parameter-apply{background:#166534b3;border-color:#4ade80}
+.parameter-popup .parameter-apply:disabled{opacity:.5}
+.offset-field{display:grid;gap:12px;padding:12px 0;color:#cbd5e1;font-size:14px}
+.offset-field input{width:100%;min-height:48px;border:1px solid #94a3b8;border-radius:6px;background:#101820;color:#f5f7fa;font:inherit;font-size:20px;text-align:center;padding:8px}
+@media(max-width:720px){.main-hud .mission-bar{grid-template-columns:104px auto 64px 80px;gap:5px}.main-hud .main-program{gap:4px}.main-hud .main-readings{width:39%}}
+@media(max-height:500px){.parameter-popup{gap:3px;padding:8px}.picker-frame,.speed-wheel{height:144px}.speed-wheel{padding:48px 0}.picker-focus{top:48px}}

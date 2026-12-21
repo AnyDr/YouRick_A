@@ -61,7 +61,7 @@ Landscape orientation. Mockup reference viewport is 800 × 600 logical units (4:
 
 | Area | Elements |
 |---|---|
-| Top status tray | Wi-Fi, DJI, A, B, SYS, Current Activity, CAM, MEM, Audio, Menu |
+| Top status tray | Wi-Fi, DJI, A, B, TERM, SYS, Current Activity, CAM, MEM, Audio, Menu |
 | Upper left below tray | LIGHT, MAN/AUTO, IDLE/RUN/PAUSE, FINISH, START/PAUSE/RESUME |
 | Upper right | Brief object identification |
 | Center | Live video, thin axes and crosshair |
@@ -81,6 +81,7 @@ All indicators are based on actual SDH data and communication state, not local v
 | DJI Battery | Percentage inside battery outline, DJI label; traction battery | Charge, voltage, current, temperature and status when available from original system |
 | Battery A | Percentage inside outline, A label; Makita LXT slot A | Charge, voltage, current, temperature, presence, protection and diagnostic communication via YBMS |
 | Battery B | Same as A, independent slot B | Same as A |
+| TERM | Terminal battery percentage inside outline, TERM label; — when unavailable | Terminal battery and charging status when supported; acquisition and platform compatibility to be verified |
 | SYS / Current Activity | Persistent triangle and current activity whenever tray is visible | Open HUD-05 Events with causes and affected functions |
 | Camera | Recognizable camera outline with lens, availability counter, e.g. 5/5 | Camera list, active camera, AF/capture readiness, video stream state, available resolution/FPS/zoom |
 | MEM | OK inside symbol, MEM beside it; storage/save status | Free/total space, queue, last commit, write errors and pending export |
