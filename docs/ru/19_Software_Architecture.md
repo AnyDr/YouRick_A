@@ -167,7 +167,7 @@ YCL стандартизирует API сообщений, сериализац�
 | Motion, Kinematics, Peripheral, YBMS, Navigation Adapter, System Monitor, YAS | C++17 |
 | Camera Manager / Pi Zero nodes | Python + Picamera2 |
 | Image Analysis, tools, export | Python; OpenCV/NumPy кандидаты |
-| Web Backend | Python; FastAPI кандидат |
+| Web Backend | Python, FastAPI, Uvicorn, Pydantic; один процесс/worker начально |
 | ESP32-S3 firmware | C преимущественно, C++ при необходимости, ESP-IDF / FreeRTOS |
 | YBMS MCU | C/C++ предполагается; конкретный MCU и SDK OPEN |
 | Operator HUD | TypeScript, HTML, CSS, SVG; компоновка в исходниках |
@@ -176,7 +176,7 @@ C++17 базовый стандарт, не жесткое ограничени�
 
 VS Code на Windows — единая IDE; Remote SSH для Pi 5 и Pi Zero (совместимость VS Code Server с выбранными образами проверить), сборка целевых Linux-бинарников на соответствующем окружении, ESP-IDF на Windows / USB, ROS сборка в контейнере. Отдельные окна по удаленным хостам. Графические инструменты: GDB/VS Code, Git Graph, RViz2, PlotJuggler, Wireshark, SavvyCAN (кандидат), Browser DevTools, GParted, System Monitor, Markdown/Mermaid. Не все обязаны работать на Pi одновременно; GUI не требуется для эксплуатационных сервисов.
 
-HUD — собственное browser-based приложение с настраиваемыми элементами, размещением, размером, внешним видом и назначением зарегистрированных действий. React/Vue, GridStack.js, Lucide, ECharts, Three.js — кандидаты, не выбранные обязательные зависимости. Клиент не управляет оборудованием напрямую. Совместимость iPad mini 5 / Samsung Galaxy Tab Active / desktop browser проверяется в главе HUD.
+HUD: TypeScript/React/Vite, HTML/CSS/SVG, Lucide и собственные SVG; ECharts по необходимости. Компоновка поддерживается в исходниках, без runtime editor. Один Store, один Backend, без прямого управления оборудованием. Совместимость iPad mini 5 / Galaxy Tab Active / desktop проверяется. [Рабочий документ Web](../../web/Developing.md).
 
 ### D.1. Git monorepo (предварительная структура)
 

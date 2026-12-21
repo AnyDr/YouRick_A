@@ -16,6 +16,7 @@ Operator HUD — собственное локальное браузерное 
 | Язык и UI | TypeScript, React |
 | Сборка | Vite; на роботе обслуживаются собранные статические файлы, без обязательного Node.js/Vite runtime |
 | Графика | HTML/CSS, SVG для пиктограмм, приборов и наложений |
+| Web Backend | Python, FastAPI, Uvicorn, Pydantic; один worker начально |
 | Пиктограммы | Lucide и собственные SVG при необходимости |
 | Графики | ECharts при реальной необходимости, не обязательная зависимость Main HUD |
 | Конфигурация | JSON, версионируемые профили HUD на Pi 5 |
@@ -313,3 +314,5 @@ CAPTURE удержанием (исходно 400 мс), однократно; п
 [Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.ru.md) — итоговая логика D02.B имеет приоритет.
 
 Ранние SVG 20_01–20_10 — исторические эскизы; актуальные состояния: [RUN](../Build_Development/01_Operator_HUD/HUD-02_Main.svg) · [IDLE](../Build_Development/01_Operator_HUD/HUD-02_IDLE.svg) · [PAUSE](../Build_Development/01_Operator_HUD/HUD-02_PAUSE.svg) · [FINISH](../Build_Development/01_Operator_HUD/HUD-02_Finish.svg).
+
+[Текущая техническая спецификация и точка продолжения Web](../../web/Developing.md).

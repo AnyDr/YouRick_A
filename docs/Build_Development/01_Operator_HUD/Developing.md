@@ -38,7 +38,7 @@
 
 **Mission Lifecycle** — approved (5/5). [English](MissionLifecycle.md) · [Русский](MissionLifecycle.ru.md). Previous turbine/blade warning, one active Mission, explicit reference before START, FINISH 3000 ms replaces Program STOP, PAUSE mode switch, common panorama cycle and durable closure/reopen/recovery. AUTO recapture navigation deferred until qualified. D02.B detailed design complete; D02.C Technical Specification next. All implementation and grouped checks pending.
 
-**D02.C · implementation specification pending** — Define existing component/interface contracts, state/command schemas, storage and sync transactions, UI module boundaries and grouped test acceptance before coding.
+**D02.C.01 · Software Stack & Application Architecture** — blocks 1–4 approved (Stack, Frontend, Backend, source organization). Source directory scaffold only. Central source-side [development handover](../../../web/Developing.md) records accepted technical decisions, reasons, open items and next action: block 5 (environment, build and deployment). D02.C.02–08 and D02.D pending. No code/build/runtime tests.
 
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 

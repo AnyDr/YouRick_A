@@ -16,6 +16,7 @@ Operator HUD is YORIK-A's own local browser application (SubS06). The interface 
 | Language and UI | TypeScript, React |
 | Build | Vite; the robot serves compiled static files, without mandatory Node.js/Vite runtime |
 | Graphics | HTML/CSS, SVG for icons, instruments and overlays |
+| Web Backend | Python, FastAPI, Uvicorn, Pydantic; initially one worker |
 | Icons | Lucide and custom SVG if necessary |
 | Charts | ECharts when actually needed, not a mandatory Main HUD dependency |
 | Configuration | JSON, versioned HUD profiles on Pi 5 |
@@ -313,3 +314,5 @@ Reuse VideoSurface, MotionJoystick, SlideSlider, PTZJoystick and shared Lighting
 [Mission Lifecycle](../Build_Development/01_Operator_HUD/MissionLifecycle.md) is the final D02.B policy.
 
 Earlier SVGs 20_01–20_10 are historical sketches; current states: [RUN](../Build_Development/01_Operator_HUD/HUD-02_Main.svg) · [IDLE](../Build_Development/01_Operator_HUD/HUD-02_IDLE.svg) · [PAUSE](../Build_Development/01_Operator_HUD/HUD-02_PAUSE.svg) · [FINISH](../Build_Development/01_Operator_HUD/HUD-02_Finish.svg).
+
+[Current Web technical specification and development handover](../../web/Developing.md).

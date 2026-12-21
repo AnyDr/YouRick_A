@@ -105,3 +105,5 @@ The initial review on 20 December 2026 covers the evidence available so far. Ear
 Completion date — 2026-12-21
 
  Previous turbine/blade warning even across campaigns, explicit position confirmation, FINISH 3000 ms replaces operator Program STOP; internal safety paths unchanged. Three panorama triggers share one cycle. Reopen, incomplete closure, durable recovery and AUTO recapture requirement agreed. Post-FINISH Navigation strategy pending. [Design](Build_Development/01_Operator_HUD/MissionLifecycle.md). No code or runtime/hardware tests.
+
+21 December 2026 · D02.C.01 blocks 1–4 approved: React/TypeScript/Vite, FastAPI/Uvicorn/Pydantic, one frontend store and one Web Backend worker, existing ZeroMQ/Protobuf contracts and storage. Owner requests source tree and a durable handover per active subsystem to avoid decision loss when switching topics. [Web handover](../web/Developing.md) records the current checkpoint; no code or build yet. Next block 5.

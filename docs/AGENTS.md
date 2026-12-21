@@ -14,3 +14,8 @@
 
 - `docs/en/` and `docs/ru/` contain the mirrored technical baseline; `docs/Build_Development/` contains ongoing detailed design, implementation and verification notes. `docs/Design_Development/` contains thematic conceptual research and proposals, not approved requirements. Retain idea IDs, dates, status and sources; integrate accepted decisions into the authoritative documentation and remove obsolete working items. No separate IDEAS file.
 - Read these project instructions via the root README at session start; tools requiring root-level AGENTS.md discovery must explicitly load this file.
+
+## Subsystem development handover
+
+- Each actively developed subsystem/subsection must have one English `Developing.md` in its corresponding development/source directory (for Web HUD: `web/Developing.md`). Create it when work on that subsection begins; use an existing equivalent rather than duplicating. Independently developed nested subsections may have their own focused handover file when justified. Do not create speculative journals for inactive folders.
+- Read it on entry/resumption and update before switching work: current stage, approved decisions and rationale, source links, implementation/test status and evidence, unresolved issues, constraints and next exact action. Record changes of decision and reasons; do not infer missing information. Keep authoritative technical baseline mirrored in docs/en and docs/ru; Build_Development index links to source handover and detailed design. Keep engineering history/resource records centralized; no duplicate logs.

@@ -1,0 +1,80 @@
+# Operator HUD — development handover
+
+Start date — 2026-12-21
+
+One working document for the Web subsystem (SubS06). Read before resuming development; update after each approved block, implementation change or verification run. Do not copy entire requirements or maintain a second chronological engineering journal. Links below point to the authoritative detailed design; this file records implementation decisions, reasons, status, unresolved issues and exact next action.
+
+## Current checkpoint
+
+- D02.A Overview: approved. D02.B Detailed Design: complete (Mission Lifecycle 5/5), baseline [4861718](https://github.com/AnyDr/YouRick_A/commit/4861718a114e89625bb7d17de3296f7903770e8c).
+- D02.C.01 Software Stack & Application Architecture: blocks 1–4 approved on 2026-12-21. Block 5 (development environment, build and deployment) is next; D02.C.02–08 pending.
+- Repository directory structure created by owner request. Empty Git-tracked leaf folders have .gitkeep only; delete these markers when real files are added. No application source, package install, build, deployment or hardware test performed.
+- One main branch; scope is design/specification until D02.D. Do not start implementation early.
+
+## Sources of truth
+
+- [Project rules](../docs/AGENTS.md); [progress index](../docs/Build_Development/01_Operator_HUD/Developing.md); [Engineering History](../docs/ENGINEERING_HISTORY.md).
+- [Software Architecture §19](../docs/en/19_Software_Architecture.md), [Operator HUD §20](../docs/en/20_Operator_HUD.md), [Robot Logic §21](../docs/en/21_Robot_Logic.md).
+- [Overview](../docs/Build_Development/01_Operator_HUD/Overview.md), [Design System](../docs/Build_Development/01_Operator_HUD/DesignSystem.md), [Application Shell](../docs/Build_Development/01_Operator_HUD/ApplicationShell.md).
+- [Mission Lifecycle](../docs/Build_Development/01_Operator_HUD/MissionLifecycle.md) supersedes older STOP UI and continuation descriptions.
+- [Other detailed HUD documents](../docs/Build_Development/01_Operator_HUD/) and approved SVGs; design is not implementation evidence.
+
+## D02.C.01 — approved decisions
+
+### 01. Software Stack
+
+- Frontend: TypeScript + React + Vite, HTML/CSS and SVG; SPA/PWA; Lucide plus original YORIK SVG. ECharts only where necessary, not a mandatory Main HUD dependency. JSON for configuration.
+- Backend: Python + FastAPI + Uvicorn + Pydantic; HTTPS/WSS JSON on local Wi-Fi, separate video transport. Start with one process (yorik-web) and one worker. Scale only from measured need.
+- Production Pi 5 serves compiled static frontend with the Web Backend, systemd lifecycle; Node.js/Vite/compiler not required on robot at runtime. No separate frontend server. No cloud/internet dependency for operation.
+- Existing storage: SQLite catalogue and NVMe filesystem via Storage Service, not a duplicate HUD DB. Core remains C++17/Python per §19. Internal communications remain ZeroMQ over local Unix Domain Sockets, Protobuf contracts (shared root contracts/).
+- Avoid Electron, Flutter, Next.js, Three.js, Tailwind, Material UI, Redux, GridStack, Redis and Docker for HUD. Existing ROS 2 Navigation container stays. No runtime HUD Editor, simulator, custom profiler, signal generator or diagnostic framework. Use standard development tools.
+- Exact versions and browser target are not fixed yet; verify iPad mini 5 Safari, desktop Windows and future Samsung Galaxy Tab Active. Prefer compatible, pinned versions rather than latest for its own sake. Verify license/provenance.
+
+### 02. Frontend Architecture
+
+One persistent React application: Application Shell, Screens, Components, Services, Store. One shared store/subscription per data group per client, selective updates; subscribe only when needed. Preserve state between screens without reconnecting; no per-widget sockets or unnecessary whole-screen rendering. Separate locally rendered gestures/animation and video from network rate. Lazy-load heavy charts where useful.
+
+Reuse Status Tray, Mission Control Bar, Motion/PTZ Joysticks, Slide, dialogs, menu, sliders, input fields, notifications, media viewer and graphs. Main and Detailed Inspection share controls with applicable restrictions. Design tokens and developer-maintained source/static configuration govern color/font/size/spacing/opacity/animation. No universal widget editor.
+
+Pi owns confirmed robot facts, access/lease, mission, applied settings, original media. Browser owns UI view, local drafts/gestures, selected zones and rendering; requested state never substitutes for confirmed state. Use existing Registry for actual robot parameters, do not duplicate hardware limits in frontend. TEST JSON developer fixture is explicit and independent of LIVE; never fallback from missing LIVE to TEST, never dispatch physical commands or pollute mission data with TEST.
+
+### 03. Web Backend Architecture
+
+One yorik-web process, six logical responsibilities:
+- Web Server: serve compiled HUD.
+- Session Manager: authentication and terminal sessions.
+- Telemetry Gateway: receive confirmed SDH state once, distribute permitted data; snapshot/deltas/resync.
+- Command Gateway: validate input/session and forward to SCH; SCH remains sole normal software command arbiter, SSM/executor protections independent.
+- Media Gateway: authorized access to existing Storage/Media services, bounded streaming, not a second archive or image processor.
+- Configuration Gateway: existing Configuration Registry/Manager, validate and route requests, do not invent hardware state.
+
+One Inspector, up to three Observers, one Developer; exclusive Control Lease remains separate from access role. Requested/accepted/applied/measured states distinct, errors and unavailable/stale values explicit. No direct CAN/UART/PWM from web. JSON browser interface, native ZeroMQ/Protobuf boundary. Slow clients and long file operations must not block other requests; bounded queues, latest-value control updates, no old setpoint accumulation. Standard Python asynchronous mechanisms; optimize based on measured load. Backend restart does not restart mission or replay motion. Use existing loss-of-control safeguards and resync on reconnect; physical reaction remains unverified.
+
+### 04. Source organization
+
+web/frontend/src/{app,screens,components,services,store,styles,assets,config}; frontend/public. Screens: startup, inspection_setup, main_hud, detailed_inspection, media_viewer, system_status, inspection_archive, settings, lighting_control, developer_console. Components: controls, indicators, navigation, dialogs, charts, media. web/backend/app/{api,sessions,gateways,config}; web/tests. Shared contracts remain at repo root when implemented; no duplicate data/protocol definitions.
+
+Separate design configuration, application configuration and actual robot configuration. Keep each module focused; no unnecessary micro-files, abstractions, code duplication or dummy services. This directory tree establishes ownership only; source is not implemented. Git excludes generated builds/dependencies, secrets, operational data, original media and archives. Existing docs layout remains authoritative.
+
+## Current HUD decisions relevant to implementation
+
+- [HUD-00 StartupConnection](../docs/Build_Development/01_Operator_HUD/StartupConnection.md): offline PWA shell, confirmed subsystem initialization, local photo-based layered SVG when assembled; no fake readiness.
+- [HUD-01 InspectionSetup](../docs/Build_Development/01_Operator_HUD/InspectionSetup.md): identity, mandatory photos, warnings, prior turbine/blade detection including historical catalogue.
+- [HUD-02 MainHUD](../docs/Build_Development/01_Operator_HUD/MainHUD.md): translucent controls, signed longitudinal station, explicit START position confirmation, FINISH 3000 ms, common panorama cycle and Mission Lifecycle.
+- [HUD-03 DetailedInspection](../docs/Build_Development/01_Operator_HUD/DetailedInspection.md): video first, shared lighting and limited manual controls.
+- [HUD-04 MediaViewer](../docs/Build_Development/01_Operator_HUD/MediaViewer.md): shared viewer with non-destructive annotations.
+- [HUD-05 SystemStatus](../docs/Build_Development/01_Operator_HUD/SystemStatus.md): nine tabs, Developer detail, existing diagnosis.
+- [HUD-06 InspectionArchive](../docs/Build_Development/01_Operator_HUD/InspectionArchive.md): catalogue, completeness, files, export, durable receipts and revision-aware sync.
+- [HUD-07 Settings](../docs/Build_Development/01_Operator_HUD/Settings.md): PIN/authorization, lease, Logout, normal software Shutdown, Wi-Fi Forget.
+- HUD-08 editor rejected; [HUD-09 Lighting](../docs/Build_Development/01_Operator_HUD/MainHUD.md) standalone shared screen. [Developer Console](../docs/Build_Development/01_Operator_HUD/DeveloperConsole.md): four minimal tabs and existing tools only.
+- Navigation-specific AUTO travel to missed capture point and post-FINISH behavior deferred to Navigation; all actual hardware capabilities, positions, joystick timing, contrast, frame quality, video and safe stop must be verified.
+
+## Remaining work / next action
+
+- Next: D02.C.01 block 5, agree development environment, build and deployment, version pinning, local development and compatible build recovery; do not install or run yet.
+- D02.C.02 Data Model & State Management; .03 Communication/API/WebSocket; .04 Commands/Authorization/Control Ownership; .05 Video/Media Pipeline; .06 Storage/Mission/Server Sync; .07 PWA/Terminal/Deployment; .08 Implementation Roadmap & Grouped Verification. Complete specification before D02.D.
+- Open: exact API/schema/IPC patterns, package versions, video codec/transport, terminal compatibility, storage/sync transactions, concrete acceptance thresholds, test evidence. No PASS claimed. Continue grouped G1–G3 and physical verification per approved documentation, no extra test infrastructure.
+
+## Update rule
+
+At each pause or handover, update the checkpoint, relevant decision and rationale, current/open work, evidence/limitations and next specific action; link relevant files, tests and commit when available. Preserve rejected alternatives only where needed to prevent repeating a decision. Record actual engineering history in the shared journal. Keep this English document concise and current. Do not duplicate resource tracking.

@@ -88,6 +88,7 @@ In AUTO, the operator retains access to the course view and equipment. Travel al
 
 - [Design Development](docs/Design_Development/README.md) — conceptual design and research candidates, not approved requirements.
 - [Build Development](docs/Build_Development/README.md) — detailed design, implementation progress and verification.
+- [Web Operator HUD](web/Developing.md) — Web subsystem development handover and current checkpoint.
 - [Engineering history](docs/ENGINEERING_HISTORY.md) · [Project instructions (AGENTS.md)](docs/AGENTS.md) · [Project resources workbook](docs/YouRick_A_PROJECT_RESOURCES.xlsx). Read project instructions before working.
 
 The EN/RU technical baseline is organized by subsystem:

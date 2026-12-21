@@ -167,7 +167,7 @@ When connecting services, verify: C++/Python exchange; one producer/multiple rea
 | Motion, Kinematics, Peripheral, YBMS, Navigation Adapter, System Monitor, YAS | C++17 |
 | Camera Manager / Pi Zero nodes | Python + Picamera2 |
 | Image Analysis, tools, export | Python; OpenCV/NumPy candidates |
-| Web Backend | Python; FastAPI candidate |
+| Web Backend | Python, FastAPI, Uvicorn, Pydantic; initially one process/worker |
 | ESP32-S3 firmware | Mainly C, C++ if necessary, ESP-IDF / FreeRTOS |
 | YBMS MCU | C/C++ anticipated; specific MCU and SDK OPEN |
 | Operator HUD | TypeScript, HTML, CSS, SVG; source-maintained layout |
@@ -176,7 +176,7 @@ C++17 is the baseline standard, not a strict constraint on external libraries. G
 
 VS Code on Windows is the common IDE; Remote SSH for Pi 5 and Pi Zero (verify VS Code Server compatibility with selected images), build target Linux binaries in the corresponding environment, ESP-IDF on Windows / USB, ROS build in container. Separate windows for remote hosts. Graphical tools: GDB/VS Code, Git Graph, RViz2, PlotJuggler, Wireshark, SavvyCAN (candidate), Browser DevTools, GParted, System Monitor, Markdown/Mermaid. They need not all run on the Pi simultaneously; GUI is not required for operational services.
 
-HUD is a custom browser-based application with configurable elements, placement, size, appearance and assignment of registered actions. React/Vue, GridStack.js, Lucide, ECharts, Three.js are candidates, not selected mandatory dependencies. The client does not control hardware directly. iPad mini 5 / Samsung Galaxy Tab Active / desktop browser compatibility is verified in the HUD chapter.
+HUD: TypeScript/React/Vite, HTML/CSS/SVG, Lucide and custom SVG; ECharts as needed. Source-maintained layout, no runtime editor. One Store and one Web Backend, no direct hardware control. Verify iPad mini 5 / Galaxy Tab Active / desktop compatibility. [Web development handover](../../web/Developing.md).
 
 ### D.1. Git monorepo (preliminary structure)
 

@@ -88,6 +88,7 @@ MANUAL — непосредственное дистанционное упра�
 
 - [Design Development](docs/Design_Development/README.ru.md) — концептуальные разработки и исследовательские предложения, не утверждённые требования.
 - [Build Development](docs/Build_Development/README.ru.md) — детальное проектирование, ход реализации и испытания.
+- [Web Operator HUD](web/Developing.md) — журнал разработки и точка продолжения Web-подсистемы.
 - [История разработки](docs/ENGINEERING_HISTORY.md) · [Инструкции проекта (AGENTS.md)](docs/AGENTS.md) · [Учёт ресурсов](docs/YouRick_A_PROJECT_RESOURCES.xlsx). Перед работой изучать инструкции проекта.
 
 Основная техническая документация EN/RU организована по подсистемам:
