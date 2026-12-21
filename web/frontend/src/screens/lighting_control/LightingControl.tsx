@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction, type CSSProperties } from "react";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { WorkingMenu, type TestMission } from "../main_hud/MainHUD";
 import type { StatusTab } from "../system_status/StatusWidgets";
@@ -7,6 +7,20 @@ type Light = { brightness:number; cct:number };
 type Search = { brightness:number; on:boolean };
 export type LightingDraft = { zones:Light[]; selected:number[]; mid:Search; far:Search };
 export const initialLightingDraft:LightingDraft={zones:Array.from({length:8},()=>({brightness:60,cct:4500})),selected:[0,1,2,3,4,5,6,7],mid:{brightness:70,on:true},far:{brightness:40,on:false}};
+
+type SearchKey = "mid" | "far";
+function SearchBeam({kind, light, forward=false}: {kind:SearchKey; light:Search; forward?:boolean}) {
+  const active=light.on&&light.brightness>0;
+  // Both representations show the same local draft, never measured light output.
+  const level=active?0.25+0.65*light.brightness/100:0;
+  const appearance={"--beam-level":level} as CSSProperties;
+  return <svg viewBox={forward?"0 0 32 34":"0 0 100 48"}
+    className={(forward?"course-lamp":"search-beam")+(active?" beam-active":"")}
+    style={appearance} aria-hidden="true">
+    {forward?<><rect x="10" y="24" width="12" height="7" rx="2"/><path className="beam-cone" d={kind==="mid"?"M11 24L3 10h26l-8 14Z":"M13 24L12 2h8l-1 22Z"}/></>:
+      <><rect x="4" y="16" width="18" height="16" rx="3"/><path className="beam-cone" d={kind==="mid"?"M22 18L90 3v42L22 30Z":"M22 20L96 16v16L22 28Z"}/></>}
+  </svg>;
+}
 
 function LightRange({ title,value,min,max,step,unit,onChange,disabled,onStart,onEnd,gradient }: {
   title:string; value:number|null|undefined; min:number; max:number; step:number; unit:string;
@@ -50,12 +64,18 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onStatus,o
   function search(key:"mid"|"far",value:Partial<Search>) { onDraft(prev=>({...prev,[key]:{...prev[key],...value}})); }
   return <main className="working-screen lighting-screen">
     <StatusTray onStatus={onStatus} onMenu={()=>setMenu(true)}/>
-    <header className="system-top"><button type="button" onClick={onBack}>‹ Back</button><h1>Lighting Control</h1><span className="preview-tag">TEST · LOCAL DRAFT</span></header>
+    <header className="system-top lighting-top"><h1>Lighting Control</h1><button type="button" onClick={onBack}>‹ Back</button></header>
     <div className="lighting-layout">
       <section className="system-card light-schematic">
         <h2>Inspection Zones <small>{selected.length} / 8 selected</small></h2>
         <div className="robot-schematic"><div className="robot-front">FRONT</div>
-          <div className="course-camera">CAM05</div>
+          <div className="course-head" aria-label="CAM05 and paired search lights, local TEST draft">
+            <SearchBeam kind="far" light={draft.far} forward/>
+            <SearchBeam kind="mid" light={draft.mid} forward/>
+            <div className="course-camera">CAM05</div>
+            <SearchBeam kind="mid" light={draft.mid} forward/>
+            <SearchBeam kind="far" light={draft.far} forward/>
+          </div>
           {Array.from({length:4},(_,i)=><div className="light-pair" key={i}>
             {[i,i+4].map((z,j)=><div key={z} style={{gridColumn:j===0?1:3,gridRow:1}}><button type="button" disabled={adjusting}
               className={"light-zone"+(selected.includes(z)?" selected-zone":"")+(draft.zones[z].brightness===0?" off-zone":"")}
@@ -75,9 +95,7 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onStatus,o
       </section>
       <section className="system-card search-schematic"><h2>Search Beams <small>CAM05</small></h2>
         {(["mid","far"] as const).map(key=><div className="search-beam-row" key={key}>
-          <svg viewBox="0 0 100 48" className={"search-beam "+(draft[key].on&&draft[key].brightness>0?"beam-active":"")} aria-hidden="true">
-            <rect x="4" y="16" width="18" height="16" rx="3"/><path d={key==="mid"?"M22 18L90 3v42L22 30Z":"M22 20L96 16v16L22 28Z"}/>
-          </svg>
+          <SearchBeam kind={key} light={draft[key]}/>
           <div><strong>{key.toUpperCase()}</strong><small>{draft[key].on?"ON":"OFF"} · {draft[key].brightness}%</small></div>
         </div>)}
       </section>
