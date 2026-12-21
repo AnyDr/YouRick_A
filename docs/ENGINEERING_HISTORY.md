@@ -224,3 +224,5 @@ Owner supplied 41 iPad screenshots of 0.1.11-dev visual preview. Chapter 20 reor
 Completion date — 2026-12-21
 
 21 December 2026 · Session closed with read-only Data Model foundation accepted; next Communication/API/WebSocket work broken into proposed audit, protocol/REST, read-only WSS State, frontend migration and verification blocks in [handover](../web/Developing.md). No code changes and no operational control authorization. Owner confirmed Worklog adjustment: add 3 h to 20 December (6 h total), retain 9 h total for 21 December; project recorded total 230 h including prior estimates. No purchases reported for this session.
+
+21 December 2026 · Owner requested a normal Shutdown Robot button in the HUD. Existing chapter 20 already specifies Menu with confirmation; exact placement in the current layout and implementation remain open. Retain the approved §19.L.3/§21.11 orderly shutdown and authority boundary; no direct poweroff or physical dispatch in read-only preview. Added to [handover](../web/Developing.md); no code changes.

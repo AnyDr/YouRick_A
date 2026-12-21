@@ -112,6 +112,10 @@ Completion date — 2026-12-21
 3. Mission Lifecycle; Video & Media Pipeline; Storage, Turbine Catalogue & Server Sync.
 4. Integration and comprehensive tests. Owner-deferred Viewer and other visual refinements remain separate. G1–G3, independent protective/critical event path and actual hardware qualification remain open; no automatic replay or fake readiness.
 
+### Open HUD item — normal Shutdown Robot
+
+Owner request, 21 December 2026: find an appropriate location for the normal system shutdown button and implement it. [Chapter 20](../docs/en/20_Operator_HUD.md) already specifies Shutdown Robot in the Menu with confirmation; review its exact placement in the current layout and agree the interaction before changing the interface. Follow [§19.L.3](../docs/en/19_Software_Architecture.md) and [§21.11](../docs/en/21_Robot_Logic.md): confirmed normal shutdown through the authorized Backend/SCH lifecycle, not Logout, E-STOP, direct browser poweroff or physical AUX cutoff. Until the real authorization and orderly shutdown chain are implemented, any preview control must not dispatch a physical shutdown or claim success. Actual placement, preview implementation and operational qualification remain open.
+
 ## Update rule
 
 Keep this handover current; record historical evidence in Git and Engineering History, screen-specific requirements in chapter 20. Build and target verification by owner. Blocks 02–06 were unmounted; block 07.A adds read-only preview API endpoints without replacing legacy routes.
