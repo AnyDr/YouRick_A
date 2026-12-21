@@ -2,10 +2,14 @@ import { StrictMode, useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
+import { MainHUD, initialTestMission, type TestMission } from "../screens/main_hud/MainHUD";
+import { LightingControl, initialLightingDraft, type LightingDraft } from "../screens/lighting_control/LightingControl";
 import type { StatusTab } from "../screens/system_status/StatusWidgets";
 import "../styles/startup.css";
 import "../styles/system-status.css";
+import "../styles/working-hud.css";
 
+type WorkScreen = "startup" | "status" | "main" | "lighting";
 type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" | "CHECKING" | "UNAVAILABLE";
 const sessionPath = "/api/v1/development/session";
 
@@ -18,7 +22,10 @@ async function sessionRequest(path: string, init: RequestInit = {}) {
 
 function App() {
   const [session, setSession] = useState<SessionState>("CHECKING");
-  const [computing, setComputing] = useState(false);
+  const [screen, setScreen] = useState<WorkScreen>("startup");
+  const [statusReturn, setStatusReturn] = useState<WorkScreen>("startup");
+  const [mission, setMission] = useState<TestMission>(initialTestMission);
+  const [lighting, setLighting] = useState<LightingDraft>(initialLightingDraft);
   const [statusTab, setStatusTab] = useState<StatusTab>("Overview");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
@@ -42,10 +49,10 @@ function App() {
               throw new Error("Session unavailable");
             }
             setSession(result.state as SessionState);
-            if (result.state === "AUTH_REQUIRED") { setComputing(false); setStatusTab("Overview"); }
+            if (result.state === "AUTH_REQUIRED") { setScreen("startup"); setStatusTab("Overview"); setMission(initialTestMission); setLighting(initialLightingDraft); }
           }
         } catch {
-          if (!stopped && current === generation.current && !action.current) setSession("UNAVAILABLE");
+          if (!stopped && current === generation.current && !action.current) { setSession("UNAVAILABLE"); setMission(initialTestMission); }
         } finally {
           clearTimeout(timeout);
         }
@@ -73,8 +80,10 @@ function App() {
       });
       if (result.ok && result.state === (path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED")) {
         setSession(path === "/login" ? "AUTHENTICATED" : "AUTH_REQUIRED");
-        setComputing(false);
+        setScreen("startup");
         setStatusTab("Overview");
+        setMission(initialTestMission);
+        setLighting(initialLightingDraft);
       } else {
         setMessage(result.state === "RETRY_LATER" ? "Wait a moment and retry." :
           result.state === "SESSION_LIMIT" ? "Development session limit reached." :
@@ -90,11 +99,14 @@ function App() {
     setPassword("");
     void changeSession("/login", secret);
   }
+  function openStatus(tab: StatusTab) { setStatusReturn(screen); setStatusTab(tab); setScreen("status"); }
   const logout = session === "AUTHENTICATED" ? () => { void changeSession("/logout"); } : undefined;
   if (session === "AUTHENTICATED" || session === "LOCAL_PREVIEW") {
     return <>
-      {computing ? <SystemStatusScreen tab={statusTab} onTab={setStatusTab} onBack={() => setComputing(false)} onLogout={logout} /> :
-        <StartupScreen onComputing={() => setComputing(true)} onLogout={logout} />}
+      {screen === "status" && <SystemStatusScreen tab={statusTab} onTab={setStatusTab} onBack={() => setScreen(statusReturn)} onLogout={logout} />}
+      {screen === "startup" && <StartupScreen onMain={() => setScreen("main")} onComputing={() => openStatus(statusTab)} onLogout={logout} />}
+      {screen === "main" && <MainHUD mission={mission} onChange={setMission} onStatus={openStatus} onLighting={() => setScreen("lighting")} onStartup={() => setScreen("startup")} onLogout={logout} />}
+      {screen === "lighting" && <LightingControl draft={lighting} onDraft={setLighting} mission={mission} onMission={setMission} onBack={() => setScreen("main")} onStatus={openStatus} onStartup={() => setScreen("startup")} onLogout={logout} />}
       {message && <div role="status" className="session-notice">{message}</div>}
     </>;
   }

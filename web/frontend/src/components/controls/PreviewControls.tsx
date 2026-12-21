@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+
+type Point = { x: number; y: number };
+const zero = { x: 0, y: 0 };
+
+function useCancelOnInterruption(cancel: () => void) {
+  const latest = useRef(cancel);
+  latest.current = cancel;
+  useEffect(() => {
+    const stop = () => latest.current();
+    window.addEventListener("blur", stop);
+    window.addEventListener("resize", stop);
+    document.addEventListener("visibilitychange", stop);
+    return () => {
+      window.removeEventListener("blur", stop);
+      window.removeEventListener("resize", stop);
+      document.removeEventListener("visibilitychange", stop);
+    };
+  }, []);
+}
+
+// Browser-only visual input. Never emits a robot command or derives measured motion.
+export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" | "slide"; disabled?: boolean }) {
+  const slide = kind === "slide";
+  const owner = useRef<{ id: number; start: Point; offset: Point; limit: number } | null>(null);
+  const target = useRef<HTMLDivElement>(null);
+  const dismiss = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [origin, setOrigin] = useState<Point>(zero);
+  const [grip, setGrip] = useState<Point>(zero);
+  const [active, setActive] = useState(false);
+  const [ring, setRing] = useState(false);
+  function release(immediate = false) {
+    const previous = owner.current;
+    owner.current = null;
+    if (previous && target.current?.hasPointerCapture(previous.id)) target.current.releasePointerCapture(previous.id);
+    setActive(false);
+    setGrip(zero);
+    if (dismiss.current) clearTimeout(dismiss.current);
+    if (immediate) { setRing(false); setOrigin(zero); }
+    else dismiss.current = setTimeout(() => { setRing(false); setOrigin(zero); }, 300);
+  }
+  useCancelOnInterruption(() => release(true));
+  useEffect(() => { if (disabled) release(true); }, [disabled]);
+  useEffect(() => () => { if (dismiss.current) clearTimeout(dismiss.current); owner.current = null; }, []);
+  function down(e: PointerEvent<HTMLDivElement>) {
+    if (disabled || owner.current || e.button !== 0) return;
+    if (dismiss.current) clearTimeout(dismiss.current);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const offset = { x: e.clientX - rect.left - rect.width / 2, y: slide ? 0 : e.clientY - rect.top - rect.height / 2 };
+    const scale = Math.max(1, Math.min(1.5, window.innerWidth / 800, window.innerHeight / 600));
+    owner.current = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, offset, limit: 40 * scale };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setOrigin(offset); setGrip(offset); setActive(true); setRing(true);
+    e.preventDefault();
+  }
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const o = owner.current;
+    if (!o || o.id !== e.pointerId) return;
+    const dx = e.clientX - o.start.x, dy = slide ? 0 : e.clientY - o.start.y;
+    const divisor = Math.max(1, Math.hypot(dx, dy) / o.limit);
+    setGrip({ x: o.offset.x + dx / divisor, y: o.offset.y + dy / divisor });
+  }
+  function up(e: PointerEvent<HTMLDivElement>) { if (owner.current?.id === e.pointerId) release(); }
+  return <div className={"preview-pad " + kind + (active ? " active" : "") + (disabled ? " pad-disabled" : "")}>
+    {slide && <div className="slide-track"><span>←</span><span>→</span></div>}
+    {!slide && <div className={"pad-ring"+(ring?" visible":"")} style={{transform:"translate(calc(-50% + "+origin.x+"px), calc(-50% + "+origin.y+"px))"}}/>}
+    <div className="pad-grip" style={{transform:"translate(calc(-50% + "+grip.x+"px), calc(-50% + "+grip.y+"px))"}}>
+      {slide ? "SLIDE" : <><span className="arrow-up">↑</span><span className="arrow-down">↓</span><span className="arrow-left">←</span><span className="arrow-right">→</span></>}
+    </div>
+    <div ref={target} className="pad-hit" aria-label={kind.toUpperCase()+" local test gesture"} role="application"
+      aria-disabled={disabled} onPointerDown={down} onPointerMove={move}
+      onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/>
+  </div>;
+}
+
+export function HoldButton({ label, duration, onComplete, disabled, tone = "" }: {
+  label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string;
+}) {
+  const owner = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ref = useRef<HTMLButtonElement>(null);
+  const latest = useRef(onComplete); latest.current = onComplete;
+  const [holding, setHolding] = useState(false);
+  function cancel() {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const id = owner.current;
+    owner.current = null;
+    if (id !== null && ref.current?.hasPointerCapture(id)) ref.current.releasePointerCapture(id);
+    setHolding(false);
+  }
+  useCancelOnInterruption(cancel);
+  useEffect(() => { cancel(); }, [label, disabled, duration]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  function down(e: PointerEvent<HTMLButtonElement>) {
+    if (disabled || owner.current !== null || e.button !== 0) return;
+    owner.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setHolding(true);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      if (owner.current !== null) { setHolding(false); latest.current(); }
+    }, duration);
+    e.preventDefault();
+  }
+  function move(e: PointerEvent<HTMLButtonElement>) {
+    if (owner.current !== e.pointerId) return;
+    const b = e.currentTarget.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) cancel();
+  }
+  function up(e: PointerEvent<HTMLButtonElement>) { if (owner.current === e.pointerId) cancel(); }
+  return <button ref={ref} type="button" disabled={disabled} title={"Hold "+duration+" ms · local UI test"}
+    className={"hold-control "+tone+(holding?" holding":"")} style={{"--hold-time":duration+"ms"} as CSSProperties}
+    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
+    {label}
+    <svg className="hold-outline" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><rect x="2" y="2" width="96" height="46" rx="6" pathLength="100"/></svg>
+  </button>;
+}

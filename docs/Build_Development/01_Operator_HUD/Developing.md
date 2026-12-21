@@ -60,6 +60,8 @@
 
 **D02.D · HUD-05 nine-tab preview** — owner confirmed Pi 0.0.2-dev/iPad login and HUD-00; initial Safari trust issue subsequently reported resolved. Added nine-tab interactive read-only layout, overview navigation, shared cards and protected Linux network interface snapshot. Real OS sample only; unknown/unsupported subsystems, no invented TEST values or hardware dispatch. Auxiliary endpoint/auth/non-regression checks PASS; target build, tablet layouts, Wi-Fi readings, full shell/registry and G1–G3 pending. [Handover](../../../web/Developing.md).
 
+**D02.D · HUD-02 / HUD-09 preview** — owner reported 0.0.3-dev working without issues; added shared working HUD navigation, static illustrative TEST camera backdrop, local hold/gesture/mission visuals and local lighting draft with eight zones and MID/FAR. No physical commands, actual mission, live camera or operational data model. Target build and tablet interactions pending; no G1–G3 PASS. [Handover](../../../web/Developing.md).
+
 **Open** — Compare all three fonts on tablet and verify layout, multitouch and animation targets within G1–G3. Verify navigation, viewer, permissions, layout recovery and telemetry changes against D02.A during integration. Keep physical checks separate from UI evidence. Record one report per grouped run with step outcomes per [§18](../../en/18_System_Integration.md).
 
 [§12](../../en/12_Operator_Terminal.md) · [§20C](../../en/20C_Startup_Connection.md) · [§20](../../en/20_Operator_HUD.md) · [§20B](../../en/20B_System_Status.md) · [§19](../../en/19_Software_Architecture.md)

@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { StatusTray } from "../../components/navigation/StatusTray";
+import { MissionBar, WorkingMenu, type TestMission } from "../main_hud/MainHUD";
+import type { StatusTab } from "../system_status/StatusWidgets";
+
+type Light = { brightness:number; cct:number };
+type Search = { brightness:number; on:boolean };
+export type LightingDraft = { zones:Light[]; selected:number[]; mid:Search; far:Search };
+export const initialLightingDraft:LightingDraft={zones:Array.from({length:8},()=>({brightness:60,cct:4500})),selected:[0,1,2,3,4,5,6,7],mid:{brightness:70,on:true},far:{brightness:40,on:false}};
+
+function LightRange({ title,value,min,max,step,unit,onChange,disabled,onStart,onEnd,gradient }: {
+  title:string; value:number|null|undefined; min:number; max:number; step:number; unit:string;
+  onChange:(v:number)=>void; disabled?:boolean; onStart?:()=>void; onEnd?:()=>void; gradient?:boolean;
+}) {
+  return <label className="light-range"><span><strong>{title}</strong><b>{value===null?"MIXED":value===undefined?"—":value+unit}</b></span>
+    <input type="range" min={min} max={max} step={step} disabled={disabled} value={value??min}
+      className={(value==null?"mixed ":"")+(gradient?"cct":"")}
+      onPointerDown={onStart} onPointerUp={onEnd} onPointerCancel={onEnd} onLostPointerCapture={onEnd}
+      onChange={e=>onChange(Number(e.currentTarget.value))}/>
+    <small><span>{min}{unit}</span><span>{max}{unit}</span></small>
+  </label>;
+}
+type Props = { draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:TestMission; onMission:(m:TestMission)=>void;
+  onBack:()=>void; onStatus:(t:StatusTab)=>void; onStartup:()=>void; onLogout?:()=>void };
+export function LightingControl({draft,onDraft,mission,onMission,onBack,onStatus,onStartup,onLogout}:Props) {
+  const [menu,setMenu]=useState(false);
+  const frozen=useRef<number[]|null>(null);
+  const [adjusting,setAdjusting]=useState(false);
+  const selected=draft.selected;
+  function setSelected(next:number[]) { if (!frozen.current) onDraft(prev=>({...prev,selected:next})); }
+  function toggle(z:number) { if(!frozen.current)onDraft(prev=>({...prev,selected:prev.selected.includes(z)?prev.selected.filter(x=>x!==z):[...prev.selected,z]})); }
+  function common(field:keyof Light):number|null|undefined {
+    if (!selected.length) return undefined;
+    const v=draft.zones[selected[0]][field];
+    return selected.every(z=>draft.zones[z][field]===v)?v:null;
+  }
+  function begin() { if(!frozen.current)frozen.current=[...selected];setAdjusting(true); }
+  function end() { frozen.current=null;setAdjusting(false); }
+  useEffect(()=>{
+    const stop=()=>{frozen.current=null;setAdjusting(false);};
+    window.addEventListener("pointerup",stop);window.addEventListener("pointercancel",stop);window.addEventListener("blur",stop);document.addEventListener("visibilitychange",stop);
+    return ()=>{window.removeEventListener("pointerup",stop);window.removeEventListener("pointercancel",stop);window.removeEventListener("blur",stop);document.removeEventListener("visibilitychange",stop);};
+  },[]);
+  useEffect(()=>{if(mission.mode==="AUTO")end();},[mission.mode]);
+  function update(field:keyof Light,v:number) {
+    if (mission.mode==="AUTO") return;
+    const ids=frozen.current??selected;
+    onDraft(prev=>({...prev,zones:prev.zones.map((zone,z)=>ids.includes(z)?{...zone,[field]:v}:zone)}));
+  }
+  function search(key:"mid"|"far",value:Partial<Search>) { onDraft(prev=>({...prev,[key]:{...prev[key],...value}})); }
+  return <main className="working-screen lighting-screen">
+    <StatusTray onStatus={onStatus} onMenu={()=>setMenu(true)}/>
+    <header className="system-top"><button type="button" onClick={onBack}>‹ Back</button><h1>Lighting Control</h1><span className="preview-tag">TEST · LOCAL DRAFT</span></header>
+    <MissionBar mission={mission} onChange={onMission} blocked={menu}/>
+    <div className="lighting-layout">
+      <section className="system-card light-schematic">
+        <h2>Inspection Zones <small>{selected.length} / 8 selected</small></h2>
+        <div className="robot-schematic"><div className="robot-front">FRONT</div>
+          <div className="search-beams"><span className={draft.mid.on?"beam-active":""}>MID</span><span className={draft.far.on?"beam-active":""}>FAR</span></div>
+          <div className="course-camera">CAM05</div>
+          {Array.from({length:4},(_,i)=><div className="light-pair" key={i}>
+            {[i,i+4].map((z,j)=><div key={z} style={{gridColumn:j===0?1:3,gridRow:1}}><button type="button" disabled={adjusting}
+              className={"light-zone"+(selected.includes(z)?" selected-zone":"")+(draft.zones[z].brightness===0?" off-zone":"")}
+              aria-pressed={selected.includes(z)} onClick={()=>toggle(z)}><strong>Z{z+1} {selected.includes(z)?"✓":""}</strong><small>{draft.zones[z].brightness}% · {draft.zones[z].cct}K</small></button></div>)}
+            <span className="camera-label">CAM0{i+1}</span>
+          </div>)}
+          <div className="robot-front">REAR</div>
+        </div>
+        <div className="selection-actions"><button disabled={adjusting} type="button" onClick={()=>setSelected([0,1,2,3,4,5,6,7])}>Select All</button><button disabled={adjusting} type="button" onClick={()=>setSelected([])}>Clear Selection</button></div>
+      </section>
+      <div className="light-settings">
+        <section className="system-card"><h2>Inspection Lighting</h2>
+          <LightRange title="Brightness" value={common("brightness")} min={0} max={100} step={5} unit="%" disabled={!selected.length||mission.mode==="AUTO"} onStart={begin} onEnd={end} onChange={v=>update("brightness",v)}/>
+          <LightRange title="Color temperature" value={common("cct")} min={2700} max={6500} step={100} unit=" K" gradient disabled={!selected.length||mission.mode==="AUTO"} onStart={begin} onEnd={end} onChange={v=>update("cct",v)}/>
+          {mission.mode==="AUTO"&&<p className="muted">AUTO layout · inspection lighting read-only</p>}
+        </section>
+        <section className="system-card"><h2>Search Lighting</h2>
+          {(["mid","far"] as const).map(key=><div className="search-control" key={key}><div><strong>{key.toUpperCase()}</strong><button type="button" aria-pressed={draft[key].on} className={draft[key].on?"search-on":""} onClick={()=>search(key,{on:!draft[key].on})}>{draft[key].on?"ON":"OFF"}</button></div>
+            <LightRange title="Stored brightness" value={draft[key].brightness} min={0} max={100} step={5} unit="%" onChange={brightness=>search(key,{brightness})}/>
+          </div>)}
+        </section>
+        <p className="muted compact">TEST values are local drafts from the reference layout. No applied or measured light output.</p>
+      </div>
+    </div>
+    {menu&&<WorkingMenu onClose={()=>setMenu(false)} onMain={onBack} onLighting={()=>setMenu(false)} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
+  </main>;
+}
