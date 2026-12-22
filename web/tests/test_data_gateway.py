@@ -3,6 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
+import ipaddress
+import secrets
 import os
 from pathlib import Path
 import socket
@@ -15,6 +17,8 @@ from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request
 
 from app.gateways.data_gateway import DataGateway, DataUnavailable, LIVE_IDS, UnknownGroup
+from app.protocol import REST_TYPES, decode_message, read_boot_id
+from app.sessions.preview import COOKIE
 
 
 BASE = datetime(2026, 12, 21, 20, tzinfo=timezone.utc)
@@ -270,8 +274,8 @@ class GatewayHTTPTests(unittest.TestCase):
         if cls.thread.is_alive():
             raise RuntimeError("Loopback test server failed to stop")
 
-    def get(self,path,method="GET"):
-        req=Request(f"http://127.0.0.1:{self.port}{PREFIX}{path}",method=method)
+    def get(self,path,method="GET",*,prefix=PREFIX,headers=None):
+        req=Request(f"http://127.0.0.1:{self.port}{prefix}{path}",method=method,headers=headers or {})
         try:
             with self.opener.open(req,timeout=5) as response:
                 return response.status,json.load(response),response.headers
@@ -308,6 +312,86 @@ class GatewayHTTPTests(unittest.TestCase):
         self.assertEqual((status,legacy["source"]),(200,"LIVE_OS_DEVELOPMENT_NETWORK"))
         self.assertEqual(self.get("/data/snapshot/no_such_group")[0],404)
         self.assertEqual(self.get("/data/registry","POST")[0],403)
+
+    def test_versioned_info_is_minimal_and_independent_of_gateway(self):
+        with patch.object(self.main, "get_data_gateway", side_effect=AssertionError("Info accessed Gateway")):
+            status, body, headers = self.get("/info", prefix="/api/v1")
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(headers["X-Frame-Options"], "DENY")
+            self.assertEqual(headers.get_content_type(), "application/json")
+            self.assertEqual(decode_message(json.dumps(body), allowed_types=REST_TYPES), {
+                "version": "1.0", "type": "rest.info",
+                "payload": {"robot_id": None, "boot_id": read_boot_id(), "backend_version": self.main.BACKEND_VERSION,
+                            "mode": "DEVELOPMENT", "hardware_dispatch": False},
+            })
+        with patch.object(self.main, "read_boot_id", return_value=None):
+            self.assertIsNone(self.get("/info", prefix="/api/v1")[1]["payload"]["boot_id"])
+
+    def test_versioned_registry_identical_to_legacy(self):
+        status, body, headers = self.get("/registry", prefix="/api/v1")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers.get_content_type(), "application/json")
+        raw = decode_message(json.dumps(body), allowed_types=REST_TYPES)
+        self.assertEqual(raw["type"], "rest.registry")
+        legacy_status, legacy, _ = self.get("/data/registry")
+        self.assertEqual(legacy_status, 200)
+        self.assertEqual(raw["payload"], legacy)
+        self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 39)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 15)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count("TEST"), 24)
+
+    def test_versioned_routes_require_authorized_transport(self):
+        access = self.main.access
+        # The real LAN guard rejects plain HTTP even when the source is inside
+        # the configured network; no PIN, TLS config or actual session is used.
+        with patch.object(access, "origin", "https://127.0.0.1:443"), \
+                patch.object(access, "network", ipaddress.IPv4Network("127.0.0.0/8"), create=True), \
+                patch.object(access, "host", "127.0.0.1:443", create=True):
+            for path in ("/info", "/registry"):
+                status, body, headers = self.get(path, prefix="/api/v1")
+                self.assertEqual(status, 403)
+                self.assertEqual(body["error"]["code"], "FORBIDDEN")
+                self.assertEqual(headers["Cache-Control"], "no-store")
+
+    def test_versioned_info_public_registry_session_required(self):
+        access = self.main.access
+        token = secrets.token_urlsafe(32)
+        # Isolate access decision from TLS; exercise real cookie/expiry logic.
+        with patch.object(access, "origin", "https://127.0.0.1:443"), \
+                patch.object(access, "allows_transport", return_value=True), \
+                patch.object(access, "sessions", {token: time.monotonic() + 60}):
+            self.assertEqual(self.get("/info", prefix="/api/v1")[0], 200)
+            status, body, headers = self.get("/registry", prefix="/api/v1")
+            self.assertEqual(status, 401)
+            self.assertEqual(body["error"]["code"], "AUTH_REQUIRED")
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertNotIn("payload", body)
+            headers = {"Cookie": f"{COOKIE}={token}"}
+            self.assertEqual(self.get("/registry", prefix="/api/v1", headers=headers)[0], 200)
+            access.sessions[token] = time.monotonic() - 1
+            self.assertEqual(self.get("/registry", prefix="/api/v1", headers=headers)[0], 401)
+            access.sessions.pop(token)
+            self.assertEqual(self.get("/registry", prefix="/api/v1", headers=headers)[0], 401)
+            self.assertEqual(self.get("/data/registry")[1]["state"], "AUTH_REQUIRED")
+
+    def test_versioned_routes_read_only_and_error_shape(self):
+        for path in ("/info", "/registry"):
+            for method in ("POST", "PUT", "DELETE"):
+                status, body, _ = self.get(path, method, prefix="/api/v1")
+                self.assertEqual(status, 403)
+                self.assertEqual(body["error"]["code"], "FORBIDDEN")
+        self.assertEqual(self.get("/data/registry", "POST")[1]["state"], "FORBIDDEN")
+        with patch.object(self.main, "get_data_gateway", side_effect=DataUnavailable("private detail")):
+            status, body, _ = self.get("/registry", prefix="/api/v1")
+            self.assertEqual(status, 503)
+            self.assertEqual(body, {"error": {"code": "DATA_UNAVAILABLE", "message": "Data unavailable"}})
+            self.assertEqual(self.get("/info", prefix="/api/v1")[0], 200)
+        with patch.object(self.main, "encode_message", side_effect=self.main.ProtocolError(self.main.ErrorCode.INVALID_MESSAGE)):
+            with self.assertLogs("app.main", level="ERROR"):
+                self.assertEqual(self.get("/registry", prefix="/api/v1")[0], 503)
 
     def test_existing_auth_guard_applies_to_new_routes(self):
         # Exercise the actual middleware decision without provisioning or using any PIN.

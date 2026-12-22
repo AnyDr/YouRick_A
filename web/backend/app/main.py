@@ -4,12 +4,13 @@ from threading import Lock
 import logging
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.api.computing import snapshot
 from app.api.network import snapshot as network_snapshot
 from app.sessions.preview import PreviewAccess
+from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None, openapi_url=None)
@@ -18,19 +19,36 @@ DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 access = PreviewAccess()
 SESSION_PATH = "/api/v1/development/session"
+INFO_PATH = "/api/v1/info"
+REGISTRY_PATH = "/api/v1/registry"
+BACKEND_VERSION = "0.1.11-dev"
+
+
+def versioned_error(code: ErrorCode, status: int) -> JSONResponse:
+    return JSONResponse(error_body(code), status_code=status, headers={
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+    })
+
+
+def denied(versioned: bool, code: ErrorCode, status: int) -> JSONResponse:
+    # Preserve the legacy session/error shape for every existing Preview route.
+    return versioned_error(code, status) if versioned else access.response(code.value, status)
 
 
 @app.middleware("http")
 async def preview_guard(request: Request, call_next):
-    if not access.allows_transport(request):
-        return access.response("FORBIDDEN", 403)
     path = request.url.path
-    public = (request.method == "GET" and path == SESSION_PATH
+    versioned = path in (INFO_PATH, REGISTRY_PATH)
+    if not access.allows_transport(request):
+        return denied(versioned, ErrorCode.FORBIDDEN, 403)
+    public = (request.method == "GET" and path in (SESSION_PATH, INFO_PATH)
               or request.method == "POST" and path in (SESSION_PATH + "/login", SESSION_PATH + "/logout"))
-    if request.method not in ("GET", "HEAD") and not public:
-        return access.response("FORBIDDEN", 403)
+    if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public):
+        return denied(versioned, ErrorCode.FORBIDDEN, 403)
     if access.origin and path.startswith("/api/") and not public and not access.valid_session(request):
-        return access.response("AUTH_REQUIRED", 401)
+        return denied(versioned, ErrorCode.AUTH_REQUIRED, 401)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -56,7 +74,7 @@ async def preview_logout(request: Request):
 @app.get("/api/v1/development/status")
 async def development_status():
     return JSONResponse(
-        {"mode": "DEVELOPMENT", "status": "REACHABLE", "backend_version": "0.1.11-dev", "hardware_dispatch": False},
+        {"mode": "DEVELOPMENT", "status": "REACHABLE", "backend_version": BACKEND_VERSION, "hardware_dispatch": False},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -89,6 +107,31 @@ def get_data_gateway():
         if _gateway is None:
             raise DataUnavailable("Data gateway unavailable")
         return _gateway
+
+
+@app.get(INFO_PATH)
+def robot_info():
+    # Minimal metadata only. No Gateway access, authority or fabricated identity.
+    return Response(encode_message("rest.info", {
+        "robot_id": None,
+        "boot_id": read_boot_id(),
+        "backend_version": BACKEND_VERSION,
+        "mode": "DEVELOPMENT",
+        "hardware_dispatch": False,
+    }), media_type="application/json")
+
+
+@app.get(REGISTRY_PATH)
+def data_registry():
+    try:
+        # Same Gateway and payload as the accepted legacy Preview route.
+        return Response(encode_message("rest.registry", get_data_gateway().registry_payload()),
+                        media_type="application/json")
+    except DataUnavailable:
+        return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
+    except ProtocolError as error:
+        logging.getLogger(__name__).error("Preview registry envelope rejected: %s", error.code.value)
+        return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
 
 
 @app.get("/api/v1/development/data/registry")
