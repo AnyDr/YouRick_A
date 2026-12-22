@@ -196,6 +196,12 @@ Completion date — 2026-12-22
 
 - Owner Pi result at `e92f6f2`: Node 75/75 PASS (2345.44492 ms). Preceding `tsc --noEmit` in the supplied && chain completed if executed as supplied; no separate compiler output expected. C04.01 acceptance within isolated codec scope; no browser/socket runtime or activation yet. Next C04.02 lifecycle after owner agreement.
 
+### C04.02 · StateConnection lifecycle
+
+Owner approved finite initial retry and durable manual Retry on 23 December 2026. Added isolated StateConnection and tests: same-origin native WSS, hello/liveness, sequence, one active socket/timer, close fence, bounded initial 60 s attempts and fresh manual window, indefinite operational recovery with manual expedite after 60 s, no forced session logout. Runtime/Store, existing REST transport and HUD unchanged. Initial connection and operational recovery requirements updated in both language versions of ApplicationShell, StartupConnection and chapter 20C. Read-only synchronization retry and authorization remain separate responsibilities.
+
+Executor: 12 focused Node tests passed, including native WebSocket against actual isolated loopback Backend; full JavaScript regression 87/87. TypeScript compiler not installed on executor; owner target tsc and Node regression pending. No new Python code; no full Python regression repeated in this block. No target browser/UI or G1–G3 qualification. Next C04 integration: subscription/snapshot validation, then session/runtime wiring and Retry UI without duplicate transport.
+
 ## Next work
 
 1. Communication, API & WebSocket implementation (next session; proposed block order, confirm before coding). Authoritative [Communication design](../docs/Build_Development/01_Operator_HUD/Communication.md) and [CommandControl](../docs/Build_Development/01_Operator_HUD/CommandControl.md):

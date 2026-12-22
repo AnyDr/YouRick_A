@@ -4,7 +4,7 @@
 
 19 Dec 2026 · 01–09 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
 
-Owner refinement, 21 Dec 2026: HUD-00 interaction is limited to Login/Logout and minimum connection status. Remove direct Connection Settings and working-screen shortcuts; the placement of future profile provisioning/settings is open. Successful authorized entry opens HUD-01 automatically. This supersedes earlier HUD-00 settings controls; all operational authentication/synchronization and secure provisioning requirements remain.
+Owner refinement, 21 Dec 2026: HUD-00 interaction is limited to Login/Logout and minimum connection status. Owner clarification, 23 Dec 2026: add a fixed Retry Connection button, disabled until needed (see §04). Remove direct Connection Settings and working-screen shortcuts; the placement of future profile provisioning/settings is open. Successful authorized entry opens HUD-01 automatically. This supersedes earlier HUD-00 settings controls; all operational authentication/synchronization and secure provisioning requirements remain.
 
 ## 01 · Layout and identity
 
@@ -81,7 +81,7 @@ Record actual phases. Show the current phase without delaying startup to display
 
 Additional states · NO_TARGET (Select robot), AUTH_REQUIRED (Authentication required), INCOMPATIBLE (Software version mismatch), ERROR (Connection failed), RECOVERING (Restoring connection). AUTH_REQUIRED indicates that user input is needed. See B.03.06 for access rules.
 
-While initially unreachable, retry indefinitely at B.02 intervals. For the first 10 s show “Searching for” with the selected identity, then “Robot unavailable · Retrying”. After 60 s show “Check robot power and Wi-Fi” and Retry alongside automatic attempts. Never infer Pi boot progress. Follow B.02 recovery after interruption.
+While initially unreachable, retry at B.02 intervals for at most 60 s. For the first 10 s show “Searching for” with the selected identity, then “Robot unavailable · Retrying”. At 60 s stop automatic attempts, show “Check robot power and Wi-Fi” once and enable the fixed Retry Connection button when no previous attempt is active. The button starts a new full 60 s cycle and becomes disabled again. Never infer Pi boot progress. Follow B.02 recovery after operational interruption.
 
 ## 05 · Robot selection and connection
 
@@ -134,7 +134,7 @@ HUD-00 area D shows the cause, next action, retry timing when applicable and ava
 **Hybrid recovery during operation**
 
 - Degraded or intermittent link · Keep the active view. Use existing link icon, events and video adaptation. Use §11 link assessment. Weak RSSI or a single video interruption alone does not establish total link loss.
-- Confirmed link loss · Use existing alerts and an overlay on the current view. “Connection lost. Move closer or restore line of sight. Reconnecting…” Show elapsed outage, preserve critical alerts and last position, mark retained video FROZEN and old readings STALE. Allow time to improve the link while retrying automatically. No forced dismissal, countdown to HUD-00 or repeated alert on each retry. Enter HUD-00 only for full shell recovery or explicit user choice.
+- Confirmed link loss · Use existing alerts and an overlay on the current view. “Connection lost. Move closer or restore line of sight. Reconnecting…” Show elapsed outage, preserve critical alerts and last position, mark retained video FROZEN and old readings STALE. Allow time to improve the link while retrying automatically indefinitely (5 s delays after the first 60 s); manual Retry after 60 s can expedite the next attempt when idle. No forced dismissal, countdown to HUD-00 or repeated alert on each retry. Enter HUD-00 only for full shell recovery or explicit user choice.
 - Protection runs independently per B.02.08. Controller loss immediately inhibits motion on detection. Keep command expiry and watchdogs active. Show UNKNOWN and STOP UNCONFIRMED until verified. Preserve Complete Current Station limits. Observer loss alone has no mission effect.
 - Recheck identity, session, permissions and Boot ID. Refresh snapshot, reconcile pending operations by ID, verify lease, subscriptions, video and restrictions. After backend restart reauthenticate and resync. New boot invalidates authority. Restore only permitted context. Never replay commands or auto-resume.
 

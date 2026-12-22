@@ -10,7 +10,7 @@ Persistent SPA core, global UI and switchable screen container. Share connection
 
 ## 02 · Startup
 
-Local initialization → configured robot → connection → authentication → version and capability checks → synchronization → READY. Either device can start first. Retry initial connection every 1 s for 10 s, 3 s through 60 s, then 5 s plus manual retry. Support several registered robots with separate credentials, one active target, explicit switching only. No automatic update during inspection. Optional local animated robot artwork with static fallback never delays readiness.
+Local initialization → configured robot → connection → authentication → version and capability checks → synchronization → READY. Either device can start first. For initial connection, retry after failed attempts with 1 s delays for the first 10 s and 3 s through 60 s; at 60 s stop automatic attempts and offer Retry Connection to start a new window. After operational synchronization, link-loss recovery uses the same early delays and then 5 s indefinitely; manual Retry after 60 s may expedite the next attempt, never overlap. Support several registered robots with separate credentials, one active target, explicit switching only. No automatic update during inspection. Optional local animated robot artwork with static fallback never delays readiness.
 
 ## 03 · Screen lifecycle
 

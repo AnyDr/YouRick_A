@@ -4,7 +4,7 @@
 
 > YORIK-A · Rev. 1.0 · Local splash screen and connection recovery.
 
-Owner decision, 21 December 2026: HUD-00 is restricted to Login, Logout and minimal connection/session indication. It has no direct working-screen shortcuts or Connection Settings entry. The authorized entry flow opens HUD-01 automatically; profile provisioning/settings placement remains open. This supersedes any HUD-00 Connection Settings control in earlier illustrations or text, without removing the requirement for secure robot provisioning.
+Owner decision, 21 December 2026: HUD-00 is restricted to Login, Logout and minimal connection/session indication. Owner clarification, 23 December 2026: add a fixed Retry Connection button, disabled until needed. It has no direct working-screen shortcuts or Connection Settings entry. The authorized entry flow opens HUD-01 automatically; profile provisioning/settings placement remains open. This supersedes any HUD-00 Connection Settings control in earlier illustrations or text, without removing the requirement for secure robot provisioning.
 
 
 
@@ -32,7 +32,7 @@ The SVGs above are historical sketches. [D02.B.03](../Build_Development/01_Opera
 | Link icon | Searching, connecting, success, error; color and text reflect actual status |
 | Connection text | Current connection phase, not presumed Pi boot progress |
 | Activity segments | Indeterminate progress; READY only after connection is confirmed |
-| Error details / retry | Brief error explanation and retry option; automatic retries with rate limiting |
+| Error details / retry | Initial connection: bounded 60 s automatic retry cycle, then explanation and Retry Connection for a new cycle. Operational link loss: ongoing limited-rate retry with manual Retry available after 60 s between attempts; retain working context. |
 
 No motion controls. The splash screen does not replace authorization or display a green system readiness status from cache.
 
