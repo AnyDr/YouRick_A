@@ -70,6 +70,53 @@ class SubscriptionTests(unittest.TestCase):
         self.rejected(ErrorCode.INVALID_REQUEST, "state.unsubscribe", {"group": "network", "interval_ms": 1000})
         self.rejected(ErrorCode.UNSUPPORTED_TYPE, "control.request", {})
 
+    def test_resync_preserves_cursor_error_policy_and_scope(self):
+        self.subscribe("network", 3000)
+        self.subscribe("test", None)
+        _, network = self.plan.next_due()
+        network.sample_sequence = 7
+        network.error = ErrorCode.DATA_UNAVAILABLE
+        network.attempted(10)
+        _, static = self.plan.next_due()
+        static.sample_sequence = 1
+        static.attempted(10)
+        self.plan.resync({"request_id": "sync"}, now=20)
+        self.assertEqual(self.plan.snapshot(), {"network": 3000, "test": None})
+        for entry in (network, static):
+            self.assertTrue(entry.snapshot_required)
+            self.assertEqual((entry.resync_request_id, entry.due_at), ("sync", 20))
+        self.assertEqual((network.sample_sequence, network.error), (7, ErrorCode.DATA_UNAVAILABLE))
+        self.assertEqual(static.sample_sequence, 1)
+        self.plan.change("state.subscribe", {"group": "network", "interval_ms": 4000}, now=21)
+        self.assertEqual((network.interval_ms, network.due_at), (4000, 20))
+        self.plan.change("state.unsubscribe", {"group": "network"})
+        self.assertFalse(self.plan.is_current("network", network))
+        self.plan.change("state.unsubscribe", {"group": "test"})
+        self.subscribe("storage", 5000)
+        _, storage = self.plan.next_due()
+        self.assertIsNone(storage.resync_request_id)
+        self.plan.resync({"request_id": "next"}, now=30)
+        self.assertEqual(storage.resync_request_id, "next")
+
+    def test_resync_invalid_and_overlap_are_atomic(self):
+        with self.assertRaises(ProtocolError) as error:
+            self.plan.resync({"request_id": "valid"}, now=1)
+        self.assertEqual(error.exception.code, ErrorCode.INVALID_REQUEST)
+        self.subscribe("network", 1000)
+        _, entry = self.plan.next_due()
+        for payload in ({}, {"request_id": False}, {"request_id": "bad id"},
+                        {"request_id": "r", "group": "test"}, {"request_id": "r", "interval_ms": 1}):
+            with self.assertRaises(ProtocolError) as error:
+                self.plan.resync(payload, now=2)
+            self.assertEqual(error.exception.code, ErrorCode.INVALID_REQUEST)
+            self.assertEqual(entry.due_at, 0)
+            self.assertIsNone(entry.resync_request_id)
+        self.plan.resync({"request_id": "first"}, now=3)
+        with self.assertRaises(ProtocolError) as error:
+            self.plan.resync({"request_id": "second"}, now=4)
+        self.assertEqual(error.exception.code, ErrorCode.RATE_LIMITED)
+        self.assertEqual((entry.resync_request_id, entry.due_at), ("first", 3))
+
     def test_separate_plans_and_snapshot_copy(self):
         other = SubscriptionPlan(DataGateway().registry_payload()["groups"])
         self.subscribe("computing", 1200)

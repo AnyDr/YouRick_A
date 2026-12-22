@@ -7,9 +7,9 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from app.data_registry import positive_integer
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
-from app.protocol import ErrorCode, ProtocolError, decode_message, encode_message, error_body, read_boot_id, valid_id
+from app.protocol import ErrorCode, ProtocolError, STATE_CLIENT_TYPES, decode_message, encode_message, error_body, read_boot_id, valid_id
 from app.sessions.preview import COOKIE, PreviewAccess
-from app.sessions.subscriptions import ActiveSubscription, SUBSCRIPTION_TYPES, SubscriptionPlan
+from app.sessions.subscriptions import ActiveSubscription, SubscriptionPlan
 
 MAX_STATE_CONNECTIONS = 5
 SESSION_CHECK_SECONDS = 1.0
@@ -131,7 +131,7 @@ class StateConnections:
                     fatal = False
                     request_id = None
                     try:
-                        raw = decode_message(message.get("text"), allowed_types=SUBSCRIPTION_TYPES)
+                        raw = decode_message(message.get("text"), allowed_types=STATE_CLIENT_TYPES)
                         if raw["stream_id"] != stream_id:
                             raise ProtocolError(ErrorCode.INVALID_MESSAGE)
                     except ProtocolError as error:
@@ -142,11 +142,15 @@ class StateConnections:
                         if valid_id(candidate):
                             request_id = candidate
                         try:
-                            payload = plan.change(raw["type"], raw["payload"], now=loop.time())
-                            kind = "state.subscription"
+                            if raw["type"] == "state.resync":
+                                plan.resync(raw["payload"], now=loop.time())
+                                kind = None  # Correlated group Snapshot/error is the response.
+                            else:
+                                payload = plan.change(raw["type"], raw["payload"], now=loop.time())
+                                kind = "state.subscription"
                         except ProtocolError as error:
                             kind, payload = "state.error", error_body(error.code, request_id)
-                    if not await send(kind, payload) or fatal:
+                    if (kind is not None and not await send(kind, payload)) or fatal:
                         break
                     receive = asyncio.create_task(socket.receive())
 
@@ -157,6 +161,7 @@ class StateConnections:
                     elif task.done() or loop.time() >= deadline:
                         pending = None
                         entry.attempted(loop.time())
+                        resync_id = entry.resync_request_id
                         # A timed-out read can finish only in the shared bounded
                         # in-flight slot; never cancel or spawn replacements over it.
                         try:
@@ -169,20 +174,30 @@ class StateConnections:
                                     or body.get("registry_revision") != gateway.registry.revision
                                     or not positive_integer(sample_sequence)):
                                 raise DataUnavailable("Inconsistent Preview sample")
-                            if sample_sequence > entry.sample_sequence:
-                                kind = "state.snapshot" if entry.sample_sequence == 0 else "state.delta"
-                                if not await send(kind, body):
+                            newer = sample_sequence > entry.sample_sequence
+                            if resync_id is not None and not newer and (
+                                    sample_sequence < entry.sample_sequence or entry.error is not None):
+                                raise DataUnavailable("Resync cannot recover from an old sample")
+                            if newer or resync_id is not None:
+                                kind = "state.snapshot" if entry.snapshot_required or entry.sample_sequence == 0 else "state.delta"
+                                payload = body if resync_id is None else {**body, "request_id": resync_id}
+                                if not await send(kind, payload):
                                     break
                                 entry.sample_sequence = sample_sequence
                                 entry.error = None
+                                entry.snapshot_required = False
+                                entry.resync_request_id = None
                         except (DataUnavailable, UnknownGroup, ProtocolError) as error:
                             code = (error.code if isinstance(error, ProtocolError) else
                                     ErrorCode.UNKNOWN_DATA_GROUP if isinstance(error, UnknownGroup) else
                                     ErrorCode.DATA_UNAVAILABLE)
-                            if entry.error != code:
-                                if not await send("state.error", {**error_body(code), "group": group}):
+                            if entry.error != code or resync_id is not None:
+                                if not await send("state.error", {**error_body(code, resync_id), "group": group}):
                                     break
                                 entry.error = code
+                            # This correlated attempt has ended; periodic
+                            # recovery still owes a Snapshot with a newer sample.
+                            entry.resync_request_id = None
 
                 # Prefer eligible ACK/data/error. An idle heartbeat uses the
                 # same ordered sender, including while a source read is pending.

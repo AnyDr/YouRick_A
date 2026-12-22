@@ -476,6 +476,12 @@ class GatewayHTTPTests(unittest.TestCase):
                     else:
                         self.assertEqual(received["payload"]["error"]["code"], "UNKNOWN_DATA_GROUP")
 
+                await ws.send(encode_message("state.resync", {"request_id": "loopback-sync"}, stream_id=stream))
+                resynced = await next_data()
+                self.assertEqual((resynced["type"], resynced["payload"]["group"],
+                                  resynced["payload"]["sample_sequence"], resynced["payload"]["request_id"]),
+                                 ("state.snapshot", "test", 1, "loopback-sync"))
+
         asyncio.run(run())
 
     def test_existing_auth_guard_applies_to_new_routes(self):

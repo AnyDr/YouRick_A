@@ -103,6 +103,8 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
                 peer.task.cancel()
                 await asyncio.gather(peer.task, return_exceptions=True)
         await asyncio.wait_for(asyncio.gather(*list(self.pool._reads.values()), return_exceptions=True), 4)
+        # A task may already be finished while its done callback is queued.
+        await asyncio.sleep(0)
         self.assertFalse(self.pool._reads)
         self.assertEqual(self.pool.active_count, 0)
 
@@ -404,6 +406,157 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 release.set()
         await peer.disconnect()
+
+    async def test_resync_all_active_groups_cached_snapshot_and_no_mutation(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        groups = ("computing", "storage", "network", "test")
+        samples = {group: self.gateway.snapshot(group) for group in groups}
+        with patch.object(self.gateway, "snapshot", side_effect=lambda group: samples[group]) as read:
+            for group in groups:
+                await peer.reply(encode_message("state.subscribe", {
+                    "group": group, "interval_ms": None if group == "test" else 60000}, stream_id=stream))
+                initial = await peer.next_message()
+                self.assertEqual((initial["type"], initial["payload"]), ("state.snapshot", samples[group]))
+            await peer.incoming.put({"type": "websocket.receive", "text": encode_message(
+                "state.resync", {"request_id": "sync1"}, stream_id=stream)})
+            seen = set()
+            for _ in groups:
+                snapshot = await peer.next_message()
+                body = snapshot["payload"]
+                group = body["group"]
+                self.assertEqual(snapshot["type"], "state.snapshot")
+                self.assertEqual(body, {**samples[group], "request_id": "sync1"})
+                self.assertNotIn(group, seen)
+                self.assertNotIn("request_id", samples[group])
+                seen.add(group)
+            self.assertEqual(seen, set(groups))
+            self.assertEqual(read.call_count, 8)
+            self.assertEqual((await peer.next_message(include_heartbeat=True))["type"], "state.heartbeat")
+            self.assertEqual(read.call_count, 8)
+        await peer.disconnect()
+
+    async def test_resync_adopts_already_pending_group_read(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        loop = asyncio.get_running_loop()
+        sample = loop.create_future()
+        body = self.gateway.snapshot("test")
+        # Deliberately keep the mocked read blocked across multiple ASGI turns;
+        # the production timeout is covered separately.
+        with patch("app.sessions.state.SAMPLE_WAIT_SECONDS", 8), \
+                patch.object(self.pool, "_read", return_value=sample) as read:
+            await peer.reply(encode_message("state.subscribe", {"group": "test", "interval_ms": None},
+                                            stream_id=stream))
+            self.assertEqual((await peer.next_message(include_heartbeat=True))["type"], "state.heartbeat")
+            self.assertEqual(read.call_count, 1)
+            await peer.incoming.put({"type": "websocket.receive", "text": encode_message(
+                "state.resync", {"request_id": "pending"}, stream_id=stream)})
+            # Send another request to establish that Resync was processed
+            # while the original sample was still pending.
+            overlap = await peer.reply(encode_message("state.resync", {"request_id": "overlap"}, stream_id=stream))
+            self.assertEqual(overlap["payload"]["error"]["code"], "RATE_LIMITED")
+            sample.set_result(body)
+            snapshot = await peer.next_message()
+            self.assertEqual((snapshot["type"], snapshot["payload"]),
+                             ("state.snapshot", {**body, "request_id": "pending"}))
+            self.assertEqual(read.call_count, 1)
+        await peer.disconnect()
+
+    async def test_resync_failure_same_sequence_cannot_recover_and_new_sample_snapshots(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        first = self.gateway.snapshot("network")
+        newer = {**first, "sample_sequence": first["sample_sequence"] + 1}
+        def req(id):
+            return encode_message("state.resync", {"request_id": id}, stream_id=stream)
+        sub = encode_message("state.subscribe", {"group": "network", "interval_ms": 60000}, stream_id=stream)
+        with patch.object(self.gateway, "snapshot", side_effect=[first, DataUnavailable("test failure"), first, newer]):
+            await peer.reply(sub)
+            self.assertEqual((await peer.next_message())["payload"], first)
+            for request_id in ("fail", "cached"):
+                result = await peer.reply(req(request_id))
+                self.assertEqual((result["type"], result["payload"]["group"]), ("state.error", "network"))
+                self.assertEqual(result["payload"]["error"]["code"], "DATA_UNAVAILABLE")
+                self.assertEqual(result["payload"]["error"]["request_id"], request_id)
+            # No additional Resync request needed: the next periodic success
+            # after a failed Resync owes a Snapshot, not a Delta.
+            await peer.reply(encode_message("state.subscribe", {"group": "network", "interval_ms": 1000},
+                                            stream_id=stream))
+            recovered = await peer.next_message(timeout=6)
+            self.assertEqual((recovered["type"], recovered["payload"]), ("state.snapshot", newer))
+        await peer.disconnect()
+
+    async def test_resync_overlap_heartbeat_unsubscribe_and_late_read(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        sub = encode_message("state.subscribe", {"group": "test", "interval_ms": None}, stream_id=stream)
+        await peer.reply(sub)
+        await peer.next_message()
+        original = self.gateway.snapshot
+        release = Event()
+        started = Event()
+        def read(group):
+            started.set()
+            if not release.wait(5):
+                raise DataUnavailable("test timeout")
+            return original(group)
+        with patch.object(self.gateway, "snapshot", side_effect=read) as mock:
+            try:
+                await peer.incoming.put({"type": "websocket.receive", "text": encode_message(
+                    "state.resync", {"request_id": "r1"}, stream_id=stream)})
+                error = await peer.reply(encode_message("state.resync", {"request_id": "r2"}, stream_id=stream))
+                self.assertEqual(error["payload"]["error"]["code"], "RATE_LIMITED")
+                self.assertEqual(error["payload"]["error"]["request_id"], "r2")
+                self.assertEqual((await peer.next_message(include_heartbeat=True))["type"], "state.heartbeat")
+                self.assertTrue(started.is_set())
+                self.assertEqual(mock.call_count, 1)
+                ack = await peer.reply(encode_message("state.unsubscribe", {"group": "test"}, stream_id=stream))
+                self.assertFalse(ack["payload"]["active"])
+            finally:
+                release.set()
+            with self.assertRaises(TimeoutError):
+                await peer.next_message(timeout=.2)
+            error = await peer.reply(encode_message("state.resync", {"request_id": "r3"}, stream_id=stream))
+            self.assertEqual(error["payload"]["error"]["code"], "INVALID_REQUEST")
+            self.assertEqual(mock.call_count, 1)
+        await peer.disconnect()
+
+    async def test_resync_rejects_bad_request_and_wrong_stream(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        for payload in ({}, {"request_id": "empty"}):
+            result = await peer.reply(encode_message("state.resync", payload, stream_id=stream))
+            self.assertEqual(result["payload"]["error"]["code"], "INVALID_REQUEST")
+        result = await peer.reply(encode_message("state.resync", {"request_id": "wrong"}, stream_id="old-stream"))
+        self.assertEqual(result["payload"]["error"]["code"], "INVALID_MESSAGE")
+        self.assertEqual(await peer.closed(), 1008)
+
+    async def test_resync_logout_while_read_pending(self):
+        token = self.token()
+        peer = self.peer(token=token)
+        stream = (await peer.hello())["stream_id"]
+        await peer.reply(encode_message("state.subscribe", {"group": "test", "interval_ms": None}, stream_id=stream))
+        await peer.next_message()
+        release = Event()
+        started = Event()
+        original = self.gateway.snapshot
+        def read(group):
+            started.set()
+            if not release.wait(5):
+                raise DataUnavailable("test timeout")
+            return original(group)
+        with patch.object(self.gateway, "snapshot", side_effect=read):
+            try:
+                await peer.incoming.put({"type": "websocket.receive", "text": encode_message(
+                    "state.resync", {"request_id": "r1"}, stream_id=stream)})
+                self.assertEqual((await peer.next_message(include_heartbeat=True))["type"], "state.heartbeat")
+                self.assertTrue(started.is_set())
+                request = Request({**peer.scope, "type": "http", "method": "POST", "scheme": "https"})
+                self.assertEqual(self.access.logout(request).status_code, 200)
+                self.assertEqual(await peer.closed(), 1008)
+            finally:
+                release.set()
 
     async def test_invalid_subscription_error_stream_alive_and_exact_sequence(self):
         peer = self.peer(token=self.token())

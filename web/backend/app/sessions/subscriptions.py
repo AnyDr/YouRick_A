@@ -13,6 +13,8 @@ class ActiveSubscription:
     due_at: float | None
     sample_sequence: int = 0
     error: ErrorCode | None = None
+    snapshot_required: bool = False
+    resync_request_id: str | None = None
 
     def attempted(self, now: float) -> None:
         self.due_at = None if self.interval_ms is None else now + self.interval_ms / 1000
@@ -33,6 +35,19 @@ class SubscriptionPlan:
 
     def is_current(self, group: str, entry: ActiveSubscription) -> bool:
         return self._active.get(group) is entry
+
+    def resync(self, payload: dict, *, now: float) -> None:
+        request_id = payload.get("request_id")
+        if not valid_id(request_id) or not self._active or "group" in payload or "interval_ms" in payload:
+            raise ProtocolError(ErrorCode.INVALID_REQUEST)
+        if any(entry.resync_request_id is not None for entry in self._active.values()):
+            raise ProtocolError(ErrorCode.RATE_LIMITED)
+        # One bounded request across the existing entries. Preserve cursors
+        # and failure latches: Resync is not a new acquisition generation.
+        for entry in self._active.values():
+            entry.snapshot_required = True
+            entry.resync_request_id = request_id
+            entry.due_at = now
 
     def change(self, kind: str, payload: dict, *, now: float = 0.0) -> dict:
         if kind not in SUBSCRIPTION_TYPES:
@@ -67,7 +82,7 @@ class SubscriptionPlan:
                 self._active[group_id] = ActiveSubscription(interval, now)
             elif previous.interval_ms != interval:
                 previous.interval_ms = interval
-                if previous.sample_sequence:
+                if previous.sample_sequence and previous.resync_request_id is None:
                     previous.attempted(now)
         else:
             if "interval_ms" in payload:

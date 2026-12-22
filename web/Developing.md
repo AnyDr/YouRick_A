@@ -148,6 +148,12 @@ Completion date — 2026-12-22
 - Executor verification: 99 Python / 66 Node PASS, including idle/repeated heartbeat, ACK and Snapshot activity, pending-read heartbeat, existing revocation and real loopback WebSocket heartbeat. Previous publication tests check all stream seq including interleaved heartbeats. Target tests and actual LAN WSS/TLS pending. No target activation. Browser-side 3 s State timeout planned C04; no control/protection meaning.
 - Next C03.04.02: agree exact resync request/payload, correlation and group recovery/sequence semantics before code. C03.04.03 transport and rate limits afterward.
 
+### C03.04.02 · State Resync
+
+- Owner accepted C03.04.01 (successful report; target counts not pasted) and approved Resync. Existing SubscriptionPlan marks all active entries due for correlated Snapshot; required request_id, no separate ACK, one Snapshot/error per active group unless cancelled by unsubscribe. Reject overlapping requests without queue. Per-entry cursor/error/rate preserved, shared in-flight read reusable, no mutation of cached payload. Same sample allowed only without latched failure and must not refresh age/validity; lower/failed sample returns group error. Later newer PERIODIC recovery sends Snapshot after failed Resync. Heartbeat/session/stream guard unchanged.
+- Executor: 107 Python and 66 Node checks PASS; ASGI and actual loopback WS including all groups, same sample, overlap, rate preservation, late unsubscribe, logout, group recovery and adopting a pending read. The pending-read test extends its mock-only timeout to isolate adoption across ASGI turns; production 2.5 s wait unchanged. A test teardown race was corrected by allowing queued task-done cleanup to run before asserting the in-flight map is empty. Target acceptance and positive LAN TLS/WSS pending. No UI, dependency, physical dispatch, new tasks or telemetry acquisition outside demand.
+- Next C03.04.03: qualify actual Uvicorn transport frame/queue/backpressure, add agreed inbound limits and Resync cadence, verify negative behavior before activation. C04 owns expected group reconciliation, sequence boundary and preserved freshness.
+
 ## Next work
 
 1. Communication, API & WebSocket implementation (next session; proposed block order, confirm before coding). Authoritative [Communication design](../docs/Build_Development/01_Operator_HUD/Communication.md) and [CommandControl](../docs/Build_Development/01_Operator_HUD/CommandControl.md):
