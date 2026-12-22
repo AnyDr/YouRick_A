@@ -4,12 +4,14 @@ import asyncio
 from collections import Counter
 from contextlib import suppress
 import getpass
-import inspect
 import json
 import os
 from pathlib import Path
 import time
 from urllib.request import Request
+from websockets.exceptions import ConnectionClosed
+
+from app.sessions.bounded_transport import MAX_FRAGMENTS
 
 from accept_state_wss import SESSION, check, make_client, valid_origin
 from app.protocol import REST_TYPES, STATE_SERVER_TYPES, decode_message, encode_message
@@ -37,22 +39,23 @@ def report(title, samples):
 def check_process(pid):
     proc = Path("/proc") / str(pid)
     args = (proc / "cmdline").read_bytes().split(b"\0")
-    check(proc.stat().st_uid == os.getuid() and b"uvicorn" in args
-          and b"app.main:app" in args and b"--port" in args
+    check(proc.stat().st_uid == os.getuid() and b"app.serve" in args and b"--port" in args
           and args[args.index(b"--port") + 1] == b"8001",
-          "PID must be the same-user isolated Uvicorn instance on port 8001")
+          "PID must be the same-user isolated bounded Preview instance on port 8001")
 
 
 def transport_source():
-    from uvicorn.protocols.websockets.auto import AutoWebSocketsProtocol as protocol
     import uvicorn
     import websockets
-    print(f"Transport: uvicorn={uvicorn.__version__}; websockets={websockets.__version__}; {protocol.__name__}")
-    for line in inspect.getsource(protocol).splitlines():
-        if any(key in line for key in ("ws_max_size", "ws_max_queue", "Queue(", "frames.append",
-                                      "pause_reading", "resume_reading", "writable.wait")):
-            print("  " + line.strip())
-    print("Hard numeric bound of transport queue/partial fragments: NOT ESTABLISHED by this observation")
+    from app.sessions.bounded_transport import (
+        BoundedStateProtocol, MAX_FRAGMENTS, MAX_PENDING_MESSAGES,
+        MAX_RECEIVE_BYTES, LIFECYCLE_RESERVE,
+    )
+    print(f"Transport: uvicorn={uvicorn.__version__}; websockets={websockets.__version__}; "
+          f"{BoundedStateProtocol.__name__}")
+    print(f"Configured: fragments={MAX_FRAGMENTS}; pending={MAX_PENDING_MESSAGES}; "
+          f"lifecycle reserve={LIFECYCLE_RESERVE}; receive batch={MAX_RECEIVE_BYTES} bytes")
+    print("Resource observation is not full DoS or TCP/TLS buffer qualification")
 
 
 class Peer:
@@ -217,7 +220,9 @@ async def run(origin, ca, pin, pid, *, baseline=5, single=10, endurance=60, slow
         await phase(pid, "Single client", single, peers)
         for i in range(4):
             await asyncio.sleep(2.1)  # Existing global PIN verification cadence.
-            await add_peer(await login(), max_queue=1 if i == 3 else 16)
+            connection = await login()
+            await add_peer(connection, max_queue=1 if i == 3 else 16)
+        fifth_connection = connection
         await asyncio.sleep(2.1)
         await login(expected=409)
         print("PASS five simultaneous sessions; sixth PIN session refused (HTTP 409)")
@@ -229,6 +234,31 @@ async def run(origin, ca, pin, pid, *, baseline=5, single=10, endurance=60, slow
         await phase(pid, "One paused reader / four healthy", slow, peers[:-1])
         print(f"PASS healthy streams during paused reader; paused client state={paused.ws.state.name}")
         print("NOTE: paused reader test does not prove a saturated server send buffer")
+        # A finite over-limit message on the already paused fifth client.
+        # The four healthy sessions keep receiving; the same cookie must still
+        # authorize Registry and a fresh State connection without a PIN.
+        text = encode_message("state.unsubscribe", {"group": "test"}, stream_id=paused.stream)
+        fragments = [text[:1]] + [""] * (MAX_FRAGMENTS - 2) + [text[1:]]
+        async def exceed_fragments():
+            try:
+                await paused.ws.send(fragments)  # iterable adds final continuation
+                while True:
+                    await paused.ws.recv()
+            except ConnectionClosed:
+                pass
+        await asyncio.wait_for(exceed_fragments(), 5)
+        check(paused.ws.close_code == 1006, "Expected transport abort")
+        await paused.close()
+        peers.pop()
+        for peer in peers:
+            peer.healthy()
+        check((await asyncio.to_thread(sessions[-1], "/api/v1/registry"))[0] == 200,
+              "Transport closure revoked the session")
+        await asyncio.sleep(.2)
+        recovered = await add_peer(fifth_connection, max_queue=1)
+        check(recovered.stream != paused.stream, "Transport recovery stream reused")
+        print("PASS fragment limit isolates fifth socket; same session recovered without PIN")
+        await phase(pid, "Five clients after transport recovery", 8, peers)
         for peer in peers:
             await peer.close()
         peers.clear()
@@ -266,7 +296,7 @@ async def run(origin, ca, pin, pid, *, baseline=5, single=10, endurance=60, slow
         post = await phase(pid, "Post-cleanup", recovery)
         print(f"Resource delta vs cold baseline: RSS={post[2]-base[2]:+d} KiB; "
               f"threads={post[3]-base[3]:+d}; FD={post[4]-base[4]:+d}")
-        print("C03.05.02 OBSERVATION COMPLETE (evaluate resource/gap results and transport bounds before acceptance)")
+        print("C03.05.03.02 OBSERVATION COMPLETE (evaluate resource/gap results before acceptance)")
     finally:
         for peer in peers:
             try:

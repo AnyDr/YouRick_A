@@ -40,11 +40,9 @@ LOG="$(mktemp /tmp/yorik-wss-acceptance.XXXXXX.log)"
 echo "=== STARTING ISOLATED TEST BACKEND ==="
 echo "Server log: $LOG"
 YORIK_PREVIEW_ORIGIN="$ORIGIN" YORIK_PREVIEW_NETWORK="$IP/32" PYTHONPATH=web/backend \
-"$PY" -B -m uvicorn app.main:app \
+"$PY" -B -m app.serve \
     --host "$IP" --port 8001 \
-    --ssl-certfile "$PKI/server.pem" --ssl-keyfile "$PKI/server.key" \
-    --no-proxy-headers --workers 1 --ws auto --ws-max-size 4096 \
-    --ws-per-message-deflate false --limit-concurrency 32 >"$LOG" 2>&1 &
+    --ssl-certfile "$PKI/server.pem" --ssl-keyfile "$PKI/server.key" >"$LOG" 2>&1 &
 PID=$!
 cleanup() {
     kill "$PID" 2>/dev/null || true
