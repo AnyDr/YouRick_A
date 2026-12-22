@@ -3,13 +3,14 @@ from pathlib import Path
 from threading import Lock
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.api.computing import snapshot
 from app.api.network import snapshot as network_snapshot
 from app.sessions.preview import PreviewAccess
+from app.sessions.state import StateConnections
 from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 
@@ -18,6 +19,7 @@ DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 access = PreviewAccess()
+state_connections = StateConnections()
 SESSION_PATH = "/api/v1/development/session"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
@@ -107,6 +109,11 @@ def get_data_gateway():
         if _gateway is None:
             raise DataUnavailable("Data gateway unavailable")
         return _gateway
+
+
+@app.websocket("/ws/v1/state")
+async def state_socket(socket: WebSocket):
+    await state_connections.serve(socket, access, get_data_gateway)
 
 
 @app.get(INFO_PATH)

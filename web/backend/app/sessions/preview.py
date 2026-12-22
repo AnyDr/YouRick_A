@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import Request
+from fastapi import Request, WebSocket
 from fastapi.responses import JSONResponse
 
 COOKIE = "__Host-yorik_preview"
@@ -76,19 +76,47 @@ class PreviewAccess:
         if len(self.salt) != 16 or len(self.expected) != 32:
             raise RuntimeError("Invalid preview PIN verifier.")
 
-    def allows_transport(self, request: Request) -> bool:
-        if request.client is None:
+    def _allows_transport(self, connection: Request | WebSocket, secure_scheme: str) -> bool:
+        if connection.client is None:
             return False
         if not self.origin:
-            return request.client.host in ("127.0.0.1", "::1")
+            return connection.client.host in ("127.0.0.1", "::1")
         try:
-            client_ip = ipaddress.IPv4Address(request.client.host)
+            client_ip = ipaddress.IPv4Address(connection.client.host)
         except ValueError:
             return False
-        return (client_ip in self.network and request.url.scheme == "https"
-                and request.headers.get("host") == self.host)
+        return (client_ip in self.network and connection.url.scheme == secure_scheme
+                and connection.headers.get("host") == self.host)
 
-    def valid_session(self, request: Request) -> bool:
+    def allows_transport(self, request: Request) -> bool:
+        return self._allows_transport(request, "https")
+
+    def allows_state_socket(self, socket: WebSocket) -> bool:
+        if len(socket.headers.getlist("host")) != 1 or len(socket.headers.getlist("origin")) != 1:
+            return False
+        try:
+            if not self._allows_transport(socket, "wss"):
+                return False
+        except ValueError:
+            return False
+        if self.origin:
+            return socket.headers.get("origin") == self.origin
+        # Explicit loopback development only; prevent cross-site and DNS-rebinding
+        # upgrades even when the network peer is localhost.
+        host = socket.headers.get("host", "")
+        try:
+            parsed = urlsplit("http://" + host)
+            return (socket.url.scheme == "ws"
+                    and parsed.hostname in ("localhost", "127.0.0.1", "::1")
+                    and parsed.netloc == host and parsed.username is None
+                    and parsed.password is None and not parsed.path
+                    and not parsed.query and not parsed.fragment
+                    and (parsed.port is None or parsed.port > 0)
+                    and socket.headers.get("origin") == "http://" + host)
+        except ValueError:
+            return False
+
+    def valid_session(self, request: Request | WebSocket) -> bool:
         token = request.cookies.get(COOKIE, "")
         return len(token) == 43 and self.sessions.get(token, 0) > time.monotonic()
 

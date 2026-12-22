@@ -1,4 +1,5 @@
 """Gateway unit checks and isolated loopback HTTP smoke (no hardware commands)."""
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
@@ -17,7 +18,7 @@ from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request
 
 from app.gateways.data_gateway import DataGateway, DataUnavailable, LIVE_IDS, UnknownGroup
-from app.protocol import REST_TYPES, decode_message, read_boot_id
+from app.protocol import MAX_MESSAGE_BYTES, REST_TYPES, STATE_SERVER_TYPES, decode_message, read_boot_id
 from app.sessions.preview import COOKIE
 
 
@@ -253,7 +254,8 @@ class GatewayHTTPTests(unittest.TestCase):
         cls.socket.bind(("127.0.0.1",0))
         cls.port=cls.socket.getsockname()[1]
         cls.server=uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1",port=cls.port,
-                                               log_level="error", lifespan="off"))
+                                               log_level="error", lifespan="off", ws="auto",
+                                               ws_max_size=MAX_MESSAGE_BYTES, ws_max_queue=1))
         cls.thread=Thread(target=cls.server.run,kwargs={"sockets":[cls.socket]},daemon=True)
         cls.thread.start()
         deadline=time.monotonic()+5
@@ -392,6 +394,36 @@ class GatewayHTTPTests(unittest.TestCase):
         with patch.object(self.main, "encode_message", side_effect=self.main.ProtocolError(self.main.ErrorCode.INVALID_MESSAGE)):
             with self.assertLogs("app.main", level="ERROR"):
                 self.assertEqual(self.get("/registry", prefix="/api/v1")[0], 503)
+
+    def test_actual_loopback_websocket_hello_and_origin_guard(self):
+        import websockets
+        from websockets.exceptions import InvalidHandshake
+
+        async def run():
+            uri = f"ws://127.0.0.1:{self.port}/ws/v1/state"
+            origin = f"http://127.0.0.1:{self.port}"
+            for rejected_origin in (None, "http://evil.test"):
+                with self.assertRaises(InvalidHandshake):
+                    async with websockets.connect(uri, origin=rejected_origin, proxy=None, open_timeout=3):
+                        self.fail("Forbidden Origin upgraded")
+            async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
+                hello = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
+                self.assertEqual((hello["type"], hello["seq"]), ("state.hello", 1))
+                self.assertEqual(hello["payload"]["boot_id"], read_boot_id())
+                self.assertFalse(hello["payload"]["hardware_dispatch"])
+                with self.assertRaises(InvalidHandshake):
+                    async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3):
+                        self.fail("Duplicate local session upgraded")
+            # Closing the connection releases the only local admission.
+            deadline = asyncio.get_running_loop().time() + 3
+            while self.main.state_connections.active_count and asyncio.get_running_loop().time() < deadline:
+                await asyncio.sleep(.01)
+            self.assertEqual(self.main.state_connections.active_count, 0)
+            async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
+                second = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
+                self.assertNotEqual(second["stream_id"], hello["stream_id"])
+
+        asyncio.run(run())
 
     def test_existing_auth_guard_applies_to_new_routes(self):
         # Exercise the actual middleware decision without provisioning or using any PIN.
