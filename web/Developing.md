@@ -113,6 +113,15 @@ Completion date — 2026-12-21
 - [HTTP tests](tests/test_data_gateway.py): five new real loopback Uvicorn checks; metadata/unknown Boot ID, exact Registry parity (39 IDs, 15 LIVE, 24 TEST), real LAN transport rejection of plain HTTP, actual session cookie/expiry/revocation with transport decision patched, read-only and error handling. All 68 Python tests PASS on executor Python 3.12.16 / FastAPI 0.141.1 / Uvicorn 0.52.1. Positive LAN TLS/PIN flow and actual target runtime not tested in executor. Existing 66 Node tests not rerun here (Frontend unchanged).
 - Next C02.03 target regression: from root `PYTHONPATH=web/backend "$HOME/.local/venvs/yorik-web/bin/python" -B -m unittest discover -s web/tests -p 'test_*.py' -v`; then existing Node regression suite and target HTTPS metadata/session checks, retain legacy Preview. Restart known Preview process only at IDLE to activate changed Backend. No frontend rebuild required for this block. C03 WSS State only after acceptance.
 
+## C02.03 — REST regression & acceptance (accepted for read-only Preview)
+
+Completion date — 2026-12-22
+
+- Owner reported on Pi 5 at 3d57946: 68 Python tests / OK (1.578 s) and 66 Node tests / 66 pass, 0 fail/skip (2211.225827 ms). Total 134/134, including actual isolated loopback HTTP Backend → native fetch → Store; existing Frontend unchanged. No rebuild needed.
+- Deployed HTTPS /info returned protocol 1.0, actual Linux Boot ID, null Robot ID, backend 0.1.11-dev, DEVELOPMENT, hardware_dispatch false. Owner confirmed LIVE Computing and TEST Power on iPad. Initial direct /registry checks gave AUTH_REQUIRED both before and after reported Login on desktop/iPad; possible browser/cookie context difference, not established as root cause. No security change.
+- Owner then confirmed Windows desktop browser Login → Logout → Login sequence successful. Supplied both authenticated Registry responses and interim AUTH_REQUIRED error; both copied Registry tables match exactly, protocol 1.0, schema 1/revision 3, identical generation, 39 IDs (15 LIVE, 24 TEST) and four groups. Desktop HUD also reported working on ultrawide monitor. Actual LAN read-only session gating confirmed on desktop. Positive direct Registry check in Safari remains unconfirmed; repeat alongside target WSS/browser integration, no claim of cross-browser root cause or qualified security/operational system.
+- C02 closed in read-only Preview scope. Next C03.01: agree WSS State handshake, session/Origin/Host/network checks, revocation and connection limits before implementing. Continue C03 subscription and publication contracts separately. No Control WSS, physical dispatch, hardware or G1–G3 qualification.
+
 ## Next work
 
 1. Communication, API & WebSocket implementation (next session; proposed block order, confirm before coding). Authoritative [Communication design](../docs/Build_Development/01_Operator_HUD/Communication.md) and [CommandControl](../docs/Build_Development/01_Operator_HUD/CommandControl.md):
