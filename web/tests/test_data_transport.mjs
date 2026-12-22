@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { WebStateStore } from "../frontend/src/store/webStateStore.ts";
+import { DataSynchronization, parseRegistry, ResyncRequired } from "../frontend/src/services/dataSynchronization.ts";
 
 // Native Node type stripping does not resolve extensionless Vite/TS imports.
-// Only the transport's one runtime TS dependency is mapped in this test process.
+// Only the transport's runtime TS dependencies are mapped in this test process.
 const hooks = registerHooks({ resolve(specifier, context, next) {
-  return next(specifier === "./subscriptionManager" && context.parentURL?.endsWith("/dataTransport.ts")
+  return next(["./subscriptionManager","./dataSynchronization"].includes(specifier) && context.parentURL?.endsWith("/dataTransport.ts")
     ? specifier + ".ts" : specifier, context);
 }});
 const {DataTransport} = await import("../frontend/src/services/dataTransport.ts");
@@ -281,7 +282,7 @@ test("native browser-style timer receiver restriction permits full synchronizati
     return nativeClear(timer);
   };
   const loader=registerHooks({resolve(specifier,context,next){
-    return next(specifier==="./subscriptionManager"&&context.parentURL?.includes("/dataTransport.ts")
+    return next(["./subscriptionManager","./dataSynchronization"].includes(specifier)&&context.parentURL?.includes("/dataTransport.ts")
       ?specifier+".ts":specifier,context);
   }});
   try {
@@ -359,4 +360,100 @@ uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", log_level="error", lifespan
     try {await Promise.race([exit,new Promise(resolve=>{killTimer=setTimeout(()=>{child.kill("SIGKILL");resolve();},2000);})]);}
     finally {clearTimeout(killTimer);}
   }
+});
+
+// The same admission/freshness owner will receive WSS payloads in C04.03.02.
+// These tests exercise that boundary directly; no socket or second Store.
+function synchronizedData() {
+  const timers=fakeTimers(),store=new WebStateStore();
+  const data=new DataSynchronization(store,timers.now,timers);
+  data.initialize(parseRegistry(envelope()));
+  return {timers,store,data};
+}
+test("shared WSS receipt uses published age and monotonic freshness, never an invented RTT",async()=>{
+  const {timers,store,data}=synchronizedData();
+  const sample=snapshot("computing");
+  sample.records.find(r=>r.id===CPU).received_age_ms=2700;
+  assert.equal(data.accept("computing",sample,null),true);
+  assert.equal(data.getGroupRequestMs("computing"),null);
+  assert.equal(store.getData(CPU).age_ms,null);
+  assert.equal(store.getData(CPU).received_age_ms,2700);
+  await timers.advance(299);assert.equal(store.getData(CPU).validity,"VALID");
+  await timers.advance(1);assert.equal(store.getData(CPU).validity,"STALE");
+  assert.equal(data.accept("computing",sample,null),false);
+  assert.equal(store.getData(CPU).validity,"STALE");
+  assert.equal(data.accept("computing",snapshot("computing",2),null),true);
+  assert.equal(store.getData(CPU).validity,"VALID");
+  data.reset();assert.equal(timers.count(),0);
+});
+test("shared loss latch preserves sample identity and static TEST data",async()=>{
+  const {timers,store,data}=synchronizedData();
+  data.accept("test",snapshot("test"),null);
+  data.accept("computing",snapshot("computing",2),null);
+  const fixture=store.getData(TEST);
+  data.markLost("computing");
+  assert.equal(store.getData(CPU).validity,"SIGNAL_LOST");
+  assert.equal(data.accept("computing",snapshot("computing",2),null),false);
+  assert.equal(data.accept("computing",snapshot("computing",1),null),false);
+  await timers.advance(10000);assert.equal(store.getData(CPU).validity,"SIGNAL_LOST");
+  assert.equal(data.accept("computing",snapshot("computing",3),null),true);
+  assert.equal(store.getData(CPU).validity,"VALID");
+  assert.equal(store.getData(TEST),fixture);
+  data.reset();
+});
+test("shared rejected batch retains cursor, previous duration and freshness deadline",async()=>{
+  const {timers,store,data}=synchronizedData();
+  data.accept("computing",snapshot("computing"),100);
+  const original=store.getData(CPU);
+  const malformed=snapshot("computing",2,"gen1",99);
+  malformed.records.at(-1).value="invalid";
+  assert.throws(()=>data.accept("computing",malformed,null));
+  assert.equal(store.getData(CPU),original);
+  assert.equal(data.getGroupRequestMs("computing"),100);
+  await timers.advance(2899);assert.equal(store.getData(CPU).validity,"VALID");
+  await timers.advance(1);assert.equal(store.getData(CPU).validity,"STALE");
+  assert.equal(data.accept("computing",snapshot("computing",2),null),true);
+  assert.equal(data.getGroupRequestMs("computing"),null);
+  data.reset();
+});
+test("shared generation and revision mismatch reject without changing context",()=>{
+  const {store,data,timers}=synchronizedData();
+  data.accept("computing",snapshot("computing"),null);
+  const old=store.getData(CPU);
+  const wrongRevision=snapshot("computing",2);wrongRevision.registry_revision++;
+  assert.throws(()=>data.accept("computing",wrongRevision,null),ResyncRequired);
+  assert.throws(()=>data.accept("computing",snapshot("computing",2,"gen2"),null),ResyncRequired);
+  assert.throws(()=>data.accept("unknown",snapshot("computing",2),null));
+  assert.equal(store.getData(CPU),old);
+  assert.throws(()=>data.initialize(parseRegistry(envelope("gen2"))));
+  const obsolete=timers.callbacks()[0];
+  data.reset();data.initialize(parseRegistry(envelope("gen2")));
+  assert.equal(data.accept("computing",snapshot("computing",1,"gen2"),null),true);
+  obsolete();assert.equal(timers.count(),1);
+  assert.equal(store.getData(CPU).validity,"VALID");data.reset();
+});
+test("shared reset during Store notification cannot resurrect freshness or context",()=>{
+  const {timers,store,data}=synchronizedData();
+  const remove=store.subscribe(CPU,()=>{if(store.getData(CPU))data.reset();});
+  assert.equal(data.accept("computing",snapshot("computing"),null),false);
+  assert.equal(store.getRegistry(),null);
+  assert.equal(data.freshnessDeadlines,0);assert.equal(timers.count(),0);
+  assert.throws(()=>data.accept("computing",snapshot("computing"),null));
+  remove();
+  const removeRegistry=store.subscribeRegistry(()=>{if(store.getRegistry())data.reset();});
+  data.initialize(parseRegistry(envelope()));
+  assert.equal(store.getRegistry(),null);
+  assert.throws(()=>data.accept("computing",snapshot("computing"),null));
+  removeRegistry();
+});
+test("shared group metadata is isolated from later mutation and registry remains canonical",()=>{
+  const timers=fakeTimers(),store=new WebStateStore(),data=new DataSynchronization(store,timers.now,timers);
+  const bad=structuredClone(envelope());bad.groups[0].data_ids.push(TEST);
+  assert.throws(()=>parseRegistry(bad));assert.equal(store.getRegistry(),null);
+  const raw=parseRegistry(structuredClone(envelope()));
+  data.initialize(raw);raw.groups[0].data_ids.length=0;
+  assert.equal(data.accept("computing",snapshot("computing"),null),true);
+  assert.equal(store.getStats().registered,39);
+  assert.throws(()=>data.accept("computing",snapshot("computing",2),NaN));
+  data.reset();
 });

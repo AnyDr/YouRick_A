@@ -202,6 +202,14 @@ Owner approved finite initial retry and durable manual Retry on 23 December 2026
 
 Executor: 12 focused Node tests passed, including native WebSocket against actual isolated loopback Backend; full JavaScript regression 87/87. TypeScript compiler not installed on executor; owner target tsc and Node regression pending. No new Python code; no full Python regression repeated in this block. No target browser/UI or G1–G3 qualification. Next C04 integration: subscription/snapshot validation, then session/runtime wiring and Retry UI without duplicate transport.
 
+### C04.03.01 · Shared data synchronization
+
+Owner confirmed C04.02 at `8efdff2` (“all OK”; no separate Pi test summary supplied) and approved extracting common sample admission before WSS integration. [DataSynchronization](frontend/src/services/dataSynchronization.ts) now owns Registry/group validation, generation/revision, per-group sample cursors, source membership, atomic Store admission, source-loss latch and one monotonic freshness timer. Existing REST DataTransport delegates to it; HTTP endpoint, request timeout/retry, SubscriptionManager, session and HUD wiring unchanged. Store remains the sole record cache and metadata validator. Explicit reset clears context and invalidates queued freshness callbacks. No second telemetry cache, WSS activation or new dependency.
+
+HTTP retains its conservative whole-request duration. Future unsolicited WSS receipt passes null, preserving published measurement/receipt age plus local monotonic time only; transit delay is not measured or bounded by that calculation and HTTP request duration must not be presented as WSS latency. This is read-only Preview freshness, not physical qualification. Same/lower sample sequence cannot refresh or recover data after source loss.
+
+Executor: all prior 87 Node tests plus six direct common-layer tests passed (93/93), including real HTTP and WSS loopback tests from the unchanged transport suites; TypeScript check and target regression pending. Backend unchanged, no repeat full Python suite. Next C04.03.02: isolated WSS subscription ACK / Snapshot / Delta using the same data owner, then .03 Resync and recovery; mount only after later approval.
+
 ## Next work
 
 1. Communication, API & WebSocket implementation (next session; proposed block order, confirm before coding). Authoritative [Communication design](../docs/Build_Development/01_Operator_HUD/Communication.md) and [CommandControl](../docs/Build_Development/01_Operator_HUD/CommandControl.md):
