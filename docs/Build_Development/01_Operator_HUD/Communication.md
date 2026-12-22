@@ -12,6 +12,15 @@ Browser JSON envelope: `version` (MAJOR.MINOR), `type`, `payload`; `stream_id`, 
 
 Separate Application Version, Protocol Version, Schema Version, Registry Revision, Configuration Revision. MINOR compatible additions; MAJOR breaking changes need explicit compatibility/migration. Ignore unknown optional compatible fields; do not arbitrarily interpret unknown critical states or commands. Retain measurement, receive, publication times, UTC for logs and monotonic timeout/age; propagate age only where known, no cross-device clock assumptions. Backend maps JSON to Protobuf without duplicating domain semantics. Native version/field numbers per §19.I.8.
 
+### C02.01 · Envelope contract (implemented, isolated)
+
+- [Backend codec](../../../web/backend/app/protocol.py) emits `1.0`; accepts canonical same-major MAJOR.MINOR versions of known message types and preserves unknown optional fields for compatible receivers to ignore. Unknown types/major versions fail closed. No payload schema or authorization is implied by envelope admission.
+- Initial REST success types: `rest.info`, `rest.registry`; both have object payloads and no stream fields. REST errors retain the documented `{"error":{"code":...,"message":...,"request_id":...}}` shape; omit request ID if unavailable. The same object is the payload of `state.error`. Stable codes and fixed non-sensitive message text are defined in the codec.
+- Server State messages (including hello, heartbeat and error) require Stream ID and a positive safe-integer `seq`. Every dispatched server message is sequenced; caller owns ordering, starting at 1 on a new stream. Client subscribe/unsubscribe/resync require the current Stream ID, no server sequence; receiver explicitly allowlists direction/type. Initial heartbeat is server-to-client; possible client probe/echo and the timing model are resolved with State transport. No Control messages admitted.
+- Reject duplicate JSON keys, malformed text, non-object payload, non-finite numbers, integers outside the safe JSON range, invalid UTF-8/Unicode and invalid applicable IDs. Opaque envelope IDs are nonempty printable ASCII, at most 128 characters; not credentials. Provisional wire cap 512 KiB, Delta 64 KiB, measured in UTF-8 bytes including envelope. C03 adds inbound transport limits, payload validation, rate and queue bounds, context, sequence continuity and authorization before processing.
+- Boot ID is read from Linux `/proc/sys/kernel/random/boot_id`; unavailable/invalid means null, never a generated substitute. Existing Gateway generation and group sample sequence remain independent of WSS Stream ID and sequence. Robot identity, permissions and domain readiness are not fabricated.
+- [Contract tests](../../../web/tests/test_protocol.py); C02.01 does not mount endpoints or sockets. C02.02 defines the concrete metadata payloads and binds the REST endpoints; C03/C04 implement State transport and Frontend integration.
+
 ## 03 · HTTPS REST API
 
 Prefix `/api/v1`.

@@ -12,6 +12,15 @@ JSON Envelope: `version` (MAJOR.MINOR), `type`, `payload`; `stream_id`, `seq` и
 
 Раздельно Application Version, Protocol Version, Schema Version, Registry Revision, Configuration Revision. MINOR — совместимые расширения, MAJOR — несовместимые изменения требуют проверки совместимости и миграции. Неизвестные совместимые необязательные поля игнорируются; неизвестные критические состояния/команды не интерпретируются произвольно. Время измерения, приёма, публикации, UTC для журналов и Monotonic Time для таймаутов/возраста; возраст передавать только если известен, без предположения о синхронизации часов устройств. Backend преобразует JSON ↔ Protobuf без дублирования смысловой модели. Native-версии и номера полей по §19.I.8.
 
+### C02.01 · Контракт Envelope (реализован, изолированно)
+
+- [Backend codec](../../../web/backend/app/protocol.py) формирует версию `1.0`; принимает канонические версии MAJOR.MINOR того же MAJOR для известных типов сообщений, сохраняет необязательные поля, которые совместимый получатель может игнорировать. Неизвестные типы/MAJOR отклоняются. Валидация Envelope не означает проверку схемы Payload или предоставление прав.
+- Начальные типы успешных REST-ответов: `rest.info`, `rest.registry`; Payload — объект, поля потока отсутствуют. REST errors сохраняют описанную форму `{"error":{"code":...,"message":...,"request_id":...}}`; Request ID опускается, если недоступен. Этот же объект — Payload `state.error`. Стабильные коды и фиксированные сообщения без чувствительных данных определены в codec.
+- Server State messages (включая hello, heartbeat и error) требуют Stream ID и положительный safe-integer `seq`. Нумеруются фактически отправляемые сообщения, начиная с 1 для нового потока; порядок обеспечивает вызывающий код. Client subscribe/unsubscribe/resync требуют текущий Stream ID без серверного seq; получатель явно ограничивает направление/типы. Начальный heartbeat — от сервера клиенту; возможный client probe/echo и модель времени уточняются с State transport. Control messages не допускаются.
+- Отклоняются дубли ключей JSON, некорректный текст, Payload не-объект, непредставимые целые числа, неконечные числа (NaN/Infinity), некорректный UTF-8/Unicode и неподходящие ID. Непрозрачные ID Envelope — непустой печатный ASCII до 128 символов; это не credentials. Предварительный лимит сообщения 512 KiB, Delta 64 KiB, в байтах UTF-8 вместе с Envelope. В C03 добавляются входные ограничения транспорта, проверка Payload, rate/queue bounds, контекст, непрерывность Sequence и авторизация до обработки.
+- Boot ID читается из Linux `/proc/sys/kernel/random/boot_id`; недоступное/некорректное значение — null, без подстановки сгенерированного ID. Существующее поколение Gateway и Sample Sequence группы независимы от WSS Stream ID и seq. Идентификатор робота, права и readiness не выдумываются.
+- [Contract tests](../../../web/tests/test_protocol.py); C02.01 не подключает endpoints и sockets. C02.02 определяет конкретный Metadata Payload и подключает REST endpoints; C03/C04 реализуют State transport и интеграцию Frontend.
+
 ## 03 · HTTPS REST API
 
 Префикс `/api/v1`.
