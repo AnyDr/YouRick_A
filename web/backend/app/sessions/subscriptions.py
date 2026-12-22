@@ -4,6 +4,7 @@ from app.data_registry import positive_integer
 from app.protocol import ErrorCode, ProtocolError, valid_id
 
 SUBSCRIPTION_TYPES = frozenset({"state.subscribe", "state.unsubscribe"})
+RESYNC_INTERVAL_SECONDS = 1.0
 MAX_INTERVAL_MS = 2**31 - 1  # Same finite timer range as the existing Browser transport.
 
 
@@ -25,6 +26,7 @@ class SubscriptionPlan:
         # Metadata from the existing Gateway, not an independent registry.
         self._groups = {group["id"]: group for group in groups}
         self._active: dict[str, ActiveSubscription] = {}
+        self._last_resync: float | None = None
 
     def snapshot(self) -> dict[str, int | None]:
         return {group: entry.interval_ms for group, entry in self._active.items()}
@@ -40,8 +42,10 @@ class SubscriptionPlan:
         request_id = payload.get("request_id")
         if not valid_id(request_id) or not self._active or "group" in payload or "interval_ms" in payload:
             raise ProtocolError(ErrorCode.INVALID_REQUEST)
-        if any(entry.resync_request_id is not None for entry in self._active.values()):
+        if (any(entry.resync_request_id is not None for entry in self._active.values())
+                or (self._last_resync is not None and now - self._last_resync < RESYNC_INTERVAL_SECONDS)):
             raise ProtocolError(ErrorCode.RATE_LIMITED)
+        self._last_resync = now
         # One bounded request across the existing entries. Preserve cursors
         # and failure latches: Resync is not a new acquisition generation.
         for entry in self._active.values():

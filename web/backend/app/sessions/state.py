@@ -1,5 +1,6 @@
 """Read-only State connection, subscriptions and coherent group publication."""
 import asyncio
+from collections import deque
 from collections.abc import Callable
 from uuid import uuid4
 
@@ -12,10 +13,25 @@ from app.sessions.preview import COOKIE, PreviewAccess
 from app.sessions.subscriptions import ActiveSubscription, SubscriptionPlan
 
 MAX_STATE_CONNECTIONS = 5
+MAX_STATE_REQUESTS_PER_SECOND = 20
 SESSION_CHECK_SECONDS = 1.0
 HEARTBEAT_SECONDS = 1.0  # State transport liveness only; not a data or control deadline.
 IO_TIMEOUT_SECONDS = 3.0
 SAMPLE_WAIT_SECONDS = 2.5  # Existing Preview request timeout; not a physical deadline.
+
+
+class StateRequestWindow:
+    """Bounded receive-attempt timestamps, not a queue of messages."""
+
+    def __init__(self) -> None:
+        self._received: deque[float] = deque(maxlen=MAX_STATE_REQUESTS_PER_SECOND)
+
+    def admit(self, now: float) -> None:
+        while self._received and now - self._received[0] >= 1.0:
+            self._received.popleft()
+        if len(self._received) >= MAX_STATE_REQUESTS_PER_SECOND:
+            raise ProtocolError(ErrorCode.RATE_LIMITED)
+        self._received.append(now)
 
 
 class StateConnections:
@@ -74,6 +90,8 @@ class StateConnections:
         loop = asyncio.get_running_loop()
         sequence = 0
         last_sent = loop.time()
+        requests = StateRequestWindow()
+        close_code = 1008
 
         async def send(kind: str, payload: dict) -> bool:
             nonlocal sequence, last_sent
@@ -131,12 +149,15 @@ class StateConnections:
                     fatal = False
                     request_id = None
                     try:
+                        requests.admit(loop.time())
                         raw = decode_message(message.get("text"), allowed_types=STATE_CLIENT_TYPES)
                         if raw["stream_id"] != stream_id:
                             raise ProtocolError(ErrorCode.INVALID_MESSAGE)
                     except ProtocolError as error:
                         kind, payload = "state.error", error_body(error.code)
                         fatal = True
+                        if error.code == ErrorCode.MESSAGE_TOO_LARGE:
+                            close_code = 1009
                     else:
                         candidate = raw["payload"].get("request_id")
                         if valid_id(candidate):
@@ -205,11 +226,13 @@ class StateConnections:
                 if loop.time() - last_sent >= HEARTBEAT_SECONDS:
                     if not await send("state.heartbeat", {}):
                         break
-            await self._close(socket, 1008)
+            await self._close(socket, close_code)
+        except (DataUnavailable, ProtocolError, TimeoutError):
+            # TimeoutError is an OSError subclass: attempt a bounded close
+            # before the ordinary disconnect handler.
+            await self._close(socket, 1011)
         except (WebSocketDisconnect, OSError):
             pass
-        except (DataUnavailable, ProtocolError, TimeoutError):
-            await self._close(socket, 1011)
         finally:
             try:
                 if receive is not None:

@@ -18,7 +18,7 @@ from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request
 
 from app.gateways.data_gateway import DataGateway, DataUnavailable, LIVE_IDS, UnknownGroup
-from app.protocol import MAX_MESSAGE_BYTES, REST_TYPES, STATE_SERVER_TYPES, decode_message, encode_message, read_boot_id
+from app.protocol import MAX_STATE_REQUEST_BYTES, REST_TYPES, STATE_SERVER_TYPES, decode_message, encode_message, read_boot_id
 from app.sessions.preview import COOKIE
 
 
@@ -255,7 +255,8 @@ class GatewayHTTPTests(unittest.TestCase):
         cls.port=cls.socket.getsockname()[1]
         cls.server=uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1",port=cls.port,
                                                log_level="error", lifespan="off", ws="auto",
-                                               ws_max_size=MAX_MESSAGE_BYTES, ws_max_queue=1))
+                                               ws_max_size=MAX_STATE_REQUEST_BYTES, ws_per_message_deflate=False,
+                                               limit_concurrency=32))
         cls.thread=Thread(target=cls.server.run,kwargs={"sockets":[cls.socket]},daemon=True)
         cls.thread.start()
         deadline=time.monotonic()+5
@@ -483,6 +484,80 @@ class GatewayHTTPTests(unittest.TestCase):
                                  ("state.snapshot", "test", 1, "loopback-sync"))
 
         asyncio.run(run())
+
+    def test_actual_loopback_websocket_message_size_and_fragmentation(self):
+        import websockets
+        from websockets.exceptions import ConnectionClosedError
+
+        async def vacant():
+            deadline = asyncio.get_running_loop().time() + 3
+            while self.main.state_connections.active_count and asyncio.get_running_loop().time() < deadline:
+                await asyncio.sleep(.01)
+            self.assertEqual(self.main.state_connections.active_count, 0)
+
+        async def run():
+            uri = f"ws://127.0.0.1:{self.port}/ws/v1/state"
+            origin = f"http://127.0.0.1:{self.port}"
+            for fragmented in (False, True):
+                await vacant()
+                async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
+                    hello = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
+                    self.assertIsNone(ws.response.headers.get("Sec-WebSocket-Extensions"))
+                    base = encode_message("state.unsubscribe", {"group": "test"}, stream_id=hello["stream_id"])
+                    exact = base + " " * (MAX_STATE_REQUEST_BYTES - len(base.encode("utf-8")))
+                    await ws.send([exact[:2000], exact[2000:]] if fragmented else exact)
+                    reply = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
+                    self.assertEqual(reply["type"], "state.subscription")
+                    too_large = exact + " "
+                    with self.assertRaises(ConnectionClosedError) as error:
+                        await ws.send([too_large[:2000], too_large[2000:]] if fragmented else too_large)
+                        await asyncio.wait_for(ws.recv(), 3)
+                    self.assertEqual(error.exception.rcvd.code, 1009)
+            await vacant()
+        asyncio.run(run())
+        self.assertEqual(self.get("/data/registry")[0], 200)
+
+    def test_actual_loopback_websocket_flood_closes_and_releases(self):
+        import websockets
+        from websockets.exceptions import ConnectionClosed
+
+        async def run():
+            uri = f"ws://127.0.0.1:{self.port}/ws/v1/state"
+            origin = f"http://127.0.0.1:{self.port}"
+            deadline = asyncio.get_running_loop().time() + 3
+            while self.main.state_connections.active_count and asyncio.get_running_loop().time() < deadline:
+                await asyncio.sleep(.01)
+            self.assertEqual(self.main.state_connections.active_count, 0)
+            async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
+                hello = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
+                text = encode_message("state.unsubscribe", {"group": "test"}, stream_id=hello["stream_id"])
+                try:
+                    for _ in range(100):
+                        await ws.send(text)
+                except ConnectionClosed:
+                    pass
+                acks = 0
+                error_count = 0
+                with self.assertRaises(ConnectionClosed) as closed:
+                    while True:
+                        msg = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
+                        if msg["type"] == "state.subscription":
+                            acks += 1
+                        elif msg["type"] == "state.error":
+                            self.assertEqual(msg["payload"]["error"]["code"], "RATE_LIMITED")
+                            error_count += 1
+                self.assertEqual(closed.exception.rcvd.code, 1008)
+                self.assertEqual(acks, 20)
+                self.assertEqual(error_count, 1)
+            deadline = asyncio.get_running_loop().time() + 3
+            while self.main.state_connections.active_count and asyncio.get_running_loop().time() < deadline:
+                await asyncio.sleep(.01)
+            self.assertEqual(self.main.state_connections.active_count, 0)
+            async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
+                hello2 = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
+                self.assertNotEqual(hello2["stream_id"], hello["stream_id"])
+        asyncio.run(run())
+        self.assertEqual(self.get("/data/registry")[0], 200)
 
     def test_existing_auth_guard_applies_to_new_routes(self):
         # Exercise the actual middleware decision without provisioning or using any PIN.

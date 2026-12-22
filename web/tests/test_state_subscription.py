@@ -117,6 +117,19 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(error.exception.code, ErrorCode.RATE_LIMITED)
         self.assertEqual((entry.resync_request_id, entry.due_at), ("first", 3))
 
+    def test_resync_cadence_boundary_survives_release_and_invalid_requests(self):
+        self.subscribe("test", None)
+        self.plan.resync({"request_id": "first"}, now=10.0)
+        self.plan.change("state.unsubscribe", {"group": "test"})
+        self.subscribe("test", None)
+        _, entry = self.plan.next_due()
+        with self.assertRaises(ProtocolError) as error:
+            self.plan.resync({"request_id": "early"}, now=10.999)
+        self.assertEqual(error.exception.code, ErrorCode.RATE_LIMITED)
+        self.assertIsNone(entry.resync_request_id)
+        self.plan.resync({"request_id": "boundary"}, now=11.0)
+        self.assertEqual(entry.resync_request_id, "boundary")
+
     def test_separate_plans_and_snapshot_copy(self):
         other = SubscriptionPlan(DataGateway().registry_payload()["groups"])
         self.subscribe("computing", 1200)

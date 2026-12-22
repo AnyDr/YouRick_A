@@ -16,6 +16,7 @@ STATE_SERVER_TYPES = frozenset({"state.hello", "state.subscription", "state.snap
 MESSAGE_TYPES = REST_TYPES | STATE_CLIENT_TYPES | STATE_SERVER_TYPES
 MAX_MESSAGE_BYTES = 512 * 1024
 MAX_DELTA_BYTES = 64 * 1024
+MAX_STATE_REQUEST_BYTES = 4 * 1024
 VERSION_PATTERN = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
 
@@ -80,6 +81,8 @@ def read_boot_id(path: Path = BOOT_ID_PATH) -> str | None:
 
 
 def _limit(kind: str) -> int:
+    if kind in STATE_CLIENT_TYPES:
+        return MAX_STATE_REQUEST_BYTES
     return MAX_DELTA_BYTES if kind == "state.delta" else MAX_MESSAGE_BYTES
 
 
@@ -139,11 +142,15 @@ def decode_message(text: str, *, allowed_types: frozenset[str]) -> dict:
     """Validate text framing/envelope; caller must validate typed payload and context."""
     if type(text) is not str:
         raise ProtocolError(ErrorCode.INVALID_MESSAGE)
+    # Apply the tightest applicable direction cap before parsing JSON.
+    limit = max((_limit(kind) for kind in allowed_types), default=MAX_MESSAGE_BYTES)
+    if len(text) > limit:
+        raise ProtocolError(ErrorCode.MESSAGE_TOO_LARGE)
     try:
         size = len(text.encode("utf-8"))
     except UnicodeError as exc:
         raise ProtocolError(ErrorCode.INVALID_MESSAGE) from exc
-    if size > MAX_MESSAGE_BYTES:
+    if size > limit:
         raise ProtocolError(ErrorCode.MESSAGE_TOO_LARGE)
     try:
         raw = json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant)

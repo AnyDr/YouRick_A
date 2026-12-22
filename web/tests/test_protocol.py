@@ -6,7 +6,7 @@ import unittest
 
 from app.data_registry import MAX_SAFE_INTEGER
 from app.gateways.data_gateway import DataGateway
-from app.protocol import (ErrorCode, MAX_DELTA_BYTES, MAX_MESSAGE_BYTES, ProtocolError,
+from app.protocol import (ErrorCode, MAX_DELTA_BYTES, MAX_MESSAGE_BYTES, MAX_STATE_REQUEST_BYTES, ProtocolError,
                           REST_TYPES, STATE_CLIENT_TYPES, STATE_SERVER_TYPES, decode_message,
                           encode_message, error_body, read_boot_id, valid_id)
 
@@ -95,6 +95,21 @@ class ProtocolTests(unittest.TestCase):
             self.rejected(ErrorCode.MESSAGE_TOO_LARGE, decode_message, text + " ", allowed_types=STATE_SERVER_TYPES)
             self.rejected(ErrorCode.MESSAGE_TOO_LARGE, encode_message, kind, {"v": "é" * n}, stream_id="s", seq=1)
         self.rejected(ErrorCode.MESSAGE_TOO_LARGE, decode_message, "x" * (MAX_MESSAGE_BYTES + 1), allowed_types=REST_TYPES)
+
+    def test_state_request_cap_before_parse_and_utf8_boundary(self):
+        base = encode_message("state.subscribe", {"group": "test", "interval_ms": None, "optional": ""},
+                              stream_id="s")
+        room = MAX_STATE_REQUEST_BYTES - len(base.encode("utf-8"))
+        value = "é" * (room // 2) + "a" * (room % 2)
+        text = encode_message("state.subscribe", {"group": "test", "interval_ms": None, "optional": value},
+                              stream_id="s")
+        self.assertEqual(len(text.encode("utf-8")), MAX_STATE_REQUEST_BYTES)
+        self.assertEqual(decode_message(text, allowed_types=STATE_CLIENT_TYPES)["payload"]["optional"], value)
+        self.rejected(ErrorCode.MESSAGE_TOO_LARGE, decode_message, text + " ", allowed_types=STATE_CLIENT_TYPES)
+        self.rejected(ErrorCode.MESSAGE_TOO_LARGE, decode_message, "x" * (MAX_STATE_REQUEST_BYTES + 1),
+                      allowed_types=STATE_CLIENT_TYPES)
+        self.rejected(ErrorCode.MESSAGE_TOO_LARGE, encode_message, "state.subscribe",
+                      {"optional": value + "é", "group": "test", "interval_ms": None}, stream_id="s")
 
     def test_error_contract(self):
         for code in ErrorCode:

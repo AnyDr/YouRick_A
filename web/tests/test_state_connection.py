@@ -11,9 +11,9 @@ from unittest.mock import patch
 from fastapi import Request, WebSocket
 
 from app.gateways.data_gateway import DataGateway, DataUnavailable
-from app.protocol import STATE_SERVER_TYPES, decode_message, encode_message
+from app.protocol import ErrorCode, MAX_STATE_REQUEST_BYTES, ProtocolError, STATE_SERVER_TYPES, decode_message, encode_message
 from app.sessions.preview import COOKIE, PreviewAccess
-from app.sessions.state import MAX_STATE_CONNECTIONS, StateConnections
+from app.sessions.state import MAX_STATE_CONNECTIONS, MAX_STATE_REQUESTS_PER_SECOND, StateConnections, StateRequestWindow
 
 
 HOST = "192.168.10.2:8000"
@@ -84,6 +84,23 @@ class SocketPeer:
         assert event["type"] == "websocket.close"
         await asyncio.wait_for(self.task, 4)
         return event["code"]
+
+
+class StateRequestWindowTests(unittest.TestCase):
+    def test_rolling_window_boundary_and_bounded_history(self):
+        window = StateRequestWindow()
+        for _ in range(MAX_STATE_REQUESTS_PER_SECOND):
+            window.admit(10.0)
+        for _ in range(100):
+            with self.assertRaises(ProtocolError) as error:
+                window.admit(10.999)
+            self.assertEqual(error.exception.code, ErrorCode.RATE_LIMITED)
+            self.assertEqual(len(window._received), MAX_STATE_REQUESTS_PER_SECOND)
+        window.admit(11.0)
+        self.assertEqual(list(window._received), [11.0])
+        for i in range(1, 100):
+            window.admit(11.0 + i)
+        self.assertEqual(len(window._received), 1)
 
 
 class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
@@ -475,6 +492,8 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             await peer.reply(sub)
             self.assertEqual((await peer.next_message())["payload"], first)
             for request_id in ("fail", "cached"):
+                if request_id == "cached":
+                    await asyncio.sleep(1.05)  # Accepted Resync cadence, not a bypass.
                 result = await peer.reply(req(request_id))
                 self.assertEqual((result["type"], result["payload"]["group"]), ("state.error", "network"))
                 self.assertEqual(result["payload"]["error"]["code"], "DATA_UNAVAILABLE")
@@ -557,6 +576,74 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await peer.closed(), 1008)
             finally:
                 release.set()
+
+    async def test_oversized_request_closes_before_gateway_read(self):
+        peer = self.peer(token=self.token())
+        await peer.hello()
+        with patch.object(self.gateway, "snapshot", wraps=self.gateway.snapshot) as read:
+            error = await peer.reply("x" * (MAX_STATE_REQUEST_BYTES + 1))
+            self.assertEqual(error["payload"]["error"]["code"], "MESSAGE_TOO_LARGE")
+            self.assertEqual(await peer.closed(), 1009)
+            read.assert_not_called()
+
+    async def test_flood_only_offending_connection_closes(self):
+        offender = self.peer(token=self.token())
+        healthy = self.peer(token=self.token())
+        stream = (await offender.hello())["stream_id"]
+        other = (await healthy.hello())["stream_id"]
+        text = encode_message("state.unsubscribe", {"group": "test"}, stream_id=stream)
+        for _ in range(MAX_STATE_REQUESTS_PER_SECOND + 1):
+            offender.incoming.put_nowait({"type": "websocket.receive", "text": text})
+        for _ in range(MAX_STATE_REQUESTS_PER_SECOND):
+            self.assertEqual((await offender.next_message())["type"], "state.subscription")
+        self.assertEqual((await offender.next_message())["payload"]["error"]["code"], "RATE_LIMITED")
+        self.assertEqual(await offender.closed(), 1008)
+        self.assertEqual(self.pool.active_count, 1)
+        ack = await healthy.reply(encode_message("state.unsubscribe", {"group": "test"}, stream_id=other))
+        self.assertEqual(ack["type"], "state.subscription")
+        await healthy.disconnect()
+
+    async def test_resync_cadence_rejected_without_disconnect_or_acquisition(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        sub = encode_message("state.subscribe", {"group": "test", "interval_ms": None}, stream_id=stream)
+        # Exact one-second boundary is tested on the plan with a deterministic clock.
+        # Hold the interval for this integration check so executor wakeup cannot mask denial.
+        with patch("app.sessions.subscriptions.RESYNC_INTERVAL_SECONDS", 60), \
+                patch.object(self.gateway, "snapshot", wraps=self.gateway.snapshot) as read:
+            await peer.reply(sub)
+            await peer.next_message()
+            first = await peer.reply(encode_message("state.resync", {"request_id": "r1"}, stream_id=stream))
+            self.assertEqual(first["type"], "state.snapshot")
+            rejected = await peer.reply(encode_message("state.resync", {"request_id": "r2"}, stream_id=stream))
+            self.assertEqual(rejected["payload"]["error"]["code"], "RATE_LIMITED")
+            self.assertEqual(rejected["payload"]["error"]["request_id"], "r2")
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual((await peer.reply(sub))["type"], "state.subscription")
+            self.assertEqual(read.call_count, 2)
+        await peer.disconnect()
+
+    async def test_slow_send_timeout_does_not_block_healthy_peer(self):
+        slow = self.peer(token=self.token())
+        healthy = self.peer(token=self.token())
+        stream = (await slow.hello())["stream_id"]
+        other = (await healthy.hello())["stream_id"]
+        blocked = asyncio.Event()
+        async def stall(_text):
+            blocked.set()
+            await asyncio.Future()
+        req = encode_message("state.unsubscribe", {"group": "test"}, stream_id=stream)
+        with patch.object(slow.socket, "send_text", side_effect=stall):
+            slow.incoming.put_nowait({"type": "websocket.receive", "text": req})
+            await asyncio.wait_for(blocked.wait(), 2)
+            ack = await healthy.reply(encode_message("state.unsubscribe", {"group": "test"}, stream_id=other))
+            self.assertEqual(ack["type"], "state.subscription")
+            # Use production 3 s send/close budgets; no sub-second timeout mock.
+            close = await slow.event(timeout=8)
+            self.assertEqual((close["type"], close["code"]), ("websocket.close", 1011))
+            await asyncio.wait_for(slow.task, 4)
+            self.assertEqual(self.pool.active_count, 1)
+        await healthy.disconnect()
 
     async def test_invalid_subscription_error_stream_alive_and_exact_sequence(self):
         peer = self.peer(token=self.token())
