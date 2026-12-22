@@ -28,7 +28,7 @@ def check(condition, message):
         raise AssertionError(message)
 
 
-async def run(origin, ca, pin):
+def make_client(origin, ca):
     context = ssl.create_default_context(cafile=ca)
     jar = CookieJar()
 
@@ -52,13 +52,19 @@ async def run(origin, ca, pin):
         except HTTPError as error:
             return error.code, error.read().decode("utf-8")
 
-    def connect(*, ws_origin=origin, cookie=None):
+    def connect(*, ws_origin=origin, cookie=None, max_queue=16):
         return websockets.connect(
             "wss://" + urlsplit(origin).netloc + "/ws/v1/state",
             ssl=context, origin=ws_origin, proxy=None,
             additional_headers=None if cookie is None else {"Cookie": cookie},
-            open_timeout=5, close_timeout=3,
+            open_timeout=5, close_timeout=3, max_queue=max_queue,
         )
+
+    return jar, http, connect
+
+
+async def run(origin, ca, pin):
+    jar, http, connect = make_client(origin, ca)
 
     async def denied(label, **kwargs):
         try:
@@ -214,18 +220,21 @@ async def run(origin, ca, pin):
                 print("WARNING: test session cleanup failed; stop isolated server")
 
 
+def valid_origin(origin):
+    parsed = urlsplit(origin)
+    try:
+        ip = ipaddress.IPv4Address(parsed.hostname)
+        return ip.is_private and parsed.port == 8001 and origin == f"https://{ip}:8001"
+    except (ValueError, TypeError):
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", required=True, help="Exact test HTTPS IPv4 origin on port 8001")
     parser.add_argument("--ca", required=True, help="Trusted local CA certificate PEM")
     args = parser.parse_args()
-    parsed = urlsplit(args.origin)
-    try:
-        ip = ipaddress.IPv4Address(parsed.hostname)
-        valid = ip.is_private and parsed.port == 8001 and args.origin == f"https://{ip}:8001"
-    except (ValueError, TypeError):
-        valid = False
-    if not valid:
+    if not valid_origin(args.origin):
         parser.error("Use an explicit private HTTPS IPv4 origin on isolated port 8001")
     asyncio.run(run(args.origin, args.ca, getpass.getpass("Preview PIN: ")))
 
