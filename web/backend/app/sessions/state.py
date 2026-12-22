@@ -1,4 +1,4 @@
-"""Read-only State connection admission/lifecycle; no subscription or command dispatch."""
+"""Read-only State connection and subscription lifecycle; no acquisition or dispatch."""
 import asyncio
 from collections.abc import Callable
 from uuid import uuid4
@@ -6,8 +6,9 @@ from uuid import uuid4
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.gateways.data_gateway import DataGateway, DataUnavailable
-from app.protocol import ProtocolError, encode_message, read_boot_id
+from app.protocol import ErrorCode, ProtocolError, decode_message, encode_message, error_body, read_boot_id, valid_id
 from app.sessions.preview import COOKIE, PreviewAccess
+from app.sessions.subscriptions import SUBSCRIPTION_TYPES, SubscriptionPlan
 
 MAX_STATE_CONNECTIONS = 5
 SESSION_CHECK_SECONDS = 1.0
@@ -53,6 +54,7 @@ class StateConnections:
         try:
             # One existing Gateway, initialized once; never acquire LIVE samples.
             gateway = await asyncio.to_thread(gateway_provider)
+            plan = SubscriptionPlan(gateway.registry_payload()["groups"])
             hello = encode_message("state.hello", {
                 "robot_id": None,
                 "boot_id": read_boot_id(),
@@ -69,18 +71,50 @@ class StateConnections:
                 await self._close(socket, 1008)
                 return
             await asyncio.wait_for(socket.send_text(hello), IO_TIMEOUT_SECONDS)
-            # One pending read, not a chain of canceled receives. Logout or expiry
-            # is checked even when an idle client sends nothing.
+            sequence = 1
+            # One pending read; the connection handler is the only sender.
+            # Session checks continue when the client is idle.
             receive = asyncio.create_task(socket.receive())
             while self._authorized(socket, access):
                 done, _ = await asyncio.wait({receive}, timeout=SESSION_CHECK_SECONDS)
-                if done:
-                    message = receive.result()
-                    if message["type"] == "websocket.disconnect":
-                        return
-                    # C03.01 admits no client messages, including control.
-                    await self._close(socket, 1008)
+                if not self._authorized(socket, access):
+                    break
+                if not done:
+                    continue
+                message = receive.result()
+                if message["type"] == "websocket.disconnect":
                     return
+
+                fatal = False
+                request_id = None
+                try:
+                    raw = decode_message(message.get("text"), allowed_types=SUBSCRIPTION_TYPES)
+                    if raw["stream_id"] != stream_id:
+                        raise ProtocolError(ErrorCode.INVALID_MESSAGE)
+                except ProtocolError as error:
+                    # Invalid framing, wrong stream or unsupported type: reject
+                    # without interpretation and close the inconsistent stream.
+                    kind, payload = "state.error", error_body(error.code)
+                    fatal = True
+                else:
+                    candidate = raw["payload"].get("request_id")
+                    if valid_id(candidate):
+                        request_id = candidate
+                    try:
+                        payload = plan.change(raw["type"], raw["payload"])
+                        kind = "state.subscription"
+                    except ProtocolError as error:
+                        # Valid stream, invalid subscription: no change to plan.
+                        kind, payload = "state.error", error_body(error.code, request_id)
+
+                if not self._authorized(socket, access):
+                    break
+                sequence += 1
+                text = encode_message(kind, payload, stream_id=stream_id, seq=sequence)
+                await asyncio.wait_for(socket.send_text(text), IO_TIMEOUT_SECONDS)
+                if fatal:
+                    break
+                receive = asyncio.create_task(socket.receive())
             await self._close(socket, 1008)
         except (WebSocketDisconnect, OSError):
             pass

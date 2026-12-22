@@ -10,7 +10,7 @@ from unittest.mock import patch
 from fastapi import Request, WebSocket
 
 from app.gateways.data_gateway import DataGateway, DataUnavailable
-from app.protocol import STATE_SERVER_TYPES, decode_message
+from app.protocol import STATE_SERVER_TYPES, decode_message, encode_message
 from app.sessions.preview import COOKIE, PreviewAccess
 from app.sessions.state import MAX_STATE_CONNECTIONS, StateConnections
 
@@ -50,6 +50,12 @@ class SocketPeer:
         message = await self.event()
         assert message["type"] == "websocket.send"
         return decode_message(message["text"], allowed_types=STATE_SERVER_TYPES)
+
+    async def reply(self, text):
+        await self.incoming.put({"type": "websocket.receive", "text": text})
+        event = await self.event()
+        assert event["type"] == "websocket.send"
+        return decode_message(event["text"], allowed_types=STATE_SERVER_TYPES)
 
     async def disconnect(self):
         await self.incoming.put({"type": "websocket.disconnect", "code": 1000})
@@ -154,9 +160,63 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         for _ in range(12):
             peer = self.peer(token=token)
             await peer.hello()
-            await peer.incoming.put({"type": "websocket.receive", "text": '{"type":"control.request"}'})
+            error = await peer.reply('{"version":"1.0","type":"control.request","payload":{}}')
+            self.assertEqual(error["type"], "state.error")
+            self.assertEqual(error["payload"]["error"]["code"], "UNSUPPORTED_TYPE")
             self.assertEqual(await peer.closed(), 1008)
             self.assertEqual(self.pool.active_count, 0)
+
+    async def test_subscription_ack_sequence_and_no_sampling(self):
+        token = self.token()
+        peer = self.peer(token=token)
+        stream = (await peer.hello())["stream_id"]
+        with patch.object(self.gateway, "snapshot", side_effect=AssertionError("Subscription sampled data")):
+            for seq, (kind, payload, interval, active) in enumerate((
+                ("state.subscribe", {"group": "computing", "interval_ms": 100, "request_id": "r1"}, 1000, True),
+                ("state.subscribe", {"group": "computing", "interval_ms": 2000, "request_id": "r2"}, 2000, True),
+                ("state.unsubscribe", {"group": "computing", "request_id": "r3"}, None, False),
+                ("state.subscribe", {"group": "test", "interval_ms": None}, None, True),
+                ("state.unsubscribe", {"group": "test"}, None, False),
+            ), start=2):
+                ack = await peer.reply(encode_message(kind, payload, stream_id=stream))
+                self.assertEqual((ack["type"], ack["stream_id"], ack["seq"]), ("state.subscription", stream, seq))
+                self.assertEqual(ack["payload"]["interval_ms"], interval)
+                self.assertEqual(ack["payload"]["active"], active)
+                self.assertEqual(ack["payload"].get("request_id"), payload.get("request_id"))
+        await peer.disconnect()
+
+    async def test_invalid_subscription_error_stream_alive_and_exact_sequence(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        bad = await peer.reply(encode_message("state.subscribe", {"group": "unknown", "interval_ms": 1,
+                                                                  "request_id": "bad1"}, stream_id=stream))
+        self.assertEqual((bad["type"], bad["seq"]), ("state.error", 2))
+        self.assertEqual(bad["payload"]["error"]["code"], "UNKNOWN_DATA_GROUP")
+        self.assertEqual(bad["payload"]["error"]["request_id"], "bad1")
+        malformed = await peer.reply(encode_message("state.subscribe", {"group": "test", "interval_ms": 1000},
+                                                    stream_id=stream))
+        self.assertEqual(malformed["payload"]["error"]["code"], "INVALID_REQUEST")
+        self.assertEqual(malformed["seq"], 3)
+        ack = await peer.reply(encode_message("state.subscribe", {"group": "test", "interval_ms": None}, stream_id=stream))
+        self.assertEqual((ack["type"], ack["seq"]), ("state.subscription", 4))
+        await peer.disconnect()
+
+    async def test_wrong_stream_rejected_and_connection_closed(self):
+        peer = self.peer(token=self.token())
+        await peer.hello()
+        error = await peer.reply(encode_message("state.subscribe", {"group": "computing", "interval_ms": 1000},
+                                                stream_id="old-stream"))
+        self.assertEqual(error["payload"]["error"]["code"], "INVALID_MESSAGE")
+        self.assertEqual(await peer.closed(), 1008)
+
+    async def test_revocation_prevents_late_ack(self):
+        token = self.token()
+        peer = self.peer(token=token)
+        stream = (await peer.hello())["stream_id"]
+        self.access.sessions.pop(token)
+        await peer.incoming.put({"type": "websocket.receive", "text": encode_message(
+            "state.subscribe", {"group": "computing", "interval_ms": 1000}, stream_id=stream)})
+        self.assertEqual(await peer.closed(), 1008)
 
     async def test_cancelled_handler_releases_admission(self):
         token = self.token()

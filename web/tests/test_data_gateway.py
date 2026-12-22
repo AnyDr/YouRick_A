@@ -18,7 +18,7 @@ from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request
 
 from app.gateways.data_gateway import DataGateway, DataUnavailable, LIVE_IDS, UnknownGroup
-from app.protocol import MAX_MESSAGE_BYTES, REST_TYPES, STATE_SERVER_TYPES, decode_message, read_boot_id
+from app.protocol import MAX_MESSAGE_BYTES, REST_TYPES, STATE_SERVER_TYPES, decode_message, encode_message, read_boot_id
 from app.sessions.preview import COOKIE
 
 
@@ -422,6 +422,38 @@ class GatewayHTTPTests(unittest.TestCase):
             async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
                 second = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
                 self.assertNotEqual(second["stream_id"], hello["stream_id"])
+
+        asyncio.run(run())
+
+    def test_actual_loopback_websocket_subscription_roundtrip(self):
+        import websockets
+
+        async def run():
+            uri = f"ws://127.0.0.1:{self.port}/ws/v1/state"
+            origin = f"http://127.0.0.1:{self.port}"
+            # Previous loopback test may be finishing its close handshake.
+            deadline = asyncio.get_running_loop().time() + 3
+            while self.main.state_connections.active_count and asyncio.get_running_loop().time() < deadline:
+                await asyncio.sleep(.01)
+            self.assertEqual(self.main.state_connections.active_count, 0)
+            async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
+                hello = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
+                stream = hello["stream_id"]
+                for seq, (kind, payload, expected_type, interval) in enumerate((
+                    ("state.subscribe", {"group": "storage", "interval_ms": 100}, "state.subscription", 5000),
+                    ("state.subscribe", {"group": "test", "interval_ms": None}, "state.subscription", None),
+                    ("state.unsubscribe", {"group": "storage"}, "state.subscription", None),
+                    ("state.subscribe", {"group": "unknown", "interval_ms": 100}, "state.error", None),
+                ), start=2):
+                    await ws.send(encode_message(kind, payload, stream_id=stream))
+                    received = decode_message(await asyncio.wait_for(ws.recv(), 3),
+                                              allowed_types=STATE_SERVER_TYPES)
+                    self.assertEqual((received["type"], received["seq"], received["stream_id"]),
+                                     (expected_type, seq, stream))
+                    if expected_type == "state.subscription":
+                        self.assertEqual(received["payload"]["interval_ms"], interval)
+                    else:
+                        self.assertEqual(received["payload"]["error"]["code"], "UNKNOWN_DATA_GROUP")
 
         asyncio.run(run())
 
