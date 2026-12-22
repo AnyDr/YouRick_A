@@ -142,6 +142,12 @@ Completion date — 2026-12-22
 - All 95 Python + 66 Node checks PASS on executor, including new ASGI publication, duplicate sample, STATIC, isolated recovery, shared reading/unsubscribe and slow-read cases, plus existing loopback WS now verifying Snapshot. The executor exhibited thread completion wake-up latency; the Delta test allows up to 8 s for the three observed attempts, not a change to Registry rates. Target cadence, exact target test output and LAN WSS/TLS remain unverified. HTTP Preview/Frontend unchanged.
 - Next C03.04: app heartbeat/resync, message/frame/queue limits and slow-client behavior; agree before code. Target WSS activation deferred until transport acceptance. No physical Control.
 
+### C03.04.01 · State Heartbeat
+
+- Owner accepted C03.03 (successful report; exact target counts not pasted) and approved C03.04 staged plan: heartbeat, resync, transport limits. Implemented idle server-only heartbeat at 1 s since last successful State send, empty payload, same sender/stream seq and session guard. Existing monotonic wait includes heartbeat deadline even while an acquisition is pending; ready ACK/data/error take priority. No new task, dependency, data acquisition or freshness change.
+- Executor verification: 99 Python / 66 Node PASS, including idle/repeated heartbeat, ACK and Snapshot activity, pending-read heartbeat, existing revocation and real loopback WebSocket heartbeat. Previous publication tests check all stream seq including interleaved heartbeats. Target tests and actual LAN WSS/TLS pending. No target activation. Browser-side 3 s State timeout planned C04; no control/protection meaning.
+- Next C03.04.02: agree exact resync request/payload, correlation and group recovery/sequence semantics before code. C03.04.03 transport and rate limits afterward.
+
 ## Next work
 
 1. Communication, API & WebSocket implementation (next session; proposed block order, confirm before coding). Authoritative [Communication design](../docs/Build_Development/01_Operator_HUD/Communication.md) and [CommandControl](../docs/Build_Development/01_Operator_HUD/CommandControl.md):

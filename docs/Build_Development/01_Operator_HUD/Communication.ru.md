@@ -82,6 +82,11 @@ Snapshot — полное актуальное состояние запроше
 - Групповой `state.error` содержит group и существующий error object; одинаковые ошибки не повторяются до нового успешного образца. Остальные группы сохраняют подписки. Recovery требует нового образца; без подмены TEST. Проверки Session и единственный упорядоченный sender сохранены.
 - См. [State handler](../../../web/backend/app/sessions/state.py), [SubscriptionPlan](../../../web/backend/app/sessions/subscriptions.py), [ASGI checks](../../../web/tests/test_state_connection.py), [loopback WS](../../../web/tests/test_data_gateway.py). Прикладной Heartbeat, Resync и фактические транспортные лимиты — C03.04. Frontend, LAN WSS activation и Control dispatch не изменены.
 
+### C03.04.01 · State Heartbeat (реализовано)
+
+- Серверный `state.heartbeat` содержит обычные version, текущий stream_id, следующий seq и пустой объект payload. Отправляется после 1 с без успешной отправки State сообщения (hello, ACK, snapshot, delta, error или heartbeat). Приоритет у готовых ACK/data/error; используется существующий deadline ожидания в event loop и единственный упорядоченный sender, в том числе при незавершённом чтении Gateway. Без нового sender, периодического acquisition и истории.
+- Перед отправкой проверяется Session; действуют прежние send timeout и cleanup. Интервал 1 с — предварительный программный параметр, не гарантия доставки. Heartbeat указывает только активность связи с Backend, не обновляет sample_sequence, timestamps/validity/freshness записей и не подтверждает синхронизацию или права управления. Browser-side State connection timeout 3 с — C04. Resync и транспортные ограничения — C03.04.02/.03.
+
 ## 05 · WSS Control, Reliability & Transport Limits
 
 `/ws/v1/control`; типы control.hello, control.request, control.setpoint, control.heartbeat, control.receipt, control.error. Receipt — только получение, не авторизация SCH и не исполнение. Подтверждённые результаты/значения через WSS State. Дискретные действия START/PAUSE/FINISH/CAPTURE/PTZ HOME отслеживаются по Request ID и итоговому результату, при неопределённости сверка вместо повторения. Непрерывное Motion/Slide/PTZ — Latest Valid Value Wins, ограниченные объединяемые ожидающие значения, согласованный Motion Vector. TTL, права, тайминги и Lifecycle в .04.

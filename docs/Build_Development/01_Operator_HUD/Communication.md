@@ -82,6 +82,11 @@ Initial State heartbeat 1 s (send if no other eligible activity for that interva
 - Group-specific `state.error` carries group and the existing error object; identical errors suppressed until a newer successful sample. Other groups remain subscribed. Recovery requires a newer sample; no TEST substitution. Session and ordered sender guards unchanged.
 - See [State handler](../../../web/backend/app/sessions/state.py), [SubscriptionPlan](../../../web/backend/app/sessions/subscriptions.py), [ASGI checks](../../../web/tests/test_state_connection.py), [loopback WS](../../../web/tests/test_data_gateway.py). C03.04 still owns application heartbeat, resync and actual transport limits. No Frontend change, LAN WSS activation or Control dispatch.
 
+### C03.04.01 · State Heartbeat (implemented)
+
+- Server-only `state.heartbeat` carries the normal version, current stream_id, next seq and empty payload object. Send when 1 s has elapsed since the last successful State send (hello, ACK, snapshot, delta, error or heartbeat). Prefer ready ACK/data/error; use the existing event-loop wait deadline and single ordered sender, including while a Gateway read is pending. No new sender, periodic acquisition or history.
+- Authorize before sending; existing send timeout and session cleanup apply. The 1 s idle interval is a software candidate, not an end-to-end delivery guarantee. Heartbeat indicates Backend link activity only, does not update sample_sequence, record timestamps/validity/freshness, synchronization or control authority. Browser-side 3 s State connection timeout remains C04. Resync and transport caps remain C03.04.02/.03.
+
 ## 05 · WSS Control, reliability and limits
 
 `/ws/v1/control`; types control.hello, control.request, control.setpoint, control.heartbeat, control.receipt, control.error. Receipt = receipt only, not SCH authorization or actual execution. Confirmed outcomes/values via WSS State. Discrete calls (START/PAUSE/FINISH/CAPTURE/PTZ HOME) tracked by Request ID and operation result, query/reconcile rather than blind repeat. Continuous Motion/Slide/PTZ: latest valid value wins, bounded/coalesced pending values, coherent motion vector; TTL, authority, timing and lifecycle in .04.

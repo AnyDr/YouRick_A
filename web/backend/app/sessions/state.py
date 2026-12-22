@@ -13,6 +13,7 @@ from app.sessions.subscriptions import ActiveSubscription, SUBSCRIPTION_TYPES, S
 
 MAX_STATE_CONNECTIONS = 5
 SESSION_CHECK_SECONDS = 1.0
+HEARTBEAT_SECONDS = 1.0  # State transport liveness only; not a data or control deadline.
 IO_TIMEOUT_SECONDS = 3.0
 SAMPLE_WAIT_SECONDS = 2.5  # Existing Preview request timeout; not a physical deadline.
 
@@ -72,14 +73,16 @@ class StateConnections:
         pending: tuple[str, ActiveSubscription, asyncio.Task, float] | None = None
         loop = asyncio.get_running_loop()
         sequence = 0
+        last_sent = loop.time()
 
         async def send(kind: str, payload: dict) -> bool:
-            nonlocal sequence
+            nonlocal sequence, last_sent
             if not self._authorized(socket, access):
                 return False
             text = encode_message(kind, payload, stream_id=stream_id, seq=sequence + 1)
             await asyncio.wait_for(socket.send_text(text), IO_TIMEOUT_SECONDS)
             sequence += 1
+            last_sent = loop.time()
             return True
 
         try:
@@ -109,7 +112,7 @@ class StateConnections:
                     pending = (group, entry, self._read(gateway, group), now + SAMPLE_WAIT_SECONDS)
 
                 waiters = {receive}
-                timeout = SESSION_CHECK_SECONDS
+                timeout = min(SESSION_CHECK_SECONDS, max(0, last_sent + HEARTBEAT_SECONDS - now))
                 if pending is not None:
                     waiters.add(pending[2])
                     timeout = min(timeout, max(0, pending[3] - now))
@@ -147,43 +150,46 @@ class StateConnections:
                         break
                     receive = asyncio.create_task(socket.receive())
 
-                if pending is None:
-                    continue
-                group, entry, task, deadline = pending
-                if not plan.is_current(group, entry):
-                    pending = None
-                    continue
-                if not task.done() and loop.time() < deadline:
-                    continue
-                pending = None
-                entry.attempted(loop.time())
-                # A timed-out read can finish only in the shared bounded
-                # in-flight slot; never cancel or spawn replacements over it.
-                try:
-                    if not task.done():
-                        raise DataUnavailable("Preview sample wait expired")
-                    body = task.result()
-                    sample_sequence = body.get("sample_sequence")
-                    if (body.get("group") != group
-                            or body.get("preview_generation") != gateway.generation
-                            or body.get("registry_revision") != gateway.registry.revision
-                            or not positive_integer(sample_sequence)):
-                        raise DataUnavailable("Inconsistent Preview sample")
-                    if sample_sequence <= entry.sample_sequence:
-                        continue
-                    kind = "state.snapshot" if entry.sample_sequence == 0 else "state.delta"
-                    if not await send(kind, body):
+                if pending is not None:
+                    group, entry, task, deadline = pending
+                    if not plan.is_current(group, entry):
+                        pending = None
+                    elif task.done() or loop.time() >= deadline:
+                        pending = None
+                        entry.attempted(loop.time())
+                        # A timed-out read can finish only in the shared bounded
+                        # in-flight slot; never cancel or spawn replacements over it.
+                        try:
+                            if not task.done():
+                                raise DataUnavailable("Preview sample wait expired")
+                            body = task.result()
+                            sample_sequence = body.get("sample_sequence")
+                            if (body.get("group") != group
+                                    or body.get("preview_generation") != gateway.generation
+                                    or body.get("registry_revision") != gateway.registry.revision
+                                    or not positive_integer(sample_sequence)):
+                                raise DataUnavailable("Inconsistent Preview sample")
+                            if sample_sequence > entry.sample_sequence:
+                                kind = "state.snapshot" if entry.sample_sequence == 0 else "state.delta"
+                                if not await send(kind, body):
+                                    break
+                                entry.sample_sequence = sample_sequence
+                                entry.error = None
+                        except (DataUnavailable, UnknownGroup, ProtocolError) as error:
+                            code = (error.code if isinstance(error, ProtocolError) else
+                                    ErrorCode.UNKNOWN_DATA_GROUP if isinstance(error, UnknownGroup) else
+                                    ErrorCode.DATA_UNAVAILABLE)
+                            if entry.error != code:
+                                if not await send("state.error", {**error_body(code), "group": group}):
+                                    break
+                                entry.error = code
+
+                # Prefer eligible ACK/data/error. An idle heartbeat uses the
+                # same ordered sender, including while a source read is pending.
+                # It says nothing about telemetry freshness or robot readiness.
+                if loop.time() - last_sent >= HEARTBEAT_SECONDS:
+                    if not await send("state.heartbeat", {}):
                         break
-                    entry.sample_sequence = sample_sequence
-                    entry.error = None
-                except (DataUnavailable, UnknownGroup, ProtocolError) as error:
-                    code = (error.code if isinstance(error, ProtocolError) else
-                            ErrorCode.UNKNOWN_DATA_GROUP if isinstance(error, UnknownGroup) else
-                            ErrorCode.DATA_UNAVAILABLE)
-                    if entry.error != code:
-                        if not await send("state.error", {**error_body(code), "group": group}):
-                            break
-                        entry.error = code
             await self._close(socket, 1008)
         except (WebSocketDisconnect, OSError):
             pass

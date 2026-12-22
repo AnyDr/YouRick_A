@@ -411,6 +411,9 @@ class GatewayHTTPTests(unittest.TestCase):
                 self.assertEqual((hello["type"], hello["seq"]), ("state.hello", 1))
                 self.assertEqual(hello["payload"]["boot_id"], read_boot_id())
                 self.assertFalse(hello["payload"]["hardware_dispatch"])
+                heartbeat = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
+                self.assertEqual((heartbeat["type"], heartbeat["seq"], heartbeat["stream_id"], heartbeat["payload"]),
+                                 ("state.heartbeat", 2, hello["stream_id"], {}))
                 with self.assertRaises(InvalidHandshake):
                     async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3):
                         self.fail("Duplicate local session upgraded")
@@ -440,6 +443,20 @@ class GatewayHTTPTests(unittest.TestCase):
                 hello = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
                 stream = hello["stream_id"]
                 seq = 1
+
+                async def next_data():
+                    nonlocal seq
+                    deadline = asyncio.get_running_loop().time() + 4
+                    while True:
+                        received = decode_message(await asyncio.wait_for(ws.recv(),
+                                                  max(0, deadline - asyncio.get_running_loop().time())),
+                                                  allowed_types=STATE_SERVER_TYPES)
+                        seq += 1
+                        self.assertEqual((received["seq"], received["stream_id"]), (seq, stream))
+                        if received["type"] != "state.heartbeat":
+                            return received
+                        self.assertEqual(received["payload"], {})
+
                 for kind, payload, expected_type, interval in (
                     ("state.subscribe", {"group": "storage", "interval_ms": 100}, "state.subscription", 5000),
                     ("state.subscribe", {"group": "test", "interval_ms": None}, "state.subscription", None),
@@ -447,17 +464,13 @@ class GatewayHTTPTests(unittest.TestCase):
                     ("state.subscribe", {"group": "unknown", "interval_ms": 100}, "state.error", None),
                 ):
                     await ws.send(encode_message(kind, payload, stream_id=stream))
-                    received = decode_message(await asyncio.wait_for(ws.recv(), 3),
-                                              allowed_types=STATE_SERVER_TYPES)
-                    seq += 1
+                    received = await next_data()
                     self.assertEqual((received["type"], received["seq"], received["stream_id"]),
                                      (expected_type, seq, stream))
                     if expected_type == "state.subscription":
                         self.assertEqual(received["payload"]["interval_ms"], interval)
                         if kind == "state.subscribe":
-                            snapshot = decode_message(await asyncio.wait_for(ws.recv(), 3),
-                                                      allowed_types=STATE_SERVER_TYPES)
-                            seq += 1
+                            snapshot = await next_data()
                             self.assertEqual((snapshot["type"], snapshot["seq"], snapshot["payload"]["group"]),
                                              ("state.snapshot", seq, payload["group"]))
                     else:
