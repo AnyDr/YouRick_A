@@ -4,6 +4,7 @@ import ipaddress
 import os
 import secrets
 import time
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -42,8 +43,8 @@ class SocketPeer:
         self.task = asyncio.create_task(pool.serve(self.socket, access, provider))
         return self
 
-    async def event(self):
-        return await asyncio.wait_for(self.outgoing.get(), 4)
+    async def event(self, timeout=4):
+        return await asyncio.wait_for(self.outgoing.get(), timeout)
 
     async def hello(self):
         assert (await self.event())["type"] == "websocket.accept"
@@ -51,11 +52,14 @@ class SocketPeer:
         assert message["type"] == "websocket.send"
         return decode_message(message["text"], allowed_types=STATE_SERVER_TYPES)
 
-    async def reply(self, text):
-        await self.incoming.put({"type": "websocket.receive", "text": text})
-        event = await self.event()
+    async def next_message(self, timeout=4):
+        event = await self.event(timeout)
         assert event["type"] == "websocket.send"
         return decode_message(event["text"], allowed_types=STATE_SERVER_TYPES)
+
+    async def reply(self, text):
+        await self.incoming.put({"type": "websocket.receive", "text": text})
+        return await self.next_message()
 
     async def disconnect(self):
         await self.incoming.put({"type": "websocket.disconnect", "code": 1000})
@@ -84,6 +88,8 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             if not peer.task.done():
                 peer.task.cancel()
                 await asyncio.gather(peer.task, return_exceptions=True)
+        await asyncio.wait_for(asyncio.gather(*list(self.pool._reads.values()), return_exceptions=True), 4)
+        self.assertFalse(self.pool._reads)
         self.assertEqual(self.pool.active_count, 0)
 
     def token(self):
@@ -166,23 +172,158 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await peer.closed(), 1008)
             self.assertEqual(self.pool.active_count, 0)
 
-    async def test_subscription_ack_sequence_and_no_sampling(self):
-        token = self.token()
-        peer = self.peer(token=token)
+    async def test_subscription_ack_then_all_group_snapshots(self):
+        peer = self.peer(token=self.token())
         stream = (await peer.hello())["stream_id"]
-        with patch.object(self.gateway, "snapshot", side_effect=AssertionError("Subscription sampled data")):
-            for seq, (kind, payload, interval, active) in enumerate((
-                ("state.subscribe", {"group": "computing", "interval_ms": 100, "request_id": "r1"}, 1000, True),
-                ("state.subscribe", {"group": "computing", "interval_ms": 2000, "request_id": "r2"}, 2000, True),
-                ("state.unsubscribe", {"group": "computing", "request_id": "r3"}, None, False),
-                ("state.subscribe", {"group": "test", "interval_ms": None}, None, True),
-                ("state.unsubscribe", {"group": "test"}, None, False),
-            ), start=2):
-                ack = await peer.reply(encode_message(kind, payload, stream_id=stream))
-                self.assertEqual((ack["type"], ack["stream_id"], ack["seq"]), ("state.subscription", stream, seq))
-                self.assertEqual(ack["payload"]["interval_ms"], interval)
-                self.assertEqual(ack["payload"]["active"], active)
-                self.assertEqual(ack["payload"].get("request_id"), payload.get("request_id"))
+        sequence = 1
+        ids = set()
+        for group, interval, count in (("computing", 100, 11), ("storage", 100, 3),
+                                       ("network", 100, 1), ("test", None, 24)):
+            ack = await peer.reply(encode_message("state.subscribe", {"group": group, "interval_ms": interval},
+                                                  stream_id=stream))
+            sequence += 1
+            self.assertEqual((ack["type"], ack["seq"]), ("state.subscription", sequence))
+            snapshot = await peer.next_message()
+            sequence += 1
+            self.assertEqual((snapshot["type"], snapshot["seq"]), ("state.snapshot", sequence))
+            payload = snapshot["payload"]
+            self.assertEqual(payload["group"], group)
+            self.assertEqual(len(payload["records"]), count)
+            self.assertEqual(payload["preview_generation"], self.gateway.generation)
+            self.assertEqual(payload["registry_revision"], 3)
+            self.assertTrue(all(r["source"] == ("TEST" if group == "test" else "LIVE") for r in payload["records"]))
+            ids.update(r["id"] for r in payload["records"])
+            ack = await peer.reply(encode_message("state.unsubscribe", {"group": group}, stream_id=stream))
+            sequence += 1
+            self.assertEqual((ack["type"], ack["seq"], ack["payload"]["active"]),
+                             ("state.subscription", sequence, False))
+        self.assertEqual(len(ids), 39)
+        await peer.disconnect()
+
+    async def test_static_once_duplicate_subscribe_and_unsubscribe(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        req = encode_message("state.subscribe", {"group": "test", "interval_ms": None}, stream_id=stream)
+        with patch.object(self.gateway, "snapshot", wraps=self.gateway.snapshot) as read:
+            self.assertEqual((await peer.reply(req))["type"], "state.subscription")
+            self.assertEqual((await peer.next_message())["type"], "state.snapshot")
+            self.assertEqual((await peer.reply(req))["type"], "state.subscription")
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(peer.outgoing.get(), 1.1)
+            self.assertEqual(read.call_count, 1)
+            await peer.reply(encode_message("state.unsubscribe", {"group": "test"}, stream_id=stream))
+            await peer.reply(req)
+            self.assertEqual((await peer.next_message())["type"], "state.snapshot")
+            self.assertEqual(read.call_count, 2)
+        await peer.disconnect()
+
+    async def test_delta_only_new_sequence_and_full_group(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        original = self.gateway.snapshot
+        first = original("network")
+        calls = 0
+        def read(group):
+            nonlocal calls
+            calls += 1
+            return first if calls <= 2 else original(group)
+        with patch.object(self.gateway, "snapshot", side_effect=read):
+            await peer.reply(encode_message("state.subscribe", {"group": "network", "interval_ms": 1000},
+                                            stream_id=stream))
+            initial = await peer.next_message()
+            delta = await peer.next_message(timeout=8)
+            self.assertEqual((initial["type"], initial["seq"]), ("state.snapshot", 3))
+            self.assertEqual((delta["type"], delta["seq"]), ("state.delta", 4))
+            self.assertGreater(delta["payload"]["sample_sequence"], initial["payload"]["sample_sequence"])
+            self.assertEqual(len(delta["payload"]["records"]), 1)
+            self.assertGreaterEqual(calls, 3)
+        await peer.disconnect()
+
+    async def test_group_failure_isolated_and_recovers(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        original = self.gateway.snapshot
+        calls = 0
+        def read(group):
+            nonlocal calls
+            if group == "computing":
+                calls += 1
+                if calls <= 2:
+                    raise DataUnavailable("test failure")
+            return original(group)
+        with patch.object(self.gateway, "snapshot", side_effect=read):
+            await peer.reply(encode_message("state.subscribe", {"group": "computing", "interval_ms": 1000},
+                                            stream_id=stream))
+            error = await peer.next_message()
+            self.assertEqual(error["payload"]["group"], "computing")
+            self.assertEqual(error["payload"]["error"]["code"], "DATA_UNAVAILABLE")
+            await peer.reply(encode_message("state.subscribe", {"group": "network", "interval_ms": 1000},
+                                            stream_id=stream))
+            other = await peer.next_message()
+            self.assertEqual((other["type"], other["payload"]["group"]), ("state.snapshot", "network"))
+            for _ in range(8):
+                result = await peer.next_message()
+                self.assertNotEqual(result["type"], "state.error")  # repeated failure suppressed
+                if result["payload"]["group"] == "computing":
+                    self.assertEqual(result["type"], "state.snapshot")
+                    break
+            else:
+                self.fail("Computing did not recover")
+        await peer.disconnect()
+
+    async def test_shared_read_two_clients_and_late_unsubscribe(self):
+        first, second = self.peer(token=self.token()), self.peer(token=self.token())
+        streams = [(await peer.hello())["stream_id"] for peer in (first, second)]
+        started, release = Event(), Event()
+        original = self.gateway.snapshot
+        def read(group):
+            started.set()
+            if not release.wait(3):
+                raise DataUnavailable("test reader timeout")
+            return original(group)
+        with patch.object(self.gateway, "snapshot", side_effect=read) as mock:
+            try:
+                for peer, stream in zip((first, second), streams):
+                    ack = await peer.reply(encode_message("state.subscribe", {"group": "network", "interval_ms": 1000},
+                                                          stream_id=stream))
+                    self.assertEqual(ack["type"], "state.subscription")
+                self.assertTrue(await asyncio.to_thread(started.wait, 1))
+                ack = await first.reply(encode_message("state.unsubscribe", {"group": "network"}, stream_id=streams[0]))
+                self.assertFalse(ack["payload"]["active"])
+                self.assertEqual(mock.call_count, 1)
+            finally:
+                release.set()
+            other = await second.next_message()
+            self.assertEqual(other["type"], "state.snapshot")
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(first.outgoing.get(), .1)
+            self.assertEqual(mock.call_count, 1)
+        await first.disconnect()
+        await second.disconnect()
+
+    async def test_slow_group_wait_expires_without_blocking_healthy_group(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        release = Event()
+        original = self.gateway.snapshot
+        def read(group):
+            if group == "computing":
+                if not release.wait(3):
+                    raise DataUnavailable("test timeout")
+            return original(group)
+        with patch("app.sessions.state.SAMPLE_WAIT_SECONDS", .2), patch.object(self.gateway, "snapshot", side_effect=read):
+            try:
+                await peer.reply(encode_message("state.subscribe", {"group": "computing", "interval_ms": 1000},
+                                                stream_id=stream))
+                err = await peer.next_message()
+                self.assertEqual((err["type"], err["payload"]["group"]), ("state.error", "computing"))
+                await peer.reply(encode_message("state.subscribe", {"group": "network", "interval_ms": 1000},
+                                                stream_id=stream))
+                other = await peer.next_message()
+                self.assertEqual((other["type"], other["payload"]["group"]), ("state.snapshot", "network"))
+                self.assertIn("computing", self.pool._reads)
+            finally:
+                release.set()
         await peer.disconnect()
 
     async def test_invalid_subscription_error_stream_alive_and_exact_sequence(self):

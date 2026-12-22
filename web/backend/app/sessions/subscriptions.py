@@ -1,4 +1,5 @@
-"""One State socket's subscription plan; no acquisition or transport."""
+"""One State socket's subscription and publication plan; no device I/O."""
+from dataclasses import dataclass
 from app.data_registry import positive_integer
 from app.protocol import ErrorCode, ProtocolError, valid_id
 
@@ -6,16 +7,34 @@ SUBSCRIPTION_TYPES = frozenset({"state.subscribe", "state.unsubscribe"})
 MAX_INTERVAL_MS = 2**31 - 1  # Same finite timer range as the existing Browser transport.
 
 
+@dataclass
+class ActiveSubscription:
+    interval_ms: int | None
+    due_at: float | None
+    sample_sequence: int = 0
+    error: ErrorCode | None = None
+
+    def attempted(self, now: float) -> None:
+        self.due_at = None if self.interval_ms is None else now + self.interval_ms / 1000
+
+
 class SubscriptionPlan:
     def __init__(self, groups: list[dict]) -> None:
         # Metadata from the existing Gateway, not an independent registry.
         self._groups = {group["id"]: group for group in groups}
-        self._active: dict[str, int | None] = {}
+        self._active: dict[str, ActiveSubscription] = {}
 
     def snapshot(self) -> dict[str, int | None]:
-        return dict(self._active)
+        return {group: entry.interval_ms for group, entry in self._active.items()}
 
-    def change(self, kind: str, payload: dict) -> dict:
+    def next_due(self) -> tuple[str, ActiveSubscription] | None:
+        return min(((group, entry) for group, entry in self._active.items() if entry.due_at is not None),
+                   key=lambda item: item[1].due_at, default=None)
+
+    def is_current(self, group: str, entry: ActiveSubscription) -> bool:
+        return self._active.get(group) is entry
+
+    def change(self, kind: str, payload: dict, *, now: float = 0.0) -> dict:
         if kind not in SUBSCRIPTION_TYPES:
             raise ProtocolError(ErrorCode.UNSUPPORTED_TYPE)
         if "request_id" in payload and not valid_id(payload["request_id"]):
@@ -43,7 +62,13 @@ class SubscriptionPlan:
                 interval = max(requested, group["interval_ms"])
             else:
                 raise ProtocolError(ErrorCode.DATA_UNAVAILABLE)
-            self._active[group_id] = interval
+            previous = self._active.get(group_id)
+            if previous is None:
+                self._active[group_id] = ActiveSubscription(interval, now)
+            elif previous.interval_ms != interval:
+                previous.interval_ms = interval
+                if previous.sample_sequence:
+                    previous.attempted(now)
         else:
             if "interval_ms" in payload:
                 raise ProtocolError(ErrorCode.INVALID_REQUEST)

@@ -1,18 +1,20 @@
-"""Read-only State connection and subscription lifecycle; no acquisition or dispatch."""
+"""Read-only State connection, subscriptions and coherent group publication."""
 import asyncio
 from collections.abc import Callable
 from uuid import uuid4
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from app.gateways.data_gateway import DataGateway, DataUnavailable
+from app.data_registry import positive_integer
+from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 from app.protocol import ErrorCode, ProtocolError, decode_message, encode_message, error_body, read_boot_id, valid_id
 from app.sessions.preview import COOKIE, PreviewAccess
-from app.sessions.subscriptions import SUBSCRIPTION_TYPES, SubscriptionPlan
+from app.sessions.subscriptions import ActiveSubscription, SUBSCRIPTION_TYPES, SubscriptionPlan
 
 MAX_STATE_CONNECTIONS = 5
 SESSION_CHECK_SECONDS = 1.0
 IO_TIMEOUT_SECONDS = 3.0
+SAMPLE_WAIT_SECONDS = 2.5  # Existing Preview request timeout; not a physical deadline.
 
 
 class StateConnections:
@@ -21,10 +23,28 @@ class StateConnections:
     def __init__(self) -> None:
         # Never publish or log these opaque session keys. None = local Preview.
         self._active: dict[str | None, str] = {}
+        # Coalesce simultaneous Gateway calls only while in flight. Gateway owns
+        # cached data. A disconnected/slow waiter cannot create extra read jobs.
+        self._reads: dict[str, asyncio.Task] = {}
 
     @property
     def active_count(self) -> int:
         return len(self._active)
+
+    def _read(self, gateway: DataGateway, group: str) -> asyncio.Task:
+        task = self._reads.get(group)
+        if task is None:
+            task = asyncio.create_task(asyncio.to_thread(gateway.snapshot, group))
+            self._reads[group] = task
+
+            def finished(done: asyncio.Task) -> None:
+                if self._reads.get(group) is done:
+                    self._reads.pop(group)
+                if not done.cancelled():
+                    done.exception()  # Retrieve even if every waiter disconnected.
+
+            task.add_done_callback(finished)
+        return task
 
     @staticmethod
     def _authorized(socket: WebSocket, access: PreviewAccess) -> bool:
@@ -35,12 +55,10 @@ class StateConnections:
         try:
             await asyncio.wait_for(socket.close(code=code), IO_TIMEOUT_SECONDS)
         except (WebSocketDisconnect, OSError, RuntimeError, TimeoutError):
-            # Peer or transport may already be gone. Always release admission.
             pass
 
     async def serve(self, socket: WebSocket, access: PreviewAccess,
                     gateway_provider: Callable[[], DataGateway]) -> None:
-        # HTTP middleware does not run for WebSocket; verify before upgrade.
         if not access.allows_state_socket(socket) or not self._authorized(socket, access):
             await self._close(socket, 1008)
             return
@@ -51,70 +69,121 @@ class StateConnections:
         stream_id = uuid4().hex
         self._active[key] = stream_id
         receive: asyncio.Task | None = None
+        pending: tuple[str, ActiveSubscription, asyncio.Task, float] | None = None
+        loop = asyncio.get_running_loop()
+        sequence = 0
+
+        async def send(kind: str, payload: dict) -> bool:
+            nonlocal sequence
+            if not self._authorized(socket, access):
+                return False
+            text = encode_message(kind, payload, stream_id=stream_id, seq=sequence + 1)
+            await asyncio.wait_for(socket.send_text(text), IO_TIMEOUT_SECONDS)
+            sequence += 1
+            return True
+
         try:
-            # One existing Gateway, initialized once; never acquire LIVE samples.
             gateway = await asyncio.to_thread(gateway_provider)
             plan = SubscriptionPlan(gateway.registry_payload()["groups"])
-            hello = encode_message("state.hello", {
+            if not self._authorized(socket, access):
+                await self._close(socket, 1008)
+                return
+            await asyncio.wait_for(socket.accept(), IO_TIMEOUT_SECONDS)
+            if not await send("state.hello", {
                 "robot_id": None,
                 "boot_id": read_boot_id(),
                 "preview_generation": gateway.generation,
                 "registry_revision": gateway.registry.revision,
                 "mode": "DEVELOPMENT",
                 "hardware_dispatch": False,
-            }, stream_id=stream_id, seq=1)
-            if not self._authorized(socket, access):
+            }):
                 await self._close(socket, 1008)
                 return
-            await asyncio.wait_for(socket.accept(), IO_TIMEOUT_SECONDS)
-            if not self._authorized(socket, access):
-                await self._close(socket, 1008)
-                return
-            await asyncio.wait_for(socket.send_text(hello), IO_TIMEOUT_SECONDS)
-            sequence = 1
-            # One pending read; the connection handler is the only sender.
-            # Session checks continue when the client is idle.
+
             receive = asyncio.create_task(socket.receive())
             while self._authorized(socket, access):
-                done, _ = await asyncio.wait({receive}, timeout=SESSION_CHECK_SECONDS)
+                now = loop.time()
+                due = plan.next_due()
+                if pending is None and due is not None and due[1].due_at <= now:
+                    group, entry = due
+                    pending = (group, entry, self._read(gateway, group), now + SAMPLE_WAIT_SECONDS)
+
+                waiters = {receive}
+                timeout = SESSION_CHECK_SECONDS
+                if pending is not None:
+                    waiters.add(pending[2])
+                    timeout = min(timeout, max(0, pending[3] - now))
+                elif due is not None:
+                    timeout = min(timeout, max(0, due[1].due_at - now))
+                done, _ = await asyncio.wait(waiters, timeout=timeout)
                 if not self._authorized(socket, access):
                     break
-                if not done:
-                    continue
-                message = receive.result()
-                if message["type"] == "websocket.disconnect":
-                    return
 
-                fatal = False
-                request_id = None
-                try:
-                    raw = decode_message(message.get("text"), allowed_types=SUBSCRIPTION_TYPES)
-                    if raw["stream_id"] != stream_id:
-                        raise ProtocolError(ErrorCode.INVALID_MESSAGE)
-                except ProtocolError as error:
-                    # Invalid framing, wrong stream or unsupported type: reject
-                    # without interpretation and close the inconsistent stream.
-                    kind, payload = "state.error", error_body(error.code)
-                    fatal = True
-                else:
-                    candidate = raw["payload"].get("request_id")
-                    if valid_id(candidate):
-                        request_id = candidate
+                # Requests before a ready publication: unsubscribe ACK is a
+                # hard boundary. In-flight data never resurrects an old entry.
+                if receive in done:
+                    message = receive.result()
+                    if message["type"] == "websocket.disconnect":
+                        return
+                    fatal = False
+                    request_id = None
                     try:
-                        payload = plan.change(raw["type"], raw["payload"])
-                        kind = "state.subscription"
+                        raw = decode_message(message.get("text"), allowed_types=SUBSCRIPTION_TYPES)
+                        if raw["stream_id"] != stream_id:
+                            raise ProtocolError(ErrorCode.INVALID_MESSAGE)
                     except ProtocolError as error:
-                        # Valid stream, invalid subscription: no change to plan.
-                        kind, payload = "state.error", error_body(error.code, request_id)
+                        kind, payload = "state.error", error_body(error.code)
+                        fatal = True
+                    else:
+                        candidate = raw["payload"].get("request_id")
+                        if valid_id(candidate):
+                            request_id = candidate
+                        try:
+                            payload = plan.change(raw["type"], raw["payload"], now=loop.time())
+                            kind = "state.subscription"
+                        except ProtocolError as error:
+                            kind, payload = "state.error", error_body(error.code, request_id)
+                    if not await send(kind, payload) or fatal:
+                        break
+                    receive = asyncio.create_task(socket.receive())
 
-                if not self._authorized(socket, access):
-                    break
-                sequence += 1
-                text = encode_message(kind, payload, stream_id=stream_id, seq=sequence)
-                await asyncio.wait_for(socket.send_text(text), IO_TIMEOUT_SECONDS)
-                if fatal:
-                    break
-                receive = asyncio.create_task(socket.receive())
+                if pending is None:
+                    continue
+                group, entry, task, deadline = pending
+                if not plan.is_current(group, entry):
+                    pending = None
+                    continue
+                if not task.done() and loop.time() < deadline:
+                    continue
+                pending = None
+                entry.attempted(loop.time())
+                # A timed-out read can finish only in the shared bounded
+                # in-flight slot; never cancel or spawn replacements over it.
+                try:
+                    if not task.done():
+                        raise DataUnavailable("Preview sample wait expired")
+                    body = task.result()
+                    sample_sequence = body.get("sample_sequence")
+                    if (body.get("group") != group
+                            or body.get("preview_generation") != gateway.generation
+                            or body.get("registry_revision") != gateway.registry.revision
+                            or not positive_integer(sample_sequence)):
+                        raise DataUnavailable("Inconsistent Preview sample")
+                    if sample_sequence <= entry.sample_sequence:
+                        continue
+                    kind = "state.snapshot" if entry.sample_sequence == 0 else "state.delta"
+                    if not await send(kind, body):
+                        break
+                    entry.sample_sequence = sample_sequence
+                    entry.error = None
+                except (DataUnavailable, UnknownGroup, ProtocolError) as error:
+                    code = (error.code if isinstance(error, ProtocolError) else
+                            ErrorCode.UNKNOWN_DATA_GROUP if isinstance(error, UnknownGroup) else
+                            ErrorCode.DATA_UNAVAILABLE)
+                    if entry.error != code:
+                        if not await send("state.error", {**error_body(code), "group": group}):
+                            break
+                        entry.error = code
             await self._close(socket, 1008)
         except (WebSocketDisconnect, OSError):
             pass

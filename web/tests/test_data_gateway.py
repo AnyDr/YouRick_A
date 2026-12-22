@@ -439,19 +439,27 @@ class GatewayHTTPTests(unittest.TestCase):
             async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
                 hello = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
                 stream = hello["stream_id"]
-                for seq, (kind, payload, expected_type, interval) in enumerate((
+                seq = 1
+                for kind, payload, expected_type, interval in (
                     ("state.subscribe", {"group": "storage", "interval_ms": 100}, "state.subscription", 5000),
                     ("state.subscribe", {"group": "test", "interval_ms": None}, "state.subscription", None),
                     ("state.unsubscribe", {"group": "storage"}, "state.subscription", None),
                     ("state.subscribe", {"group": "unknown", "interval_ms": 100}, "state.error", None),
-                ), start=2):
+                ):
                     await ws.send(encode_message(kind, payload, stream_id=stream))
                     received = decode_message(await asyncio.wait_for(ws.recv(), 3),
                                               allowed_types=STATE_SERVER_TYPES)
+                    seq += 1
                     self.assertEqual((received["type"], received["seq"], received["stream_id"]),
                                      (expected_type, seq, stream))
                     if expected_type == "state.subscription":
                         self.assertEqual(received["payload"]["interval_ms"], interval)
+                        if kind == "state.subscribe":
+                            snapshot = decode_message(await asyncio.wait_for(ws.recv(), 3),
+                                                      allowed_types=STATE_SERVER_TYPES)
+                            seq += 1
+                            self.assertEqual((snapshot["type"], snapshot["seq"], snapshot["payload"]["group"]),
+                                             ("state.snapshot", seq, payload["group"]))
                     else:
                         self.assertEqual(received["payload"]["error"]["code"], "UNKNOWN_DATA_GROUP")
 
