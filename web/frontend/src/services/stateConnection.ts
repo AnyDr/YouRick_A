@@ -1,14 +1,14 @@
 // One read-only State link. The owning Runtime confirms session access and
 // later marks synchronization complete; this module never logs in or out.
-import { advanceStateSequence, decodeStateMessage, ProtocolError,
-  type StateEnvelope, type StreamCursor, type ProtocolErrorCode } from "./stateProtocol";
+import { advanceStateSequence, decodeStateMessage, encodeStateRequest, ProtocolError,
+  type StateEnvelope, type StateRequest, type StreamCursor, type ProtocolErrorCode } from "./stateProtocol";
 import type { TimerDriver } from "./subscriptionManager";
 
 export const STATE_TIMEOUT_MS = 3000;
 export const INITIAL_WINDOW_MS = 60000;
 type Timer = ReturnType<typeof setTimeout>;
 const defaultTimers: TimerDriver = {schedule: (cb, ms) => setTimeout(cb, ms), cancel: t => clearTimeout(t)};
-type Socket = Pick<WebSocket, "readyState" | "onopen" | "onmessage" | "onerror" | "onclose" | "close">;
+type Socket = Pick<WebSocket, "readyState" | "onopen" | "onmessage" | "onerror" | "onclose" | "close" | "send">;
 type SocketFactory = (url: string) => Socket;
 const OPEN = 1, CLOSING = 2, CLOSED = 3;
 
@@ -126,6 +126,22 @@ export class StateConnection {
   markOperational(): boolean {
     if (!this.#running || this.#status !== "CONNECTED" || !this.#hello) return false;
     if (this.#mode !== "OPERATIONAL") { this.#mode = "OPERATIONAL"; this.#emit(); }
+    return true;
+  }
+  // The consumer must name the current stream. Never send on a replacement
+  // socket or bypass the read-only request encoder.
+  send(streamId: string, request: StateRequest): boolean {
+    const socket = this.#socket;
+    if (!socket || !this.#current(socket) || this.#status !== "CONNECTED" ||
+        this.#cursor?.streamId !== streamId || socket.readyState !== OPEN) return false;
+    const text = encodeStateRequest(streamId, request);
+    try { socket.send(text); return true; }
+    catch { if (this.#current(socket)) this.#failed("SOCKET_ERROR"); return false; }
+  }
+  // An uncertain subscription plan needs a fresh stream, not a session logout.
+  reconnect(streamId: string): boolean {
+    if (this.#status !== "CONNECTED" || this.#cursor?.streamId !== streamId) return false;
+    this.#failed("CONSUMER_ERROR");
     return true;
   }
   retry(): boolean {

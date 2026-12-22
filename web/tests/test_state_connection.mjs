@@ -36,7 +36,8 @@ function clock() {
     }};
 }
 class FakeSocket {
-  readyState=0; onopen=null; onmessage=null; onerror=null; onclose=null; closeCalls=0;
+  readyState=0; onopen=null; onmessage=null; onerror=null; onclose=null; closeCalls=0; sent=[];
+  send(text){this.sent.push(JSON.parse(text));}
   open(){this.readyState=1; this.onopen?.({});}
   message(data){this.onmessage?.({data});}
   error(){this.onerror?.({});}
@@ -268,4 +269,16 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     let killTimer;try {await Promise.race([exit,new Promise(resolve=>{killTimer=setTimeout(()=>{child.kill("SIGKILL");resolve();},2000);})]);}
     finally {clearTimeout(killTimer);}
   }
+});
+
+test("read-only sender requires validated current stream, never dispatches Control",()=>{
+  const s=setup();s.connection.start();const socket=s.sockets[0];socket.open();
+  const request={type:"state.subscribe",payload:{group:"computing",interval_ms:1000,request_id:"r1"}};
+  assert.equal(s.connection.send("s1",request),false);
+  socket.message(envelope());assert.equal(s.connection.send("wrong",request),false);
+  assert.throws(()=>s.connection.send("s1",{type:"control.request",payload:{}}));
+  assert.equal(socket.sent.length,0);
+  assert.equal(s.connection.send("s1",request),true);
+  assert.deepEqual(socket.sent,[{version:"1.0",type:request.type,payload:request.payload,stream_id:"s1"}]);
+  s.connection.stop();assert.equal(s.connection.send("s1",request),false);socket.finish();
 });

@@ -90,6 +90,13 @@ export class DataSynchronization {
     this.#revision = 0;
     this.#store.reset();
   }
+  get contextVersion(): number { return this.#epoch; }
+  matchesContext(generation: string, revision: number): boolean {
+    return this.#generation !== "" && generation === this.#generation && revision === this.#revision;
+  }
+  getGroups(): Group[] {
+    return [...this.#groups.values()].map(({group}) => ({...group, data_ids: [...group.data_ids]}));
+  }
   get freshnessDeadlines(): number { return this.#deadlines.size; }
   /** HTTP request duration only; null for an unsolicited WSS receipt. */
   getGroupRequestMs(group: string): number | null { return this.#groups.get(group)?.requestMs ?? null; }
