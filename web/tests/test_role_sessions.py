@@ -1,4 +1,4 @@
-"""A02–A04: sessions, permissions and logical ownership; no physical OS calls."""
+"""A02–A05: sessions, permissions and logical ownership; no physical OS calls."""
 import asyncio
 import ipaddress
 import json
@@ -10,7 +10,8 @@ from unittest.mock import patch, AsyncMock
 from fastapi import Request
 from app.sessions.preview import COOKIE, PreviewAccess, Role, Session, pin_hash
 from app.sessions.maintenance import DeveloperMaintenance
-from app.sessions.ownership import OwnershipState
+from app.sessions.ownership import ControlOwnership, OwnershipState
+from test_control_lease import ManualClock
 from app.sessions.state import StateConnections
 from test_state_connection import SocketPeer
 
@@ -23,6 +24,11 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"YORIK_PREVIEW_ORIGIN": "", "YORIK_PREVIEW_ISOLATED_POWER": ""}):
             self.access = PreviewAccess()
             self.maintenance = DeveloperMaintenance()
+        # Real PIN/session lifecycle; deterministic lease timing independent of host load.
+        self.lease_clock = ManualClock()
+        self.access.ownership = ControlOwnership(self.access._session_is_current,
+                                                  clock=self.lease_clock.clock,
+                                                  schedule=self.lease_clock.schedule)
         self.access.origin = ORIGIN
         self.access.host = HOST
         self.access.network = ipaddress.IPv4Network("192.168.10.0/24")
