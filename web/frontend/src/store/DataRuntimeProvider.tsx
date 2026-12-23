@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import type { TransportStatus } from "../services/dataTransport";
 import { WssStateRuntime, type RuntimeStatus } from "../services/wssStateRuntime";
 import { PreviewSession, type SessionSnapshot } from "../services/previewSession";
+import { ControlChannel, type ControlSnapshot } from "../services/controlChannel";
 import type { LinkSnapshot } from "../services/stateConnection";
 import { useWebStateStore } from "./WebStateProvider";
 import type { DataRecord } from "./webStateStore";
@@ -9,7 +10,7 @@ import type { DataRecord } from "./webStateStore";
 type SyncFailure = Readonly<{stage:string;kind:string}>;
 type Runtime = { transport: WssStateRuntime; status: TransportStatus; revision: number;
   demandAvailable: boolean; syncFailure: SyncFailure | null; session: PreviewSession;
-  sessionState: SessionSnapshot; link: LinkSnapshot };
+  sessionState: SessionSnapshot; link: LinkSnapshot; control: ControlSnapshot; takeControl:()=>boolean; releaseControl:()=>boolean };
 export function presentationStatus(status: RuntimeStatus): TransportStatus {
   switch(status) {
     case "CONNECTING": return "SYNCING";
@@ -28,15 +29,21 @@ export function WssDataRuntimeProvider({ children }: { children: ReactNode }) {
     const transport = new WssStateRuntime(store,{origin:window.location.origin,maxConsumers:16,
       onStatus:status=>session.onRuntimeStatus(status)});
     session = new PreviewSession(transport,{onState:()=>refresh(n=>n+1)});
-    return {transport,session};
+    const control=new ControlChannel({origin:window.location.origin,onChange:()=>refresh(n=>n+1)});
+    return {transport,session,control};
   });
-  const {transport,session}=owners;
+  const {transport,session,control}=owners;
   useEffect(()=>{
     session.start();
     return ()=>session.stop();
   },[session]);
+  const sessionState=session.snapshot, link=transport.link;
+  const controlStream=sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER")?link.streamId:null;
+  useEffect(()=>{if(controlStream)control.start(controlStream);else control.stop();return ()=>control.stop();},[control,controlStream]);
+  const controlState=control.snapshot;
   const failure=transport.failure;
-  const value:Runtime={transport,session,sessionState:session.snapshot,link:transport.link,
+  const value:Runtime={transport,session,sessionState,link,control:controlStream&&controlState.stream===controlStream?controlState:{view:null,busy:false,connected:false,stream:null},
+    takeControl:()=>!!controlStream&&control.snapshot.stream===controlStream&&control.take(),releaseControl:()=>!!controlStream&&control.snapshot.stream===controlStream&&control.release(),
     status:presentationStatus(transport.status),revision:transport.revision,
     demandAvailable:transport.demandAvailable,
     syncFailure:failure===null?null:{stage:"WSS_SYNC",kind:failure}};

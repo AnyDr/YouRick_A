@@ -46,8 +46,10 @@ function MenuIcon({page}:{page:MenuPage}) {
 }
 export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
   const [powerOpen,setPowerOpen]=useState(false);
-  const {sessionState}=useDataRuntime();
+  const {sessionState,control,takeControl}=useDataRuntime();
   const role=sessionState.role;
+  const eligible=role==="INSPECTOR"||role==="DEVELOPER";
+  const view=control.view;
   const powerProgress=usePowerProgress();
   const entries:{page:MenuPage;label:string;action?:()=>void}[]=[
     {page:"startup",label:"Startup & Connection",action:onStartup},
@@ -63,24 +65,25 @@ export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, 
     <aside className="working-menu" aria-label="Development navigation" onClick={e=>e.stopPropagation()}>
       <header><div className="menu-brand"><strong>YORIK-A</strong><small>{role??"TEST"}</small></div>
         <button className="menu-close" onClick={onClose} type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg></button></header>
+      {eligible&&<div className="menu-control-status"><span>{view?.owned?"Control owner":view?.owner_role?"Control held by "+view.owner_role:view?"No control ownership":"Control link unavailable"}</span>{role==="INSPECTOR"&&view&&!view.owned&&!view.owner_role&&<button type="button" disabled={view.protection_active||view.state==="TRANSFER_PENDING"} onClick={takeControl}>Request Control</button>}</div>}
       <nav className="menu-links" aria-label="Screens">
-        {entries.filter(({page})=>role==="OBSERVER"?["startup","main","status","developer"].includes(page):page!=="developer"||role!==null).map(({page,label,action})=><button key={page} className="menu-link" type="button" disabled={!action} aria-current={page===current?"page":undefined} onClick={action}><MenuIcon page={page}/><span>{label}</span>{page===current&&<span className="menu-current-dot" aria-hidden="true"/>}{page==="developer"&&role!=="DEVELOPER"&&<span className="menu-lock" title="Developer authorization locked"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>}</button>)}
+        {entries.filter(({page})=>role==="OBSERVER"?["startup","main","status","developer"].includes(page):page!=="developer"||role!==null).map(({page,label,action})=><button key={page} className="menu-link" type="button" disabled={!action||(page==="lighting"&&eligible&&!view?.owned)} aria-current={page===current?"page":undefined} onClick={action}><MenuIcon page={page}/><span>{label}</span>{page===current&&<span className="menu-current-dot" aria-hidden="true"/>}{page==="developer"&&role!=="DEVELOPER"&&<span className="menu-lock" title="Developer authorization locked"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>}</button>)}
       </nav>
-      <div className="menu-bottom">{onLogout&&<button className="menu-link menu-logout" onClick={onLogout} type="button"><MenuIcon page="logout"/><span>Logout</span></button>}{role==="DEVELOPER"&&<button className="menu-link menu-power" type="button" aria-label="Power control" onClick={()=>{if(powerProgress.tracking){powerProgress.show();onClose();}else setPowerOpen(true);}}><MenuIcon page="startup"/></button>}</div>
+      <div className="menu-bottom">{onLogout&&<button className="menu-link menu-logout" onClick={onLogout} type="button"><MenuIcon page="logout"/><span>Logout</span></button>}{eligible&&(powerProgress.canStart||powerProgress.tracking)&&<button className="menu-link menu-power" type="button" aria-label="Power control" onClick={()=>{if(powerProgress.tracking){powerProgress.show();onClose();}else setPowerOpen(true);}}><MenuIcon page="startup"/></button>}</div>
     </aside>
-    {powerOpen&&role==="DEVELOPER"&&<PowerDialog onClose={()=>setPowerOpen(false)} onSubmitted={onClose}/>}
+    {powerOpen&&eligible&&powerProgress.canStart&&<PowerDialog key={view?.generation} onClose={()=>setPowerOpen(false)} onSubmitted={onClose}/>}
   </div>;
 }
 type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
 export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
-  const {sessionState}=useDataRuntime();
+  const {sessionState,control}=useDataRuntime();
   const [audioOpen,setAudioOpen]=useState(false);
   const [object,setObject]=useState(false);
   const [parameter,setParameter]=useState<Parameter|null>(null);
   const [notice,setNotice]=useState("");
   const leave=(action:()=>void)=>{setMenu(false);setObject(false);setParameter(null);action();};
-  const gesturesDisabled=menu||object||parameter!==null||audioOpen;
+  const gesturesDisabled=menu||object||parameter!==null||audioOpen||(sessionState.state!=="LOCAL_PREVIEW"&&(!control.view?.owned||control.view.link_warning));
   const station=useTestNumber("motion.blade_station"),speed=useTestNumber("motion.velocity.x.measured");
   const pan=useTestNumber("peripherals.ptz.pan.measured"),tilt=useTestNumber("peripherals.ptz.tilt.measured");
   if(sessionState.role==="OBSERVER")return <main className="main-hud working-screen">

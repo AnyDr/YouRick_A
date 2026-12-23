@@ -41,6 +41,7 @@ class StateConnections:
     def __init__(self) -> None:
         # Never publish or log these opaque session keys. None = local Preview.
         self._active: dict[str | None, str] = {}
+        self._ready: dict[str | None, str] = {}
         # Coalesce simultaneous Gateway calls only while in flight. Gateway owns
         # cached data. A disconnected/slow waiter cannot create extra read jobs.
         self._reads: dict[str, asyncio.Task] = {}
@@ -48,6 +49,9 @@ class StateConnections:
     @property
     def active_count(self) -> int:
         return len(self._active)
+
+    def synchronized(self, token: str, stream: str) -> bool:
+        return self._active.get(token) == stream and self._ready.get(token) == stream
 
     def _read(self, gateway: DataGateway, group: str) -> asyncio.Task:
         task = self._reads.get(group)
@@ -107,7 +111,16 @@ class StateConnections:
 
         try:
             gateway = await asyncio.to_thread(gateway_provider)
-            plan = SubscriptionPlan(registry_view(gateway.registry_payload(), role)["groups"])
+            groups = registry_view(gateway.registry_payload(), role)["groups"]
+            plan = SubscriptionPlan(groups)
+            required = {group["id"] for group in groups}
+            periodic = {group["id"] for group in groups if group["mode"] == "PERIODIC"}
+            settled: set[str] = set()
+
+            def settle(group: str) -> None:
+                settled.add(group)
+                if settled == required:
+                    self._ready[key] = stream_id
             if not self._authorized(socket, access):
                 await self._close(socket, 1008)
                 return
@@ -207,6 +220,8 @@ class StateConnections:
                                 payload = view if resync_id is None else {**view, "request_id": resync_id}
                                 if not await send(kind, payload):
                                     break
+                                if kind == "state.snapshot":
+                                    settle(group)
                                 entry.sample_sequence = sample_sequence
                                 entry.error = None
                                 entry.snapshot_required = False
@@ -219,6 +234,8 @@ class StateConnections:
                                 if not await send("state.error", {**error_body(code, resync_id), "group": group}):
                                     break
                                 entry.error = code
+                                if group in periodic:
+                                    settle(group)
                             # This correlated attempt has ended; periodic
                             # recovery still owes a Snapshot with a newer sample.
                             entry.resync_request_id = None
@@ -242,4 +259,5 @@ class StateConnections:
                     receive.cancel()
                     await asyncio.gather(receive, return_exceptions=True)
             finally:
+                self._ready.pop(key, None)
                 self._active.pop(key, None)

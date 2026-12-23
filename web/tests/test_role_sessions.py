@@ -399,7 +399,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(restarted.snapshot().generation,held.generation)
         self.assertFalse(restarted.admit_initial_inspector(record,generation=restarted.snapshot().generation))
 
-    async def test_ownership_admission_conflict_and_no_external_route(self):
+    async def test_ownership_admission_conflict_and_no_command_route(self):
         from app import main
         token = self.token(await self.login(),Role.INSPECTOR)
         record = self.access.sessions[token]
@@ -409,9 +409,9 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0)
             return control.admit_initial_inspector(record,generation=initial.generation)
         self.assertEqual(sum(await asyncio.gather(*(attempt() for _ in range(10)))),1)
-        # A04 is deliberately unmounted; no arbitrary HTTP or WSS control path.
+        # A06 mounts lease-only control, not a physical command path.
         routes = {route.path for route in main.app.routes}
-        self.assertNotIn("/ws/v1/control",routes)
+        self.assertIn("/ws/v1/control",routes)
         self.assertFalse(any("lease" in path or "ownership" in path for path in routes))
         self.assertEqual(control.snapshot().state,OwnershipState.HELD)
 

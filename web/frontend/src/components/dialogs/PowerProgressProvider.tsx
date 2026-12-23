@@ -35,21 +35,21 @@ function description(phase:PowerPhase,action:PowerAction,receipt:Tracking["recei
     case "SYNCING":return "Waiting for authorization and current State synchronization.";
     case "RESTORED":return action==="reboot"?"New Boot ID confirmed. Session authorized and synchronized.":"A new boot is online and synchronized. Previous shutdown is not independently confirmed.";
     case "UNCHANGED":return "The original Boot ID is still active. Check system logs; do not repeat the command.";
-    case "REJECTED":return "The request was not admitted. Check Developer access and system status.";
+    case "REJECTED":return "The request was not admitted. Check Control Lease and system status.";
     case "SHUTDOWN_OFFLINE":return "Robot is unreachable. Shutdown cannot be independently confirmed from the terminal.";
     case "SHUTDOWN_WAIT":return receipt==="SENDING"?"Waiting for acknowledgment.":"Waiting for connection loss. Loss of access does not confirm shutdown.";
   }
 }
 
 export function PowerProgressProvider({children}:{children:ReactNode}){
-  const {sessionState,link}=useDataRuntime();
+  const {sessionState,link,control}=useDataRuntime();
   const [tracking,setTracking]=useState<Tracking|null>(null);
   const [visible,setVisible]=useState(false);
   const operation=useRef<symbol|null>(null);
   const timeout=useRef<ReturnType<typeof setTimeout>|null>(null);
   const bootId=link.hello?.boot_id??null;
   const connected=link.status==="CONNECTED";
-  const canStart=sessionState.state==="AUTHENTICATED"&&sessionState.workAllowed&&connected&&bootId!==null;
+  const canStart=sessionState.state==="AUTHENTICATED"&&sessionState.workAllowed&&connected&&bootId!==null&&control.view?.owned===true&&!control.view.link_warning&&control.view.lease_id!==null;
   const phase=tracking?powerPhase(tracking.action,tracking.boot,tracking.receipt,tracking.expired,
     {state:sessionState.state,workAllowed:sessionState.workAllowed,connected,bootId}):null;
   function clear(){
@@ -64,14 +64,15 @@ export function PowerProgressProvider({children}:{children:ReactNode}){
     return ()=>clearTimeout(timer);
   },[phase]);
   function begin(action:PowerAction):boolean{
-    if(operation.current!==null||!canStart||bootId===null)return false;
+    const lease=control.view;
+    if(operation.current!==null||!canStart||bootId===null||!lease?.lease_id)return false;
     const id=Symbol();operation.current=id;
     setTracking({action,boot:bootId,receipt:"SENDING",expired:false});setVisible(true);
     timeout.current=setTimeout(()=>{
       if(operation.current===id)setTracking(value=>value?{...value,expired:true}:null);
       timeout.current=null;
     },20000);
-    void sendMaintenancePower(action).then(receipt=>{
+    void sendMaintenancePower(action,lease.generation,lease.lease_id).then(receipt=>{
       if(operation.current===id)setTracking(value=>value?{...value,receipt}:null);
     });
     return true;

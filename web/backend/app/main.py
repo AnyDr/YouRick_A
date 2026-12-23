@@ -14,6 +14,7 @@ from app.sessions.preview import PreviewAccess, Role
 from app.sessions.permissions import observer_rest_allowed, registry_view, snapshot_view
 from app.sessions.maintenance import DeveloperMaintenance
 from app.sessions.state import StateConnections
+from app.sessions.control import ControlConnections
 from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 
@@ -21,14 +22,16 @@ app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=No
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
-access = PreviewAccess()
-maintenance = DeveloperMaintenance()
 state_connections = StateConnections()
+maintenance = DeveloperMaintenance()
+control_connections = ControlConnections(state_connections, lambda: maintenance.power_state is None)
+access = PreviewAccess(recovery_ready=control_connections.recovery_ready)
+maintenance.control_ready = control_connections.ready
 SESSION_PATH = "/api/v1/development/session"
 MAINTENANCE_PATH = "/api/v1/development/maintenance"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
-BACKEND_VERSION = "0.1.13-dev"
+BACKEND_VERSION = "0.1.14-dev"
 
 
 def versioned_error(code: ErrorCode, status: int) -> JSONResponse:
@@ -192,6 +195,11 @@ async def public_storage_available() -> bool | None:
         return await asyncio.wait_for(asyncio.shield(_public_storage_task), timeout=0.25)
     except TimeoutError:
         return None
+
+
+@app.websocket("/ws/v1/control")
+async def control_socket(socket: WebSocket):
+    await control_connections.serve(socket, access)
 
 
 @app.websocket("/ws/v1/state")

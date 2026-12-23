@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from app.sessions.ownership import ControlOwnership
+from app.sessions.ownership import ControlOwnership, RecoveryCheck
 
 from fastapi import Request, WebSocket
 from fastapi.responses import JSONResponse
@@ -164,10 +164,10 @@ class PinGate:
 
 
 class PreviewAccess:
-    def __init__(self) -> None:
+    def __init__(self, *, recovery_ready: RecoveryCheck | None = None) -> None:
         self.origin = os.environ.get("YORIK_PREVIEW_ORIGIN")
         self.sessions: dict[str, Session] = {}
-        self.ownership = ControlOwnership(self._session_is_current)
+        self.ownership = ControlOwnership(self._session_is_current, recovery_ready=recovery_ready)
         self.inspector_pin = PinGate()
         self.developer_pin = PinGate()
         if not self.origin:

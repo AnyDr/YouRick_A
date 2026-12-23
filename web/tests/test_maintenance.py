@@ -10,6 +10,8 @@ from unittest.mock import AsyncMock, patch
 
 from fastapi import Request
 from app.sessions.preview import COOKIE, PreviewAccess, Role, Session
+from app.sessions.ownership import ControlOwnership, OwnershipState
+from test_control_lease import ManualClock
 from app.sessions.maintenance import DeveloperMaintenance, pin_hash
 
 HOST = "192.168.10.2:8000"
@@ -28,6 +30,9 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.access.sessions = {self.token: Session(Role.INSPECTOR, time.monotonic() + 60),
                                 self.other: Session(Role.OBSERVER, time.monotonic() + 60)}
         self.maintenance.isolated_enabled = True
+        self.clock=ManualClock()
+        self.access.ownership=ControlOwnership(self.access._session_is_current,clock=self.clock.clock,schedule=self.clock.schedule)
+        self.maintenance.control_ready=lambda session: True
         self.salt = b"x"*16
         self.access.developer_pin.verifier = (self.salt, pin_hash("123456", self.salt))
         self.os_request = AsyncMock(return_value=True)
@@ -51,6 +56,8 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def authorize(self, token=None):
         self.access.developer_pin.next_attempt = 0
         previous = token or self.token
+        if previous==self.token and self.access.ownership.snapshot().state==OwnershipState.FREE:
+            self.access.ownership.admit_initial_inspector(self.access.sessions[previous],generation=self.access.ownership.snapshot().generation)
         result = await self.maintenance.authorize(self.request({"pin":"123456"},token=previous),self.access)
         if "set-cookie" in result.headers:
             new_token = result.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
@@ -60,8 +67,12 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
                 self.other = new_token
         return result
 
+    def power_data(self, action="reboot"):
+        view=self.access.ownership.snapshot()
+        return {"action":action,"generation":view.generation,"lease_id":view.lease_id}
+
     async def power(self, token=None, **kwargs):
-        return await self.maintenance.power(self.request({"action":"reboot"},token=token or self.token,**kwargs),self.access)
+        return await self.maintenance.power(self.request(self.power_data(),token=token or self.token,**kwargs),self.access)
 
     async def test_default_off_and_loopback(self):
         self.access.developer_pin.verifier = None
@@ -96,6 +107,18 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.authorize()).status_code,429)
         self.os_request.assert_not_awaited()
 
+    async def test_inspector_lease_required_and_generation_fenced(self):
+        self.assertEqual((await self.power()).status_code,403)
+        owner=self.access.sessions[self.token]
+        self.assertTrue(self.access.ownership.admit_initial_inspector(owner,generation=self.access.ownership.snapshot().generation))
+        data=self.power_data()
+        self.assertEqual((await self.maintenance.power(self.request({**data,"generation":"old"},token=self.token),self.access)).status_code,403)
+        self.maintenance.control_ready=lambda session: False
+        self.assertEqual((await self.power()).status_code,403)
+        self.maintenance.control_ready=lambda session: True
+        self.assertEqual((await self.power()).status_code,202)
+        self.os_request.assert_awaited_once_with("reboot")
+
     async def test_invalid_operation_and_single_dispatch(self):
         await self.authorize()
         for data in ({"action":"shell"}, {"action":[]}, {"action":"reboot","extra":True}, {"action":"reboot"*800}):
@@ -109,7 +132,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_or_uncertain_never_replayed(self):
         await self.authorize()
         self.os_request.return_value = False
-        result = await self.maintenance.power(self.request({"action":"shutdown"},token=self.token),self.access)
+        result = await self.maintenance.power(self.request(self.power_data("shutdown"),token=self.token),self.access)
         self.assertEqual((result.status_code,json.loads(result.body)["state"]),(503,"POWER_UNCONFIRMED"))
         self.assertEqual((await self.power()).status_code,409)
         self.os_request.assert_awaited_once_with("shutdown")
@@ -137,10 +160,10 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         from app import main
         async def call(path, token=None):
             sent=[]
-            req=self.request({"action":"reboot"},token=token)
+            req=self.request(self.power_data(),token=token)
             scope={**req.scope,"path":path,"raw_path":path.encode(),"query_string":b"","root_path":"","http_version":"1.1"}
             events=asyncio.Queue()
-            events.put_nowait({"type":"http.request","body":b'{"action":"reboot"}',"more_body":False})
+            events.put_nowait({"type":"http.request","body":json.dumps(self.power_data()).encode(),"more_body":False})
             async def send(event): sent.append(event)
             await main.app(scope,events.get,send)
             return next(e["status"] for e in sent if e["type"]=="http.response.start")

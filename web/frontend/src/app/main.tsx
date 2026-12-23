@@ -32,10 +32,11 @@ import "../styles/developer-console.css";
 
 type WorkScreen = "setup" | "startup" | "status" | "main" | "lighting" | "detail" | "viewer" | "archive" | "settings" | "developer";
 function App() {
-  const {session:sessionOwner,sessionState,revision,link,syncFailure}=useDataRuntime();
+  const {session:sessionOwner,sessionState,revision,link,syncFailure,control}=useDataRuntime();
   const session=sessionState.state;
   const {pending,logoutRequested,message,workAllowed,role}=sessionState;
   const observer=role==="OBSERVER";
+  const controlAllowed=session==="LOCAL_PREVIEW"||!!control.view?.owned&&!control.view.link_warning;
   const operatorView=role==="INSPECTOR"||role==="DEVELOPER"||session==="LOCAL_PREVIEW";
   const [screen, setScreen] = useState<WorkScreen>("startup");
   const [developerTab,setDeveloperTab]=useState<DeveloperTab>("Control");
@@ -91,12 +92,14 @@ function App() {
     statusPositions.current={};setActiveEvents(false);setEventSeverity("All");setEventQuery("");
   }
   function enterDetail() {
+    if(!controlAllowed)return;
     detailZones.current=lighting.zones;
     setDetailZoom(1);
     setMission(prev=>prev.program==="RUN"?{...prev,program:"PAUSE"}:prev);
     setScreen("detail");
   }
   function openLighting(caller:"main"|"detail") {
+    if(!controlAllowed)return;
     lightingReturn.current=caller;setScreen("lighting");
   }
 
@@ -141,6 +144,13 @@ function App() {
       setMission(prev=>prev.program==="RUN"?{...prev,program:"PAUSE"}:prev);
     }
   },[session,logoutRequested,workAllowed,revision,screen,resumeRequested,pending,sessionState.confirmedAccess,role,observer,developerPinOpen]);
+
+  useLayoutEffect(()=>{
+    if(!controlAllowed){
+      setMission(prev=>prev.program==="RUN"?{...prev,program:"PAUSE"}:prev);
+      if(workAllowed&&(screen==="lighting"||screen==="detail"))setScreen("main");
+    }
+  },[controlAllowed,screen,workAllowed]);
 
   function openStartup() {
     // Navigation to startup is not logout. An explicit Login rechecks access.

@@ -1,0 +1,126 @@
+"""Bounded Preview Control Lease transport; no motion or command messages."""
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from uuid import uuid4
+
+from fastapi import WebSocket, WebSocketDisconnect
+
+from app.protocol import CONTROL_CLIENT_TYPES, ProtocolError, decode_message, encode_message, valid_id
+from app.sessions.ownership import OwnershipState
+from app.sessions.preview import COOKIE, PreviewAccess, Session
+from app.sessions.state import StateConnections, StateRequestWindow, IO_TIMEOUT_SECONDS
+
+
+@dataclass
+class ControlPeer:
+    session: Session
+    token: str
+    state_stream: str | None = None
+
+
+class ControlConnections:
+    def __init__(self, state: StateConnections, power_idle: Callable[[], bool]) -> None:
+        self.state = state
+        self.power_idle = power_idle
+        self._active: dict[str, ControlPeer] = {}
+
+    def ready(self, session: Session) -> bool:
+        return any(peer.session is session and peer.state_stream is not None
+                   and self.state.synchronized(peer.token, peer.state_stream)
+                   for peer in self._active.values())
+
+    def recovery_ready(self, generation: str, session: Session) -> bool:
+        # Preview has no hardware command/actuator path. This permits logical
+        # handover only, not verified physical standstill or operational readiness.
+        return self.ready(session) and self.power_idle()
+
+    async def serve(self, socket: WebSocket, access: PreviewAccess) -> None:
+        session = access.session(socket)
+        if (not access.origin or not access.allows_state_socket(socket) or session is None
+                or not (session.is_inspector or session.is_developer)):
+            await StateConnections._close(socket, 1008)
+            return
+        token = socket.cookies.get(COOKIE, "")
+        if token in self._active or len(self._active) >= 5:
+            await StateConnections._close(socket, 1013)
+            return
+        peer = ControlPeer(session, token)
+        self._active[token] = peer
+        stream = uuid4().hex
+        seq = 0
+        requests = StateRequestWindow()
+        control = access.ownership
+
+        def current() -> bool:
+            return access.session(socket) is session
+
+        async def send(kind: str, payload: dict) -> None:
+            nonlocal seq
+            if not current():
+                raise WebSocketDisconnect(1008)
+            seq += 1
+            await asyncio.wait_for(socket.send_text(encode_message(kind, payload, stream_id=stream, seq=seq)),
+                                   IO_TIMEOUT_SECONDS)
+
+        try:
+            await asyncio.wait_for(socket.accept(), IO_TIMEOUT_SECONDS)
+            await send("control.hello", {"hardware_dispatch": False})
+            while current():
+                event = await asyncio.wait_for(socket.receive(), 2.0)
+                if event["type"] == "websocket.disconnect":
+                    return
+                if not current():
+                    break
+                requests.admit(asyncio.get_running_loop().time())
+                raw = decode_message(event.get("text"), allowed_types=CONTROL_CLIENT_TYPES)
+                if raw["stream_id"] != stream:
+                    break
+                kind, p = raw["type"], raw["payload"]
+                accepted = True
+                if peer.state_stream is None:
+                    if kind != "control.bind" or set(p) != {"state_stream"} or not valid_id(p["state_stream"]):
+                        break
+                    if not self.state.synchronized(token, p["state_stream"]):
+                        break
+                    peer.state_stream = p["state_stream"]
+                    view = control.snapshot()
+                    if self.power_idle() and session.is_inspector and view.state == OwnershipState.FREE:
+                        control.admit_initial_inspector(session, generation=view.generation)
+                elif not self.ready(session):
+                    break
+                elif kind == "control.status" and not p:
+                    pass
+                elif kind == "control.heartbeat" and set(p) == {"generation", "lease_id", "sequence"}:
+                    accepted = control.heartbeat(session, generation=p["generation"], lease_id=p["lease_id"], sequence=p["sequence"])
+                elif kind == "control.take" and set(p) == {"generation"} and valid_id(p["generation"]):
+                    if not self.power_idle():
+                        accepted = False
+                    elif control.snapshot().state == OwnershipState.HELD:
+                        accepted = control.begin_takeover(session, generation=p["generation"])
+                        if accepted:
+                            accepted = control.complete_takeover(session, generation=control.snapshot().generation)
+                    else:
+                        accepted = control.request_control(session, generation=p["generation"])
+                elif kind == "control.release" and set(p) == {"generation", "lease_id"}:
+                    accepted = control.release(session, generation=p["generation"], lease_id=p["lease_id"])
+                else:
+                    break
+                view = control.snapshot()
+                owned = view.owner_session_id == session.session_id and control.owns(
+                    session, generation=view.generation, lease_id=view.lease_id)
+                await send("control.snapshot", {"state": view.state.value, "generation": view.generation,
+                           "lease_id": view.lease_id if owned else None, "owner_role": view.owner_role.value if view.owner_role is not None else None,
+                           "owned": owned, "link_warning": view.link_warning, "reason": view.reason,
+                           "protection_active": view.protection_active, "accepted": accepted,
+                           "hardware_dispatch": False})
+        except (WebSocketDisconnect, OSError, TimeoutError, ProtocolError):
+            pass
+        finally:
+            # An old socket closing after credential rotation cannot revoke
+            # the newly rotated session or a different owner's lease.
+            view = control.snapshot()
+            if view.lease_id is not None:
+                control.control_lost(session, generation=view.generation, lease_id=view.lease_id)
+            self._active.pop(token, None)
+            await StateConnections._close(socket, 1008)

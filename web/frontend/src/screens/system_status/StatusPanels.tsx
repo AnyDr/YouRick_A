@@ -166,7 +166,7 @@ export function PeripheralsPanel() {
 }
 export function NetworkPanel() {
   const view=useLiveGroup("network",NETWORK_IDS,1000);
-  const {link,status,sessionState}=useDataRuntime();
+  const {link,status,sessionState,control}=useDataRuntime();
   const [viewport,setViewport] = useState(() => window.innerWidth+" × "+window.innerHeight);
   useEffect(() => {
     const resize=()=>setViewport(window.innerWidth+" × "+window.innerHeight);
@@ -181,11 +181,11 @@ export function NetworkPanel() {
     <Source name="Linux network interfaces · State stream" view={view}/>
     <div className={"system-grid"+(groupLabel(view)!=="LIVE · OS"?" stale-grid":"")}>
       <Card title="External · Wi-Fi"><Metrics rows={[["Adapter",wifi?.name],["OS link state",wifi?.state?.toUpperCase()],["IPv4",wifi?.ipv4],"SSID / band",["RSSI (dBm)",<TestReadout id="network.wifi.rssi" showUnit={false}/>],"Link quality","PHY link rate (Mbps)"]}/></Card>
-      <Card title="External · Application transport"><Metrics rows={[["Transport",window.location.protocol==="https:"?"WSS":"WS · loopback"],["State link",link.status],["State synchronization",status],["Session",sessionState.state],["State link attempts",link.attempts],["Link failure",link.failure??dash],["Telemetry request time","N/A · pushed State"],"Video / command latency",["Control lease",<Unknown/>],["Control owner",<Unknown/>]]}/></Card>
+      <Card title="External · Application transport"><Metrics rows={[["Transport",window.location.protocol==="https:"?"WSS":"WS · loopback"],["State link",link.status],["State synchronization",status],["Session",sessionState.state],["State link attempts",link.attempts],["Link failure",link.failure??dash],["Telemetry request time","N/A · pushed State"],"Video / command latency",["Control lease",control.view?.state??"Unavailable"],["Control owner",control.view?.owner_role??"None / unavailable"]]}/></Card>
       <Card title="Internal · Robot interfaces"><Metrics rows={["DJI CAN","ESP32 UART","PTZ UART","Pi Zero 01 / 02","LiDAR Ethernet","YBMS"]}/>
         {observed.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}
       </Card>
-      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.13-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery"]}/></Card>
+      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.14-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery"]}/></Card>
     </div>
   </>;
 }

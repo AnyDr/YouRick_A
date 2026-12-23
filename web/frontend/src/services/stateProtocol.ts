@@ -173,3 +173,9 @@ export function advanceStateSequence(previous: StreamCursor | null, message: Sta
   }
   return Object.freeze({streamId: message.stream_id, seq: message.seq});
 }
+
+export type ControlEnvelope = Envelope<"control.hello"|"control.snapshot"> & {stream_id:string;seq:number};
+export function decodeControlMessage(text:unknown):ControlEnvelope {
+  if(typeof text!=="string"||utf8Size(text)>MAX_STATE_REQUEST_BYTES)return fail("INVALID_MESSAGE");
+  return decode(text,["control.hello","control.snapshot"],true) as ControlEnvelope;
+}

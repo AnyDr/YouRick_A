@@ -13,7 +13,9 @@ REST_TYPES = frozenset({"rest.info", "rest.registry"})
 STATE_CLIENT_TYPES = frozenset({"state.subscribe", "state.unsubscribe", "state.resync"})
 STATE_SERVER_TYPES = frozenset({"state.hello", "state.subscription", "state.snapshot", "state.delta",
                                 "state.event", "state.heartbeat", "state.error"})
-MESSAGE_TYPES = REST_TYPES | STATE_CLIENT_TYPES | STATE_SERVER_TYPES
+CONTROL_CLIENT_TYPES = frozenset({"control.bind", "control.status", "control.heartbeat", "control.take", "control.release"})
+CONTROL_SERVER_TYPES = frozenset({"control.hello", "control.snapshot"})
+MESSAGE_TYPES = REST_TYPES | STATE_CLIENT_TYPES | STATE_SERVER_TYPES | CONTROL_CLIENT_TYPES | CONTROL_SERVER_TYPES
 MAX_MESSAGE_BYTES = 512 * 1024
 MAX_DELTA_BYTES = 64 * 1024
 MAX_STATE_REQUEST_BYTES = 4 * 1024
@@ -81,7 +83,7 @@ def read_boot_id(path: Path = BOOT_ID_PATH) -> str | None:
 
 
 def _limit(kind: str) -> int:
-    if kind in STATE_CLIENT_TYPES:
+    if kind in STATE_CLIENT_TYPES or kind in CONTROL_CLIENT_TYPES or kind in CONTROL_SERVER_TYPES:
         return MAX_STATE_REQUEST_BYTES
     return MAX_DELTA_BYTES if kind == "state.delta" else MAX_MESSAGE_BYTES
 
@@ -99,10 +101,10 @@ def _validate(raw: object, allowed_types: frozenset[str]) -> dict:
         raise ProtocolError(ErrorCode.UNSUPPORTED_TYPE)
     if type(raw.get("payload")) is not dict:
         raise ProtocolError(ErrorCode.INVALID_MESSAGE)
-    if kind in STATE_SERVER_TYPES:
+    if kind in STATE_SERVER_TYPES or kind in CONTROL_SERVER_TYPES:
         if not valid_id(raw.get("stream_id")) or not positive_integer(raw.get("seq")):
             raise ProtocolError(ErrorCode.INVALID_MESSAGE)
-    elif kind in STATE_CLIENT_TYPES:
+    elif kind in STATE_CLIENT_TYPES or kind in CONTROL_CLIENT_TYPES:
         if not valid_id(raw.get("stream_id")) or "seq" in raw:
             raise ProtocolError(ErrorCode.INVALID_MESSAGE)
     elif "stream_id" in raw or "seq" in raw:

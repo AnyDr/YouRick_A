@@ -2,8 +2,7 @@ import {useContext,useEffect,useRef,useState,type PointerEvent} from "react";
 import {slideOffset,slideReleased,type SlideDrag} from "./powerSlide";
 import {usePowerProgress} from "./PowerProgressProvider";
 import {WorkInputBlocked} from "../controls/WorkInputContext";
-import {PinDialog} from "../../screens/startup/PinDialog";
-import {requiresDeveloperPin,useDeveloperMaintenance,type PowerAction} from "../../services/developerMaintenance";
+import {useDeveloperMaintenance,type PowerAction} from "../../services/developerMaintenance";
 
 function PowerSlide({action,disabled,onComplete}:{action:PowerAction;disabled:boolean;onComplete:()=>void}){
   const track=useRef<HTMLDivElement>(null);
@@ -71,10 +70,6 @@ export function PowerDialog({onClose,onSubmitted}:{onClose:()=>void;onSubmitted:
     if(blocked||pending||state!=="READY")return;
     if(progress.begin(action)){setConfirm(false);onSubmitted();}
   }
-  if(requiresDeveloperPin(state))return <div onClick={e=>e.stopPropagation()}>
-    <PinDialog pending={pending} message={message} title="Developer Authorization" prompt="Enter separate Developer PIN for Pi maintenance."
-      submitLabel="Unlock" onSubmit={maintenance.authorize} onClose={onClose}/>
-  </div>;
   const terminal=state==="POWER_PENDING"||state==="POWER_ACCEPTED"||state==="POWER_UNCONFIRMED";
   const ready=state==="READY"&&!pending&&!terminal&&!blocked&&progress.canStart&&!progress.tracking;
   return <div className="overlay power-dialog-layer" onClick={e=>{e.stopPropagation();if(!pending)onClose();}}>
@@ -84,11 +79,11 @@ export function PowerDialog({onClose,onSubmitted}:{onClose:()=>void;onSubmitted:
         <button type="button" aria-label="Close power control" disabled={pending} onClick={onClose}>×</button></header>
       {confirm?<><p>Are you sure? Raspberry Pi will shut down. Remote access will be lost until it is powered on again.</p>
         <div className="actions"><button type="button" onClick={()=>setConfirm(false)}>Cancel</button><button type="button" className="power-confirm" disabled={!ready} onClick={()=>submit("shutdown")}>Shutdown</button></div></>:
-        <><p className="power-scope">Isolated Pi · Developer maintenance only</p>
+        <><p className="power-scope">Isolated Pi · Control Lease required</p>
         {ready?<div className="power-sliders">
           <PowerSlide action="shutdown" disabled={!ready} onComplete={()=>setConfirm(true)}/>
           <PowerSlide action="reboot" disabled={!ready} onComplete={()=>submit("reboot")}/>
-        </div>:<p role="status">{pending||state==="CHECKING"?"Checking / sending request…":state==="POWER_ACCEPTED"?"Power request accepted by OS. Completion not confirmed.":state==="POWER_PENDING"?"Power request pending. Do not repeat.":state==="POWER_UNCONFIRMED"?"Power request unconfirmed. Do not repeat; check system status.":state==="DISABLED"?"Power maintenance disabled on robot.":state==="READY"&&!progress.canStart?"Current authenticated Boot ID required.":message||"Power control unavailable."}</p>}
+        </div>:<p role="status">{pending||state==="CHECKING"?"Checking / sending request…":state==="POWER_ACCEPTED"?"Power request accepted by OS. Completion not confirmed.":state==="POWER_PENDING"?"Power request pending. Do not repeat.":state==="POWER_UNCONFIRMED"?"Power request unconfirmed. Do not repeat; check system status.":state==="DISABLED"?"Power maintenance disabled on robot.":state==="LEASE_REQUIRED"?"Current Control Lease required.":state==="READY"&&!progress.canStart?"Current synchronized Control Lease and Boot ID required.":message||"Power control unavailable."}</p>}
         {state==="UNAVAILABLE"&&!pending&&<button type="button" onClick={maintenance.check}>Retry status</button>}
         </>}
     </section>

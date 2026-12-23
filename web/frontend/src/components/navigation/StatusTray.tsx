@@ -33,7 +33,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
   onStatus: (tab: StatusTab) => void; onMenu?: () => void; onAudioOpenChange?: (open:boolean)=>void;
 }) {
   const {volume,onVolume}=useContext(AudioDraftContext);
-  const {sessionState}=useDataRuntime();
+  const {sessionState,control}=useDataRuntime();
   const role=sessionState.role;
   const [audioOpen,setAudioOpen]=useState(false);
   const rssi=useTestNumber("network.wifi.rssi");
@@ -61,7 +61,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
       </div>
       <div className="tray-group tray-operator-group">
         <button type="button" className="tray-audio" onClick={()=>toggleAudio(!audioOpen)} aria-label="Audio volume preview" aria-expanded={audioOpen}><TrayIcon kind="audio"/><span>Audio</span></button>
-        {onMenu && <><span className="tray-role">{role??"TEST"}</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/><span>Menu</span></button></>}
+        {onMenu && <><span className="tray-role">{role??"TEST"}{role&&<small>{control.view?.owned?(control.view.link_warning?"LINK WARNING":"CONTROL"):control.view?.owner_role?"OVERRIDDEN":"NO CONTROL"}</small>}</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/><span>Menu</span></button></>}
       </div>
     </div>
     {audioOpen && <div className="audio-popup-overlay" onClick={()=>toggleAudio(false)} onKeyDown={e=>{if(e.key==="Escape")toggleAudio(false);}}>

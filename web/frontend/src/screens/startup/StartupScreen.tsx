@@ -75,7 +75,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
       <p className="subsystem-legend">Green ✓ · Confirmed Preview function, not full subsystem readiness</p>
       {recovery?.diagnostic&&!authorized&&session!=="AUTH_REQUIRED"&&<p className="recovery-diagnostic">{recovery.diagnostic}</p>}
     </section>
-    <footer><span>HUD-00 · 0.1.13-dev</span><div className="startup-actions">
+    <footer><span>HUD-00 · 0.1.14-dev</span><div className="startup-actions">
       <button type="button" disabled={!recovery?.retryAvailable||!onRetry||pending} onClick={onRetry}>Retry Connection</button>
       <button type="button" disabled={(!authorized&&session!=="AUTH_REQUIRED")||pending||logoutRequested} onClick={onLogin}>{pending&&session==="CHECKING"&&!logoutRequested?"Checking…":"Login"}</button>
       <button type="button" disabled={session!=="AUTH_REQUIRED"||pending||logoutRequested} onClick={onObserve}>Observe</button>

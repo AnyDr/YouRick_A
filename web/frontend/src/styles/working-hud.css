@@ -240,3 +240,5 @@
 
 .observer-camera>div{display:grid;gap:8px;text-align:center;color:#cbd5e1}.observer-camera small{color:#94a3b8}
 .compact-tray .tray-role{white-space:nowrap;min-width:max-content;padding:0 6px}
+
+.menu-control-status{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;color:#94a3b8;font-size:12px}.menu-control-status button{font-size:12px;padding:8px}.tray-role small{font-size:9px;color:#94a3b8;white-space:nowrap}
