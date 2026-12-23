@@ -47,7 +47,7 @@ Pi 5 serves the normal HUD files, but cannot deliver them when powered off. A lo
 | Terminal | Implementation |
 |---|---|
 | iPad mini 5 (development) | Safari / Add to Home Screen; PWA after checking the actual iPadOS version; Guided Access if needed. Automatic launch after a full reboot is not guaranteed; the user can launch the icon manually |
-| Samsung Galaxy Tab Active (operation) | Fully Kiosk Browser or equivalent supported kiosk; Launch on Boot, permitted access to local files/local startup page; automatically recover loading of the Start URL/error through supported mechanisms. Verify feature licensing, Android/WebView and OS policy |
+| Samsung Galaxy Tab Active (operation) | Fully Kiosk Browser PLUS (approved target, qualification pending; see [§12.7](12_Operator_Terminal.md)); Launch on Boot, permitted access to local files/local startup page; automatically recover loading of the Start URL/error through supported mechanisms. Verify feature licensing, Android/WebView and OS policy |
 | Desktop | Standard browser, same HUD, offline shell if supported |
 
 Android fallback: a local startup/error HTML page in Fully Kiosk app-specific storage loads independently of Pi. When a reachable HTTPS endpoint becomes available, perform normal navigation to the robot address. Do not enable unsafe unrestricted file access to test connectivity; cross-origin requests from a local page must be explicitly verified before being relied on. The OS connects to the previously saved robot Wi-Fi AP; the browser does not manage system Wi-Fi. Configure a stable server address/name and certificate trust during initial terminal provisioning. No Internet connection is required.

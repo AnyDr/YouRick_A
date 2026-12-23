@@ -117,11 +117,30 @@ Software watchdog and command freshness monitoring are performed on Pi 5. Do not
 
 ## 7. Kiosk Mode and compatibility
 
-- iPad mini 5: Safari; Add to Home Screen and Guided Access as standard operating mode options.
-- Samsung Galaxy Tab Active: Android, Kiosk Mode; Fully Kiosk Browser is a candidate, exact tablet model and WebView version not selected.
+- iPad mini 5: development and testing only; Safari, Add to Home Screen and optional Guided Access.
+- Samsung Galaxy Tab Active: approved target for field operation with Fully Kiosk Browser PLUS, subject to target qualification; exact tablet model, Android and WebView versions remain open. Transition operational terminal testing to Android at the terminal qualification stage; retain the universal Web HUD and desktop development/service access.
 - Desktop: compatible browser support for control, service and development.
 
 Verify actual operation of touch controls, video, fullscreen mode, authentication, reconnect and offline mode. Verify behavior during screen lock, backgrounding and Wi-Fi disconnection. Kiosk Mode does not replace server-side control ownership monitoring.
+
+### Terminal-local diagnostics — Fully Kiosk Browser PLUS
+
+Decision, 23 December 2026: no separate Android application or iOS workaround. The Android kiosk's [JavaScript Interface](https://www.fully-kiosk.com/docs/en/api/javascript) provides local device data to the existing Web HUD:
+
+| Terminal parameter | Documented JavaScript method |
+|---|---|
+| Battery charge / external power | `fully.getBatteryLevel()`, `fully.isPlugged()` |
+| Wi-Fi signal / connection | `fully.getWifiSignalLevel()`, `fully.isWifiConnected()` |
+| Connected Wi-Fi identity | `fully.getWifiSsid()`, `fully.getWifiBssid()` |
+| Local network address | `fully.getIp4Address()` |
+| Display / storage | `fully.getScreenBrightness()`, `fully.getInternalStorageFreeSpace()` |
+| Device and runtime identity | `fully.getDeviceModel()`, `fully.getAndroidVersion()`, `fully.getWebviewVersion()` |
+
+Fully Kiosk is Android-only. Safari/PWA on iPad does not expose battery or Wi-Fi RSSI to the HUD through standard Web APIs. Keep a single capability-detected terminal-local provider in the Web HUD (future implementation); do not introduce new robot network requests, publish local client measurements as shared robot telemetry or infer signal from WSS latency. The requested Wi-Fi metric is received signal at the terminal from its connected AP, not Raspberry Pi's received signal from another AP. Confirm method return format/units, invalid values, cadence, OS permissions, and quality conversion on the chosen Android device before enabling LIVE indicators. Unavailable data displays as a dash; no TEST fallback as actual measurements.
+
+Enable the PLUS JavaScript interface only for the trusted, certificate-validated robot HTTPS origin using a restrictive [URL Whitelist](https://www.fully-kiosk.com/docs/en/faq/whitelist). The bridge exposes broader device capabilities, not a read-only security boundary. Do not enable Remote Administration for this feature, unrestricted local-file access, external navigation or untrusted scripts. Test kiosk boot, landscape lock, screen awake, protected exit, Wi-Fi recovery, offline startup, and crash recovery without Internet; the kiosk is not a safety mechanism.
+
+[PLUS licensing](https://www.fully-kiosk.com/docs/en/legal/fully-plus-license): advertised EUR 8.90 per device plus tax, one-time lifetime license (checked 23 December 2026); features can be tried before purchase. Initial single-license activation requires Internet; offline activation if necessary is separately documented. Neither purchase nor Android qualification has occurred.
 
 ## 8. System screen
 

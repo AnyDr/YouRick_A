@@ -148,7 +148,7 @@ Cache versioned HTML, CSS, JS, fonts, icons, artwork, animations and messages. K
 
 Pi 5 supplies updates. Start normally on matching versions. Offer compatible updates explicitly. Require correction of the incompatible side before entry. Defer updates during inspection. Activate only a complete validated version. Retain the previous working version after interruption or corruption. Recover by reloading the shell, restoring the last available working version, then reinstalling from Pi if needed. Cleared storage can prevent offline PWA launch.
 
-Use one Web HUD. Target iPad mini 5 PWA and fullscreen, optional Guided Access. Desktop offline and fullscreen where supported. Dedicated Android requires offline launch, launch on boot, fullscreen kiosk, protected exit, landscape lock, no operational sleep, OS Wi-Fi reconnect and crash recovery without Internet. Retain the independent local fallback per §20C. Fully Kiosk Browser remains a candidate. No separate native HUD planned.
+Use one Web HUD. Target iPad mini 5 PWA and fullscreen, optional Guided Access. Desktop offline and fullscreen where supported. Dedicated Android requires offline launch, launch on boot, fullscreen kiosk, protected exit, landscape lock, no operational sleep, OS Wi-Fi reconnect and crash recovery without Internet. Retain the independent local fallback per §20C. Owner decision, 23 December 2026: iPad for development/testing only; Android + Fully Kiosk Browser PLUS is the target operational terminal, subject to qualification. See [§12.7](../../en/12_Operator_Terminal.md) for terminal-local battery/Wi-Fi API and security requirements. No separate native HUD planned.
 
 | Run | Acceptance within existing grouped checks |
 |---|---|
