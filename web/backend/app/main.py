@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.computing import snapshot
 from app.api.network import snapshot as network_snapshot
-from app.sessions.preview import PreviewAccess
+from app.sessions.preview import PreviewAccess, Role
 from app.sessions.maintenance import DeveloperMaintenance
 from app.sessions.state import StateConnections
 from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
@@ -27,7 +27,7 @@ SESSION_PATH = "/api/v1/development/session"
 MAINTENANCE_PATH = "/api/v1/development/maintenance"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
-BACKEND_VERSION = "0.1.11-dev"
+BACKEND_VERSION = "0.1.12-dev"
 
 
 def versioned_error(code: ErrorCode, status: int) -> JSONResponse:
@@ -50,12 +50,16 @@ async def preview_guard(request: Request, call_next):
     if not access.allows_transport(request):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     public = (request.method == "GET" and path in (SESSION_PATH, INFO_PATH)
-              or request.method == "POST" and path in (SESSION_PATH + "/login", SESSION_PATH + "/logout"))
-    maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power")
+              or request.method == "POST" and path in (SESSION_PATH + "/login", SESSION_PATH + "/logout", SESSION_PATH + "/observe"))
+    maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power", SESSION_PATH + "/developer")
     if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public and not maintenance_post):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     if access.origin and path.startswith("/api/") and not public and not access.valid_session(request):
         return denied(versioned, ErrorCode.AUTH_REQUIRED, 401)
+    # A02 admits Observer identity only. A03 must define the data allowlist before opening telemetry.
+    if (access.origin and path.startswith("/api/") and not public and path != SESSION_PATH + "/developer"
+            and access.role(request) not in (Role.INSPECTOR, Role.DEVELOPER)):
+        return denied(versioned, ErrorCode.FORBIDDEN, 403)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -73,7 +77,17 @@ async def session_state(request: Request):
             return JSONResponse({"state": state, "hardware_dispatch": False,
                                  "storage_available": available},
                                 headers={"Cache-Control": "no-store"})
-    return access.response(state)
+    return access.response(state, role=access.role(request))
+
+
+@app.post(SESSION_PATH + "/observe")
+async def preview_observe(request: Request):
+    return access.observe(request)
+
+
+@app.post(SESSION_PATH + "/developer")
+async def developer_login(request: Request):
+    return await access.authorize_developer(request)
 
 
 @app.post(SESSION_PATH + "/login")

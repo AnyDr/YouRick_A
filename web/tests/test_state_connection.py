@@ -12,7 +12,7 @@ from fastapi import Request, WebSocket
 
 from app.gateways.data_gateway import DataGateway, DataUnavailable
 from app.protocol import ErrorCode, MAX_STATE_REQUEST_BYTES, ProtocolError, STATE_SERVER_TYPES, decode_message, encode_message
-from app.sessions.preview import COOKIE, PreviewAccess
+from app.sessions.preview import COOKIE, PreviewAccess, Role, Session
 from app.sessions.state import MAX_STATE_CONNECTIONS, MAX_STATE_REQUESTS_PER_SECOND, StateConnections, StateRequestWindow
 
 
@@ -127,7 +127,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
 
     def token(self):
         value = secrets.token_urlsafe(32)
-        self.access.sessions[value] = time.monotonic() + 60
+        self.access.sessions[value] = Session(Role.INSPECTOR, time.monotonic() + 60)
         return value
 
     def peer(self, *, provider=None, **options):
@@ -177,10 +177,11 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         token = self.token()
         peer = self.peer(token=token)
         await peer.hello()
-        self.access.sessions[token] = time.monotonic() - 1
+        self.access.sessions[token] = Session(Role.INSPECTOR, time.monotonic() - 1)
         self.assertEqual(await peer.closed(), 1008)
 
     async def test_duplicate_and_capacity_do_not_evict(self):
+        # Synthetic sessions isolate WSS capacity from the independent role admission caps.
         tokens = [self.token() for _ in range(MAX_STATE_CONNECTIONS + 1)]
         peers = [self.peer(token=token) for token in tokens[:-1]]
         await asyncio.gather(*(peer.hello() for peer in peers))
@@ -701,7 +702,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
     async def test_expired_before_upgrade_during_gateway_init(self):
         token = self.token()
         def revoke():
-            self.access.sessions[token] = time.monotonic() - 1
+            self.access.sessions[token] = Session(Role.INSPECTOR, time.monotonic() - 1)
             return self.gateway
         self.assertEqual(await self.peer(token=token, provider=revoke).closed(), 1008)
 

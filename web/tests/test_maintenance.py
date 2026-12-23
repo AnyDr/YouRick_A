@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from fastapi import Request
-from app.sessions.preview import COOKIE, PreviewAccess
+from app.sessions.preview import COOKIE, PreviewAccess, Role, Session
 from app.sessions.maintenance import DeveloperMaintenance, pin_hash
 
 HOST = "192.168.10.2:8000"
@@ -25,9 +25,11 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.access.host = HOST
         self.access.network = ipaddress.IPv4Network("192.168.10.0/24")
         self.token, self.other = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-        self.access.sessions = {key: time.monotonic() + 60 for key in (self.token, self.other)}
+        self.access.sessions = {self.token: Session(Role.INSPECTOR, time.monotonic() + 60),
+                                self.other: Session(Role.OBSERVER, time.monotonic() + 60)}
+        self.maintenance.isolated_enabled = True
         self.salt = b"x"*16
-        self.maintenance.verifier = (self.salt, pin_hash("123456", self.salt))
+        self.access.developer_pin.verifier = (self.salt, pin_hash("123456", self.salt))
         self.os_request = AsyncMock(return_value=True)
         self.patch = patch("app.sessions.maintenance.request_os_power", self.os_request)
         self.patch.start()
@@ -47,16 +49,24 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
                         "client":("192.168.10.3",123),"server":("192.168.10.2",8000)}, receive)
 
     async def authorize(self, token=None):
-        self.maintenance.next_attempt = 0
-        return await self.maintenance.authorize(self.request({"pin":"123456"},token=token or self.token),self.access)
+        self.access.developer_pin.next_attempt = 0
+        previous = token or self.token
+        result = await self.maintenance.authorize(self.request({"pin":"123456"},token=previous),self.access)
+        if "set-cookie" in result.headers:
+            new_token = result.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
+            if previous == self.token:
+                self.token = new_token
+            else:
+                self.other = new_token
+        return result
 
     async def power(self, token=None, **kwargs):
         return await self.maintenance.power(self.request({"action":"reboot"},token=token or self.token,**kwargs),self.access)
 
     async def test_default_off_and_loopback(self):
-        self.maintenance.verifier = None
+        self.access.developer_pin.verifier = None
         self.assertEqual((await self.authorize()).status_code,403)
-        self.maintenance.verifier = (self.salt, pin_hash("123456", self.salt))
+        self.access.developer_pin.verifier = (self.salt, pin_hash("123456", self.salt))
         self.access.origin = None
         self.assertEqual((await self.authorize()).status_code,403)
         self.os_request.assert_not_awaited()
@@ -80,7 +90,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_rate_limit_and_lockout(self):
         for i in range(5):
-            self.maintenance.next_attempt = 0
+            self.access.developer_pin.next_attempt = 0
             result = await self.maintenance.authorize(self.request({"pin":"000000"},token=self.token),self.access)
             self.assertEqual(result.status_code,401 if i<4 else 429)
         self.assertEqual((await self.authorize()).status_code,429)

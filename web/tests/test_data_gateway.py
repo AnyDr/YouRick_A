@@ -19,7 +19,7 @@ from urllib.request import build_opener, ProxyHandler, Request
 
 from app.gateways.data_gateway import DataGateway, DataUnavailable, LIVE_IDS, UnknownGroup
 from app.protocol import MAX_STATE_REQUEST_BYTES, REST_TYPES, STATE_SERVER_TYPES, decode_message, encode_message, read_boot_id
-from app.sessions.preview import COOKIE
+from app.sessions.preview import COOKIE, Role, Session
 
 
 BASE = datetime(2026, 12, 21, 20, tzinfo=timezone.utc)
@@ -365,7 +365,7 @@ class GatewayHTTPTests(unittest.TestCase):
         # Isolate access decision from TLS; exercise real cookie/expiry logic.
         with patch.object(access, "origin", "https://127.0.0.1:443"), \
                 patch.object(access, "allows_transport", return_value=True), \
-                patch.object(access, "sessions", {token: time.monotonic() + 60}):
+                patch.object(access, "sessions", {token: Session(Role.INSPECTOR, time.monotonic() + 60)}):
             self.assertEqual(self.get("/info", prefix="/api/v1")[0], 200)
             status, body, headers = self.get("/registry", prefix="/api/v1")
             self.assertEqual(status, 401)
@@ -374,7 +374,7 @@ class GatewayHTTPTests(unittest.TestCase):
             self.assertNotIn("payload", body)
             headers = {"Cookie": f"{COOKIE}={token}"}
             self.assertEqual(self.get("/registry", prefix="/api/v1", headers=headers)[0], 200)
-            access.sessions[token] = time.monotonic() - 1
+            access.sessions[token] = Session(Role.INSPECTOR, time.monotonic() - 1)
             self.assertEqual(self.get("/registry", prefix="/api/v1", headers=headers)[0], 401)
             access.sessions.pop(token)
             self.assertEqual(self.get("/registry", prefix="/api/v1", headers=headers)[0], 401)
@@ -624,7 +624,7 @@ class GatewayHTTPTests(unittest.TestCase):
         with patch.object(access,"origin","https://127.0.0.1:443"),              patch.object(access,"allows_transport",return_value=True),              patch.object(access,"valid_session",return_value=False):
             self.assertEqual(self.get("/data/registry")[0],401)
             self.assertEqual(self.get("/data/snapshot/test")[0],401)
-        with patch.object(access,"origin","https://127.0.0.1:443"),              patch.object(access,"allows_transport",return_value=True),              patch.object(access,"valid_session",return_value=True):
+        with patch.object(access,"origin","https://127.0.0.1:443"),              patch.object(access,"allows_transport",return_value=True),              patch.object(access,"valid_session",return_value=True), patch.object(access,"role",return_value=Role.INSPECTOR):
             self.assertEqual(self.get("/data/registry")[0],200)
 
     def test_invalid_gateway_config_does_not_break_legacy(self):

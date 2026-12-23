@@ -6,29 +6,16 @@ import json
 import logging
 import os
 import secrets
-import time
-from pathlib import Path
 
 from fastapi import Request
 
 from app.sessions.preview import (
-    COOKIE, LOCKOUT_SECONDS, MAX_BODY, MAX_FAILED_ATTEMPTS, PIN_FILE,
-    PreviewAccess, pin_hash, valid_pin,
+    DEVELOPER_PIN_FILE, PIN_FILE, PreviewAccess, Role, json_object,
+    pin_hash, read_verifier, valid_pin,
 )
 
-DEVELOPER_PIN_FILE = Path.home() / ".local/share/yorik-web/developer-pin.json"
 LOG = logging.getLogger(__name__)
 POWER_METHODS = {"reboot": "Reboot", "shutdown": "PowerOff"}
-
-
-def read_verifier(path: Path) -> tuple[bytes, bytes]:
-    if not path.is_file() or path.stat().st_mode & 0o077:
-        raise ValueError("Missing or insecure PIN verifier")
-    record = json.loads(path.read_text())
-    salt, expected = bytes.fromhex(record["salt"]), bytes.fromhex(record["hash"])
-    if len(salt) != 16 or len(expected) != 32:
-        raise ValueError("Malformed PIN verifier")
-    return salt, expected
 
 
 def provision_developer() -> None:
@@ -45,22 +32,6 @@ def provision_developer() -> None:
     with os.fdopen(os.open(DEVELOPER_PIN_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
         json.dump({"salt": salt.hex(), "hash": pin_hash(pin, salt).hex()}, file)
     print("Developer PIN provisioned.")
-
-
-async def json_object(request: Request) -> dict | None:
-    if request.headers.get("content-type", "").split(";")[0] != "application/json":
-        return None
-    try:
-        body = bytearray()
-        async with asyncio.timeout(3):
-            async for chunk in request.stream():
-                if len(body) + len(chunk) > MAX_BODY:
-                    return None
-                body.extend(chunk)
-        value = json.loads(body)
-        return value if isinstance(value, dict) else None
-    except (ValueError, UnicodeError, TimeoutError):
-        return None
 
 
 async def request_os_power(action: str) -> bool:
@@ -89,36 +60,20 @@ async def request_os_power(action: str) -> bool:
 
 
 class DeveloperMaintenance:
-    """One Developer grant bound to a valid Preview cookie, not a control lease."""
+    """Isolated Pi power adapter; role ownership belongs exclusively to PreviewAccess."""
     def __init__(self) -> None:
-        self.verifier: tuple[bytes, bytes] | None = None
-        self.owner: str | None = None
-        self.verifying = False
-        self.next_attempt = 0.0
-        self.failed = 0
-        self.lock_until = 0.0
+        self.isolated_enabled = os.environ.get("YORIK_PREVIEW_ISOLATED_POWER") == "1"
         self.power_state: str | None = None
         self.task: asyncio.Task | None = None
-        # Explicit trusted local bench opt-in; disabled for all normal Preview starts.
-        if os.environ.get("YORIK_PREVIEW_ISOLATED_POWER") == "1":
-            try:
-                self.verifier = read_verifier(DEVELOPER_PIN_FILE)
-            except (OSError, ValueError, TypeError, KeyError):
-                LOG.error("Isolated power maintenance disabled: invalid Developer verifier")
 
     def enabled(self, access: PreviewAccess) -> bool:
-        return bool(access.origin and self.verifier is not None)
+        return bool(access.origin and self.isolated_enabled and access.developer_pin.verifier is not None)
 
     def authorized(self, request: Request, access: PreviewAccess) -> bool:
-        if self.owner is not None and access.sessions.get(self.owner, 0) <= time.monotonic():
-            self.owner = None
-        return (self.enabled(access) and self.owner is not None and access.valid_session(request)
-                and request.cookies.get(COOKIE) == self.owner)
+        return self.enabled(access) and access.role(request) == Role.DEVELOPER
 
     def post_allowed(self, request: Request, access: PreviewAccess) -> bool:
-        return (self.enabled(access) and access.valid_session(request)
-                and request.headers.getlist("origin") == [access.origin]
-                and request.headers.getlist("host") == [access.host])
+        return self.enabled(access) and access.post_allowed(request) and access.valid_session(request)
 
     def status(self, request: Request, access: PreviewAccess):
         if not self.enabled(access):
@@ -130,44 +85,10 @@ class DeveloperMaintenance:
         return access.response(self.power_state or "READY")
 
     async def authorize(self, request: Request, access: PreviewAccess):
+        # Compatibility endpoint for the current power UI; no duplicate grant or verifier.
         if not self.post_allowed(request, access):
             return access.response("FORBIDDEN", 403)
-        data = await json_object(request)
-        if data is None or set(data) != {"pin"} or not valid_pin(data["pin"]):
-            return access.response("INVALID_REQUEST", 400)
-        now = time.monotonic()
-        if now < self.lock_until:
-            return access.retry_response("PIN_LOCKED", self.lock_until - now)
-        if self.lock_until:
-            self.failed = 0
-            self.lock_until = 0
-        if self.verifying or now < self.next_attempt:
-            return access.retry_response("RETRY_LATER", max(1, self.next_attempt - now))
-        self.verifying = True
-        self.next_attempt = now + 2
-        try:
-            salt, expected = self.verifier
-            candidate = await asyncio.to_thread(pin_hash, data["pin"], salt)
-        finally:
-            self.verifying = False
-        if not self.post_allowed(request, access):
-            return access.response("FORBIDDEN", 403)
-        if not hmac.compare_digest(candidate, expected):
-            self.failed += 1
-            if self.failed >= MAX_FAILED_ATTEMPTS:
-                self.lock_until = time.monotonic() + LOCKOUT_SECONDS
-                LOG.warning("Developer PIN attempts locked")
-                return access.retry_response("PIN_LOCKED", LOCKOUT_SECONDS)
-            LOG.warning("Developer authorization denied")
-            return access.response("DEVELOPER_REQUIRED", 401)
-        self.failed = 0
-        self.authorized(request, access)  # discard an expired/revoked owner
-        token = request.cookies.get(COOKIE)
-        if self.owner is not None and self.owner != token:
-            return access.response("DEVELOPER_OCCUPIED", 409)
-        self.owner = token
-        LOG.info("Developer maintenance authorized")
-        return access.response(self.power_state or "READY")
+        return await access.authorize_developer(request, state=self.power_state or "READY")
 
     async def power(self, request: Request, access: PreviewAccess):
         if not self.post_allowed(request, access) or not self.authorized(request, access):

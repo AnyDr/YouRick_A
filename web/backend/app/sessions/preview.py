@@ -1,4 +1,4 @@
-"""Authenticated, read-only development access. No robot roles or control lease."""
+"""One server-owned Preview session lifecycle; roles do not grant control authority."""
 import asyncio
 import getpass
 import hashlib
@@ -6,6 +6,9 @@ import hmac
 import ipaddress
 import json
 import math
+import logging
+from dataclasses import dataclass
+from enum import StrEnum
 import os
 import secrets
 import time
@@ -19,7 +22,8 @@ COOKIE = "__Host-yorik_preview"
 PIN_FILE = Path.home() / ".local/share/yorik-web/preview-pin.json"
 ITERATIONS = 600_000
 SESSION_SECONDS = 8 * 60 * 60
-MAX_SESSIONS = 5
+DEVELOPER_PIN_FILE = PIN_FILE.with_name("developer-pin.json")
+LOG = logging.getLogger(__name__)
 MAX_BODY = 1024
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_SECONDS = 15 * 60
@@ -36,7 +40,7 @@ def pin_hash(pin: str, salt: bytes) -> bytes:
 def provision_pin() -> None:
     if PIN_FILE.exists():
         raise SystemExit(f"PIN already provisioned at {PIN_FILE}; not overwritten.")
-    pin = getpass.getpass("HUD preview PIN (exactly 6 digits): ")
+    pin = getpass.getpass("Inspector PIN (exactly 6 digits): ")
     if not valid_pin(pin) or pin != getpass.getpass("Repeat PIN: "):
         raise SystemExit("PIN format or confirmation invalid.")
     salt = secrets.token_bytes(16)
@@ -46,15 +50,112 @@ def provision_pin() -> None:
         json.dump(record, file)
     print(f"PIN verifier provisioned: {PIN_FILE}")
 
+class Role(StrEnum):
+    INSPECTOR = "INSPECTOR"
+    OBSERVER = "OBSERVER"
+    DEVELOPER = "DEVELOPER"
+
+
+ROLE_LIMITS = {Role.INSPECTOR: 1, Role.OBSERVER: 3, Role.DEVELOPER: 1}
+
+
+@dataclass(frozen=True)
+class Session:
+    role: Role
+    expires: float
+
+
+def read_verifier(path: Path) -> tuple[bytes, bytes]:
+    if not path.is_file() or path.stat().st_mode & 0o077:
+        raise ValueError("Missing or insecure PIN verifier")
+    record = json.loads(path.read_text())
+    salt, expected = bytes.fromhex(record["salt"]), bytes.fromhex(record["hash"])
+    if len(salt) != 16 or len(expected) != 32:
+        raise ValueError("Malformed PIN verifier")
+    return salt, expected
+
+
+class BodyTooLarge(Exception):
+    pass
+
+
+async def json_object(request: Request, *, distinguish_oversize: bool = False) -> dict | None:
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        return None
+    try:
+        body = bytearray()
+        async with asyncio.timeout(3):
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > MAX_BODY:
+                    if distinguish_oversize:
+                        raise BodyTooLarge
+                    return None
+                body.extend(chunk)
+        value = json.loads(body)
+        return value if isinstance(value, dict) else None
+    except (ValueError, UnicodeError, TimeoutError):
+        return None
+
+
+class PinGate:
+    """Independent bounded credential verification for each PIN, not a session."""
+    def __init__(self) -> None:
+        self.verifier: tuple[bytes, bytes] | None = None
+        self.verifying = False
+        self.next_attempt = 0.0
+        self.failed = 0
+        self.lock_until = 0.0
+
+    async def verify(self, request: Request, role: Role, denied_state: str) -> JSONResponse | None:
+        if self.verifier is None:
+            return PreviewAccess.response("FORBIDDEN", 403)
+        try:
+            data = await json_object(request, distinguish_oversize=role == Role.INSPECTOR)
+        except BodyTooLarge:
+            return PreviewAccess.response("INVALID_REQUEST", 413)
+        if data is None or set(data) != {"pin"} or not valid_pin(data["pin"]):
+            return PreviewAccess.response("INVALID_REQUEST", 400)
+        now = time.monotonic()
+        if now < self.lock_until:
+            return PreviewAccess.retry_response("PIN_LOCKED", self.lock_until - now)
+        if self.lock_until:
+            self.failed = 0
+            self.lock_until = 0
+        if self.verifying or now < self.next_attempt:
+            return PreviewAccess.retry_response("RETRY_LATER", max(1, self.next_attempt - now))
+        self.verifying = True
+        self.next_attempt = now + 2
+        salt, expected = self.verifier
+
+        async def check() -> JSONResponse | None:
+            try:
+                candidate = await asyncio.to_thread(pin_hash, data["pin"], salt)
+                if not hmac.compare_digest(candidate, expected):
+                    self.failed += 1
+                    if self.failed >= MAX_FAILED_ATTEMPTS:
+                        self.lock_until = time.monotonic() + LOCKOUT_SECONDS
+                        LOG.warning("%s PIN attempts locked", role)
+                        return PreviewAccess.retry_response("PIN_LOCKED", LOCKOUT_SECONDS)
+                    LOG.warning("%s authorization denied", role)
+                    return PreviewAccess.response(denied_state, 401)
+                self.failed = 0
+                return None
+            finally:
+                self.verifying = False
+
+        task = asyncio.create_task(check())
+        # A cancelled HTTP waiter cannot release the hash gate early or suppress
+        # failed-attempt accounting. It cannot reach session admission either.
+        task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+        return await asyncio.shield(task)
+
 
 class PreviewAccess:
     def __init__(self) -> None:
         self.origin = os.environ.get("YORIK_PREVIEW_ORIGIN")
-        self.sessions: dict[str, float] = {}
-        self.next_attempt = 0.0
-        self.verifying = False
-        self.failed_attempts = 0
-        self.lock_until = 0.0
+        self.sessions: dict[str, Session] = {}
+        self.inspector_pin = PinGate()
+        self.developer_pin = PinGate()
         if not self.origin:
             return  # Preserve the loopback-only desktop development path.
         parsed = urlsplit(self.origin)
@@ -66,15 +167,14 @@ class PreviewAccess:
         if host not in self.network or not self.network.is_private:
             raise RuntimeError("Preview host must belong to the configured private development network.")
         self.host = parsed.netloc
-        if not PIN_FILE.is_file():
-            raise RuntimeError("Provision preview PIN locally before LAN startup: python -m app.sessions.preview")
-        if PIN_FILE.stat().st_mode & 0o077:
-            raise RuntimeError("Preview PIN verifier must not be accessible to group/others.")
-        record = json.loads(PIN_FILE.read_text())
-        self.salt = bytes.fromhex(record["salt"])
-        self.expected = bytes.fromhex(record["hash"])
-        if len(self.salt) != 16 or len(self.expected) != 32:
-            raise RuntimeError("Invalid preview PIN verifier.")
+        try:
+            self.inspector_pin.verifier = read_verifier(PIN_FILE)
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            raise RuntimeError("Provision or repair Inspector PIN locally: python -m app.sessions.preview") from error
+        try:
+            self.developer_pin.verifier = read_verifier(DEVELOPER_PIN_FILE)
+        except (OSError, ValueError, TypeError, KeyError):
+            LOG.warning("Developer authorization unavailable: invalid or missing local verifier")
 
     def _allows_transport(self, connection: Request | WebSocket, secure_scheme: str) -> bool:
         if connection.client is None:
@@ -116,9 +216,17 @@ class PreviewAccess:
         except ValueError:
             return False
 
-    def valid_session(self, request: Request | WebSocket) -> bool:
+    def session(self, request: Request | WebSocket) -> Session | None:
         token = request.cookies.get(COOKIE, "")
-        return len(token) == 43 and self.sessions.get(token, 0) > time.monotonic()
+        record = self.sessions.get(token) if len(token) == 43 else None
+        return record if record is not None and record.expires > time.monotonic() else None
+
+    def valid_session(self, request: Request | WebSocket) -> bool:
+        return self.session(request) is not None
+
+    def role(self, request: Request | WebSocket) -> Role | None:
+        record = self.session(request)
+        return record.role if record is not None else None
 
     def state(self, request: Request) -> str:
         if not self.origin:
@@ -126,9 +234,11 @@ class PreviewAccess:
         return "AUTHENTICATED" if self.valid_session(request) else "AUTH_REQUIRED"
 
     @staticmethod
-    def response(state: str, code: int = 200) -> JSONResponse:
-        return JSONResponse({"state": state, "hardware_dispatch": False}, status_code=code,
-                            headers={"Cache-Control": "no-store"})
+    def response(state: str, code: int = 200, *, role: Role | None = None) -> JSONResponse:
+        body = {"state": state, "hardware_dispatch": False}
+        if role is not None:
+            body["role"] = role
+        return JSONResponse(body, status_code=code, headers={"Cache-Control": "no-store"})
 
     @staticmethod
     def retry_response(state: str, seconds: float) -> JSONResponse:
@@ -136,65 +246,80 @@ class PreviewAccess:
         return JSONResponse({"state": state, "hardware_dispatch": False, "retry_after": remaining},
                             status_code=429, headers={"Cache-Control": "no-store", "Retry-After": str(remaining)})
 
-    async def login(self, request: Request) -> JSONResponse:
-        if not self.origin or request.headers.get("origin") != self.origin:
-            return self.response("FORBIDDEN", 403)
-        if request.headers.get("content-type", "").split(";")[0] != "application/json":
-            return self.response("INVALID_REQUEST", 400)
-        try:
-            body = bytearray()
-            async with asyncio.timeout(3):
-                async for chunk in request.stream():
-                    if len(body) + len(chunk) > MAX_BODY:
-                        return self.response("INVALID_REQUEST", 413)
-                    body.extend(chunk)
-            data = json.loads(body)
-            pin = data.get("pin") if isinstance(data, dict) else None
-            if not valid_pin(pin):
-                return self.response("INVALID_REQUEST", 400)
-        except (ValueError, UnicodeError, TimeoutError):
-            return self.response("INVALID_REQUEST", 400)
+    def post_allowed(self, request: Request) -> bool:
+        return bool(self.origin and self.allows_transport(request)
+                    and request.headers.getlist("origin") == [self.origin]
+                    and request.headers.getlist("host") == [self.host])
 
+    def _prune(self) -> None:
         now = time.monotonic()
-        if now < self.lock_until:
-            return self.retry_response("PIN_LOCKED", self.lock_until - now)
-        if self.lock_until:
-            self.lock_until = 0.0
-            self.failed_attempts = 0
-        if self.verifying or now < self.next_attempt:
-            return self.retry_response("RETRY_LATER", max(1, self.next_attempt - now))
-        self.verifying = True
-        self.next_attempt = now + 2
-        try:
-            candidate = await asyncio.to_thread(pin_hash, pin, self.salt)
-        finally:
-            self.verifying = False
-        if not hmac.compare_digest(candidate, self.expected):
-            self.failed_attempts += 1
-            if self.failed_attempts >= MAX_FAILED_ATTEMPTS:
-                self.lock_until = time.monotonic() + LOCKOUT_SECONDS
-                return self.retry_response("PIN_LOCKED", LOCKOUT_SECONDS)
-            return self.response("AUTH_REQUIRED", 401)
+        self.sessions = {key: record for key, record in self.sessions.items() if record.expires > now}
 
-        self.failed_attempts = 0
-        now = time.monotonic()
-        self.sessions = {key: expiry for key, expiry in self.sessions.items() if expiry > now}
-        previous = request.cookies.get(COOKIE, "")
-        if previous in self.sessions:
-            del self.sessions[previous]
-        if len(self.sessions) >= MAX_SESSIONS:
-            return self.response("SESSION_LIMIT", 409)
+    def _occupied(self, role: Role) -> bool:
+        self._prune()
+        return sum(record.role == role for record in self.sessions.values()) >= ROLE_LIMITS[role]
+
+    def _issue(self, role: Role, state: str, *, expires: float | None = None,
+               previous: str | None = None) -> JSONResponse:
+        # Called after atomic admission; no await between limit check and issue.
+        deadline = expires if expires is not None else time.monotonic() + SESSION_SECONDS
         token = secrets.token_urlsafe(32)
-        self.sessions[token] = now + SESSION_SECONDS
-        result = self.response("AUTHENTICATED")
-        result.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, secure=True,
-                          httponly=True, samesite="strict", path="/")
-        return result
+        if previous is not None:
+            self.sessions.pop(previous, None)
+        self.sessions[token] = Session(role, deadline)
+        response = self.response(state, role=role)
+        response.set_cookie(COOKIE, token, max_age=max(1, math.ceil(deadline - time.monotonic())),
+                            secure=True, httponly=True, samesite="strict", path="/")
+        LOG.info("%s session admitted", role)
+        return response
+
+    async def login(self, request: Request) -> JSONResponse:
+        if not self.post_allowed(request):
+            return self.response("FORBIDDEN", 403)
+        if self.valid_session(request):
+            return self.response("SESSION_ACTIVE", 409)
+        failure = await self.inspector_pin.verify(request, Role.INSPECTOR, "AUTH_REQUIRED")
+        if failure is not None:
+            return failure
+        if self.valid_session(request):
+            return self.response("SESSION_ACTIVE", 409)
+        if self._occupied(Role.INSPECTOR):
+            return self.response("INSPECTOR_OCCUPIED", 409)
+        return self._issue(Role.INSPECTOR, "AUTHENTICATED")
+
+    def observe(self, request: Request) -> JSONResponse:
+        if not self.post_allowed(request):
+            return self.response("FORBIDDEN", 403)
+        if self.valid_session(request):
+            return self.response("SESSION_ACTIVE", 409)
+        if self._occupied(Role.OBSERVER):
+            return self.response("OBSERVER_LIMIT", 409)
+        return self._issue(Role.OBSERVER, "AUTHENTICATED")
+
+    async def authorize_developer(self, request: Request, *, state: str = "AUTHENTICATED") -> JSONResponse:
+        original = self.session(request)
+        if not self.post_allowed(request) or original is None:
+            return self.response("FORBIDDEN", 403)
+        if original.role == Role.DEVELOPER:
+            return self.response(state, role=Role.DEVELOPER)
+        failure = await self.developer_pin.verify(request, Role.DEVELOPER, "DEVELOPER_REQUIRED")
+        if failure is not None:
+            return failure
+        if self.session(request) is not original:
+            return self.response("FORBIDDEN", 403)
+        if self._occupied(Role.DEVELOPER):
+            return self.response("DEVELOPER_OCCUPIED", 409)
+        # Elevation rotates the cookie and revokes the old credential immediately.
+        # It never refreshes the original hard expiry or restores a control lease.
+        return self._issue(Role.DEVELOPER, state, expires=original.expires,
+                           previous=request.cookies.get(COOKIE))
 
     def logout(self, request: Request) -> JSONResponse:
-        if not self.origin or request.headers.get("origin") != self.origin:
+        if not self.post_allowed(request):
             return self.response("FORBIDDEN", 403)
-        self.sessions.pop(request.cookies.get(COOKIE, ""), None)
+        record = self.sessions.pop(request.cookies.get(COOKIE, ""), None)
+        if record is not None:
+            LOG.info("%s session logged out", record.role)
         result = self.response("AUTH_REQUIRED")
         result.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
         return result

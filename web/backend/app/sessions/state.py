@@ -9,7 +9,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from app.data_registry import positive_integer
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 from app.protocol import ErrorCode, ProtocolError, STATE_CLIENT_TYPES, decode_message, encode_message, error_body, read_boot_id, valid_id
-from app.sessions.preview import COOKIE, PreviewAccess
+from app.sessions.preview import COOKIE, PreviewAccess, Role
 from app.sessions.subscriptions import ActiveSubscription, SubscriptionPlan
 
 MAX_STATE_CONNECTIONS = 5
@@ -65,7 +65,7 @@ class StateConnections:
 
     @staticmethod
     def _authorized(socket: WebSocket, access: PreviewAccess) -> bool:
-        return not access.origin or access.valid_session(socket)
+        return not access.origin or access.role(socket) in (Role.INSPECTOR, Role.DEVELOPER)
 
     @staticmethod
     async def _close(socket: WebSocket, code: int) -> None:

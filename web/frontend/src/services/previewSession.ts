@@ -185,6 +185,8 @@ export class PreviewSession {
     }else{
       this.#message=result.state==="PIN_LOCKED"?"Too many incorrect attempts. Retry after "+Math.ceil((result.retryAfter??900)/60)+" min.":
         result.state==="RETRY_LATER"?"Wait a moment and retry.":
+        result.state==="INSPECTOR_OCCUPIED"?"Another Inspector session is active.":
+        result.state==="SESSION_ACTIVE"?"A session is already active. Check connection or log out.":
         result.state==="SESSION_LIMIT"?"Development session limit reached.":
         result.state==="AUTH_REQUIRED"&&op==="/login"?"Incorrect PIN.":"Request not accepted.";
       if(op==="/logout")this.#state="UNAVAILABLE";

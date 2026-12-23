@@ -1,0 +1,239 @@
+"""A02: real session registry and admission; no physical OS calls."""
+import asyncio
+import ipaddress
+import json
+import os
+import time
+import unittest
+from unittest.mock import patch, AsyncMock
+
+from fastapi import Request
+from app.sessions.preview import COOKIE, PreviewAccess, Role, Session, pin_hash
+from app.sessions.maintenance import DeveloperMaintenance
+from app.sessions.state import StateConnections
+from test_state_connection import SocketPeer
+
+HOST = "192.168.10.2:8000"
+ORIGIN = "https://" + HOST
+
+
+class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        with patch.dict(os.environ, {"YORIK_PREVIEW_ORIGIN": "", "YORIK_PREVIEW_ISOLATED_POWER": ""}):
+            self.access = PreviewAccess()
+            self.maintenance = DeveloperMaintenance()
+        self.access.origin = ORIGIN
+        self.access.host = HOST
+        self.access.network = ipaddress.IPv4Network("192.168.10.0/24")
+        # Use real hashes once per fixture; production verifier settings unchanged.
+        salt = b"x"*16
+        self.access.inspector_pin.verifier = (salt, pin_hash("111111", salt))
+        self.access.developer_pin.verifier = (salt, pin_hash("222222", salt))
+
+    def request(self, data=None, *, token=None, origin=ORIGIN, duplicate=False):
+        headers = [(b"host", HOST.encode()), (b"content-type", b"application/json")]
+        if origin is not None:
+            headers.append((b"origin", origin.encode()))
+        if duplicate:
+            headers.append((b"origin", ORIGIN.encode()))
+        if token is not None:
+            headers.append((b"cookie", f"{COOKIE}={token}".encode()))
+        async def receive():
+            return {"type":"http.request","body":json.dumps(data).encode(),"more_body":False}
+        return Request({"type":"http","method":"POST","scheme":"https","path":"/","headers":headers,
+                        "client":("192.168.10.3",123),"server":("192.168.10.2",8000)}, receive)
+
+    async def login(self, pin="111111", **kwargs):
+        self.access.inspector_pin.next_attempt = 0
+        return await self.access.login(self.request({"pin":pin}, **kwargs))
+
+    async def elevate(self, token, pin="222222"):
+        self.access.developer_pin.next_attempt = 0
+        return await self.access.authorize_developer(self.request({"pin":pin},token=token))
+
+    def token(self, response, role):
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(json.loads(response.body)["role"],role)
+        cookie = response.headers["set-cookie"]
+        for flag in ("Secure", "HttpOnly", "SameSite=strict", "Path=/"):
+            self.assertIn(flag.lower(),cookie.lower())
+        value = cookie.split(";",1)[0].split("=",1)[1]
+        self.assertEqual(len(value),43)
+        self.assertEqual(self.access.role(self.request(token=value)),role)
+        return value
+
+    async def test_roles_and_capacity_no_eviction(self):
+        inspector = self.token(await self.login(),Role.INSPECTOR)
+        denied = await self.login()
+        self.assertEqual((denied.status_code,json.loads(denied.body)["state"]),(409,"INSPECTOR_OCCUPIED"))
+        observers = [self.token(self.access.observe(self.request()),Role.OBSERVER) for _ in range(3)]
+        self.assertEqual(self.access.observe(self.request()).status_code,409)
+        developer = self.token(await self.elevate(observers[0]),Role.DEVELOPER)
+        self.assertFalse(self.access.valid_session(self.request(token=observers[0])))
+        self.assertEqual((await self.elevate(inspector)).status_code,409)
+        self.assertEqual(self.access.role(self.request(token=inspector)),Role.INSPECTOR)
+        self.token(self.access.observe(self.request()),Role.OBSERVER)
+        self.assertEqual(len(self.access.sessions),5)
+        self.assertEqual(self.access.role(self.request(token=developer)),Role.DEVELOPER)
+
+    async def test_pins_are_independent_and_no_role_injection(self):
+        self.assertEqual((await self.login("222222")).status_code,401)
+        token = self.token(await self.login(),Role.INSPECTOR)
+        self.assertEqual((await self.elevate(token,"111111")).status_code,401)
+        self.assertEqual(self.access.role(self.request(token=token)),Role.INSPECTOR)
+        self.assertEqual((await self.access.login(self.request({"pin":"111111","role":"DEVELOPER"}))).status_code,400)
+        for kwargs in ({"origin":None},{"origin":"https://evil.invalid"},{"duplicate":True}):
+            self.assertEqual((await self.login(**kwargs)).status_code,403)
+            self.assertEqual(self.access.observe(self.request(**kwargs)).status_code,403)
+
+    async def test_elevation_rotates_without_extending_expiry_and_logout_releases(self):
+        token = self.token(await self.login(),Role.INSPECTOR)
+        expiry = self.access.sessions[token].expires
+        dev = self.token(await self.elevate(token),Role.DEVELOPER)
+        self.assertNotEqual(dev,token)
+        self.assertNotIn(token,self.access.sessions)
+        self.assertEqual(self.access.sessions[dev].expires,expiry)
+        # No downgrade via either login path.
+        self.assertEqual((await self.login(token=dev)).status_code,409)
+        self.assertEqual(self.access.observe(self.request(token=dev)).status_code,409)
+        self.token(await self.login(),Role.INSPECTOR)
+        self.assertEqual(self.access.logout(self.request(token=dev)).status_code,200)
+        self.assertFalse(self.access.valid_session(self.request(token=dev)))
+        other = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        self.token(await self.elevate(other),Role.DEVELOPER)
+
+    async def test_expiry_prunes_slots_restart_has_no_authority(self):
+        token = self.token(await self.login(),Role.INSPECTOR)
+        self.access.sessions[token] = Session(Role.INSPECTOR,time.monotonic()-1)
+        self.assertFalse(self.access.valid_session(self.request(token=token)))
+        new = self.token(await self.login(),Role.INSPECTOR)
+        self.assertNotIn(token,self.access.sessions)
+        with patch.dict(os.environ,{"YORIK_PREVIEW_ORIGIN":""}):
+            restarted = PreviewAccess()
+        self.assertFalse(restarted.valid_session(self.request(token=new)))
+
+    async def test_observer_has_no_data_path_until_a03(self):
+        from app import main
+        token = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        async def call(path):
+            sent=[]
+            req=self.request(token=token)
+            scope={**req.scope,"method":"GET","path":path,"raw_path":path.encode(),"query_string":b"","root_path":"","http_version":"1.1"}
+            events=asyncio.Queue()
+            events.put_nowait({"type":"http.request","body":b"","more_body":False})
+            async def send(event): sent.append(event)
+            await main.app(scope,events.get,send)
+            return next(e["status"] for e in sent if e["type"]=="http.response.start")
+        with patch.object(main,"access",self.access), patch.object(main,"maintenance",self.maintenance):
+            self.assertEqual(await call(main.SESSION_PATH),200)
+            for path in (main.REGISTRY_PATH,main.MAINTENANCE_PATH,"/api/v1/development/data/snapshot/test","/api/v1/development/computing","/api/v1/unknown"):
+                self.assertEqual(await call(path),403)
+        peer=SocketPeer(token=token).start(StateConnections(),self.access,lambda: self.fail("Observer reached Gateway"))
+        self.assertEqual(await peer.closed(),1008)
+        self.assertEqual((await self.maintenance.power(self.request({"action":"reboot"},token=token),self.access)).status_code,403)
+
+    async def test_revocation_during_verification_cannot_restore_authority(self):
+        token = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        entered, release = asyncio.Event(), asyncio.Event()
+        async def slow_verify(*args):
+            entered.set()
+            await release.wait()
+            return None
+        with patch.object(self.access.developer_pin,"verify",side_effect=slow_verify):
+            pending = asyncio.create_task(self.elevate(token))
+            await entered.wait()
+            self.access.logout(self.request(token=token))
+            release.set()
+            self.assertEqual((await pending).status_code,403)
+        self.assertFalse(self.access.sessions)
+
+    async def test_developer_auth_independent_from_power_opt_in(self):
+        token = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        dev = self.token(await self.elevate(token),Role.DEVELOPER)
+        self.assertFalse(self.maintenance.enabled(self.access))
+        with patch("app.sessions.maintenance.request_os_power",new_callable=AsyncMock) as dispatch:
+            response = await self.maintenance.power(self.request({"action":"reboot"},token=dev),self.access)
+            self.assertEqual(response.status_code,403)
+            dispatch.assert_not_awaited()
+
+    async def test_concurrent_inspector_login_single_admission(self):
+        results = await asyncio.gather(*(self.access.login(self.request({"pin":"111111"})) for _ in range(5)))
+        self.assertEqual(sum(r.status_code==200 for r in results),1)
+        self.assertTrue(all(r.status_code in (200,409,429) for r in results))
+        self.assertEqual(len(self.access.sessions),1)
+
+    async def test_elevation_closes_old_wss_and_new_cookie_reconnects(self):
+        from app.gateways.data_gateway import DataGateway
+        token = self.token(await self.login(),Role.INSPECTOR)
+        pool = StateConnections()
+        gateway = DataGateway()
+        peer=SocketPeer(token=token).start(pool,self.access,lambda:gateway)
+        try:
+            hello=await peer.hello()
+            developer=self.token(await self.elevate(token),Role.DEVELOPER)
+            self.assertEqual(await peer.closed(),1008)
+            old=SocketPeer(token=token).start(pool,self.access,lambda:self.fail("Old cookie reached Gateway"))
+            self.assertEqual(await old.closed(),1008)
+            new=SocketPeer(token=developer).start(pool,self.access,lambda:gateway)
+            try:
+                restored=await new.hello()
+                self.assertNotEqual(hello["stream_id"],restored["stream_id"])
+            finally:
+                await new.disconnect()
+        finally:
+            if not peer.task.done():
+                peer.task.cancel()
+                await asyncio.gather(peer.task,return_exceptions=True)
+
+    async def test_actual_session_routes_and_legacy_power_gate(self):
+        from app import main
+        async def call(method,path,token=None,data=None):
+            sent=[]
+            req=self.request(data,token=token)
+            scope={**req.scope,"method":method,"path":path,"raw_path":path.encode(),"query_string":b"","root_path":"","http_version":"1.1"}
+            events=asyncio.Queue()
+            events.put_nowait({"type":"http.request","body":json.dumps(data).encode(),"more_body":False})
+            async def send(event): sent.append(event)
+            await main.app(scope,events.get,send)
+            start=next(e for e in sent if e["type"]=="http.response.start")
+            body=json.loads(b"".join(e.get("body",b"") for e in sent if e["type"]=="http.response.body"))
+            headers=dict(start["headers"])
+            new_cookie=headers.get(b"set-cookie",b"").decode().split(";",1)[0].partition("=")[2]
+            return start["status"],body,new_cookie
+        root=main.SESSION_PATH
+        with patch.object(main,"access",self.access), patch.object(main,"maintenance",self.maintenance):
+            status,body,inspector=await call("POST",root+"/login",data={"pin":"111111"})
+            self.assertEqual((status,body["role"]),(200,"INSPECTOR"))
+            status,body,_=await call("GET",root,token=inspector)
+            self.assertEqual((status,body["role"]),(200,"INSPECTOR"))
+            status,body,observer=await call("POST",root+"/observe")
+            self.assertEqual((status,body["role"]),(200,"OBSERVER"))
+            self.assertEqual((await call("POST",root+"/developer",data={"pin":"222222"}))[0],401)
+            status,body,dev=await call("POST",root+"/developer",token=observer,data={"pin":"222222"})
+            self.assertEqual((status,body["role"]),(200,"DEVELOPER"))
+            self.assertNotEqual(dev,observer)
+            self.assertEqual((await call("GET",root,token=observer))[1]["state"],"AUTH_REQUIRED")
+            self.assertEqual((await call("GET",main.MAINTENANCE_PATH,token=dev))[1]["state"],"DISABLED")
+            self.assertEqual((await call("POST",root+"/logout",token=dev))[0],200)
+
+    async def test_cancelled_pin_request_still_counts_failed_attempt(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+        async def slow_hash(*args):
+            entered.set()
+            await release.wait()
+            return b"wrong"
+        with patch("app.sessions.preview.asyncio.to_thread",side_effect=slow_hash):
+            attempt=asyncio.create_task(self.login("000000"))
+            await entered.wait()
+            attempt.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await attempt
+            self.assertTrue(self.access.inspector_pin.verifying)
+            self.assertEqual((await self.login()).status_code,429)
+            release.set()
+            for _ in range(10):
+                await asyncio.sleep(0)
+                if not self.access.inspector_pin.verifying:
+                    break
+            self.assertEqual(self.access.inspector_pin.failed,1)
+            self.assertFalse(self.access.sessions)
