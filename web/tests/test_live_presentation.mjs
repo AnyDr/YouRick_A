@@ -64,10 +64,11 @@ test("network interface shape and null values preserved without simulated RSSI",
 test("Runtime uses one mounted provider and existing session confirmations; legacy polling removed",()=>{
   const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
   const main=read("app/main.tsx");
-  assert.match(main,/<WebStateProvider><DataRuntimeProvider><App/);
-  assert.match(main,/if\(path==="\/logout"\)\{dataLogoutBlocked.current=true;transport.stop\(\)/);
-  assert.match(main,/result.state === "AUTH_REQUIRED"\) \{ transport.stop\(\)/);
-  assert.match(main,/confirmDataAccess\(\);setPinOpen/);
+  assert.match(main,/<WebStateProvider><WssDataRuntimeProvider><App/);
+  assert.match(main,/sessionOwner.logout\(\)/);
+  assert.match(main,/sessionOwner.login\(pin\)/);
+  assert.match(main,/sessionOwner.checkNow\(\)/);
+  assert.doesNotMatch(main,/sessionRequest|new AbortController|setTimeout|fetch\(|transport\.start|transport\.stop/);
   for(const path of ["screens/system_status/SystemStatusScreen.tsx","screens/system_status/ComputingScreen.tsx",
     "screens/system_status/StatusPanels.tsx","screens/system_status/StatusWidgets.tsx","screens/developer_console/DeveloperConsole.tsx"])
     assert.doesNotMatch(read(path),/usePreviewSample|readComputing|readNetwork|cpuPercent|fetch\(/);

@@ -22,6 +22,8 @@ export function recoveryView(session:SessionSnapshot,link:LinkSnapshot,syncFailu
   if(session.logoutRequested)return {...common,heading:"LOGOUT NOT CONFIRMED",detail:"Working screens locked · Retry logout when reachable"};
   if(session.state==="AUTH_REQUIRED")return {...common,heading:"AUTHENTICATION REQUIRED",detail:"Backend reachable · Login to continue"};
   if(session.workAllowed)return {...common,heading:"SESSION SYNCHRONIZED",detail:"Preview only · Robot state unknown · No control"};
+  if(session.pending&&session.state==="CHECKING"&&session.confirmedAccess)
+    return {...common,heading:"CHECKING SESSION",detail:"Confirming current access…"};
   if(initialNotice)return {...common,heading:"CONNECTION FAILED",detail:"Check robot power and Wi-Fi"};
   if(!session.confirmedAccess&&(session.state==="AUTHENTICATED"||session.state==="LOCAL_PREVIEW"))
     return {...common,heading:"DATA ACCESS DENIED",detail:"Retry connection or logout"};
@@ -32,4 +34,14 @@ export function recoveryView(session:SessionSnapshot,link:LinkSnapshot,syncFailu
       {...common,heading:"ROBOT UNAVAILABLE · RETRYING",detail:"Retrying connection…"};
   }
   return {...common,heading:"SYNCHRONIZING",detail:"Checking session and read-only State…"};
+}
+
+// Shell navigation is separate from network recovery. A reset data context may
+// not reopen a previous mission; transient same-context loss preserves it.
+export function workEntryAction(session:SessionSnapshot,revision:number,enteredRevision:number|null,returnRequested:boolean):"RESET"|"ENTER"|"REENTER"|"RESUME"|"KEEP" {
+  if(session.logoutRequested||session.state==="AUTH_REQUIRED")return "RESET";
+  if(!session.workAllowed)return "KEEP";
+  if(enteredRevision===null)return "ENTER";
+  if(enteredRevision!==revision)return "REENTER";
+  return returnRequested?"RESUME":"KEEP";
 }

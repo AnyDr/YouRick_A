@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
 import {fileURLToPath} from "node:url";
+import {PreviewSession} from "../frontend/src/services/previewSession.ts";
 import {WebStateStore} from "../frontend/src/store/webStateStore.ts";
 import {DataSynchronization,parseRegistry} from "../frontend/src/services/dataSynchronization.ts";
 
@@ -204,7 +205,7 @@ print(sock.getsockname()[1],flush=True)
 uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="off",
     ws=BoundedStateProtocol,ws_max_size=4096,ws_per_message_deflate=False)).run(sockets=[sock])
 `],{env:{...process.env,PYTHONPATH:backend,YORIK_PREVIEW_ORIGIN:""},stdio:["ignore","pipe","pipe"]});
-  let error="",connection,transport,timer,data,runtime;
+  let error="",connection,transport,timer,data,runtime,sessionOwner;
   child.stderr.on("data",chunk=>{error=(error+chunk).slice(-4096);});const exit=once(child,"exit");
   const waitFor=async(predicate,label)=>{const end=performance.now()+8000;
     while(!predicate()&&performance.now()<end)await new Promise(r=>setTimeout(r,25));
@@ -235,20 +236,33 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     handles.forEach(h=>h.release());
     await waitFor(()=>transport.getStats().confirmedGroups===1&&transport.getStats().pending===0,"unsubscribe ACKs");
     transport.stop();connection.stop();data.reset();
-    const runtimeStore=new WebStateStore(),nativeSockets=[];
-    runtime=new WssStateRuntime(runtimeStore,{origin,maxConsumers:8,
-      fetch:(path,init)=>fetch(origin+path,init),
+    const runtimeStore=new WebStateStore(),nativeSockets=[],requests=[];
+    const nativeFetch=(path,init)=>{requests.push(path);return fetch(origin+path,init);};
+    runtime=new WssStateRuntime(runtimeStore,{origin,maxConsumers:8,fetch:nativeFetch,
+      onStatus:status=>sessionOwner.onRuntimeStatus(status),
       createSocket:url=>{const ws=new WebSocket(url,{headers:{Origin:origin}});nativeSockets.push(ws);return ws;}});
-    runtime.start();await waitFor(()=>runtime.status==="READY","runtime ready");
-    const handle=runtime.acquire("computing","Screen",1000);
-    await waitFor(()=>runtimeStore.getData(CPU)?.source==="LIVE","runtime LIVE");
+    sessionOwner=new PreviewSession(runtime,{fetch:nativeFetch});
+    sessionOwner.start();assert.equal(sessionOwner.snapshot.workAllowed,false);
+    await waitFor(()=>sessionOwner.snapshot.workAllowed,"session + runtime ready");
+    assert.equal(sessionOwner.snapshot.state,"LOCAL_PREVIEW");
+    const runtimeHandles=groups.filter(g=>g.mode==="PERIODIC").map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
+    await waitFor(()=>runtimeStore.getStats().records===39,"runtime all 39 IDs");
+    assert.equal(runtimeStore.getData(TEST).source,"TEST");assert.equal(runtimeStore.getData(CPU).source,"LIVE");
+    assert.equal(sessionOwner.checkNow(),true);assert.equal(sessionOwner.snapshot.workAllowed,false);
+    await waitFor(()=>sessionOwner.snapshot.workAllowed,"fresh return confirmation");
     const first=runtime.link.streamId,version=runtime.revision;
     nativeSockets.at(-1).close();
-    await waitFor(()=>runtime.status==="READY"&&runtime.link.streamId!==first,"runtime reconnected");
-    assert.equal(runtime.revision,version);assert.equal(runtime.getStats().subscriptions.consumers,1);
-    handle.update(2000);handle.release();runtime.stop();
+    await waitFor(()=>!sessionOwner.snapshot.workAllowed,"session retained, work blocked");
+    assert.equal(sessionOwner.snapshot.confirmedAccess,true);
+    await waitFor(()=>sessionOwner.snapshot.workAllowed&&runtime.link.streamId!==first,"session + runtime reconnected");
+    assert.equal(runtime.revision,version);assert.equal(runtime.getStats().subscriptions.consumers,3);
+    assert.equal(runtime.getGroupRequestMs("computing"),null);
+    assert.ok(requests.includes("/api/v1/development/session"));assert.ok(requests.includes("/api/v1/registry"));
+    assert.ok(requests.every(path=>["/api/v1/development/session","/api/v1/registry"].includes(path)));
+    runtimeHandles[0].update(2000);runtimeHandles.forEach(h=>h.release());sessionOwner.stop();
+    assert.equal(runtimeStore.getStats().records,0);assert.equal(sessionOwner.snapshot.workAllowed,false);
   }finally{
-    clearTimeout(timer);runtime?.stop();transport?.stop();connection?.stop();data?.reset();child.kill("SIGTERM");
+    clearTimeout(timer);sessionOwner?.stop();runtime?.stop();transport?.stop();connection?.stop();data?.reset();child.kill("SIGTERM");
     let kill;try{await Promise.race([exit,new Promise(r=>{kill=setTimeout(()=>{child.kill("SIGKILL");r();},2000);})]);}finally{clearTimeout(kill);}
   }
 });

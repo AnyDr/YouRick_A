@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { DataTransport, type TransportStatus } from "../services/dataTransport";
+import type { TransportStatus } from "../services/dataTransport";
 import { WssStateRuntime, type RuntimeStatus } from "../services/wssStateRuntime";
 import { PreviewSession, type SessionSnapshot } from "../services/previewSession";
 import type { LinkSnapshot } from "../services/stateConnection";
@@ -7,9 +7,9 @@ import { useWebStateStore } from "./WebStateProvider";
 import type { DataRecord } from "./webStateStore";
 
 type SyncFailure = Readonly<{stage:string;kind:string}>;
-type Runtime = { transport: DataTransport | WssStateRuntime; status: TransportStatus; revision: number;
-  demandAvailable: boolean; syncFailure: SyncFailure | null; session?: PreviewSession;
-  sessionState?: SessionSnapshot; link?: LinkSnapshot };
+type Runtime = { transport: WssStateRuntime; status: TransportStatus; revision: number;
+  demandAvailable: boolean; syncFailure: SyncFailure | null; session: PreviewSession;
+  sessionState: SessionSnapshot; link: LinkSnapshot };
 export function presentationStatus(status: RuntimeStatus): TransportStatus {
   switch(status) {
     case "CONNECTING": return "SYNCING";
@@ -19,21 +19,7 @@ export function presentationStatus(status: RuntimeStatus): TransportStatus {
 }
 const RuntimeContext = createContext<Runtime | null>(null);
 
-// App's existing session checks alone invoke start/stop. No second auth loop.
-export function DataRuntimeProvider({ children }: { children: ReactNode }) {
-  const store = useWebStateStore();
-  const [state, setState] = useState<{status:TransportStatus; revision:number}>({status:"STOPPED",revision:0});
-  const [transport] = useState(() => new DataTransport(store, {
-    maxConsumers: 16, // Bound for current preview widgets; not a qualified production limit.
-    onStatus: status => setState(prev => ({status,revision:prev.revision+1}))
-  }));
-  useEffect(() => () => transport.stop(), [transport]);
-  const value = useMemo(() => ({transport,...state,demandAvailable:state.status==="READY",
-    syncFailure:transport.syncFailure}),[transport,state]);
-  return <RuntimeContext.Provider value={value}>{children}</RuntimeContext.Provider>;
-}
-// Prepared only: App still mounts DataRuntimeProvider (REST) until the
-// approved Retry UI and activation block. This provider never co-mounts REST.
+// One mounted WSS State runtime and existing Preview session owner.
 export function WssDataRuntimeProvider({ children }: { children: ReactNode }) {
   const store = useWebStateStore();
   const [,refresh] = useState(0);
@@ -76,8 +62,7 @@ export function useLiveGroup(group: string, ids: readonly string[], interval: nu
   const store = useWebStateStore();
   const {transport,status,revision,demandAvailable,syncFailure} = useDataRuntime();
   useEffect(() => {
-    if (!enabled || !demandAvailable ||
-        (transport instanceof DataTransport ? transport.status!=="READY" : !transport.demandAvailable)) return;
+    if (!enabled || !demandAvailable || !transport.demandAvailable) return;
     try {
       const handle = transport.acquire(group,"Screen",interval);
       return () => handle.release();

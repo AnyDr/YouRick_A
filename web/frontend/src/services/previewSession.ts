@@ -1,6 +1,6 @@
 // Existing Preview session API, one polling/action owner. No WSS authentication,
-// role/lease, physical dispatch or screen ownership. Prepared for WSS Runtime
-// integration; App switches to this owner only with the approved HUD activation.
+// role/lease, physical dispatch or screen ownership. The mounted WSS Runtime
+// uses this single session owner.
 import type { TimerDriver } from "./subscriptionManager";
 import type { RuntimeStatus, WssStateRuntime } from "./wssStateRuntime";
 
@@ -14,7 +14,7 @@ type Result = {ok:boolean;state?:string;retryAfter?:number};
 type Runtime = Pick<WssStateRuntime,"status"|"retryAvailable"|"start"|"stop"|"retry">;
 type Operation = "check" | "/login" | "/logout";
 export type SessionSnapshot = Readonly<{
-  state:SessionState; pending:boolean; logoutRequested:boolean; confirmedAccess:boolean;
+  state:SessionState; pending:boolean; logoutRequested:boolean; confirmedAccess:boolean; canLogout:boolean;
   workAllowed:boolean; retryAvailable:boolean; initialExhausted:boolean;
   outageMs:number; message:string;
 }>;
@@ -33,6 +33,7 @@ export class PreviewSession {
   #confirmedAccess=false;
   #lastAuth:"AUTHENTICATED"|"LOCAL_PREVIEW"|null=null;
   #logoutRequested=false;
+  #returnCheck=false;
   #accessRejected=false;
   #allowReconfirm=false;
   #initialExhausted=false;
@@ -48,9 +49,10 @@ export class PreviewSession {
     this.#now=options.now??(()=>performance.now());this.#timers=options.timers??defaultTimers;
   }
   get snapshot():SessionSnapshot {
-    const pending=this.#request!==null&&this.#request.operation!=="check";
+    const pending=this.#returnCheck||(this.#request!==null&&this.#request.operation!=="check");
     const confirmedAccess=this.#confirmedAccess&&!this.#logoutRequested&&!this.#accessRejected;
     return Object.freeze({state:this.#state,pending,logoutRequested:this.#logoutRequested,confirmedAccess,
+      canLogout:this.#running&&!pending&&(this.#logoutRequested||this.#lastAuth==="AUTHENTICATED"),
       workAllowed:confirmedAccess&&authorized(this.#state)&&this.#runtime.status==="READY",
       retryAvailable:this.#running&&!pending&&!this.#logoutRequested&&
         (this.#initialExhausted||(confirmedAccess&&this.#runtime.retryAvailable)||
@@ -81,7 +83,7 @@ export class PreviewSession {
   }
   stop():void {
     this.#running=false;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
-    this.#lastAuth=null;this.#accessRejected=false;this.#allowReconfirm=false;this.#initialExhausted=false;
+    this.#returnCheck=false;this.#lastAuth=null;this.#accessRejected=false;this.#allowReconfirm=false;this.#initialExhausted=false;
     this.#outageSince=null;this.#message="";this.#state="CHECKING";this.#runtime.stop();this.#emit();
   }
   // Runtime may report a confirmed Registry 401/403 before the periodic
@@ -119,9 +121,10 @@ export class PreviewSession {
   }
   /** Explicit Login/return navigation may request current session confirmation. */
   checkNow():boolean {
-    if(!this.#running||this.snapshot.pending||this.#initialExhausted)return false;
-    this.#cancelRequest();this.#check();return true;
+    if(!this.#running||this.snapshot.pending||!this.snapshot.workAllowed)return false;
+    this.#cancelRequest();this.#returnCheck=true;this.#state="CHECKING";this.#message="";this.#check();return true;
   }
+  clearMessage():void { if(this.#message){this.#message="";this.#emit();} }
   #finiteInitial():boolean { return !this.#confirmedAccess&&!this.#logoutRequested&&!this.#accessRejected; }
   #remaining():number {
     return this.#finiteInitial()&&this.#outageSince!==null
@@ -162,7 +165,7 @@ export class PreviewSession {
   #take(token:symbol){
     const request=this.#request;
     if(!this.#running||request?.token!==token)return null;
-    this.#request=null;this.#cancelTimer();return request;
+    this.#request=null;this.#returnCheck=false;this.#cancelTimer();return request;
   }
   #complete(token:symbol,result:Result):void {
     if(this.#request?.token!==token)return;

@@ -104,14 +104,16 @@ test("local Preview does not issue logout; failed PIN retains explicit auth stat
   assert.equal(s.session.snapshot.message,"Incorrect PIN.");assert.equal(s.session.snapshot.state,"AUTH_REQUIRED");
   assert.equal(s.runtime.starts,0);s.stop();
 });
-test("prepared WSS provider preserves demand eligibility and does not replace mounted REST yet",()=>{
+test("mounted WSS provider preserves demand eligibility and owns session lifecycle",()=>{
   const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
   const provider=read("store/DataRuntimeProvider.tsx"),main=read("app/main.tsx");
   assert.match(provider,/new PreviewSession\(transport/);
   assert.match(provider,/demandAvailable:transport.demandAvailable/);
   assert.match(provider,/\[enabled,demandAvailable,revision,transport,group,interval\]/);
-  assert.match(main,/<WebStateProvider><DataRuntimeProvider><App/);
-  assert.doesNotMatch(main,/<WssDataRuntimeProvider/);
+  assert.match(main,/<WebStateProvider><WssDataRuntimeProvider><App/);
+  assert.doesNotMatch(provider,/new DataTransport\(/);
+  assert.match(provider,/session.start\(\)/);
+  assert.match(provider,/session.stop\(\)/);
 });
 
 test("explicit Registry recovery cannot be repeatedly requested during session reconfirmation",async()=>{
@@ -120,4 +122,30 @@ test("explicit Registry recovery cannot be repeatedly requested during session r
   assert.equal(s.session.retry(),true);assert.equal(s.session.snapshot.retryAvailable,false);
   const count=s.calls.length;assert.equal(s.session.retry(),false);assert.equal(s.calls.length,count);
   resolve(reply("AUTHENTICATED"));await tick();assert.equal(s.runtime.starts,2);s.stop();
+});
+
+test("return from HUD-00 waits for fresh session confirmation, with no second loop",async()=>{
+  const s=setup();await s.start();s.ready();assert.equal(s.session.snapshot.canLogout,true);
+  let resolve;s.state.handler=()=>new Promise(r=>{resolve=r;});
+  assert.equal(s.session.checkNow(),true);assert.equal(s.session.snapshot.pending,true);
+  assert.equal(s.session.snapshot.workAllowed,false);assert.equal(s.session.snapshot.state,"CHECKING");
+  const n=s.calls.length;assert.equal(s.session.checkNow(),false);assert.equal(s.calls.length,n);
+  resolve(reply("AUTHENTICATED"));await tick();assert.equal(s.session.snapshot.pending,false);
+  assert.equal(s.session.snapshot.workAllowed,true);assert.equal(s.runtime.starts,1);s.stop();
+});
+test("failed explicit return remains locked; later revocation clears work and logout eligibility",async()=>{
+  const s=setup();await s.start();s.ready();s.state.handler=()=>{throw Error("offline");};
+  assert.equal(s.session.checkNow(),true);await tick();
+  assert.equal(s.session.snapshot.workAllowed,false);assert.equal(s.session.snapshot.pending,false);
+  assert.equal(s.session.snapshot.canLogout,true);assert.equal(s.runtime.stops,0);
+  s.state.handler=()=>reply("AUTH_REQUIRED");await s.time.advance(2000);
+  assert.equal(s.session.snapshot.state,"AUTH_REQUIRED");assert.equal(s.session.snapshot.canLogout,false);
+  assert.equal(s.runtime.stops,1);s.stop();
+});
+test("unconfirmed Logout is explicitly retryable even during failed HTTPS checks",async()=>{
+  const s=setup();await s.start();s.ready();s.state.handler=()=>{throw Error("offline");};
+  assert.equal(s.session.logout(),true);await tick();assert.equal(s.session.snapshot.logoutRequested,true);
+  assert.equal(s.session.snapshot.canLogout,true);assert.equal(s.session.snapshot.workAllowed,false);
+  s.state.handler=()=>reply("AUTH_REQUIRED");assert.equal(s.session.logout(),true);await tick();
+  assert.equal(s.session.snapshot.logoutRequested,false);assert.equal(s.session.snapshot.canLogout,false);s.stop();
 });

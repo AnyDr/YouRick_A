@@ -60,7 +60,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
     </section>
     <footer><span>HUD-00 · 0.1.11-dev</span><div className="startup-actions">
       <button type="button" disabled={!recovery?.retryAvailable||!onRetry||pending} onClick={onRetry}>Retry Connection</button>
-      <button type="button" disabled={(!authorized&&session!=="AUTH_REQUIRED")||pending||logoutRequested} onClick={onLogin}>{pending&&authorized?"Checking…":"Login"}</button>
+      <button type="button" disabled={(!authorized&&session!=="AUTH_REQUIRED")||pending||logoutRequested} onClick={onLogin}>{pending&&session==="CHECKING"&&!logoutRequested?"Checking…":"Login"}</button>
       <button type="button" disabled={!onLogout||pending} onClick={onLogout}>Logout</button>
     </div></footer>
     {recovery?.initialNotice&&!pinOpen&&<InitialConnectionNotice/>}

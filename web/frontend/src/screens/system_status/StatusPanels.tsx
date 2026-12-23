@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { LightingSchematic } from "../lighting_control/LightingControl";
-import { useLiveGroup } from "../../store/DataRuntimeProvider";
+import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { TestReadout } from "../../components/indicators/TestReadout";
 import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces } from "./livePresentation";
 import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
@@ -166,6 +166,7 @@ export function PeripheralsPanel() {
 }
 export function NetworkPanel() {
   const view=useLiveGroup("network",NETWORK_IDS,1000);
+  const {link,status,sessionState}=useDataRuntime();
   const [viewport,setViewport] = useState(() => window.innerWidth+" × "+window.innerHeight);
   useEffect(() => {
     const resize=()=>setViewport(window.innerWidth+" × "+window.innerHeight);
@@ -177,14 +178,14 @@ export function NetworkPanel() {
   const wifi=observed.find(i=>i.wireless);
   const browser=navigator.platform || "Unknown";
   return <>
-    <Source name="Linux network interfaces · HTTP preview" view={view}/>
+    <Source name="Linux network interfaces · State stream" view={view}/>
     <div className={"system-grid"+(groupLabel(view)!=="LIVE · OS"?" stale-grid":"")}>
       <Card title="External · Wi-Fi"><Metrics rows={[["Adapter",wifi?.name],["OS link state",wifi?.state?.toUpperCase()],["IPv4",wifi?.ipv4],"SSID / band",["RSSI (dBm)",<TestReadout id="network.wifi.rssi" showUnit={false}/>],"Link quality","PHY link rate (Mbps)"]}/></Card>
-      <Card title="External · Application transport"><Metrics rows={[["HTTP request time",fieldText(fmt(view.requestMs,0," ms"),quality(record))],["Transport",window.location.protocol.toUpperCase().replace(":","")],"WebSocket / heartbeat","Video / command latency",["Control lease",<Unknown/>],["Control owner",<Unknown/>]]}/></Card>
+      <Card title="External · Application transport"><Metrics rows={[["Transport",window.location.protocol==="https:"?"WSS":"WS · loopback"],["State link",link.status],["State synchronization",status],["Session",sessionState.state],["State link attempts",link.attempts],["Link failure",link.failure??dash],["Telemetry request time","N/A · pushed State"],"Video / command latency",["Control lease",<Unknown/>],["Control owner",<Unknown/>]]}/></Card>
       <Card title="Internal · Robot interfaces"><Metrics rows={["DJI CAN","ESP32 UART","PTZ UART","Pi Zero 01 / 02","LiDAR Ethernet","YBMS"]}/>
         {observed.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}
       </Card>
-      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.11-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery","Reconnect count"]}/></Card>
+      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.11-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery"]}/></Card>
     </div>
   </>;
 }

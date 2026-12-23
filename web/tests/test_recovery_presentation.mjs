@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {recoveryView} from "../frontend/src/components/dialogs/recoveryPresentation.ts";
+import {recoveryView,workEntryAction} from "../frontend/src/components/dialogs/recoveryPresentation.ts";
 
-const session=(patch={})=>({state:"CHECKING",pending:false,logoutRequested:false,confirmedAccess:false,workAllowed:false,retryAvailable:false,initialExhausted:false,outageMs:0,message:"",...patch});
+const session=(patch={})=>({state:"CHECKING",pending:false,logoutRequested:false,confirmedAccess:false,canLogout:false,workAllowed:false,retryAvailable:false,initialExhausted:false,outageMs:0,message:"",...patch});
 const link=(patch={})=>({status:"STOPPED",mode:"INITIAL",retryAvailable:false,attempts:0,outageMs:0,failure:null,closeCode:null,hello:null,streamId:null,...patch});
 const auth=(patch={})=>session({state:"AUTHENTICATED",confirmedAccess:true,...patch});
 const connected=link({status:"CONNECTED"});
@@ -58,7 +58,7 @@ test("confirmed revoke or logout supersedes old exhaustion and blocks work; Regi
   assert.equal(denied.destination,"RECOVERY");assert.equal(denied.heading,"DATA ACCESS DENIED");assert.equal(denied.retryAvailable,true);
 });
 const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
-test("startup footer, notice lifetime and work lock wiring are prepared without switching App",()=>{
+test("startup footer, notice lifetime and work lock mounted with WSS",()=>{
   const startup=read("screens/startup/StartupScreen.tsx"),ui=read("components/dialogs/ConnectionRecovery.tsx"),main=read("app/main.tsx");
   assert.match(startup,/Retry Connection<\/button>[\s\S]*Login[\s\S]*Logout<\/button>/);
   assert.match(startup,/recovery\?\.initialNotice&&!pinOpen&&<InitialConnectionNotice\/>/);
@@ -66,7 +66,7 @@ test("startup footer, notice lifetime and work lock wiring are prepared without 
   assert.match(ui,/inert=\{blocked\}/);assert.match(ui,/>\{children\}<\/div>/);
   assert.match(ui,/WorkInputBlocked.Provider value=\{blocked\}/);
   assert.doesNotMatch(ui,/setTimeout|setInterval|\bfetch\(|new WebSocket/);
-  assert.match(main,/<DataRuntimeProvider><App/);assert.doesNotMatch(main,/<RecoveryBoundary/);
+  assert.match(main,/<WssDataRuntimeProvider><App/);assert.match(main,/<RecoveryBoundary view=\{recovery\}/);
 });
 test("gesture owners cancel holds, slider and media pointer state when blocked (source wiring)",()=>{
   const controls=read("components/controls/PreviewControls.tsx"),light=read("screens/lighting_control/LightingControl.tsx"),media=read("screens/media_viewer/MediaViewer.tsx");
@@ -76,4 +76,28 @@ test("gesture owners cancel holds, slider and media pointer state when blocked (
   assert.match(light,/if\(blocked\)end\(\)/);assert.match(light,/disabled=\{disabled\|\|blocked\}/);
   assert.match(media,/pointers.current.clear\(\);gesture.current=null;lastTap.current=null;setDrawing\(null\)/);
   assert.match(media,/releasePointerCapture\(id\)/);assert.match(media,/video.current\?\.pause\(\)/);
+});
+
+test("shell entry requires combined readiness, not just session or Hello",()=>{
+  assert.equal(workEntryAction(auth(),2,null,false),"KEEP");
+  assert.equal(workEntryAction(auth({workAllowed:true}),2,null,false),"ENTER");
+});
+test("same context recovery retains work; changed context requires fresh setup",()=>{
+  assert.equal(workEntryAction(auth(),2,2,false),"KEEP");
+  assert.equal(workEntryAction(auth({workAllowed:true}),2,2,false),"KEEP");
+  assert.equal(workEntryAction(auth(),3,2,false),"KEEP");
+  assert.equal(workEntryAction(auth({workAllowed:true}),3,2,false),"REENTER");
+});
+test("explicit return requires fresh combined readiness; confirmed revoke overrides return",()=>{
+  assert.equal(workEntryAction(auth({state:"CHECKING",pending:true}),2,2,true),"KEEP");
+  assert.equal(workEntryAction(auth({workAllowed:true}),2,2,true),"RESUME");
+  assert.equal(workEntryAction(session({state:"AUTH_REQUIRED"}),2,2,true),"RESET");
+  assert.equal(workEntryAction(auth({logoutRequested:true}),2,2,true),"RESET");
+});
+test("network diagnostics name State transport and do not invent latency; Vite preserves local Origin",()=>{
+  const panel=read("screens/system_status/StatusPanels.tsx");
+  assert.match(panel,/State link",link.status/);assert.match(panel,/State synchronization",status/);
+  assert.match(panel,/N\/A · pushed State/);assert.doesNotMatch(panel,/HTTP preview|HTTP request time/);
+  const config=readFileSync(new URL("../frontend/vite.config.ts",import.meta.url),"utf8");
+  assert.match(config,/"\/api\/v1"/);assert.match(config,/"\/ws\/v1\/state".*ws: true, changeOrigin: false/);
 });
