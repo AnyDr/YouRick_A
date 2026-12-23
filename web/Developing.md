@@ -1,6 +1,13 @@
 # Operator HUD — development handover
 
-## Current checkpoint · 21 December 2026
+## Current checkpoint · 23 December 2026
+
+- Communication, API & WebSocket C01–C05 accepted in read-only Preview; H01 startup indicator follow-up accepted by owner on 23 December at [177534d](https://github.com/AnyDr/YouRick_A/commit/177534d152cbba8a98c69227e23cae21e784508b). Owner confirmed the final target check was excellent; no individual fresh target test/build log supplied. Executor 122 Python and 158 Node tests PASS. Registry 39 IDs (15 LIVE, 24 TEST), shared State Store, demand, validity and WSS State remain canonical. No physical dispatch.
+- Next stage: Authentication, Roles & Control Ownership. Begin with a read-only audit of current Preview sessions, authorization/role model, WSS State admission/lifecycle and the documented Control Lease/Command Dispatch boundaries; read chapters 19–21 and HUD Communication, ApplicationShell, CommandControl, ImplementationContracts and existing handover. Present gaps, incremental plan and acceptance criteria for approval before code. Preserve the accepted HUD and transport. No activation of WSS Control, physical commands or shutdown until separate safety/authority integration.
+- Android + Fully Kiosk Browser PLUS is the intended field terminal; iPad is development-only. Real terminal battery and RSSI integration/qualification deferred until Android hardware. Normal Shutdown Robot placement/integration remains an open item. G1–G3 and production safety/security qualification remain open.
+- Owner confirmed 7.5 hours for the 22–23 December overnight development session; logged under session start date (22 December), without inventing a daily split. No purchases recorded for this session.
+
+## Earlier checkpoint · 21 December 2026
 
 - D02.A–C approved; D02.D planned visual screen set implemented in 0.1.11-dev. Owner supplied iPad screenshots for HUD-00–09. No operational qualification.
 - [Screen index and current visual references](../docs/en/20_Operator_HUD.md).
@@ -292,7 +299,7 @@ Owner reported working deployed HUD and Network transport WSS after the C04.04.0
 ### H01 correction — Storage before PIN (23 December 2026)
 
 - Owner observed Storage stayed unknown before PIN even after 10 s, immediately green after login, and approved exposing only the coarse Storage availability status before PIN. Existing public Session GET returns `storage_available` only with AUTH_REQUIRED: true for coherent fresh LIVE capacity, false if not confirmed, null if no result. Same Gateway root capacity cache (5 s), at most one asynchronous probe in flight and 250 ms optional wait. No extra API, frontend timer, numeric telemetry, authorization change, or physical readiness claim. WSS remains the sole protected data path after authentication; existing 39 IDs, subscription and initial synchronization unchanged.
-- Executor full regression: 122/122 Python and 158/158 Node PASS; new checks for public response shape, denied raw data, shared cache, invalid capacity, bounded wait/single-flight and recovery, client loss/late response/action and presentation boundaries. Actual Pi HTTPS, frontend tsc/Vite and pre-PIN browser acceptance pending. Pull, build, restart approved Backend with unchanged LAN/PIN/TLS settings, then check all three indicators before PIN, logout, and actual link interruption. Root filesystem observation is not SSD health or write readiness. No physical qualification or purchases. Worklog hours require owner confirmation.
+- Executor full regression: 122/122 Python and 158/158 Node PASS; new checks for public response shape, denied raw data, shared cache, invalid capacity, bounded wait/single-flight and recovery, client loss/late response/action and presentation boundaries. Owner confirmed the final Pi/browser check was excellent after the pull/build/restart instructions; no separate build log or individual case results supplied. H01 accepted within Preview scope. Root filesystem observation is not SSD health or write readiness. No physical qualification or purchases. Owner subsequently confirmed 7.5 hours (session start date 22 December).
 
 ### Open HUD item — normal Shutdown Robot
 
