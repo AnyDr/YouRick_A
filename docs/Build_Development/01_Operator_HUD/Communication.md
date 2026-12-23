@@ -158,6 +158,12 @@ Initial State heartbeat 1 s (send if no other eligible activity for that interva
 
 - Owner reported working deployed HUD with Network transport WSS on 23 December 2026 at 0a52107. Initial smoke check accepted only within reported scope; detailed target test/build output, browser recovery and full C05 remain pending.
 
+### C05 · Read-only Preview acceptance (23 December 2026)
+
+- Target regression: 120 Python and 145 Node tests passed; TypeScript check completed. Owner confirmed automatic/manual initial connection and same-process operational recovery, including >60 s outage; Backend restart intentionally invalidates volatile Preview sessions and requires reauthentication.
+- Owner confirmed concurrent PC/iPad navigation, LIVE Computing/Network updates and session isolation on Logout. Earlier target five-session TLS load and bounded transport observations remain applicable; no new resource measurements in this browser test. See [handover](../../../web/Developing.md) for evidence and limitations.
+- C01–C05 accepted in read-only Preview scope. HUD-00 confirmed subsystem readiness and real RSSI projection remain separate follow-ups. No production role/lease, physical Control, G1–G3 or full DoS qualification claimed.
+
 ## 05 · WSS Control, reliability and limits
 
 `/ws/v1/control`; types control.hello, control.request, control.setpoint, control.heartbeat, control.receipt, control.error. Receipt = receipt only, not SCH authorization or actual execution. Confirmed outcomes/values via WSS State. Discrete calls (START/PAUSE/FINISH/CAPTURE/PTZ HOME) tracked by Request ID and operation result, query/reconcile rather than blind repeat. Continuous Motion/Slide/PTZ: latest valid value wins, bounded/coalesced pending values, coherent motion vector; TTL, authority, timing and lifecycle in .04.
