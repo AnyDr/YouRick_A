@@ -66,7 +66,7 @@ test("startup footer, notice lifetime and work lock mounted with WSS",()=>{
   assert.match(ui,/inert=\{blocked\}/);assert.match(ui,/>\{children\}<\/div>/);
   assert.match(ui,/WorkInputBlocked.Provider value=\{blocked\}/);
   assert.doesNotMatch(ui,/setTimeout|setInterval|\bfetch\(|new WebSocket/);
-  assert.match(main,/<WssDataRuntimeProvider><App/);assert.match(main,/<RecoveryBoundary view=\{recovery\}/);
+  assert.match(main,/<WssDataRuntimeProvider><PowerProgressProvider><App/);assert.match(main,/<RecoveryBoundary view=\{recovery\}/);
 });
 test("gesture owners cancel holds, slider and media pointer state when blocked (source wiring)",()=>{
   const controls=read("components/controls/PreviewControls.tsx"),light=read("screens/lighting_control/LightingControl.tsx"),media=read("screens/media_viewer/MediaViewer.tsx");

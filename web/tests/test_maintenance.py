@@ -141,3 +141,17 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
             await self.authorize()
             self.assertEqual(await call(main.MAINTENANCE_PATH+"/power",self.token),202)
         self.os_request.assert_awaited_once_with("reboot")
+
+
+class OsPowerDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_fixed_command_reports_os_failure_without_retry(self):
+        from app.sessions.maintenance import request_os_power
+        process = AsyncMock()
+        process.returncode = 1
+        process.communicate.return_value = (None, b"Access denied")
+        with patch("app.sessions.maintenance.asyncio.create_subprocess_exec", return_value=process) as spawn:
+            with self.assertLogs("app.sessions.maintenance", level="WARNING") as logs:
+                self.assertFalse(await request_os_power("reboot"))
+            self.assertIn("Access denied", logs.output[0])
+            spawn.assert_awaited_once()
+            self.assertEqual(spawn.call_args.args[-3:], ("Reboot", "b", "false"))

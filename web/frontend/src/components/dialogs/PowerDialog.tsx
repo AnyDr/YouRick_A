@@ -1,5 +1,6 @@
 import {useContext,useEffect,useRef,useState,type PointerEvent} from "react";
 import {slideOffset,slideReleased,type SlideDrag} from "./powerSlide";
+import {usePowerProgress} from "./PowerProgressProvider";
 import {WorkInputBlocked} from "../controls/WorkInputContext";
 import {PinDialog} from "../../screens/startup/PinDialog";
 import {requiresDeveloperPin,useDeveloperMaintenance,type PowerAction} from "../../services/developerMaintenance";
@@ -59,23 +60,23 @@ function PowerSlide({action,disabled,onComplete}:{action:PowerAction;disabled:bo
   </div>;
 }
 
-export function PowerDialog({onClose}:{onClose:()=>void}){
+export function PowerDialog({onClose,onSubmitted}:{onClose:()=>void;onSubmitted:()=>void}){
   const blocked=useContext(WorkInputBlocked);
   const maintenance=useDeveloperMaintenance();
   const [confirm,setConfirm]=useState(false);
-  const submitted=useRef(false);
+  const progress=usePowerProgress();
   useEffect(()=>{if(blocked)onClose();},[blocked,onClose]);
   const {state,pending,message}=maintenance;
   function submit(action:PowerAction){
-    if(blocked||pending||state!=="READY"||submitted.current)return;
-    submitted.current=true;setConfirm(false);maintenance.power(action);
+    if(blocked||pending||state!=="READY")return;
+    if(progress.begin(action)){setConfirm(false);onSubmitted();}
   }
   if(requiresDeveloperPin(state))return <div onClick={e=>e.stopPropagation()}>
     <PinDialog pending={pending} message={message} title="Developer Authorization" prompt="Enter separate Developer PIN for Pi maintenance."
       submitLabel="Unlock" onSubmit={maintenance.authorize} onClose={onClose}/>
   </div>;
-  const terminal=state==="POWER_PENDING"||state==="POWER_ACCEPTED"||state==="POWER_UNCONFIRMED"||submitted.current;
-  const ready=state==="READY"&&!pending&&!terminal&&!blocked;
+  const terminal=state==="POWER_PENDING"||state==="POWER_ACCEPTED"||state==="POWER_UNCONFIRMED";
+  const ready=state==="READY"&&!pending&&!terminal&&!blocked&&progress.canStart&&!progress.tracking;
   return <div className="overlay power-dialog-layer" onClick={e=>{e.stopPropagation();if(!pending)onClose();}}>
     <section className="dialog power-dialog" role="dialog" aria-modal="true" aria-labelledby="power-dialog-title"
       onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape"&&!pending){if(confirm)setConfirm(false);else onClose();}}}>
@@ -87,8 +88,8 @@ export function PowerDialog({onClose}:{onClose:()=>void}){
         {ready?<div className="power-sliders">
           <PowerSlide action="shutdown" disabled={!ready} onComplete={()=>setConfirm(true)}/>
           <PowerSlide action="reboot" disabled={!ready} onComplete={()=>submit("reboot")}/>
-        </div>:<p role="status">{pending||state==="CHECKING"?"Checking / sending request…":state==="POWER_ACCEPTED"?"Power request accepted by OS. Completion not confirmed.":state==="POWER_PENDING"?"Power request pending. Do not repeat.":state==="POWER_UNCONFIRMED"?"Power request unconfirmed. Do not repeat; check system status.":state==="DISABLED"?"Power maintenance disabled on robot.":message||"Power control unavailable."}</p>}
-        {state==="UNAVAILABLE"&&!submitted.current&&!pending&&<button type="button" onClick={maintenance.check}>Retry status</button>}
+        </div>:<p role="status">{pending||state==="CHECKING"?"Checking / sending request…":state==="POWER_ACCEPTED"?"Power request accepted by OS. Completion not confirmed.":state==="POWER_PENDING"?"Power request pending. Do not repeat.":state==="POWER_UNCONFIRMED"?"Power request unconfirmed. Do not repeat; check system status.":state==="DISABLED"?"Power maintenance disabled on robot.":state==="READY"&&!progress.canStart?"Current authenticated Boot ID required.":message||"Power control unavailable."}</p>}
+        {state==="UNAVAILABLE"&&!pending&&<button type="button" onClick={maintenance.check}>Retry status</button>}
         </>}
     </section>
   </div>;

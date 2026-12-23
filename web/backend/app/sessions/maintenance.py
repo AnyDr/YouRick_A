@@ -69,13 +69,22 @@ async def request_os_power(action: str) -> bool:
         "/usr/bin/busctl", "--system", "--timeout=5s", "call",
         "org.freedesktop.login1", "/org/freedesktop/login1",
         "org.freedesktop.login1.Manager", POWER_METHODS[action], "b", "false",
-        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
     )
     try:
-        return await asyncio.wait_for(process.wait(), 6) == 0
+        _, stderr = await asyncio.wait_for(process.communicate(), 6)
+        if process.returncode != 0:
+            LOG.warning("Isolated Pi OS power call failed: exit=%s error=%r",
+                        process.returncode, stderr[:512].decode("utf-8", errors="replace"))
+        return process.returncode == 0
     except TimeoutError:
-        process.kill()
+        if process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
         await process.wait()
+        LOG.warning("Isolated Pi OS power call timed out")
         return False
 
 

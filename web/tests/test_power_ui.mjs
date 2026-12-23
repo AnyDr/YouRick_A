@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {powerPhase} from "../frontend/src/components/dialogs/powerProgress.ts";
 import {slideOffset,slideReleased} from "../frontend/src/components/dialogs/powerSlide.ts";
 
 test("power slide requires matching pointer and near-full upward travel on release",()=>{
@@ -24,5 +25,29 @@ test("power UI wiring has distinct restart slide and additional shutdown confirm
   assert.match(ui,/onPointerUp=\{end\}/);
   assert.match(ui,/onPointerCancel=\{reset\}/);
   assert.match(ui,/onLostPointerCapture=\{reset\}/);
-  assert.match(ui,/submitted.current=true/);
+  const owner=readFileSync(new URL("../frontend/src/components/dialogs/PowerProgressProvider.tsx",import.meta.url),"utf8");
+  assert.match(owner,/if\(operation.current!==null/);
+  assert.match(owner,/operation.current=id/);
+  assert.match(ui,/progress.begin\(action\)/);
+});
+
+
+const ready={state:"AUTHENTICATED",workAllowed:true,connected:true,bootId:"old"};
+test("power progress requires new boot and authorized synchronized state",()=>{
+  const phase=(receipt,expired,observation)=>powerPhase("reboot","old",receipt,expired,observation);
+  assert.equal(phase("SENDING",false,ready),"SENT");
+  assert.equal(phase("ACCEPTED",false,ready),"WAIT_REBOOT");
+  assert.equal(phase("UNCONFIRMED",true,ready),"UNCHANGED");
+  assert.equal(phase("ACCEPTED",true,ready),"UNCHANGED");
+  assert.equal(phase("ACCEPTED",true,{...ready,bootId:null}),"UNCHANGED");
+  assert.equal(phase("ACCEPTED",true,{...ready,connected:false,workAllowed:false}),"WAIT_CONNECTION");
+  assert.equal(phase("UNCONFIRMED",true,{...ready,state:"AUTH_REQUIRED",workAllowed:false,connected:false,bootId:null}),"AUTH_REQUIRED");
+  assert.equal(phase("UNCONFIRMED",true,{...ready,bootId:"new",workAllowed:false}),"SYNCING");
+  assert.equal(phase("UNCONFIRMED",true,{...ready,bootId:"new"}),"RESTORED");
+  assert.equal(phase("REJECTED",false,ready),"REJECTED");
+});
+test("loss of network does not confirm shutdown",()=>{
+  assert.equal(powerPhase("shutdown","old","ACCEPTED",false,ready),"SHUTDOWN_WAIT");
+  assert.equal(powerPhase("shutdown","old","ACCEPTED",true,{...ready,connected:false,workAllowed:false}),"SHUTDOWN_OFFLINE");
+  assert.equal(powerPhase("shutdown","old","UNCONFIRMED",true,ready),"UNCHANGED");
 });

@@ -216,7 +216,7 @@
 
 /* Scoped isolated Pi maintenance controls. */
 .menu-bottom{display:flex;align-items:center;gap:8px}
-.working-menu .menu-power{flex:0 0 52px;width:52px;justify-content:center;padding:0;border-color:#475569}
+.working-menu .menu-power{flex:0 0 52px;width:52px;margin-left:auto;justify-content:center;padding:0;border-color:#475569}
 .power-dialog-layer{z-index:32}
 .power-dialog{width:min(380px,100%);max-height:calc(100dvh - 32px);overflow:auto}
 .power-dialog header{display:flex;justify-content:space-between;align-items:center}
@@ -232,3 +232,8 @@
 .power-off .power-thumb{background:#713c40;border-color:#fca5a5;color:#fff}
 .power-reboot .power-thumb{background:#1e4264;border-color:#93c5fd;color:#fff}
 .power-dialog .power-confirm{background:#713c40;color:#fff;border:1px solid #fca5a5}
+
+.power-progress-layer{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#000a;padding:16px}
+.power-progress-compact{inset:12px 0 auto;background:none;pointer-events:none;place-items:start center;padding:0 12px}
+.power-progress-compact .power-progress{pointer-events:auto}
+.power-progress small{font-size:13px;color:#aab8ca}

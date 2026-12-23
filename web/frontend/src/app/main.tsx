@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { WebStateProvider } from "../store/WebStateProvider";
 import { WssDataRuntimeProvider, useDataRuntime } from "../store/DataRuntimeProvider";
 import { RecoveryBoundary } from "../components/dialogs/ConnectionRecovery";
+import { PowerProgressProvider } from "../components/dialogs/PowerProgressProvider";
 import { recoveryView, workEntryAction } from "../components/dialogs/recoveryPresentation";
 import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
@@ -245,4 +246,4 @@ function App() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
-createRoot(root).render(<StrictMode><WebStateProvider><WssDataRuntimeProvider><App /></WssDataRuntimeProvider></WebStateProvider></StrictMode>);
+createRoot(root).render(<StrictMode><WebStateProvider><WssDataRuntimeProvider><PowerProgressProvider><App /></PowerProgressProvider></WssDataRuntimeProvider></WebStateProvider></StrictMode>);

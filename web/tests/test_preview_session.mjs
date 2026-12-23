@@ -110,7 +110,7 @@ test("mounted WSS provider preserves demand eligibility and owns session lifecyc
   assert.match(provider,/new PreviewSession\(transport/);
   assert.match(provider,/demandAvailable:transport.demandAvailable/);
   assert.match(provider,/\[enabled,demandAvailable,revision,transport,group,interval\]/);
-  assert.match(main,/<WebStateProvider><WssDataRuntimeProvider><App/);
+  assert.match(main,/<WebStateProvider><WssDataRuntimeProvider><PowerProgressProvider><App/);
   assert.doesNotMatch(provider,/new DataTransport\(/);
   assert.match(provider,/session.start\(\)/);
   assert.match(provider,/session.stop\(\)/);

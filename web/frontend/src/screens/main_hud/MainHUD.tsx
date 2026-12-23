@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PowerDialog } from "../../components/dialogs/PowerDialog";
+import { usePowerProgress } from "../../components/dialogs/PowerProgressProvider";
 import { DeveloperAccessPreview } from "../developer_console/DeveloperAccessPreview";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { useTestNumber } from "../../components/indicators/TestReadout";
@@ -46,6 +47,7 @@ function MenuIcon({page}:{page:MenuPage}) {
 export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
   const [developerAuth,setDeveloperAuth]=useState(false);
   const [powerOpen,setPowerOpen]=useState(false);
+  const powerProgress=usePowerProgress();
   const entries:{page:MenuPage;label:string;action?:()=>void}[]=[
     {page:"startup",label:"Startup & Connection",action:onStartup},
     {page:"setup",label:"Inspection Setup",action:onSetup},
@@ -63,9 +65,9 @@ export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, 
       <nav className="menu-links" aria-label="Screens">
         {entries.map(({page,label,action})=><button key={page} className="menu-link" type="button" disabled={!action} aria-current={page===current?"page":undefined} onClick={action}><MenuIcon page={page}/><span>{label}</span>{page===current&&<span className="menu-current-dot" aria-hidden="true"/>}{page==="developer"&&<span className="menu-lock" title="Developer authorization locked"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>}</button>)}
       </nav>
-      <div className="menu-bottom"><button className="menu-link menu-power" type="button" aria-label="Power control" onClick={()=>setPowerOpen(true)}><MenuIcon page="startup"/></button>{onLogout&&<button className="menu-link menu-logout" onClick={onLogout} type="button"><MenuIcon page="logout"/><span>Logout</span></button>}</div>
+      <div className="menu-bottom">{onLogout&&<button className="menu-link menu-logout" onClick={onLogout} type="button"><MenuIcon page="logout"/><span>Logout</span></button>}<button className="menu-link menu-power" type="button" aria-label="Power control" onClick={()=>{if(powerProgress.tracking){powerProgress.show();onClose();}else setPowerOpen(true);}}><MenuIcon page="startup"/></button></div>
     </aside>
-    {powerOpen&&<PowerDialog onClose={()=>setPowerOpen(false)}/>}
+    {powerOpen&&<PowerDialog onClose={()=>setPowerOpen(false)} onSubmitted={onClose}/>}
     {developerAuth&&onDeveloper&&<DeveloperAccessPreview onClose={()=>setDeveloperAuth(false)} onPreview={()=>{setDeveloperAuth(false);onDeveloper();}}/>}
   </div>;
 }
