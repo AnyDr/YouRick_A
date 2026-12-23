@@ -60,6 +60,7 @@ export class WssStateRuntime {
   get failure(): Failure { return this.#failure; }
   get link(): LinkSnapshot { return this.#connection.snapshot; }
   get revision(): number { return this.#data.contextVersion; }
+  get demandAvailable(): boolean { return this.#manager !== null && this.#contextReady; }
   get retryAvailable(): boolean {
     return this.#running && ((this.#status === "RETRY_REQUIRED" && this.#syncPaused && this.#timer === null) ||
       (!this.#syncPaused && this.#connection.snapshot.retryAvailable));

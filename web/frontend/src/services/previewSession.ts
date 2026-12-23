@@ -1,0 +1,225 @@
+// Existing Preview session API, one polling/action owner. No WSS authentication,
+// role/lease, physical dispatch or screen ownership. Prepared for WSS Runtime
+// integration; App switches to this owner only with the approved HUD activation.
+import type { TimerDriver } from "./subscriptionManager";
+import type { RuntimeStatus, WssStateRuntime } from "./wssStateRuntime";
+
+const SESSION_PATH = "/api/v1/development/session";
+const CHECK_TIMEOUT_MS = 2500, ACTION_TIMEOUT_MS = 5000, CHECK_INTERVAL_MS = 2000;
+const INITIAL_WINDOW_MS = 60000;
+type Timer = ReturnType<typeof setTimeout>;
+const defaultTimers: TimerDriver = {schedule:(cb,ms)=>setTimeout(cb,ms),cancel:t=>clearTimeout(t)};
+export type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" | "CHECKING" | "UNAVAILABLE";
+type Result = {ok:boolean;state?:string;retryAfter?:number};
+type Runtime = Pick<WssStateRuntime,"status"|"retryAvailable"|"start"|"stop"|"retry">;
+type Operation = "check" | "/login" | "/logout";
+export type SessionSnapshot = Readonly<{
+  state:SessionState; pending:boolean; logoutRequested:boolean; confirmedAccess:boolean;
+  workAllowed:boolean; retryAvailable:boolean; initialExhausted:boolean;
+  outageMs:number; message:string;
+}>;
+type Options = {fetch?:typeof fetch;now?:()=>number;timers?:TimerDriver;onState?:(state:SessionSnapshot)=>void};
+const authorized = (state:unknown): state is "AUTHENTICATED"|"LOCAL_PREVIEW" =>
+  state==="AUTHENTICATED"||state==="LOCAL_PREVIEW";
+
+export class PreviewSession {
+  readonly #runtime: Runtime;
+  readonly #options: Options;
+  readonly #fetch: typeof fetch;
+  readonly #now: ()=>number;
+  readonly #timers: TimerDriver;
+  #state:SessionState="CHECKING";
+  #running=false;
+  #confirmedAccess=false;
+  #lastAuth:"AUTHENTICATED"|"LOCAL_PREVIEW"|null=null;
+  #logoutRequested=false;
+  #accessRejected=false;
+  #allowReconfirm=false;
+  #initialExhausted=false;
+  #outageSince:number|null=null;
+  #message="";
+  #request:{token:symbol;controller:AbortController;operation:Operation;deadline:number;started:number}|null=null;
+  #timer:Timer|null=null;
+  #timerToken:symbol|null=null;
+
+  constructor(runtime:Runtime,options:Options={}) {
+    this.#runtime=runtime;this.#options=options;
+    this.#fetch=options.fetch??((input,init)=>fetch(input,init));
+    this.#now=options.now??(()=>performance.now());this.#timers=options.timers??defaultTimers;
+  }
+  get snapshot():SessionSnapshot {
+    const pending=this.#request!==null&&this.#request.operation!=="check";
+    const confirmedAccess=this.#confirmedAccess&&!this.#logoutRequested&&!this.#accessRejected;
+    return Object.freeze({state:this.#state,pending,logoutRequested:this.#logoutRequested,confirmedAccess,
+      workAllowed:confirmedAccess&&authorized(this.#state)&&this.#runtime.status==="READY",
+      retryAvailable:this.#running&&!pending&&!this.#logoutRequested&&
+        (this.#initialExhausted||(confirmedAccess&&this.#runtime.retryAvailable)||
+          (this.#accessRejected&&authorized(this.#state))),
+      initialExhausted:this.#initialExhausted,
+      outageMs:this.#outageSince===null?0:Math.max(0,this.#now()-this.#outageSince),message:this.#message});
+  }
+  #emit():void {
+    try{this.#options.onState?.(this.snapshot);}catch{console.error("Preview session listener failed");}
+  }
+  #cancelTimer():void {
+    this.#timerToken=null;if(this.#timer!==null)this.#timers.cancel(this.#timer);this.#timer=null;
+  }
+  #arm(delay:number,callback:()=>void):void {
+    this.#cancelTimer();const token=Symbol();this.#timerToken=token;
+    this.#timer=this.#timers.schedule(()=>{
+      if(!this.#running||this.#timerToken!==token)return;
+      this.#timer=null;this.#timerToken=null;callback();
+    },Math.max(0,Math.ceil(delay)));
+  }
+  #cancelRequest():void {
+    const request=this.#request;this.#request=null;request?.controller.abort();this.#cancelTimer();
+  }
+  start():void {
+    if(this.#running)return;
+    this.#running=true;this.#state="CHECKING";this.#outageSince=this.#now();
+    this.#initialExhausted=false;this.#message="";this.#emit();this.#check();
+  }
+  stop():void {
+    this.#running=false;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
+    this.#lastAuth=null;this.#accessRejected=false;this.#allowReconfirm=false;this.#initialExhausted=false;
+    this.#outageSince=null;this.#message="";this.#state="CHECKING";this.#runtime.stop();this.#emit();
+  }
+  // Runtime may report a confirmed Registry 401/403 before the periodic
+  // session check. Purge authorization projection, but do not infer logout from
+  // socket errors. A positive GET alone cannot loop on repeatedly denied data.
+  onRuntimeStatus(status:RuntimeStatus):void {
+    if(!this.#running)return;
+    if(status==="AUTH_REQUIRED"&&!this.#logoutRequested){
+      this.#confirmedAccess=false;this.#accessRejected=true;this.#allowReconfirm=false;
+      this.#message="Data access denied. Retry connection or logout.";
+    }
+    this.#emit();
+  }
+  retry():boolean {
+    if(!this.snapshot.retryAvailable)return false;
+    if(this.#initialExhausted){
+      this.#initialExhausted=false;this.#outageSince=this.#now();this.#message="";
+      this.#state="CHECKING";this.#emit();this.#check();return true;
+    }
+    if(this.#accessRejected){
+      this.#allowReconfirm=true;this.#message="";this.#cancelRequest();this.#check();return true;
+    }
+    const accepted=this.#runtime.retry();this.#emit();return accepted;
+  }
+  login(pin:string):boolean {
+    if(!this.#running||this.snapshot.pending||this.#logoutRequested||this.#state!=="AUTH_REQUIRED")return false;
+    this.#cancelRequest();this.#message="";this.#requestOperation("/login",pin);return true;
+  }
+  logout():boolean {
+    if(!this.#running||this.snapshot.pending||
+        (!this.#logoutRequested&&this.#lastAuth!=="AUTHENTICATED"&&this.#state!=="AUTHENTICATED"))return false;
+    this.#cancelRequest();this.#logoutRequested=true;this.#confirmedAccess=false;
+    this.#allowReconfirm=false;this.#initialExhausted=false;this.#message="";
+    this.#state="CHECKING";this.#runtime.stop();this.#requestOperation("/logout");return true;
+  }
+  /** Explicit Login/return navigation may request current session confirmation. */
+  checkNow():boolean {
+    if(!this.#running||this.snapshot.pending||this.#initialExhausted)return false;
+    this.#cancelRequest();this.#check();return true;
+  }
+  #finiteInitial():boolean { return !this.#confirmedAccess&&!this.#logoutRequested&&!this.#accessRejected; }
+  #remaining():number {
+    return this.#finiteInitial()&&this.#outageSince!==null
+      ? INITIAL_WINDOW_MS-(this.#now()-this.#outageSince):Infinity;
+  }
+  #exhausted():void {
+    this.#cancelTimer();this.#initialExhausted=true;this.#state="UNAVAILABLE";
+    this.#message="Check robot power and Wi-Fi";this.#emit();
+  }
+  #check():void {
+    if(!this.#running||this.#request||this.#initialExhausted)return;
+    if(this.#remaining()<=0){this.#exhausted();return;}
+    this.#requestOperation("check");
+  }
+  #requestOperation(operation:Operation,pin?:string):void {
+    if(!this.#running||this.#request)return;
+    this.#cancelTimer();
+    const started=this.#now(),controller=new AbortController(),token=Symbol();
+    const timeout=operation==="check"?Math.min(CHECK_TIMEOUT_MS,this.#remaining()):ACTION_TIMEOUT_MS;
+    this.#request={token,controller,operation,started,deadline:started+timeout};
+    this.#arm(timeout,()=>this.#failed(token));
+    this.#emit();
+    if(this.#request?.token!==token)return;
+    const init:RequestInit={signal:controller.signal,cache:"no-store",credentials:"same-origin",
+      method:operation==="check"?"GET":"POST"};
+    if(pin!==undefined){init.headers={"Content-Type":"application/json"};init.body=JSON.stringify({pin});}
+    void (async()=>{
+      try{
+        const res=await this.#fetch(SESSION_PATH+(operation==="check"?"":operation),init);
+        if(this.#request?.token!==token)return;
+        const raw=await res.json() as {state?:string;hardware_dispatch?:boolean;retry_after?:number};
+        if(this.#request?.token!==token)return;
+        if(raw.hardware_dispatch!==false)throw Error("Unexpected preview response");
+        this.#complete(token,{ok:res.ok,state:raw.state,retryAfter:raw.retry_after});
+      }catch{this.#failed(token);}
+    })();
+  }
+  #take(token:symbol){
+    const request=this.#request;
+    if(!this.#running||request?.token!==token)return null;
+    this.#request=null;this.#cancelTimer();return request;
+  }
+  #complete(token:symbol,result:Result):void {
+    if(this.#request?.token!==token)return;
+    if(this.#now()>=this.#request.deadline){this.#failed(token);return;}
+    const request=this.#take(token);if(!request)return;
+    const op=request.operation;
+    if(op==="check"){
+      if(!result.ok||(!authorized(result.state)&&result.state!=="AUTH_REQUIRED")){
+        this.#failedResult(op,request.started);return;
+      }
+      this.#applyConfirmed(result.state);
+    }else if(result.ok&&result.state===(op==="/login"?"AUTHENTICATED":"AUTH_REQUIRED")){
+      this.#message="";this.#applyConfirmed(op==="/login"?"AUTHENTICATED":"AUTH_REQUIRED");
+    }else{
+      this.#message=result.state==="PIN_LOCKED"?"Too many incorrect attempts. Retry after "+Math.ceil((result.retryAfter??900)/60)+" min.":
+        result.state==="RETRY_LATER"?"Wait a moment and retry.":
+        result.state==="SESSION_LIMIT"?"Development session limit reached.":
+        result.state==="AUTH_REQUIRED"&&op==="/login"?"Incorrect PIN.":"Request not accepted.";
+      if(op==="/logout")this.#state="UNAVAILABLE";
+    }
+    this.#emit();this.#scheduleCheck(false);
+  }
+  #applyConfirmed(state:SessionState):void {
+    this.#state=state;this.#outageSince=null;this.#initialExhausted=false;
+    if(state==="AUTH_REQUIRED"){
+      if(this.#accessRejected||this.#logoutRequested)this.#message="";
+      this.#confirmedAccess=false;this.#lastAuth=null;this.#logoutRequested=false;this.#accessRejected=false;
+      this.#allowReconfirm=false;
+      if(this.#runtime.status!=="STOPPED")this.#runtime.stop();return;
+    }
+    if(!authorized(state)||this.#logoutRequested)return;
+    this.#lastAuth=state;
+    if(this.#accessRejected&&!this.#allowReconfirm)return;
+    this.#accessRejected=false;this.#allowReconfirm=false;this.#confirmedAccess=true;
+    if(this.#runtime.status==="STOPPED"||this.#runtime.status==="AUTH_REQUIRED")this.#runtime.start();
+  }
+  #failed(token:symbol):void {
+    const request=this.#take(token);if(!request)return;
+    request.controller.abort();this.#failedResult(request.operation,request.started);
+  }
+  #failedResult(operation:Operation,started:number):void {
+    if(operation==="check"){
+      this.#state="UNAVAILABLE";
+      if(this.#outageSince===null)this.#outageSince=started;
+      // Preserve last confirmed access and the running WSS context. Only an
+      // authoritative AUTH_REQUIRED or explicit logout clears it.
+    }else{
+      this.#message="Request not confirmed. Checking connection…";
+      if(operation==="/logout")this.#state="UNAVAILABLE";
+    }
+    this.#emit();this.#scheduleCheck(operation==="check");
+  }
+  #scheduleCheck(failed:boolean):void {
+    if(!this.#running||this.#request||this.#initialExhausted)return;
+    if(this.#remaining()<=0){this.#exhausted();return;}
+    const elapsed=this.#outageSince===null?0:this.#now()-this.#outageSince;
+    const delay=failed&&this.#finiteInitial()?(elapsed<10000?1000:3000):CHECK_INTERVAL_MS;
+    this.#arm(Math.min(delay,this.#remaining()),()=>this.#check());
+  }
+}

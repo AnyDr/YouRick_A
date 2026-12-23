@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { PreviewSession } from "../frontend/src/services/previewSession.ts";
+
+const tick=()=>new Promise(r=>setImmediate(r));
+const reply=(state,ok=true,extra={})=>({ok,json:async()=>({state,hardware_dispatch:false,...extra})});
+function clock(){
+  let now=0,id=0;const items=new Map();
+  return {now:()=>now,schedule(cb,delay){items.set(++id,{cb,at:now+delay});return id;},cancel(i){items.delete(i);},
+    count:()=>items.size,callbacks:()=>[...items.values()].map(x=>x.cb),
+    async advance(ms){const end=now+ms;for(;;){const next=[...items.entries()].sort((a,b)=>a[1].at-b[1].at)[0];
+      if(!next||next[1].at>end)break;now=next[1].at;items.delete(next[0]);next[1].cb();await tick();}now=end;await tick();}};
+}
+function setup(handler=()=>reply("AUTHENTICATED")){
+  const time=clock(),calls=[],states=[];
+  const runtime={status:"STOPPED",retryAvailable:false,starts:0,stops:0,retries:0,
+    start(){this.starts++;this.status="CONNECTING";session.onRuntimeStatus(this.status);},
+    stop(){this.stops++;this.status="STOPPED";session.onRuntimeStatus(this.status);},
+    retry(){this.retries++;this.retryAvailable=false;return true;}};
+  const state={handler};
+  const session=new PreviewSession(runtime,{now:time.now,timers:time,onState:s=>states.push(s),fetch:async(path,init)=>{
+    calls.push({path,init,at:time.now()});return state.handler(path,init);
+  }});
+  return {time,calls,states,runtime,state,session,async start(){session.start();await tick();},
+    ready(){runtime.status="READY";session.onRuntimeStatus("READY");},
+    reject(){runtime.status="AUTH_REQUIRED";session.onRuntimeStatus("AUTH_REQUIRED");},
+    stop(){session.stop();}};
+}
+
+test("initial HTTPS checks stop at 60 seconds; manual retry starts a fresh window",async()=>{
+  const s=setup(()=>{throw Error("offline");});await s.start();
+  await s.time.advance(10000);assert.deepEqual(s.calls.map(c=>c.at),Array.from({length:11},(_,i)=>i*1000));
+  await s.time.advance(50000);assert.equal(s.calls.at(-1).at,58000);
+  assert.equal(s.session.snapshot.initialExhausted,true);assert.equal(s.session.snapshot.retryAvailable,true);
+  assert.equal(s.runtime.starts,0);assert.equal(s.time.count(),0);
+  const count=s.calls.length;await s.time.advance(60000);assert.equal(s.calls.length,count);
+  assert.equal(s.session.retry(),true);await tick();assert.equal(s.calls.length,count+1);
+  assert.equal(s.session.snapshot.retryAvailable,false);s.stop();
+});
+test("confirmed access alone is not synchronized; operational failure preserves existing WSS context",async()=>{
+  const s=setup();await s.start();assert.equal(s.session.snapshot.confirmedAccess,true);
+  assert.equal(s.session.snapshot.workAllowed,false);assert.equal(s.runtime.starts,1);
+  s.ready();assert.equal(s.session.snapshot.workAllowed,true);
+  s.state.handler=()=>{throw Error("offline");};await s.time.advance(65000);
+  assert.equal(s.session.snapshot.state,"UNAVAILABLE");assert.equal(s.session.snapshot.confirmedAccess,true);
+  assert.equal(s.session.snapshot.workAllowed,false);assert.equal(s.runtime.stops,0);assert.equal(s.runtime.starts,1);
+  assert.equal(s.session.snapshot.initialExhausted,false);
+  s.state.handler=()=>reply("AUTHENTICATED");await s.time.advance(2000);
+  assert.equal(s.session.snapshot.workAllowed,true);assert.equal(s.runtime.starts,1);s.stop();
+});
+test("confirmed AUTH_REQUIRED revokes data immediately; login uses existing API only",async()=>{
+  const s=setup();await s.start();s.ready();
+  s.state.handler=path=>path.endsWith("/login")?reply("AUTHENTICATED"):reply("AUTH_REQUIRED");
+  await s.time.advance(2000);assert.equal(s.session.snapshot.confirmedAccess,false);
+  assert.equal(s.session.snapshot.state,"AUTH_REQUIRED");assert.equal(s.runtime.stops,1);
+  assert.equal(s.session.login("test-pin"),true);await tick();
+  const login=s.calls.at(-1);assert.equal(login.path,"/api/v1/development/session/login");
+  assert.equal(login.init.method,"POST");assert.equal(JSON.parse(login.init.body).pin,"test-pin");
+  assert.equal(s.runtime.starts,2);assert.equal(s.session.snapshot.workAllowed,false);s.stop();
+});
+test("uncertain logout locks access even if later session check is authenticated",async()=>{
+  const s=setup();await s.start();s.ready();
+  s.state.handler=path=>{if(path.endsWith("/logout"))throw Error("unconfirmed");return reply("AUTHENTICATED");};
+  assert.equal(s.session.logout(),true);assert.equal(s.session.snapshot.workAllowed,false);assert.equal(s.runtime.stops,1);
+  await tick();await s.time.advance(8000);
+  assert.equal(s.session.snapshot.logoutRequested,true);assert.equal(s.session.snapshot.confirmedAccess,false);
+  assert.equal(s.runtime.starts,1);assert.equal(s.session.retry(),false);
+  s.state.handler=()=>reply("AUTH_REQUIRED");await s.time.advance(2000);
+  assert.equal(s.session.snapshot.logoutRequested,false);assert.equal(s.session.snapshot.state,"AUTH_REQUIRED");s.stop();
+});
+test("Registry auth rejection cannot produce auto-start loop; explicit retry rechecks session",async()=>{
+  const s=setup();await s.start();s.ready();s.reject();
+  assert.equal(s.session.snapshot.confirmedAccess,false);assert.equal(s.session.snapshot.workAllowed,false);
+  await s.time.advance(10000);assert.equal(s.runtime.starts,1);assert.equal(s.session.snapshot.retryAvailable,true);
+  assert.equal(s.session.retry(),true);await tick();assert.equal(s.runtime.starts,2);
+  s.reject();await s.time.advance(10000);assert.equal(s.runtime.starts,2);s.stop();
+});
+test("WSS retry does not start another HTTPS loop or another runtime",async()=>{
+  const s=setup();await s.start();s.runtime.status="RETRY_REQUIRED";s.runtime.retryAvailable=true;
+  s.session.onRuntimeStatus("RETRY_REQUIRED");assert.equal(s.session.snapshot.retryAvailable,true);
+  const n=s.calls.length;assert.equal(s.session.retry(),true);
+  assert.equal(s.runtime.retries,1);assert.equal(s.calls.length,n);assert.equal(s.runtime.starts,1);s.stop();
+});
+test("request deadline and explicit action fence delayed responses and old callbacks",async()=>{
+  const s=setup();await s.start();s.ready();
+  let resolve;s.state.handler=()=>new Promise(r=>{resolve=r;});await s.time.advance(2000);
+  const old=s.calls.at(-1),callback=s.time.callbacks()[0];
+  s.state.handler=()=>reply("AUTH_REQUIRED");assert.equal(s.session.logout(),true);
+  assert.equal(old.init.signal.aborted,true);resolve(reply("AUTHENTICATED"));await tick();
+  callback();await tick();assert.equal(s.session.snapshot.state,"AUTH_REQUIRED");assert.equal(s.runtime.starts,1);
+  s.stop();assert.equal(s.time.count(),0);
+});
+test("slow initial GET times out, rejects late result and respects finite window",async()=>{
+  let resolve;const s=setup(()=>new Promise(r=>{resolve=r;}));await s.start();
+  const first=s.calls[0];await s.time.advance(2500);assert.equal(first.init.signal.aborted,true);
+  resolve(reply("AUTHENTICATED"));await tick();assert.equal(s.runtime.starts,0);
+  assert.equal(s.session.snapshot.state,"UNAVAILABLE");s.stop();assert.equal(s.time.count(),0);
+});
+test("local Preview does not issue logout; failed PIN retains explicit auth state",async()=>{
+  let s=setup(()=>reply("LOCAL_PREVIEW"));await s.start();assert.equal(s.session.logout(),false);s.stop();
+  s=setup(path=>path.endsWith("/login")?reply("AUTH_REQUIRED",false):reply("AUTH_REQUIRED"));
+  await s.start();assert.equal(s.session.login("incorrect"),true);await tick();
+  assert.equal(s.session.snapshot.message,"Incorrect PIN.");assert.equal(s.session.snapshot.state,"AUTH_REQUIRED");
+  assert.equal(s.runtime.starts,0);s.stop();
+});
+test("prepared WSS provider preserves demand eligibility and does not replace mounted REST yet",()=>{
+  const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
+  const provider=read("store/DataRuntimeProvider.tsx"),main=read("app/main.tsx");
+  assert.match(provider,/new PreviewSession\(transport/);
+  assert.match(provider,/demandAvailable:transport.demandAvailable/);
+  assert.match(provider,/\[enabled,demandAvailable,revision,transport,group,interval\]/);
+  assert.match(main,/<WebStateProvider><DataRuntimeProvider><App/);
+  assert.doesNotMatch(main,/<WssDataRuntimeProvider/);
+});
