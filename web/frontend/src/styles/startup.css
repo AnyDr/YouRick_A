@@ -15,7 +15,14 @@ button:active{background:#334155}button:focus-visible{outline:2px solid #60a5fa;
 .subsystems{display:grid;gap:6px;justify-items:center}
 .subsystem{width:48px;height:48px;display:grid;place-items:center;position:relative;color:var(--unknown)}
 .subsystem svg{width:36px;height:36px}
-.unknown{position:absolute;bottom:1px;right:1px;border:1px solid #94a3b8;background:#101820;border-radius:50%;width:17px;height:17px;font-size:12px;line-height:15px}
+.subsystem{transition:color .35s ease}
+.subsystem.confirmed,.subsystem.checking{color:var(--info)}
+.subsystem.invalid{color:#facc15}
+.subsystem.confirmed .subsystem-badge,.subsystem.invalid .subsystem-badge{border-color:currentColor}
+.subsystem.checking .subsystem-badge{border-color:var(--info) transparent var(--info) var(--info);animation:subsystem-spin 1s linear infinite}
+@keyframes subsystem-spin{to{transform:rotate(360deg)}}
+.connection .subsystem-legend{font-size:12px;color:var(--unknown)}
+.subsystem-badge{position:absolute;bottom:1px;right:1px;border:1px solid #94a3b8;background:#101820;border-radius:50%;width:17px;height:17px;font-size:12px;line-height:15px}
 .identity{font-size:20px;margin:0}
 .connection{display:grid;justify-items:center;gap:6px;min-height:102px}
 .connection h3{margin:0;color:var(--info);font-size:18px}
@@ -30,7 +37,7 @@ footer button{font-size:14px}
 .dialog h2{margin:0;font-size:18px}.dialog p{color:var(--secondary);line-height:1.55}.dialog dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dialog dd{margin:0}.actions{display:flex;justify-content:flex-end;gap:12px}
 @keyframes pulse{50%{opacity:.45}}
 @media(max-height:500px) and (orientation:landscape){.startup{gap:4px;padding:8px 16px}.subsystems{gap:0}.subsystem{height:36px;width:40px}.subsystem svg{width:28px;height:28px}.brand h1{font-size:30px;margin:0}.opening-copy{padding:16px 8px}.connection{min-height:80px;gap:3px}.link{width:28px;height:28px}.connection h3{font-size:15px}}
-@media(prefers-reduced-motion:reduce){.link.searching{animation:none}}
+@media(prefers-reduced-motion:reduce){.link.searching,.subsystem.checking .subsystem-badge{animation:none}.subsystem{transition:none}}
 .auth-screen{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:16px;background:#101820}
 .login-form{display:grid;gap:12px}
 .login-form input{font:inherit;font-size:16px;min-height:48px;color:inherit;background:#101820;border:1px solid #475569;border-radius:6px;padding:12px;width:100%}

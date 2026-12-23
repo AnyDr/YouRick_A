@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import {startupIndicators} from "../frontend/src/screens/startup/startupStatus.ts";
+const session=(patch={})=>({state:"CHECKING",confirmedAccess:false,workAllowed:false,logoutRequested:false,...patch});
+const link=(status="STOPPED")=>({status});
+const auth=session({state:"AUTHENTICATED",confirmedAccess:true,workAllowed:true});
+const record=(value,patch={})=>({source:"LIVE",validity:"VALID",provenance:"REPORTED",value,...patch});
+const storage=(patch={})=>({"system.storage.total":record(100),"system.storage.free":record(40),"system.storage.used":record(50),...patch});
+const compute={"system.uptime":record(0),"system.memory.total":record(100)};
+const states=(s,l,c={},d={})=>Object.fromEntries(Object.entries(startupIndicators(s,l,c,d)).map(([k,v])=>[k,v.state]));
+test("initial search never infers computer or storage readiness",()=>{
+  assert.deepEqual(states(session(),link()),{cpu:"unknown",radio:"checking",disk:"unknown"});
+});
+test("confirmed HTTPS before authentication proves Backend and link only, not protected data",()=>{
+  assert.deepEqual(states(session({state:"AUTH_REQUIRED"}),link(),compute,storage()),{cpu:"confirmed",radio:"confirmed",disk:"unknown"});
+});
+test("connection, synchronization and unavailable WSS are distinct",()=>{
+  const s=session({state:"AUTHENTICATED",confirmedAccess:true});
+  for(const status of ["CONNECTING","RECONNECTING","CONNECTED"])
+    assert.equal(states(s,link(status),compute,storage()).radio,"checking");
+  assert.equal(states(s,link("RETRY_REQUIRED")).radio,"unavailable");
+  assert.equal(states(s,link("CONNECTED"),compute,storage()).disk,"unknown");
+});
+test("authorized synchronized context accepts real OS evidence and zero free space without claiming writable",()=>{
+  const d=storage({"system.storage.free":record(0)});
+  assert.deepEqual(states(auth,link("CONNECTED"),compute,d),{cpu:"confirmed",radio:"confirmed",disk:"confirmed"});
+  const view=startupIndicators(auth,link("CONNECTED"),compute,d);
+  assert.match(view.disk.detail,/write readiness unknown/);
+  assert.match(view.cpu.detail,/core service readiness unknown/);
+});
+test("Storage requires all three fresh LIVE measurements and rejects invalid capacities",()=>{
+  for(const r of [null,record(40,{source:"TEST"}),record(40,{provenance:"FIXTURE"}),record(null),record(-1)]){
+    assert.equal(states(auth,link("CONNECTED"),compute,storage({"system.storage.free":r})).disk,"unknown");
+  }
+  assert.equal(states(auth,link("CONNECTED"),compute,storage({"system.storage.free":record(70)})).disk,"invalid");
+});
+test("source loss, invalid, stale and unavailable never confirm storage",()=>{
+  for(const [validity,state] of [["SIGNAL_LOST","unavailable"],["INVALID","invalid"],["STALE","stale"],["UNAVAILABLE","unavailable"]]){
+    assert.equal(states(auth,link("CONNECTED"),compute,storage({"system.storage.free":record(40,{validity})})).disk,state);
+  }
+});
+test("logout, HTTPS loss and access denial cannot expose cached protected state",()=>{
+  assert.deepEqual(states({...auth,logoutRequested:true},link("CONNECTED"),compute,storage()),{cpu:"unknown",radio:"unknown",disk:"unknown"});
+  assert.deepEqual(states({...auth,state:"UNAVAILABLE",workAllowed:false},link("CONNECTED"),compute,storage()),{cpu:"unavailable",radio:"unavailable",disk:"unknown"});
+  assert.equal(states({...auth,confirmedAccess:false,workAllowed:false},link("CONNECTED"),compute,storage()).disk,"unknown");
+});
+test("HUD-00 uses existing authorized group lifecycle, no acquisition or navigation owner",()=>{
+  const s=readFileSync(new URL("../frontend/src/screens/startup/StartupScreen.tsx",import.meta.url),"utf8");
+  assert.match(s,/useLiveGroup\("computing",STARTUP_COMPUTING_IDS,1000,authorized\)/);
+  assert.match(s,/useLiveGroup\("storage",STORAGE_IDS,5000,authorized\)/);
+  assert.match(s,/Cyan ✓ · Confirmed Preview function, not full subsystem readiness/);
+  assert.doesNotMatch(s,/fetch\(|new WebSocket|setTimeout\(|setInterval\(/);
+});

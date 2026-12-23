@@ -1,0 +1,57 @@
+// Display-only projection. A confirmed Preview function is not subsystem READY.
+import type { SessionSnapshot } from "../../services/previewSession";
+import type { LinkSnapshot } from "../../services/stateConnection";
+import type { DataRecord } from "../../store/webStateStore";
+
+export type IndicatorState = "unknown"|"checking"|"confirmed"|"stale"|"unavailable"|"invalid";
+export type Indicator = Readonly<{state:IndicatorState;detail:string}>;
+type Records = Readonly<Record<string,DataRecord|null>>;
+export const UNKNOWN_INDICATOR:Indicator={state:"unknown",detail:"UNKNOWN · subsystem readiness not confirmed"};
+const indicator=(state:IndicatorState,detail:string):Indicator=>({state,detail});
+const live=(r:DataRecord|null|undefined)=>r?.source==="LIVE" && r.provenance!=="FIXTURE";
+const freshNumber=(r:DataRecord|null|undefined):r is DataRecord&{value:number}=>
+  live(r)&&r?.validity==="VALID"&&typeof r.value==="number"&&Number.isFinite(r.value)&&r.value>=0;
+
+export function startupIndicators(session:SessionSnapshot,link:LinkSnapshot,computing:Records,storage:Records) {
+  let cpu=UNKNOWN_INDICATOR, radio=UNKNOWN_INDICATOR, disk=UNKNOWN_INDICATOR;
+  if(session.logoutRequested)return {cpu,radio,disk};
+  const https=session.state==="AUTH_REQUIRED"||session.state==="AUTHENTICATED"||session.state==="LOCAL_PREVIEW";
+  if(https){
+    cpu=indicator("confirmed","Preview Backend reachable; core service readiness unknown");
+    radio=indicator("confirmed","HTTPS confirmed; internal links and RSSI unknown");
+  }else if(session.state==="UNAVAILABLE"){
+    cpu=indicator("unavailable","Preview Backend response unavailable; hardware state unknown");
+    radio=indicator("unavailable","HTTPS unavailable; radio signal unknown");
+  }else{
+    radio=indicator("checking","Checking HTTPS connection");
+  }
+  if(https&&session.confirmedAccess){
+    if(link.status==="CONNECTING"||link.status==="RECONNECTING")
+      radio=indicator("checking","HTTPS confirmed; connecting State WSS");
+    else if(link.status==="RETRY_REQUIRED")
+      radio=indicator("unavailable","State WSS unavailable; HTTPS confirmed");
+    else if(link.status==="CONNECTED")
+      radio=session.workAllowed?indicator("confirmed","HTTPS and synchronized State WSS confirmed; internal links and RSSI unknown"):
+        indicator("checking","State WSS connected; synchronization not confirmed");
+  }
+  if(session.workAllowed&&session.confirmedAccess&&https&&link.status==="CONNECTED"){
+    if(freshNumber(computing["system.uptime"])&&freshNumber(computing["system.memory.total"])&&computing["system.memory.total"].value>0)
+      cpu=indicator("confirmed","Preview Backend and OS uptime/RAM telemetry confirmed; core service readiness unknown");
+    const records=[storage["system.storage.total"],storage["system.storage.free"],storage["system.storage.used"]];
+    if(records.some(r=>live(r)&&r?.validity==="SIGNAL_LOST"))
+      disk=indicator("unavailable","Root filesystem telemetry signal lost; write readiness unknown");
+    else if(records.some(r=>live(r)&&r?.validity==="INVALID"))
+      disk=indicator("invalid","Root filesystem telemetry rejected; write readiness unknown");
+    else if(records.some(r=>live(r)&&r?.validity==="STALE"))
+      disk=indicator("stale","Root filesystem telemetry stale; write readiness unknown");
+    else if(records.some(r=>live(r)&&r?.validity==="UNAVAILABLE"))
+      disk=indicator("unavailable","Root filesystem telemetry unavailable; write readiness unknown");
+    else if(records.every(freshNumber)){
+      const [total,free,used]=records.map(r=>r.value);
+      disk=total>0&&free<=total&&used<=total&&free+used<=total?
+        indicator("confirmed","Root filesystem capacity observed; SSD health and inspection write readiness unknown"):
+        indicator("invalid","Inconsistent root filesystem capacity; write readiness unknown");
+    }
+  }
+  return {cpu,radio,disk};
+}

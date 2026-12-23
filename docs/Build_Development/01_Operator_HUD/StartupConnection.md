@@ -65,6 +65,8 @@ Group ESP32 and Pi Zero nodes by function. Each column has five 48 px slots with
 - Show confirmed ready count over configured total where useful (e.g. 3/4 cameras). Use a check when all are ready. Keep reported severity independent of counts. Unknown availability never implies zero.
 - On successful synchronization automatically open HUD-01 for the first controlling Operator. Carry warnings and critical messages forward immediately. No wait for all devices and no extra confirmation. Preserve backend restrictions and B.02 recovery rules.
 
+Preview, 23 December 2026: a cyan check denotes a confirmed implemented function only, not full subsystem READY. Computing — Backend response and fresh uptime/RAM where available; Communication — confirmed HTTPS/WSS and synchronization, no inference about internal buses or RSSI; Storage — current coherent LIVE root filesystem total/free/used, not SSD health or inspection write readiness. Storage remains UNKNOWN before authentication; demand only on visible authorized synchronized HUD-00, without delaying automatic entry. Initial entry may precede samples; verify on return to HUD-00. Seven remaining groups stay UNKNOWN. No safety or authority change.
+
 ## 04 · Startup sequence and states
 
 Record actual phases. Show the current phase without delaying startup to display short steps. Surface errors and required input immediately.

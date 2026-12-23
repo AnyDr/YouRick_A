@@ -3,6 +3,12 @@ import { PinDialog } from "./PinDialog";
 import type { SessionState } from "../../services/previewSession";
 import { InitialConnectionNotice } from "../../components/dialogs/ConnectionRecovery";
 import type { RecoveryView } from "../../components/dialogs/recoveryPresentation";
+import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
+import { STORAGE_IDS } from "../system_status/livePresentation";
+import { startupIndicators, UNKNOWN_INDICATOR, type Indicator } from "./startupStatus";
+
+const STARTUP_COMPUTING_IDS = ["system.uptime","system.memory.total"] as const;
+const BADGE:Record<Indicator["state"],string>={unknown:"?",checking:"",confirmed:"✓",stale:"◷",unavailable:"—",invalid:"!"};
 
 const left = [
   ["Power", "battery"], ["Computing", "cpu"], ["Storage", "storage"],
@@ -25,10 +31,11 @@ const symbols: Record<string, ReactNode> = {
   nav: <><circle cx="18" cy="18" r="14"/><path d="m23 10-3 10-8 6 3-10z"/></>,
 };
 
-function Subsystem({ label, kind }: { label: string; kind: string }) {
-  return <div className="subsystem" title={label + ": UNKNOWN"} aria-label={label + ": UNKNOWN"} role="img">
+function Subsystem({ label, kind, status=UNKNOWN_INDICATOR }: { label: string; kind: string; status?:Indicator }) {
+  const description=label+": "+status.detail;
+  return <div className={"subsystem "+status.state} title={description} aria-label={description} role="img">
     <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{symbols[kind]}</svg>
-    <span className="unknown" aria-hidden="true">?</span>
+    <span className="subsystem-badge" aria-hidden="true">{BADGE[status.state]}</span>
   </div>;
 }
 
@@ -37,10 +44,17 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
   onLogin:()=>void; onPin:(pin:string)=>void; onCancelPin:()=>void; onLogout?:()=>void; recovery?:RecoveryView; onRetry?:()=>void;
 }) {
   const authorized=workAllowed;
+  const {sessionState,link}=useDataRuntime();
+  // Only authenticated, synchronized, mounted HUD-00 demands OS telemetry.
+  // Never gate the automatic entry or add a new acquisition/transport owner.
+  const computing=useLiveGroup("computing",STARTUP_COMPUTING_IDS,1000,authorized);
+  const storage=useLiveGroup("storage",STORAGE_IDS,5000,authorized);
+  const {cpu,radio,disk}=startupIndicators(sessionState,link,computing.records,storage.records);
+  const statuses:Partial<Record<string,Indicator>>={cpu,radio,storage:disk};
   return <main className="startup">
     <header className="brand"><h1>YORIK</h1><p>BLADE INSPECTION SYSTEM</p></header>
     <section className="visual" aria-label="Robot overview">
-      <div className="subsystems">{left.map(([label, kind]) => <Subsystem key={label} label={label} kind={kind}/>)}</div>
+      <div className="subsystems">{left.map(([label, kind]) => <Subsystem key={label} label={label} kind={kind} status={statuses[kind]}/>)}</div>
       <div className="opening-sign">
         <div className="opening-stripe" aria-hidden="true"/>
         <div className="opening-copy">
@@ -56,6 +70,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
       <div className={authorized?"link available":session==="AUTH_REQUIRED"?"link awaiting":"link searching"} aria-hidden="true">{authorized?"✓":session==="AUTH_REQUIRED"?"?":"·"}</div>
       <h3>{recovery?.heading??(logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND")}</h3>
       <p>{recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown · No control":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…")}</p>
+      <p className="subsystem-legend">Cyan ✓ · Confirmed Preview function, not full subsystem readiness</p>
       {recovery?.diagnostic&&!authorized&&session!=="AUTH_REQUIRED"&&<p className="recovery-diagnostic">{recovery.diagnostic}</p>}
     </section>
     <footer><span>HUD-00 · 0.1.11-dev</span><div className="startup-actions">
