@@ -2,6 +2,7 @@
 from pathlib import Path
 from threading import Lock
 import logging
+import asyncio
 
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
@@ -60,7 +61,15 @@ async def preview_guard(request: Request, call_next):
 
 @app.get(SESSION_PATH)
 async def session_state(request: Request):
-    return access.response(access.state(request))
+    state = access.state(request)
+    if state == "AUTH_REQUIRED":
+        available = await public_storage_available()
+        state = access.state(request)
+        if state == "AUTH_REQUIRED":
+            return JSONResponse({"state": state, "hardware_dispatch": False,
+                                 "storage_available": available},
+                                headers={"Cache-Control": "no-store"})
+    return access.response(state)
 
 
 @app.post(SESSION_PATH + "/login")
@@ -109,6 +118,41 @@ def get_data_gateway():
         if _gateway is None:
             raise DataUnavailable("Data gateway unavailable")
         return _gateway
+
+
+# Public availability only, never raw capacity or a second acquisition cache.
+# Share one bounded wait across unauthenticated checks; a slow disk must not
+# block the session event loop or spawn another probe after a timeout.
+_public_storage_task: asyncio.Task | None = None
+
+
+def _storage_available() -> bool | None:
+    try:
+        records = get_data_gateway().snapshot("storage")["records"]
+        ids = ("system.storage.total", "system.storage.free", "system.storage.used")
+        if tuple(r["id"] for r in records) != ids:
+            return False
+        if not all(r["source"] == "LIVE" and r["validity"] == "VALID"
+                   and r["provenance"] == "REPORTED"
+                   and type(r["value"]) is int and r["value"] >= 0 for r in records):
+            return False
+        total, free, used = (r["value"] for r in records)
+        return total > 0 and free + used <= total
+    except DataUnavailable:
+        return False
+    except Exception:
+        # Optional diagnostic: fail closed without failing session confirmation.
+        return None
+
+
+async def public_storage_available() -> bool | None:
+    global _public_storage_task
+    if _public_storage_task is None or _public_storage_task.done():
+        _public_storage_task = asyncio.create_task(asyncio.to_thread(_storage_available))
+    try:
+        return await asyncio.wait_for(asyncio.shield(_public_storage_task), timeout=0.25)
+    except TimeoutError:
+        return None
 
 
 @app.websocket("/ws/v1/state")

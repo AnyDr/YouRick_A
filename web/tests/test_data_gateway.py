@@ -380,6 +380,65 @@ class GatewayHTTPTests(unittest.TestCase):
             self.assertEqual(self.get("/registry", prefix="/api/v1", headers=headers)[0], 401)
             self.assertEqual(self.get("/data/registry")[1]["state"], "AUTH_REQUIRED")
 
+    def test_public_session_storage_flag_only_and_shared_cache(self):
+        access = self.main.access
+        clock = Clock()
+        sample = {"total_bytes": 1000, "free_bytes": 700, "used_bytes": 250}
+        calls = []
+        def read_storage():
+            calls.append(1)
+            return sample
+        gateway = DataGateway(storage_reader=read_storage, clock=clock.now, wall_clock=clock.utc)
+        with patch.object(access, "origin", "https://127.0.0.1:443"), \
+                patch.object(access, "allows_transport", return_value=True), \
+                patch.object(access, "valid_session", return_value=False) as valid, \
+                patch.object(self.main, "get_data_gateway", return_value=gateway):
+            status, body, headers = self.get("/session")
+            self.assertEqual(status, 200)
+            self.assertEqual(body, {"state": "AUTH_REQUIRED", "hardware_dispatch": False,
+                                    "storage_available": True})
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(self.get("/session")[1], body)
+            gateway.snapshot("storage")
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(self.get("/registry", prefix="/api/v1")[0], 401)
+            self.assertEqual(self.get("/data/snapshot/storage")[0], 401)
+            for raw in ({"total_bytes": 0, "free_bytes": 0, "used_bytes": 0},
+                        {"total_bytes": 1000, "free_bytes": 800, "used_bytes": 300},
+                        {"total_bytes": 1000, "free_bytes": None, "used_bytes": 0}):
+                sample = raw
+                clock.advance(5000)
+                self.assertIs(self.get("/session")[1]["storage_available"], False)
+            valid.return_value = True
+            self.assertEqual(self.get("/session")[1],
+                             {"state": "AUTHENTICATED", "hardware_dispatch": False})
+
+    def test_public_storage_timeout_single_flight_and_recovery(self):
+        from threading import Event
+        release = Event()
+        started = Event()
+        calls = []
+        def slow():
+            calls.append(1)
+            started.set()
+            release.wait(5)
+            return True
+        async def scenario():
+            with patch.object(self.main, "_public_storage_task", None), \
+                    patch.object(self.main, "_storage_available", side_effect=slow):
+                try:
+                    results = await asyncio.gather(*[self.main.public_storage_available() for _ in range(5)])
+                    self.assertTrue(started.is_set())
+                    self.assertEqual(results, [None] * 5)
+                    self.assertIsNone(await self.main.public_storage_available())
+                    self.assertEqual(len(calls), 1)
+                    release.set()
+                    self.assertTrue(await self.main._public_storage_task)
+                    self.assertTrue(await self.main.public_storage_available())
+                finally:
+                    release.set()
+        asyncio.run(scenario())
+
     def test_versioned_routes_read_only_and_error_shape(self):
         for path in ("/info", "/registry"):
             for method in ("POST", "PUT", "DELETE"):

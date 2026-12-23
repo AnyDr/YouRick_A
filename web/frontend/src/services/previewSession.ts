@@ -10,13 +10,13 @@ const INITIAL_WINDOW_MS = 60000;
 type Timer = ReturnType<typeof setTimeout>;
 const defaultTimers: TimerDriver = {schedule:(cb,ms)=>setTimeout(cb,ms),cancel:t=>clearTimeout(t)};
 export type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" | "CHECKING" | "UNAVAILABLE";
-type Result = {ok:boolean;state?:string;retryAfter?:number};
+type Result = {ok:boolean;state?:string;retryAfter?:number;storageAvailable?:unknown};
 type Runtime = Pick<WssStateRuntime,"status"|"retryAvailable"|"start"|"stop"|"retry">;
 type Operation = "check" | "/login" | "/logout";
 export type SessionSnapshot = Readonly<{
   state:SessionState; pending:boolean; logoutRequested:boolean; confirmedAccess:boolean; canLogout:boolean;
   workAllowed:boolean; retryAvailable:boolean; initialExhausted:boolean;
-  outageMs:number; message:string;
+  outageMs:number; message:string; storageAvailable:boolean|null;
 }>;
 type Options = {fetch?:typeof fetch;now?:()=>number;timers?:TimerDriver;onState?:(state:SessionSnapshot)=>void};
 const authorized = (state:unknown): state is "AUTHENTICATED"|"LOCAL_PREVIEW" =>
@@ -39,6 +39,7 @@ export class PreviewSession {
   #initialExhausted=false;
   #outageSince:number|null=null;
   #message="";
+  #storageAvailable:boolean|null=null;
   #request:{token:symbol;controller:AbortController;operation:Operation;deadline:number;started:number}|null=null;
   #timer:Timer|null=null;
   #timerToken:symbol|null=null;
@@ -57,7 +58,7 @@ export class PreviewSession {
       retryAvailable:this.#running&&!pending&&!this.#logoutRequested&&
         (this.#initialExhausted||(confirmedAccess&&this.#runtime.retryAvailable)||
           (this.#accessRejected&&!this.#allowReconfirm&&authorized(this.#state))),
-      initialExhausted:this.#initialExhausted,
+      initialExhausted:this.#initialExhausted,storageAvailable:this.#storageAvailable,
       outageMs:this.#outageSince===null?0:Math.max(0,this.#now()-this.#outageSince),message:this.#message});
   }
   #emit():void {
@@ -78,11 +79,11 @@ export class PreviewSession {
   }
   start():void {
     if(this.#running)return;
-    this.#running=true;this.#state="CHECKING";this.#outageSince=this.#now();
+    this.#running=true;this.#storageAvailable=null;this.#state="CHECKING";this.#outageSince=this.#now();
     this.#initialExhausted=false;this.#message="";this.#emit();this.#check();
   }
   stop():void {
-    this.#running=false;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
+    this.#running=false;this.#storageAvailable=null;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
     this.#returnCheck=false;this.#lastAuth=null;this.#accessRejected=false;this.#allowReconfirm=false;this.#initialExhausted=false;
     this.#outageSince=null;this.#message="";this.#state="CHECKING";this.#runtime.stop();this.#emit();
   }
@@ -110,12 +111,12 @@ export class PreviewSession {
   }
   login(pin:string):boolean {
     if(!this.#running||this.snapshot.pending||this.#logoutRequested||this.#state!=="AUTH_REQUIRED")return false;
-    this.#cancelRequest();this.#message="";this.#requestOperation("/login",pin);return true;
+    this.#cancelRequest();this.#storageAvailable=null;this.#message="";this.#requestOperation("/login",pin);return true;
   }
   logout():boolean {
     if(!this.#running||this.snapshot.pending||
         (!this.#logoutRequested&&this.#lastAuth!=="AUTHENTICATED"&&this.#state!=="AUTHENTICATED"))return false;
-    this.#cancelRequest();this.#logoutRequested=true;this.#confirmedAccess=false;
+    this.#cancelRequest();this.#storageAvailable=null;this.#logoutRequested=true;this.#confirmedAccess=false;
     this.#allowReconfirm=false;this.#initialExhausted=false;this.#message="";
     this.#state="CHECKING";this.#runtime.stop();this.#requestOperation("/logout");return true;
   }
@@ -131,7 +132,7 @@ export class PreviewSession {
       ? INITIAL_WINDOW_MS-(this.#now()-this.#outageSince):Infinity;
   }
   #exhausted():void {
-    this.#cancelTimer();this.#initialExhausted=true;this.#state="UNAVAILABLE";
+    this.#cancelTimer();this.#storageAvailable=null;this.#initialExhausted=true;this.#state="UNAVAILABLE";
     this.#message="Check robot power and Wi-Fi";this.#emit();
   }
   #check():void {
@@ -155,10 +156,10 @@ export class PreviewSession {
       try{
         const res=await this.#fetch(SESSION_PATH+(operation==="check"?"":operation),init);
         if(this.#request?.token!==token)return;
-        const raw=await res.json() as {state?:string;hardware_dispatch?:boolean;retry_after?:number};
+        const raw=await res.json() as {state?:string;hardware_dispatch?:boolean;retry_after?:number;storage_available?:unknown};
         if(this.#request?.token!==token)return;
         if(raw.hardware_dispatch!==false)throw Error("Unexpected preview response");
-        this.#complete(token,{ok:res.ok,state:raw.state,retryAfter:raw.retry_after});
+        this.#complete(token,{ok:res.ok,state:raw.state,retryAfter:raw.retry_after,storageAvailable:raw.storage_available});
       }catch{this.#failed(token);}
     })();
   }
@@ -176,6 +177,8 @@ export class PreviewSession {
       if(!result.ok||(!authorized(result.state)&&result.state!=="AUTH_REQUIRED")){
         this.#failedResult(op,request.started);return;
       }
+      this.#storageAvailable=result.state==="AUTH_REQUIRED"&&typeof result.storageAvailable==="boolean"
+        ?result.storageAvailable:null;
       this.#applyConfirmed(result.state);
     }else if(result.ok&&result.state===(op==="/login"?"AUTHENTICATED":"AUTH_REQUIRED")){
       this.#message="";this.#applyConfirmed(op==="/login"?"AUTHENTICATED":"AUTH_REQUIRED");
@@ -207,6 +210,7 @@ export class PreviewSession {
     request.controller.abort();this.#failedResult(request.operation,request.started);
   }
   #failedResult(operation:Operation,started:number):void {
+    this.#storageAvailable=null;
     if(operation==="check"){
       this.#state="UNAVAILABLE";
       if(this.#outageSince===null)this.#outageSince=started;

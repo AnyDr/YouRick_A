@@ -65,3 +65,12 @@ test("confirmed badge is green, equipment icon is informational cyan",()=>{
   assert.match(css,/\.subsystem\.confirmed,\.subsystem\.checking\{color:var\(--info\)\}/);
   assert.match(css,/\.subsystem\.confirmed \.subsystem-badge\{color:#4ade80/);
 });
+
+test("pre-auth disk badge uses only current public boolean, not retained authorized records",()=>{
+  for(const [value,expected] of [[true,"confirmed"],[false,"unavailable"],[null,"unknown"],["true","unknown"]]){
+    assert.equal(states(session({state:"AUTH_REQUIRED",storageAvailable:value}),link(),compute,storage()).disk,expected);
+  }
+  assert.equal(states({...auth,storageAvailable:true},link("CONNECTED"),compute,{}).disk,"unknown");
+  assert.equal(states(session({state:"UNAVAILABLE",storageAvailable:true}),link()).disk,"unknown");
+  assert.equal(states(session({state:"AUTH_REQUIRED",storageAvailable:true,logoutRequested:true}),link()).disk,"unknown");
+});

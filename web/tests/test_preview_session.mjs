@@ -149,3 +149,24 @@ test("unconfirmed Logout is explicitly retryable even during failed HTTPS checks
   s.state.handler=()=>reply("AUTH_REQUIRED");assert.equal(s.session.logout(),true);await tick();
   assert.equal(s.session.snapshot.logoutRequested,false);assert.equal(s.session.snapshot.canLogout,false);s.stop();
 });
+
+test("pre-auth storage status follows successful GET only and clears on loss, login and stop",async()=>{
+  const s=setup(()=>reply("AUTH_REQUIRED",true,{storage_available:true}));
+  await s.start();assert.equal(s.session.snapshot.storageAvailable,true);assert.equal(s.runtime.starts,0);
+  s.state.handler=()=>reply("AUTH_REQUIRED",true,{storage_available:"true"});
+  await s.time.advance(2000);assert.equal(s.session.snapshot.storageAvailable,null);
+  s.state.handler=()=>reply("AUTH_REQUIRED",true,{storage_available:false});
+  await s.time.advance(2000);assert.equal(s.session.snapshot.storageAvailable,false);
+  s.state.handler=()=>reply("AUTH_REQUIRED",true,{storage_available:true});
+  await s.time.advance(2000);assert.equal(s.session.snapshot.storageAvailable,true);
+  let resolve;s.state.handler=()=>new Promise(r=>{resolve=r;});
+  await s.time.advance(4500); assert.equal(s.session.snapshot.storageAvailable,null);
+  resolve(reply("AUTH_REQUIRED",true,{storage_available:true}));await tick();
+  assert.equal(s.session.snapshot.storageAvailable,null);
+  s.state.handler=()=>reply("AUTH_REQUIRED",true,{storage_available:true});
+  await s.time.advance(2000);assert.equal(s.session.snapshot.storageAvailable,true);
+  s.state.handler=()=>reply("AUTHENTICATED",true,{storage_available:true});
+  assert.equal(s.session.login("test"),true);await tick();
+  assert.equal(s.session.snapshot.storageAvailable,null);assert.equal(s.runtime.starts,1);
+  s.stop();assert.equal(s.session.snapshot.storageAvailable,null);
+});
