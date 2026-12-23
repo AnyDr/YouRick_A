@@ -193,7 +193,7 @@ export class WssStateRuntime {
       this.#request=null;stage="SUBSCRIPTION";
       let adapter: WssDataTransport;
       adapter=new WssDataTransport(this.#connection,this.#data,{maxConsumers:this.#options.maxConsumers,
-        manager:this.#manager!,now:this.#now,timers:this.#timers,onStatus:status=>{
+        manager:this.#manager!,initialLiveSnapshot:true,now:this.#now,timers:this.#timers,onStatus:status=>{
           if(this.#adapter!==adapter||!this.#current(stream,epoch))return;
           if(status==="READY"){
             if(this.#deadline!==null&&this.#now()>=this.#deadline){this.#syncFailed("SYNC_TIMEOUT");return;}

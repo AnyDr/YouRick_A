@@ -45,10 +45,12 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
 }) {
   const authorized=workAllowed;
   const {sessionState,link}=useDataRuntime();
-  // Only authenticated, synchronized, mounted HUD-00 demands OS telemetry.
-  // Never gate the automatic entry or add a new acquisition/transport owner.
-  const computing=useLiveGroup("computing",STARTUP_COMPUTING_IDS,1000,authorized);
-  const storage=useLiveGroup("storage",STORAGE_IDS,5000,authorized);
+  // Observe admitted baseline records during synchronization. The hook cannot
+  // acquire periodic demand until the Runtime permits it. No independent gate.
+  const visibleData=sessionState.confirmedAccess&&!logoutRequested&&
+    (session==="AUTHENTICATED"||session==="LOCAL_PREVIEW")&&link.status==="CONNECTED";
+  const computing=useLiveGroup("computing",STARTUP_COMPUTING_IDS,1000,visibleData);
+  const storage=useLiveGroup("storage",STORAGE_IDS,5000,visibleData);
   const {cpu,radio,disk}=startupIndicators(sessionState,link,computing.records,storage.records);
   const statuses:Partial<Record<string,Indicator>>={cpu,radio,storage:disk};
   return <main className="startup">
@@ -70,7 +72,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
       <div className={authorized?"link available":session==="AUTH_REQUIRED"?"link awaiting":"link searching"} aria-hidden="true">{authorized?"✓":session==="AUTH_REQUIRED"?"?":"·"}</div>
       <h3>{recovery?.heading??(logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND")}</h3>
       <p>{recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown · No control":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…")}</p>
-      <p className="subsystem-legend">Cyan ✓ · Confirmed Preview function, not full subsystem readiness</p>
+      <p className="subsystem-legend">Green ✓ · Confirmed Preview function, not full subsystem readiness</p>
       {recovery?.diagnostic&&!authorized&&session!=="AUTH_REQUIRED"&&<p className="recovery-diagnostic">{recovery.diagnostic}</p>}
     </section>
     <footer><span>HUD-00 · 0.1.11-dev</span><div className="startup-actions">

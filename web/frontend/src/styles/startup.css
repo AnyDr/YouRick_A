@@ -18,7 +18,8 @@ button:active{background:#334155}button:focus-visible{outline:2px solid #60a5fa;
 .subsystem{transition:color .35s ease}
 .subsystem.confirmed,.subsystem.checking{color:var(--info)}
 .subsystem.invalid{color:#facc15}
-.subsystem.confirmed .subsystem-badge,.subsystem.invalid .subsystem-badge{border-color:currentColor}
+.subsystem.confirmed .subsystem-badge{color:#4ade80;border-color:currentColor}
+.subsystem.invalid .subsystem-badge{border-color:currentColor}
 .subsystem.checking .subsystem-badge{border-color:var(--info) transparent var(--info) var(--info);animation:subsystem-spin 1s linear infinite}
 @keyframes subsystem-spin{to{transform:rotate(360deg)}}
 .connection .subsystem-legend{font-size:12px;color:var(--unknown)}

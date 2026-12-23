@@ -16,6 +16,7 @@ const defaultTimers: TimerDriver = {schedule: (cb, ms) => setTimeout(cb, ms), ca
 type Status = "IDLE" | "SYNCING" | "READY" | "FAILED" | "STOPPED";
 type Failure = "ACK_TIMEOUT" | "STATIC_TIMEOUT" | "SEND_FAILED" | "PROTOCOL" | "SOURCE" | "LINK_LOST" | "RESYNC_TIMEOUT";
 type Options = {maxConsumers: number; manager?: SubscriptionManager; now?: () => number; timers?: TimerDriver;
+  initialLiveSnapshot?: boolean;
   onStatus?: (status: Status) => void};
 type Confirmed = {interval: number | null; snapshotSeen: boolean; sourceUnavailable: boolean; snapshotDeadline: number | null};
 type Pending = {group: string; requestId: string; active: boolean; interval: number | null; deadline: number};
@@ -170,7 +171,7 @@ export class WssDataTransport {
     if (this.#expired()) return;
     this.#cancelTimer();
     if (this.#pending) { this.#arm(this.#pending.deadline); return; }
-    // Static bootstrap first; no LIVE demand can be accepted before its snapshot.
+    // Static fixture first; the mounted Runtime then obtains a baseline from all permitted LIVE groups.
     if (this.#status === "SYNCING") {
       for (const group of this.#groups.values()) {
         if (group.mode !== "STATIC") continue;
@@ -182,6 +183,14 @@ export class WssDataTransport {
     const wanted = new Map<string, number>();
     for (const item of this.#manager.getPlan())
       wanted.set(item.group,Math.min(item.intervalMs,MAX_TIMER_MS));
+    // One temporary bootstrap scope per stream, determined by the authorized
+    // Registry, not HUD navigation or a hard-coded list of subsystems. Existing
+    // consumers keep their rates; unneeded groups use their registered interval.
+    // Once READY, reconcile only actual demand; no permanent background polling.
+    if (this.#status === "SYNCING" && this.#options.initialLiveSnapshot)
+      for (const group of this.#groups.values())
+        if (group.mode === "PERIODIC" && !wanted.has(group.id))
+          wanted.set(group.id,Math.min(group.interval_ms!,MAX_TIMER_MS));
     // Remove obsolete groups first. Only the current plan matters, never history.
     for (const [group,c] of this.#confirmed)
       if (c.interval !== null && !wanted.has(group)) { this.#dispatch(group,false,null); return; }

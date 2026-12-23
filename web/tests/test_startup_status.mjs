@@ -20,7 +20,7 @@ test("connection, synchronization and unavailable WSS are distinct",()=>{
   for(const status of ["CONNECTING","RECONNECTING","CONNECTED"])
     assert.equal(states(s,link(status),compute,storage()).radio,"checking");
   assert.equal(states(s,link("RETRY_REQUIRED")).radio,"unavailable");
-  assert.equal(states(s,link("CONNECTED"),compute,storage()).disk,"unknown");
+  assert.equal(states(s,link("CONNECTED"),compute,{}).disk,"unknown");
 });
 test("authorized synchronized context accepts real OS evidence and zero free space without claiming writable",()=>{
   const d=storage({"system.storage.free":record(0)});
@@ -47,8 +47,21 @@ test("logout, HTTPS loss and access denial cannot expose cached protected state"
 });
 test("HUD-00 uses existing authorized group lifecycle, no acquisition or navigation owner",()=>{
   const s=readFileSync(new URL("../frontend/src/screens/startup/StartupScreen.tsx",import.meta.url),"utf8");
-  assert.match(s,/useLiveGroup\("computing",STARTUP_COMPUTING_IDS,1000,authorized\)/);
-  assert.match(s,/useLiveGroup\("storage",STORAGE_IDS,5000,authorized\)/);
-  assert.match(s,/Cyan ✓ · Confirmed Preview function, not full subsystem readiness/);
+  assert.match(s,/useLiveGroup\("computing",STARTUP_COMPUTING_IDS,1000,visibleData\)/);
+  assert.match(s,/useLiveGroup\("storage",STORAGE_IDS,5000,visibleData\)/);
+  assert.match(s,/Green ✓ · Confirmed Preview function, not full subsystem readiness/);
   assert.doesNotMatch(s,/fetch\(|new WebSocket|setTimeout\(|setInterval\(/);
+});
+
+test("admitted initial OS snapshots can appear before synchronized work entry",()=>{
+  const syncing={...auth,workAllowed:false};
+  const view=startupIndicators(syncing,link("CONNECTED"),compute,storage());
+  assert.equal(view.disk.state,"confirmed");
+  assert.match(view.cpu.detail,/OS uptime\/RAM telemetry confirmed/);
+  assert.equal(view.radio.state,"checking");
+});
+test("confirmed badge is green, equipment icon is informational cyan",()=>{
+  const css=readFileSync(new URL("../frontend/src/styles/startup.css",import.meta.url),"utf8");
+  assert.match(css,/\.subsystem\.confirmed,\.subsystem\.checking\{color:var\(--info\)\}/);
+  assert.match(css,/\.subsystem\.confirmed \.subsystem-badge\{color:#4ade80/);
 });

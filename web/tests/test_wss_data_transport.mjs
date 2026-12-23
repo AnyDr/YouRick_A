@@ -245,6 +245,8 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     sessionOwner.start();assert.equal(sessionOwner.snapshot.workAllowed,false);
     await waitFor(()=>sessionOwner.snapshot.workAllowed,"session + runtime ready");
     assert.equal(sessionOwner.snapshot.state,"LOCAL_PREVIEW");
+    assert.equal(runtimeStore.getStats().records,39);
+    assert.equal(runtime.getStats().subscriptions.consumers,0);
     const runtimeHandles=groups.filter(g=>g.mode==="PERIODIC").map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
     await waitFor(()=>runtimeStore.getStats().records===39,"runtime all 39 IDs");
     assert.equal(runtimeStore.getData(TEST).source,"TEST");assert.equal(runtimeStore.getData(CPU).source,"LIVE");
@@ -333,8 +335,25 @@ function runtimeSetup(){
     message(type,{...snapshot(group,seq,temp),preview_generation:generation,registry_revision:revision});
   }
   function stop(){runtime.stop();for(const socket of sockets)if(socket.readyState!==3)socket.finish();}
-  async function ready(){runtime.start();await connect();ack();sample("test");assert.equal(runtime.status,"READY");}
-  return {runtime,time,store,sockets,requests,states,state,connect,message,ack,sample,stop,ready};
+  function baseline(identity=hello,seq=1){
+    ack();sample("test",1,identity.preview_generation,45,"state.snapshot",identity.registry_revision);
+    assert.equal(runtime.status,"SYNCING");
+    for(const group of groups.filter(g=>g.mode==="PERIODIC")){
+      time.advance(100);
+      assert.equal(sockets.at(-1).sent.at(-1).payload.group,group.id);
+      ack();sample(group.id,group.id==="computing"?seq:1,identity.preview_generation,45,"state.snapshot",identity.registry_revision);
+    }
+    assert.equal(runtime.status,"READY");
+  }
+  function releaseBootstrap(retained=[]){
+    for(const group of groups.filter(g=>g.mode==="PERIODIC"&&!retained.includes(g.id))){
+      time.advance(100);
+      const req=sockets.at(-1).sent.at(-1);
+      assert.equal(req.type,"state.unsubscribe");assert.equal(req.payload.group,group.id);ack();
+    }
+  }
+  async function ready(){runtime.start();await connect();baseline();releaseBootstrap();}
+  return {runtime,time,store,sockets,requests,states,state,connect,message,ack,sample,stop,ready,baseline,releaseBootstrap};
 }
 
 test("Runtime same identity reconnect retains one manager and handles, no redundant Resync",async()=>{
@@ -343,8 +362,9 @@ test("Runtime same identity reconnect retains one manager and handles, no redund
   const version=s.runtime.revision;old.finish();assert.equal(s.runtime.status,"RECOVERING");
   assert.equal(s.store.getData(CPU).validity,"SIGNAL_LOST");handle.update(2000);
   assert.equal(s.runtime.getStats().subscriptions.consumers,1);s.time.advance(1000);const next=await s.connect();
-  s.ack();s.sample("test");assert.equal(s.runtime.status,"SYNCING");s.time.advance(100);
-  assert.equal(next.sent.at(-1).payload.interval_ms,2000);s.ack();s.sample("computing",2);
+  s.baseline(hello,2);
+  assert.equal(next.sent.find(r=>r.type==="state.subscribe"&&r.payload.group==="computing").payload.interval_ms,2000);
+  s.releaseBootstrap(["computing"]);
   assert.equal(s.runtime.status,"READY");assert.equal(s.runtime.revision,version);
   assert.equal(s.store.getData(TEST),fixture);assert.equal(s.store.getData(CPU).validity,"SIGNAL_LOST");
   assert.equal(next.sent.filter(r=>r.type==="state.resync").length,0);
@@ -362,7 +382,7 @@ test("Runtime boot/generation/revision changes clear context and invalidate old 
     s.state.raw=newRaw;await s.connect(changed);
     assert.equal(s.store.getData(CPU),null);assert.throws(()=>handle.update(1000));
     assert.throws(()=>s.runtime.acquire("computing","Screen",1000));
-    s.ack();s.sample("test",1,changed.preview_generation,45,"state.snapshot",changed.registry_revision);
+    s.baseline(changed);s.releaseBootstrap();
     assert.equal(s.runtime.status,"READY");assert.equal(s.runtime.getStats().subscriptions.consumers,0);s.stop();
   }
 });
@@ -380,7 +400,7 @@ test("Runtime sync failure one automatic retry then manual fresh cycle",async()=
   socket.finish();s.time.advance(1999);assert.equal(s.sockets.length,1);s.time.advance(1);
   socket=await s.connect();assert.equal(s.runtime.status,"RETRY_REQUIRED");assert.equal(s.runtime.retryAvailable,true);
   socket.finish();s.time.advance(60000);assert.equal(s.sockets.length,2);
-  s.state.handler=null;assert.equal(s.runtime.retry(),true);await s.connect();s.ack();s.sample("test");
+  s.state.handler=null;assert.equal(s.runtime.retry(),true);await s.connect();s.baseline();s.releaseBootstrap();
   assert.equal(s.runtime.status,"READY");s.stop();assert.equal(s.time.count(),0);
 });
 test("Runtime late Registry result after stop or timeout is fenced",async()=>{
@@ -400,4 +420,25 @@ test("Runtime metadata change at same identity and Registry/Hello mismatch fail 
   await s.connect();assert.equal(s.runtime.status,"RETRY_REQUIRED");assert.deepEqual(s.store.getRegistry().registry,registry);s.stop();
   s=runtimeSetup();s.runtime.start();s.state.raw={...raw,preview_generation:"wrong"};
   await s.connect();assert.equal(s.runtime.failure,"CONTEXT");assert.equal(s.store.getRegistry(),null);s.stop();
+});
+
+test("initial all-group baseline is Registry-driven, waits for snapshot/error and releases only temporary demand",()=>{
+  const s=setup({initialLiveSnapshot:true});s.ack();s.message("state.snapshot",snapshot("test"));
+  assert.equal(s.transport.status,"SYNCING");
+  for(const g of groups.filter(g=>g.mode==="PERIODIC")){
+    s.time.advance(100);assert.equal(s.socket.sent.at(-1).payload.group,g.id);s.ack();
+    assert.equal(s.transport.status,"SYNCING");
+    if(g.id==="network")s.message("state.error",{group:g.id,error:{code:"DATA_UNAVAILABLE",message:"Data unavailable"}});
+    else s.message("state.snapshot",snapshot(g.id));
+  }
+  assert.equal(s.transport.status,"READY");
+  const h=s.transport.acquire("storage","Screen",5000); // keep existing subscription
+  for(const g of groups.filter(g=>g.mode==="PERIODIC"&&g.id!=="storage")){
+    s.time.advance(100);const req=s.socket.sent.at(-1);
+    assert.equal(req.type,"state.unsubscribe");assert.equal(req.payload.group,g.id);s.ack();
+  }
+  assert.equal(s.transport.getStats().confirmedGroups,2);assert.equal(s.transport.getStats().consumers,1);
+  assert.equal(s.socket.sent.filter(m=>m.type==="state.subscribe"&&m.payload.group==="storage").length,1);
+  h.release();s.advance(3000);assert.equal(s.socket.sent.at(-1).type,"state.unsubscribe");s.ack();
+  assert.equal(s.transport.getStats().confirmedGroups,1);s.stop();assert.equal(s.time.count(),0);
 });

@@ -34,7 +34,7 @@ export function startupIndicators(session:SessionSnapshot,link:LinkSnapshot,comp
       radio=session.workAllowed?indicator("confirmed","HTTPS and synchronized State WSS confirmed; internal links and RSSI unknown"):
         indicator("checking","State WSS connected; synchronization not confirmed");
   }
-  if(session.workAllowed&&session.confirmedAccess&&https&&link.status==="CONNECTED"){
+  if(session.confirmedAccess&&https&&link.status==="CONNECTED"){
     if(freshNumber(computing["system.uptime"])&&freshNumber(computing["system.memory.total"])&&computing["system.memory.total"].value>0)
       cpu=indicator("confirmed","Preview Backend and OS uptime/RAM telemetry confirmed; core service readiness unknown");
     const records=[storage["system.storage.total"],storage["system.storage.free"],storage["system.storage.used"]];
