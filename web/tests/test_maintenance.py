@@ -1,0 +1,143 @@
+"""Isolated maintenance authorization and dispatch boundary; OS calls always mocked."""
+import asyncio
+import ipaddress
+import json
+import os
+import secrets
+import time
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from fastapi import Request
+from app.sessions.preview import COOKIE, PreviewAccess
+from app.sessions.maintenance import DeveloperMaintenance, pin_hash
+
+HOST = "192.168.10.2:8000"
+ORIGIN = "https://" + HOST
+
+
+class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        with patch.dict(os.environ, {"YORIK_PREVIEW_ORIGIN": "", "YORIK_PREVIEW_ISOLATED_POWER": ""}):
+            self.access = PreviewAccess()
+            self.maintenance = DeveloperMaintenance()
+        self.access.origin = ORIGIN
+        self.access.host = HOST
+        self.access.network = ipaddress.IPv4Network("192.168.10.0/24")
+        self.token, self.other = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        self.access.sessions = {key: time.monotonic() + 60 for key in (self.token, self.other)}
+        self.salt = b"x"*16
+        self.maintenance.verifier = (self.salt, pin_hash("123456", self.salt))
+        self.os_request = AsyncMock(return_value=True)
+        self.patch = patch("app.sessions.maintenance.request_os_power", self.os_request)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+
+    def request(self, data=None, *, token=None, origin=ORIGIN, duplicate=False):
+        headers = [(b"host", HOST.encode()), (b"content-type", b"application/json")]
+        if origin is not None:
+            headers.append((b"origin", origin.encode()))
+        if duplicate:
+            headers.append((b"origin", ORIGIN.encode()))
+        if token is not None:
+            headers.append((b"cookie", f"{COOKIE}={token}".encode()))
+        async def receive():
+            return {"type":"http.request","body":json.dumps(data).encode(),"more_body":False}
+        return Request({"type":"http","method":"POST","scheme":"https","path":"/","headers":headers,
+                        "client":("192.168.10.3",123),"server":("192.168.10.2",8000)}, receive)
+
+    async def authorize(self, token=None):
+        self.maintenance.next_attempt = 0
+        return await self.maintenance.authorize(self.request({"pin":"123456"},token=token or self.token),self.access)
+
+    async def power(self, token=None, **kwargs):
+        return await self.maintenance.power(self.request({"action":"reboot"},token=token or self.token,**kwargs),self.access)
+
+    async def test_default_off_and_loopback(self):
+        self.maintenance.verifier = None
+        self.assertEqual((await self.authorize()).status_code,403)
+        self.maintenance.verifier = (self.salt, pin_hash("123456", self.salt))
+        self.access.origin = None
+        self.assertEqual((await self.authorize()).status_code,403)
+        self.os_request.assert_not_awaited()
+
+    async def test_requires_base_session_and_origin(self):
+        for req in (self.request({"pin":"123456"}), self.request({"pin":"123456"},token=self.token,origin=None),
+                    self.request({"pin":"123456"},token=self.token,origin="https://other.invalid"),
+                    self.request({"pin":"123456"},token=self.token,duplicate=True)):
+            self.assertEqual((await self.maintenance.authorize(req,self.access)).status_code,403)
+        self.assertEqual((await self.power()).status_code,403)
+        self.os_request.assert_not_awaited()
+
+    async def test_grant_exclusive_and_revoked_with_session(self):
+        self.assertEqual((await self.authorize()).status_code,200)
+        self.assertEqual((await self.authorize(self.other)).status_code,409)
+        self.assertEqual((await self.power(self.other)).status_code,403)
+        self.access.sessions.pop(self.token)
+        self.assertEqual((await self.power()).status_code,403)
+        self.assertEqual((await self.authorize(self.other)).status_code,200)
+        self.os_request.assert_not_awaited()
+
+    async def test_rate_limit_and_lockout(self):
+        for i in range(5):
+            self.maintenance.next_attempt = 0
+            result = await self.maintenance.authorize(self.request({"pin":"000000"},token=self.token),self.access)
+            self.assertEqual(result.status_code,401 if i<4 else 429)
+        self.assertEqual((await self.authorize()).status_code,429)
+        self.os_request.assert_not_awaited()
+
+    async def test_invalid_operation_and_single_dispatch(self):
+        await self.authorize()
+        for data in ({"action":"shell"}, {"action":[]}, {"action":"reboot","extra":True}, {"action":"reboot"*800}):
+            result = await self.maintenance.power(self.request(data,token=self.token),self.access)
+            self.assertEqual(result.status_code,400)
+        self.assertEqual((await self.power(origin=None)).status_code,403)
+        self.assertEqual((await self.power()).status_code,202)
+        self.assertEqual((await self.power()).status_code,409)
+        self.os_request.assert_awaited_once_with("reboot")
+
+    async def test_failed_or_uncertain_never_replayed(self):
+        await self.authorize()
+        self.os_request.return_value = False
+        result = await self.maintenance.power(self.request({"action":"shutdown"},token=self.token),self.access)
+        self.assertEqual((result.status_code,json.loads(result.body)["state"]),(503,"POWER_UNCONFIRMED"))
+        self.assertEqual((await self.power()).status_code,409)
+        self.os_request.assert_awaited_once_with("shutdown")
+
+    async def test_concurrent_request_and_lost_waiter(self):
+        await self.authorize()
+        entered, release = asyncio.Event(), asyncio.Event()
+        async def slow(action):
+            entered.set()
+            await release.wait()
+            return True
+        self.os_request.side_effect = slow
+        first = asyncio.create_task(self.power())
+        await entered.wait()
+        self.assertEqual((await self.power()).status_code,409)
+        first.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await first
+        release.set()
+        await self.maintenance.task
+        self.assertEqual(self.maintenance.power_state,"POWER_ACCEPTED")
+        self.os_request.assert_awaited_once_with("reboot")
+
+    async def test_main_middleware_routes_remain_protected(self):
+        from app import main
+        async def call(path, token=None):
+            sent=[]
+            req=self.request({"action":"reboot"},token=token)
+            scope={**req.scope,"path":path,"raw_path":path.encode(),"query_string":b"","root_path":"","http_version":"1.1"}
+            events=asyncio.Queue()
+            events.put_nowait({"type":"http.request","body":b'{"action":"reboot"}',"more_body":False})
+            async def send(event): sent.append(event)
+            await main.app(scope,events.get,send)
+            return next(e["status"] for e in sent if e["type"]=="http.response.start")
+        with patch.object(main,"access",self.access), patch.object(main,"maintenance",self.maintenance):
+            self.assertEqual(await call(main.MAINTENANCE_PATH+"/power"),401)
+            self.assertEqual(await call(main.MAINTENANCE_PATH+"/power",self.token),403)
+            self.assertEqual(await call("/api/v1/development/arbitrary",self.token),403)
+            await self.authorize()
+            self.assertEqual(await call(main.MAINTENANCE_PATH+"/power",self.token),202)
+        self.os_request.assert_awaited_once_with("reboot")

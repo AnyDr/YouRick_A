@@ -1,4 +1,4 @@
-"""Read-only HUD development preview; no robot interfaces."""
+"""HUD development preview; no robot interfaces. Isolated OS maintenance opt-in."""
 from pathlib import Path
 from threading import Lock
 import logging
@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.computing import snapshot
 from app.api.network import snapshot as network_snapshot
 from app.sessions.preview import PreviewAccess
+from app.sessions.maintenance import DeveloperMaintenance
 from app.sessions.state import StateConnections
 from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
@@ -20,8 +21,10 @@ DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 access = PreviewAccess()
+maintenance = DeveloperMaintenance()
 state_connections = StateConnections()
 SESSION_PATH = "/api/v1/development/session"
+MAINTENANCE_PATH = "/api/v1/development/maintenance"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
 BACKEND_VERSION = "0.1.11-dev"
@@ -48,7 +51,8 @@ async def preview_guard(request: Request, call_next):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     public = (request.method == "GET" and path in (SESSION_PATH, INFO_PATH)
               or request.method == "POST" and path in (SESSION_PATH + "/login", SESSION_PATH + "/logout"))
-    if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public):
+    maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power")
+    if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public and not maintenance_post):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     if access.origin and path.startswith("/api/") and not public and not access.valid_session(request):
         return denied(versioned, ErrorCode.AUTH_REQUIRED, 401)
@@ -80,6 +84,21 @@ async def preview_login(request: Request):
 @app.post(SESSION_PATH + "/logout")
 async def preview_logout(request: Request):
     return access.logout(request)
+
+
+@app.get(MAINTENANCE_PATH)
+async def maintenance_status(request: Request):
+    return maintenance.status(request, access)
+
+
+@app.post(MAINTENANCE_PATH + "/authorize")
+async def maintenance_authorize(request: Request):
+    return await maintenance.authorize(request, access)
+
+
+@app.post(MAINTENANCE_PATH + "/power")
+async def maintenance_power(request: Request):
+    return await maintenance.power(request, access)
 
 
 @app.get("/api/v1/development/status")

@@ -1,0 +1,13 @@
+// Install only for isolated Pi maintenance. Do not grant ignore-inhibit actions.
+// Restrict the grant to the installed non-root service, not every yorick process.
+polkit.addRule(function(action, subject) {
+    if (subject.user === "yorick" &&
+        subject.system_unit === "yorik-web.service" &&
+        subject.no_new_privileges &&
+        (action.id === "org.freedesktop.login1.reboot" ||
+         action.id === "org.freedesktop.login1.reboot-multiple-sessions" ||
+         action.id === "org.freedesktop.login1.power-off" ||
+         action.id === "org.freedesktop.login1.power-off-multiple-sessions")) {
+        return polkit.Result.YES;
+    }
+});
