@@ -9,13 +9,15 @@ import type { StateEnvelope, StateRequest } from "./stateProtocol";
 export const ACK_TIMEOUT_MS = 3000;
 export const SUBSCRIPTION_INTERVAL_MS = 100;
 const STATIC_SNAPSHOT_TIMEOUT_MS = 5000;
+export const RESYNC_TIMEOUT_MS = 15000;
+const RESYNC_INTERVAL_MS = 1000;
 type Timer = ReturnType<typeof setTimeout>;
 const defaultTimers: TimerDriver = {schedule: (cb, ms) => setTimeout(cb, ms), cancel: t => clearTimeout(t)};
 type Status = "IDLE" | "SYNCING" | "READY" | "FAILED" | "STOPPED";
-type Failure = "ACK_TIMEOUT" | "STATIC_TIMEOUT" | "SEND_FAILED" | "PROTOCOL" | "SOURCE" | "LINK_LOST";
-type Options = {maxConsumers: number; now?: () => number; timers?: TimerDriver;
+type Failure = "ACK_TIMEOUT" | "STATIC_TIMEOUT" | "SEND_FAILED" | "PROTOCOL" | "SOURCE" | "LINK_LOST" | "RESYNC_TIMEOUT";
+type Options = {maxConsumers: number; manager?: SubscriptionManager; now?: () => number; timers?: TimerDriver;
   onStatus?: (status: Status) => void};
-type Confirmed = {interval: number | null; snapshotSeen: boolean; snapshotDeadline: number | null};
+type Confirmed = {interval: number | null; snapshotSeen: boolean; sourceUnavailable: boolean; snapshotDeadline: number | null};
 type Pending = {group: string; requestId: string; active: boolean; interval: number | null; deadline: number};
 const own = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -31,6 +33,9 @@ export class WssDataTransport {
   readonly #contextVersion: number;
   readonly #groups = new Map<string, Group>();
   readonly #manager: SubscriptionManager;
+  readonly #ownsManager: boolean;
+  #resync: {requestId: string; waiting: Set<string>; deadline: number} | null = null;
+  #lastResyncAt = -Infinity;
   #confirmed = new Map<string, Confirmed>();
   #pending: Pending | null = null;
   #timer: Timer | null = null;
@@ -52,7 +57,8 @@ export class WssDataTransport {
     this.#stream = link.streamId;
     this.#contextVersion = data.contextVersion;
     for (const group of data.getGroups()) this.#groups.set(group.id, group);
-    this.#manager = new SubscriptionManager([...this.#groups.values()].filter(g => g.mode === "PERIODIC")
+    this.#ownsManager = !options.manager;
+    this.#manager = options.manager ?? new SubscriptionManager([...this.#groups.values()].filter(g => g.mode === "PERIODIC")
       .map(g => ({id:g.id,minIntervalMs:g.interval_ms!,maxConsumers:options.maxConsumers})),
       () => this.#pump(), this.#timers);
   }
@@ -60,11 +66,30 @@ export class WssDataTransport {
   get failure(): Failure | null { return this.#failure; }
   getStats() {
     return {confirmedGroups:this.#confirmed.size, pending:Number(this.#pending !== null),
-      timer:Number(this.#timer !== null), ...this.#manager.getStats()};
+      timer:Number(this.#timer !== null), resyncPending:this.#resync?.waiting.size ?? 0, ...this.#manager.getStats()};
   }
   acquire(group: string, category: SubscriptionClass, intervalMs: number): SubscriptionHandle {
     if (this.#status !== "READY") throw new Error("State data not synchronized");
     return this.#manager.acquire(group, category, intervalMs);
+  }
+  reconcile(): void { this.#pump(); }
+  /** Explicit same-stream full snapshot of confirmed groups. No retry queue. */
+  requestResync(): boolean {
+    const now = this.#now();
+    if (this.#status !== "READY" || !this.#current() || this.#pending || this.#resync ||
+        !this.#confirmed.size || now < this.#nextSendAt || now-this.#lastResyncAt < RESYNC_INTERVAL_MS) return false;
+    const requestId = "resync-" + (++this.#requestNumber);
+    this.#resync = {requestId,waiting:new Set(this.#confirmed.keys()),deadline:now+RESYNC_TIMEOUT_MS};
+    this.#lastResyncAt = now; this.#nextSendAt = now+SUBSCRIPTION_INTERVAL_MS;
+    this.#arm(this.#resync.deadline);
+    try {
+      if (this.#connection.send(this.#stream,{type:"state.resync",payload:{request_id:requestId}})) { this.#pump(); return true; }
+    } catch { /* No retry queue; uncertain scope is a failed stream. */ }
+    this.#fail("SEND_FAILED"); return false;
+  }
+  #resolved(group: string): void {
+    const resync = this.#resync;
+    if (resync?.waiting.delete(group) && !resync.waiting.size) this.#resync = null;
   }
   #setStatus(status: Status): void {
     this.#status = status;
@@ -102,8 +127,8 @@ export class WssDataTransport {
     this.#failure = failure;
     this.#status = status; // Disable demand callbacks before clearing.
     this.#cancelTimer();
-    this.#pending = null; this.#confirmed.clear();
-    this.#manager.reset();
+    this.#pending = null; this.#resync = null; this.#confirmed.clear();
+    if (this.#ownsManager) this.#manager.reset();
     if (wasActive) for (const group of this.#groups.values()) {
       if (this.#status !== status || this.#data.contextVersion !== this.#contextVersion) break;
       if (group.mode === "PERIODIC") this.#data.markLost(group.id);
@@ -122,6 +147,7 @@ export class WssDataTransport {
   }
   #arm(at: number): void {
     this.#cancelTimer();
+    at = Math.min(at,this.#resync?.deadline ?? Infinity);
     const token = Symbol();
     this.#token = token;
     this.#timer = this.#timers.schedule(() => {
@@ -132,6 +158,7 @@ export class WssDataTransport {
   }
   #expired(): boolean {
     const now = this.#now();
+    if (this.#resync && now >= this.#resync.deadline) { this.#fail("RESYNC_TIMEOUT"); return true; }
     if (this.#pending && now >= this.#pending.deadline) { this.#fail("ACK_TIMEOUT"); return true; }
     for (const c of this.#confirmed.values())
       if (c.snapshotDeadline !== null && now >= c.snapshotDeadline) { this.#fail("STATIC_TIMEOUT"); return true; }
@@ -151,9 +178,6 @@ export class WssDataTransport {
         if (!c) { this.#dispatch(group.id,true,null); return; }
         if (!c.snapshotSeen) { this.#arm(c.snapshotDeadline!); return; }
       }
-      this.#setStatus("READY");
-      this.#pump(); // Status listeners may synchronously acquire or stop.
-      return;
     }
     const wanted = new Map<string, number>();
     for (const item of this.#manager.getPlan())
@@ -163,6 +187,15 @@ export class WssDataTransport {
       if (c.interval !== null && !wanted.has(group)) { this.#dispatch(group,false,null); return; }
     for (const [group,interval] of wanted)
       if (this.#confirmed.get(group)?.interval !== interval) { this.#dispatch(group,true,interval); return; }
+    if (this.#status === "SYNCING" && [...wanted.keys()].every(group => {
+      const c = this.#confirmed.get(group);
+      return c?.snapshotSeen || c?.sourceUnavailable;
+    })) {
+      this.#setStatus("READY");
+      this.#pump(); // Status callback may synchronously acquire or stop.
+      return;
+    }
+    if (this.#resync) this.#arm(this.#resync.deadline);
   }
   #dispatch(group: string, active: boolean, interval: number | null): void {
     const now = this.#now();
@@ -201,36 +234,51 @@ export class WssDataTransport {
     if (pending.active) {
       const previous = this.#confirmed.get(pending.group);
       this.#confirmed.set(pending.group,{interval:pending.interval,snapshotSeen:previous?.snapshotSeen ?? false,
-        snapshotDeadline:pending.interval === null && !previous?.snapshotSeen ? this.#now()+STATIC_SNAPSHOT_TIMEOUT_MS : null});
-    } else this.#confirmed.delete(pending.group);
+        sourceUnavailable:previous?.sourceUnavailable ?? false, snapshotDeadline:pending.interval === null && !previous?.snapshotSeen ? this.#now()+STATIC_SNAPSHOT_TIMEOUT_MS : null});
+    } else { this.#confirmed.delete(pending.group); this.#resolved(pending.group); }
     this.#pump();
   }
   #sample(message: StateEnvelope): void {
     const p = message.payload, group = p.group;
-    if (typeof group !== "string" || own(p,"request_id")) { this.#fail("PROTOCOL"); return; }
+    if (typeof group !== "string") { this.#fail("PROTOCOL"); return; }
+    const correlated = own(p,"request_id");
+    if (correlated && (message.type !== "state.snapshot" || p.request_id !== this.#resync?.requestId ||
+        !this.#resync?.waiting.has(group))) { this.#fail("PROTOCOL"); return; }
     const c = this.#confirmed.get(group);
     if (!c || (message.type === "state.delta" && (!c.snapshotSeen || c.interval === null))) {
       this.#fail("PROTOCOL"); return;
     }
+    const previous = this.#data.getSampleSequence(group);
+    if (message.type === "state.snapshot" && typeof p.sample_sequence === "number" &&
+        p.sample_sequence < previous) { this.#fail("PROTOCOL"); return; }
     const accepted = this.#data.accept(group,p,null);
     if (!this.#active()) return; // A Store listener may stop the owning context.
     if (!this.#current()) { this.#fail("LINK_LOST"); return; }
     // New activation may receive an already-known cached LIVE sample; the
     // stream baseline exists but shared freshness/cursor must not revive it.
     if (message.type === "state.snapshot") {
-      if (c.interval === null && !c.snapshotSeen && !accepted) { this.#fail("SOURCE"); return; }
+      if (c.interval === null && !c.snapshotSeen && !accepted && previous === 0) { this.#fail("SOURCE"); return; }
       c.snapshotSeen = true; c.snapshotDeadline = null;
     }
+    if (accepted) c.sourceUnavailable = false;
+    if (correlated) this.#resolved(group);
     this.#pump();
   }
   #error(p: Record<string,unknown>): void {
     if (!object(p.error) || typeof p.error.code !== "string" || typeof p.error.message !== "string" ||
-        own(p.error,"request_id") || p.error.code !== "DATA_UNAVAILABLE" || typeof p.group !== "string") {
+        p.error.code !== "DATA_UNAVAILABLE" || typeof p.group !== "string") {
+      this.#fail("PROTOCOL"); return;
+    }
+    const correlated = own(p.error,"request_id");
+    if (correlated && (p.error.request_id !== this.#resync?.requestId || !this.#resync?.waiting.has(p.group))) {
       this.#fail("PROTOCOL"); return;
     }
     const group = this.#confirmed.get(p.group);
     if (!group) { this.#fail("PROTOCOL"); return; }
     if (group.interval === null) { this.#fail("SOURCE"); return; }
+    group.sourceUnavailable = true;
     this.#data.markLost(p.group);
+    if (correlated) this.#resolved(p.group);
+    this.#pump();
   }
 }

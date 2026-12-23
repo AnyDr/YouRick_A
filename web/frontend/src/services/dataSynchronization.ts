@@ -94,6 +94,16 @@ export class DataSynchronization {
   matchesContext(generation: string, revision: number): boolean {
     return this.#generation !== "" && generation === this.#generation && revision === this.#revision;
   }
+  matchesRegistry(raw: RegistryResponse): boolean {
+    if (!this.matchesContext(raw.preview_generation,raw.registry.registry_revision) ||
+        !this.#store.matchesRegistry(raw.registry,raw.assignments) || raw.groups.length !== this.#groups.size) return false;
+    return raw.groups.every(g => {
+      const current = this.#groups.get(g.id)?.group;
+      return !!current && current.mode === g.mode && current.interval_ms === g.interval_ms &&
+        current.data_ids.length === g.data_ids.length && current.data_ids.every((id,i)=>id===g.data_ids[i]);
+    });
+  }
+  getSampleSequence(group: string): number { return this.#groups.get(group)?.sequence ?? 0; }
   getGroups(): Group[] {
     return [...this.#groups.values()].map(({group}) => ({...group, data_ids: [...group.data_ids]}));
   }
@@ -118,7 +128,8 @@ export class DataSynchronization {
       throw new ResyncRequired();
     if (s.group !== p.group.id || !positive(s.sample_sequence) || !Array.isArray(s.records) ||
         s.records.length !== p.group.data_ids.length) throw new Error("Invalid snapshot group");
-    if (s.sample_sequence <= p.sequence) return false; // A cached/replayed sample never refreshes validity.
+    const repeated = s.sample_sequence <= p.sequence;
+    if (repeated && elapsed !== null) return false; // Retain existing REST duplicate behavior.
     const expected = new Set(p.group.data_ids);
     const proposed = new Map<string, number>();
     const now = this.#now();
@@ -136,6 +147,10 @@ export class DataSynchronization {
       proposed.set(r.id, deadline);
       return r;
     });
+    if (repeated) {
+      this.#store.validateBatch(records); // WSS correlation needs validation, not a freshness update.
+      return false;
+    }
     const epoch = this.#epoch;
     const previousMs = p.requestMs;
     p.requestMs = elapsed;

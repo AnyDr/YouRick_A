@@ -113,10 +113,10 @@ export class StateConnection {
       ? INITIAL_WINDOW_MS - (this.#now() - this.#outageSince) : Infinity;
   }
 
-  start(): void {
+  start(mode: LinkMode = "INITIAL"): void {
     if (this.#running) return; // An exhausted cycle requires explicit retry, not start spam.
     this.#running = true; this.#epoch++;
-    this.#mode = "INITIAL"; this.#outageSince = this.#now();
+    this.#mode = mode; this.#outageSince = this.#now();
     this.#attempts = 0; this.#failure = null; this.#closeCode = null;
     if (this.#socket === null) this.#connect();
     else this.#waitForClose(); // Native close can still be in progress after stop().

@@ -241,7 +241,12 @@ export class WebStateStore {
     this.#notify(changed, registryChanged);
   }
 
-  applyBatch(records: readonly DataRecord[]): void {
+  matchesRegistry(registry: DataRegistry, assignments: SourceAssignments): boolean {
+    return sameJson(this.#registry, {registry, assignments});
+  }
+  // Validate a repeated WSS snapshot without touching values or listeners.
+  validateBatch(records: readonly DataRecord[]): void { this.#stageBatch(records); }
+  #stageBatch(records: readonly DataRecord[]): Map<string, DataRecord> {
     if (!this.#registry || !Array.isArray(records) || records.length > this.#entries.size)
       throw new Error("Registry not synchronized or invalid batch");
     const staged = new Map<string, DataRecord>();
@@ -254,6 +259,10 @@ export class WebStateStore {
       validateRecord(record, entry, this.#registry.assignments[raw.id]);
       staged.set(raw.id, record);
     }
+    return staged;
+  }
+  applyBatch(records: readonly DataRecord[]): void {
+    const staged = this.#stageBatch(records);
     // Validate the entire batch before making any change. Never keep prior samples.
     const changed: string[] = [];
     for (const [id, record] of staged) {

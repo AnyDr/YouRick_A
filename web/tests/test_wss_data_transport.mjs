@@ -11,11 +11,15 @@ import {DataSynchronization,parseRegistry} from "../frontend/src/services/dataSy
 const hook=registerHooks({resolve(specifier,context,next){
   return next((context.parentURL?.endsWith("/stateConnection.ts") && specifier==="./stateProtocol") ||
     (context.parentURL?.endsWith("/wssDataTransport.ts") &&
-      ["./subscriptionManager","./dataSynchronization"].includes(specifier)) ? specifier+".ts":specifier,context);
+      ["./subscriptionManager","./dataSynchronization"].includes(specifier)) ||
+    (context.parentURL?.endsWith("/wssStateRuntime.ts") &&
+      ["./stateConnection","./wssDataTransport","./dataSynchronization","./stateProtocol","./subscriptionManager"].includes(specifier))
+    ? specifier+".ts":specifier,context);
 }});
 const {StateConnection}=await import("../frontend/src/services/stateConnection.ts");
 const {decodeRestMessage}=await import("../frontend/src/services/stateProtocol.ts");
 const {WssDataTransport}=await import("../frontend/src/services/wssDataTransport.ts");
+const {WssStateRuntime}=await import("../frontend/src/services/wssStateRuntime.ts");
 hook.deregister();
 
 const registry=JSON.parse(readFileSync(new URL("../../contracts/data_registry.json",import.meta.url),"utf8"));
@@ -187,7 +191,7 @@ test("correlated rejection and socket send failure cannot leave a pending subscr
   assert.equal(s.connection.snapshot.failure,"SOCKET_ERROR");assert.equal(s.socket.closed,1);s.stop();
 });
 
-test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, all 39 IDs",{timeout:20000},async()=>{
+test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, all 39 IDs",{timeout:35000},async()=>{
   const backend=fileURLToPath(new URL("../backend",import.meta.url));
   const child=spawn(process.env.YORIK_TEST_PYTHON||"python3",["-B","-u","-c",`
 import socket, uvicorn
@@ -200,7 +204,7 @@ print(sock.getsockname()[1],flush=True)
 uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="off",
     ws=BoundedStateProtocol,ws_max_size=4096,ws_per_message_deflate=False)).run(sockets=[sock])
 `],{env:{...process.env,PYTHONPATH:backend,YORIK_PREVIEW_ORIGIN:""},stdio:["ignore","pipe","pipe"]});
-  let error="",connection,transport,timer,data;
+  let error="",connection,transport,timer,data,runtime;
   child.stderr.on("data",chunk=>{error=(error+chunk).slice(-4096);});const exit=once(child,"exit");
   const waitFor=async(predicate,label)=>{const end=performance.now()+8000;
     while(!predicate()&&performance.now()<end)await new Promise(r=>setTimeout(r,25));
@@ -225,10 +229,161 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     await waitFor(()=>store.getStats().records===39&&deltas>0,"all 39 and newer Delta");
     assert.equal(store.getData(TEST).source,"TEST");assert.equal(store.getData(CPU).source,"LIVE");
     assert.equal(transport.getStats().confirmedGroups,4);assert.equal(data.getGroupRequestMs("computing"),null);
+    await new Promise(r=>setTimeout(r,110));
+    assert.equal(transport.requestResync(),true);
+    await waitFor(()=>transport.getStats().resyncPending===0&&transport.status==="READY","correlated Resync");
     handles.forEach(h=>h.release());
     await waitFor(()=>transport.getStats().confirmedGroups===1&&transport.getStats().pending===0,"unsubscribe ACKs");
+    transport.stop();connection.stop();data.reset();
+    const runtimeStore=new WebStateStore(),nativeSockets=[];
+    runtime=new WssStateRuntime(runtimeStore,{origin,maxConsumers:8,
+      fetch:(path,init)=>fetch(origin+path,init),
+      createSocket:url=>{const ws=new WebSocket(url,{headers:{Origin:origin}});nativeSockets.push(ws);return ws;}});
+    runtime.start();await waitFor(()=>runtime.status==="READY","runtime ready");
+    const handle=runtime.acquire("computing","Screen",1000);
+    await waitFor(()=>runtimeStore.getData(CPU)?.source==="LIVE","runtime LIVE");
+    const first=runtime.link.streamId,version=runtime.revision;
+    nativeSockets.at(-1).close();
+    await waitFor(()=>runtime.status==="READY"&&runtime.link.streamId!==first,"runtime reconnected");
+    assert.equal(runtime.revision,version);assert.equal(runtime.getStats().subscriptions.consumers,1);
+    handle.update(2000);handle.release();runtime.stop();
   }finally{
-    clearTimeout(timer);transport?.stop();connection?.stop();data?.reset();child.kill("SIGTERM");
+    clearTimeout(timer);runtime?.stop();transport?.stop();connection?.stop();data?.reset();child.kill("SIGTERM");
     let kill;try{await Promise.race([exit,new Promise(r=>{kill=setTimeout(()=>{child.kill("SIGKILL");r();},2000);})]);}finally{clearTimeout(kill);}
   }
+});
+
+test("Resync tracks active groups; equal sample cannot refresh; new groups excluded",()=>{
+  const s=setup();s.ready();s.subscribe();s.message("state.snapshot",snapshot("computing",2));
+  s.time.advance(100);assert.equal(s.transport.requestResync(),true);const id=s.socket.sent.at(-1).payload.request_id;
+  assert.equal(s.transport.getStats().resyncPending,2);assert.equal(s.transport.requestResync(),false);
+  const old=s.store.getData(CPU);
+  s.message("state.snapshot",{...snapshot("test"),request_id:id});s.subscribe("network");
+  s.message("state.snapshot",snapshot("network"));assert.equal(s.transport.getStats().resyncPending,1);
+  s.message("state.snapshot",{...snapshot("computing",2,99),request_id:id});
+  assert.equal(s.transport.getStats().resyncPending,0);assert.equal(s.store.getData(CPU),old);
+  assert.equal(s.transport.requestResync(),false);s.advance(1000);assert.equal(s.transport.requestResync(),true);s.stop();
+});
+test("Resync unsubscribe ACK cancels expected response; group error latches locally",()=>{
+  const s=setup();s.ready();const a=s.subscribe();s.message("state.snapshot",snapshot("computing"));
+  s.subscribe("network");s.message("state.snapshot",snapshot("network"));s.time.advance(100);
+  assert.equal(s.transport.requestResync(),true);const id=s.socket.sent.at(-1).payload.request_id;
+  a.release();s.advance(3000);assert.equal(s.socket.sent.at(-1).type,"state.unsubscribe");s.ack();
+  assert.equal(s.transport.getStats().resyncPending,2);
+  s.message("state.snapshot",{...snapshot("test"),request_id:id});
+  s.message("state.error",{group:"network",error:{code:"DATA_UNAVAILABLE",message:"Data unavailable",request_id:id}});
+  assert.equal(s.transport.getStats().resyncPending,0);assert.equal(s.transport.status,"READY");
+  assert.equal(s.store.getData("network.interfaces").validity,"SIGNAL_LOST");s.stop();
+});
+test("Resync rejects mismatched correlation, lower and invalid equal sample",()=>{
+  for(const kind of ["wrong","lower","invalid"]){
+    const s=setup();s.ready();s.subscribe();s.message("state.snapshot",snapshot("computing",2));s.time.advance(100);
+    assert.equal(s.transport.requestResync(),true);const id=s.socket.sent.at(-1).payload.request_id;
+    const p={...snapshot("computing",kind==="lower"?1:2),request_id:kind==="wrong"?"bad":id};
+    if(kind==="invalid")p.records[0].value="bad";
+    s.message("state.snapshot",p);assert.equal(s.transport.failure,"PROTOCOL");s.stop();
+  }
+});
+test("Resync absolute 15 second timeout independent of heartbeat",()=>{
+  const s=setup();s.ready();s.time.advance(100);
+  assert.equal(s.transport.requestResync(),true);s.advance(14999);
+  assert.equal(s.transport.status,"READY");s.time.advance(1);
+  assert.equal(s.transport.failure,"RESYNC_TIMEOUT");s.stop();
+});
+
+const tick=()=>new Promise(r=>setImmediate(r));
+function runtimeSetup(){
+  const time=clock(),store=new WebStateStore(),sockets=[],requests=[],states=[],seqs=new Map();
+  const state={raw,handler:null};
+  const runtime=new WssStateRuntime(store,{origin:"https://robot.local",maxConsumers:8,now:time.now,timers:time,
+    createSocket(){const s=new FakeSocket();sockets.push(s);return s;},
+    onStatus:status=>states.push(status),
+    fetch:async(path,init)=>{
+      requests.push({path,init});
+      if(state.handler)return state.handler(path,init);
+      return {status:200,ok:true,text:async()=>JSON.stringify({version:"1.0",type:"rest.registry",payload:state.raw})};
+    }});
+  function message(type,payload,socket=sockets.at(-1)){
+    const cursor=seqs.get(socket);socket.message(env(type,payload,++cursor.seq,cursor.stream));
+  }
+  async function connect(identity=hello){
+    const socket=sockets.at(-1);socket.open();
+    seqs.set(socket,{seq:0,stream:"s"+sockets.length});message("state.hello",identity,socket);await tick();return socket;
+  }
+  function ack(socket=sockets.at(-1)){
+    const req=socket.sent.at(-1),{group,request_id,interval_ms}=req.payload;
+    message("state.subscription",{group,request_id,active:req.type==="state.subscribe",
+      mode:groups.find(g=>g.id===group).mode,interval_ms:interval_ms??null},socket);
+  }
+  function sample(group,seq=1,generation="gen1",temp=45,type="state.snapshot",revision=registry.registry_revision){
+    message(type,{...snapshot(group,seq,temp),preview_generation:generation,registry_revision:revision});
+  }
+  function stop(){runtime.stop();for(const socket of sockets)if(socket.readyState!==3)socket.finish();}
+  async function ready(){runtime.start();await connect();ack();sample("test");assert.equal(runtime.status,"READY");}
+  return {runtime,time,store,sockets,requests,states,state,connect,message,ack,sample,stop,ready};
+}
+
+test("Runtime same identity reconnect retains one manager and handles, no redundant Resync",async()=>{
+  const s=runtimeSetup();await s.ready();const handle=s.runtime.acquire("computing","Screen",1000);
+  s.time.advance(100);s.ack();s.sample("computing",2);const fixture=s.store.getData(TEST),old=s.sockets[0];
+  const version=s.runtime.revision;old.finish();assert.equal(s.runtime.status,"RECOVERING");
+  assert.equal(s.store.getData(CPU).validity,"SIGNAL_LOST");handle.update(2000);
+  assert.equal(s.runtime.getStats().subscriptions.consumers,1);s.time.advance(1000);const next=await s.connect();
+  s.ack();s.sample("test");assert.equal(s.runtime.status,"SYNCING");s.time.advance(100);
+  assert.equal(next.sent.at(-1).payload.interval_ms,2000);s.ack();s.sample("computing",2);
+  assert.equal(s.runtime.status,"READY");assert.equal(s.runtime.revision,version);
+  assert.equal(s.store.getData(TEST),fixture);assert.equal(s.store.getData(CPU).validity,"SIGNAL_LOST");
+  assert.equal(next.sent.filter(r=>r.type==="state.resync").length,0);
+  s.sample("computing",3,"gen1",46,"state.delta");assert.equal(s.store.getData(CPU).validity,"VALID");
+  handle.update(1000);assert.equal(s.runtime.getStats().subscriptions.consumers,1);s.stop();assert.equal(s.time.count(),0);
+});
+test("Runtime boot/generation/revision changes clear context and invalidate old handles",async()=>{
+  for(const which of ["boot","generation","revision"]){
+    const s=runtimeSetup();await s.ready();const handle=s.runtime.acquire("computing","Screen",1000);
+    s.time.advance(100);s.ack();s.sample("computing",2);
+    s.sockets[0].finish();s.time.advance(1000);const changed={...hello},newRaw=structuredClone(raw);
+    if(which==="boot")changed.boot_id="59bce686-3eaa-49e4-bee6-cd7acfb93771";
+    if(which==="generation")changed.preview_generation=newRaw.preview_generation="gen2";
+    if(which==="revision")changed.registry_revision=++newRaw.registry.registry_revision;
+    s.state.raw=newRaw;await s.connect(changed);
+    assert.equal(s.store.getData(CPU),null);assert.throws(()=>handle.update(1000));
+    assert.throws(()=>s.runtime.acquire("computing","Screen",1000));
+    s.ack();s.sample("test",1,changed.preview_generation,45,"state.snapshot",changed.registry_revision);
+    assert.equal(s.runtime.status,"READY");assert.equal(s.runtime.getStats().subscriptions.consumers,0);s.stop();
+  }
+});
+test("Runtime confirmed Registry authorization loss purges context and never retries",async()=>{
+  const s=runtimeSetup();await s.ready();const handle=s.runtime.acquire("computing","Screen",1000);
+  s.time.advance(100);s.ack();s.sample("computing",2);s.sockets[0].finish();s.time.advance(1000);
+  s.state.handler=async()=>({status:403,ok:false});await s.connect();
+  assert.equal(s.runtime.status,"AUTH_REQUIRED");assert.equal(s.store.getRegistry(),null);
+  assert.throws(()=>handle.update(1000));s.time.advance(60000);assert.equal(s.sockets.length,2);
+  assert.equal(s.runtime.retryAvailable,false);s.stop();
+});
+test("Runtime sync failure one automatic retry then manual fresh cycle",async()=>{
+  const s=runtimeSetup();s.state.handler=async()=>({status:503,ok:false});s.runtime.start();let socket=await s.connect();
+  assert.equal(s.runtime.failure,"REGISTRY");assert.equal(s.runtime.retryAvailable,false);
+  socket.finish();s.time.advance(1999);assert.equal(s.sockets.length,1);s.time.advance(1);
+  socket=await s.connect();assert.equal(s.runtime.status,"RETRY_REQUIRED");assert.equal(s.runtime.retryAvailable,true);
+  socket.finish();s.time.advance(60000);assert.equal(s.sockets.length,2);
+  s.state.handler=null;assert.equal(s.runtime.retry(),true);await s.connect();s.ack();s.sample("test");
+  assert.equal(s.runtime.status,"READY");s.stop();assert.equal(s.time.count(),0);
+});
+test("Runtime late Registry result after stop or timeout is fenced",async()=>{
+  for(const timeout of [false,true]){
+    const s=runtimeSetup();let resolve;s.state.handler=()=>new Promise(r=>{resolve=r;});
+    s.runtime.start();await s.connect();
+    if(timeout){s.time.advance(2500);assert.equal(s.runtime.failure,"REGISTRY");}else s.runtime.stop();
+    resolve({status:200,ok:true,text:async()=>JSON.stringify({version:"1.0",type:"rest.registry",payload:raw})});
+    await tick();assert.equal(s.store.getRegistry(),null);assert.equal(s.sockets[0].sent.length,0);s.stop();
+  }
+});
+test("Runtime metadata change at same identity and Registry/Hello mismatch fail closed",async()=>{
+  let s=runtimeSetup();await s.ready();s.sockets[0].finish();s.time.advance(1000);
+  const modified=structuredClone(raw);modified.registry.parameters[0].unit="different";
+  s.state.raw=modified;await s.connect();assert.equal(s.runtime.failure,"CONTEXT");
+  assert.deepEqual(s.store.getRegistry().registry,registry);s.sockets.at(-1).finish();s.time.advance(2000);
+  await s.connect();assert.equal(s.runtime.status,"RETRY_REQUIRED");assert.deepEqual(s.store.getRegistry().registry,registry);s.stop();
+  s=runtimeSetup();s.runtime.start();s.state.raw={...raw,preview_generation:"wrong"};
+  await s.connect();assert.equal(s.runtime.failure,"CONTEXT");assert.equal(s.store.getRegistry(),null);s.stop();
 });
