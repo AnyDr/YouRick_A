@@ -1,4 +1,4 @@
-"""A02/A03: real session admission and permission enforcement; no physical OS calls."""
+"""A02–A04: sessions, permissions and logical ownership; no physical OS calls."""
 import asyncio
 import ipaddress
 import json
@@ -10,6 +10,7 @@ from unittest.mock import patch, AsyncMock
 from fastapi import Request
 from app.sessions.preview import COOKIE, PreviewAccess, Role, Session, pin_hash
 from app.sessions.maintenance import DeveloperMaintenance
+from app.sessions.ownership import OwnershipState
 from app.sessions.state import StateConnections
 from test_state_connection import SocketPeer
 
@@ -272,6 +273,141 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await call("GET",root,token=observer))[1]["state"],"AUTH_REQUIRED")
             self.assertEqual((await call("GET",main.MAINTENANCE_PATH,token=dev))[1]["state"],"DISABLED")
             self.assertEqual((await call("POST",root+"/logout",token=dev))[0],200)
+
+    async def test_ownership_explicit_initial_admission_and_no_role_inference(self):
+        control = self.access.ownership
+        free = control.snapshot()
+        inspector = self.token(await self.login(),Role.INSPECTOR)
+        observer = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        first = self.access.sessions[inspector]
+        guest = self.access.sessions[observer]
+        self.assertEqual(control.snapshot(), free)
+        self.assertFalse(control.admit_initial_inspector(guest,generation=free.generation))
+        forged = Session(Role.INSPECTOR,first.expires,first.session_id)
+        self.assertFalse(control.admit_initial_inspector(forged,generation=free.generation))
+        self.assertFalse(control.admit_initial_inspector(first,generation="old"))
+        self.assertTrue(control.admit_initial_inspector(first,generation=free.generation))
+        held = control.snapshot()
+        self.assertEqual(held.state,OwnershipState.HELD)
+        self.assertEqual(held.owner_session_id,first.session_id)
+        self.assertNotEqual(held.owner_session_id,inspector)
+        self.assertEqual(held.owner_role,Role.INSPECTOR)
+        self.assertNotEqual(held.generation,free.generation)
+        self.assertTrue(control.owns(first,generation=held.generation,lease_id=held.lease_id))
+        self.assertFalse(control.owns(forged,generation=held.generation,lease_id=held.lease_id))
+        self.assertFalse(control.admit_initial_inspector(first,generation=held.generation))
+        self.assertEqual(control.snapshot(),held)
+        dev = self.token(await self.elevate(observer),Role.DEVELOPER)
+        self.assertEqual(control.snapshot(),held)
+        self.assertFalse(control.release(self.access.sessions[dev],generation=held.generation,lease_id=held.lease_id))
+        self.access.logout(self.request(token=dev))
+        self.assertEqual(control.snapshot(),held)
+
+    async def test_ownership_elevation_preserves_owner_and_fences_old_session(self):
+        token = self.token(await self.login(),Role.INSPECTOR)
+        old = self.access.sessions[token]
+        control = self.access.ownership
+        self.assertTrue(control.admit_initial_inspector(old,generation=control.snapshot().generation))
+        held = control.snapshot()
+        dev = self.token(await self.elevate(token),Role.DEVELOPER)
+        new = self.access.sessions[dev]
+        changed = control.snapshot()
+        self.assertEqual(changed.state,OwnershipState.HELD)
+        self.assertEqual(changed.lease_id,held.lease_id)
+        self.assertEqual(changed.owner_session_id,held.owner_session_id)
+        self.assertEqual(changed.owner_role,Role.DEVELOPER)
+        self.assertNotEqual(changed.generation,held.generation)
+        self.assertFalse(control.owns(old,generation=changed.generation,lease_id=changed.lease_id))
+        self.assertFalse(control.owns(new,generation=held.generation,lease_id=held.lease_id))
+        self.assertTrue(control.owns(new,generation=changed.generation,lease_id=changed.lease_id))
+        # Former cookie cannot revoke the rotated owner.
+        self.access.logout(self.request(token=token))
+        self.assertEqual(control.snapshot(),changed)
+        other = self.token(await self.login(),Role.INSPECTOR)
+        self.assertFalse(control.admit_initial_inspector(self.access.sessions[other],generation=changed.generation))
+        self.access.logout(self.request(token=dev))
+        revoked = control.snapshot()
+        self.assertEqual(revoked.state,OwnershipState.INHIBITED)
+        self.assertIsNone(revoked.lease_id)
+        self.assertIsNone(revoked.owner_session_id)
+        self.assertNotEqual(revoked.generation,changed.generation)
+        self.assertFalse(control.admit_initial_inspector(self.access.sessions[other],generation=revoked.generation))
+
+    async def test_ownership_takeover_revokes_before_any_new_admission(self):
+        token = self.token(await self.login(),Role.INSPECTOR)
+        owner = self.access.sessions[token]
+        observer = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        control = self.access.ownership
+        self.assertTrue(control.admit_initial_inspector(owner,generation=control.snapshot().generation))
+        held = control.snapshot()
+        self.assertFalse(control.begin_takeover(self.access.sessions[observer],generation=held.generation))
+        dev = self.token(await self.elevate(observer),Role.DEVELOPER)
+        requester = self.access.sessions[dev]
+        self.assertFalse(control.begin_takeover(requester,generation="stale"))
+        self.assertTrue(control.begin_takeover(requester,generation=held.generation))
+        pending = control.snapshot()
+        self.assertEqual(pending.state,OwnershipState.TRANSFER_PENDING)
+        self.assertIsNone(pending.owner_session_id)
+        self.assertIsNone(pending.lease_id)
+        self.assertNotEqual(pending.generation,held.generation)
+        self.assertFalse(control.owns(owner,generation=held.generation,lease_id=held.lease_id))
+        self.assertFalse(control.owns(requester,generation=pending.generation,lease_id=held.lease_id))
+        self.assertFalse(control.admit_initial_inspector(owner,generation=pending.generation))
+        self.assertFalse(control.begin_takeover(requester,generation=pending.generation))
+        self.access.logout(self.request(token=token))
+        self.assertEqual(control.snapshot(),pending)
+        self.access.logout(self.request(token=dev))
+        self.assertEqual(control.snapshot().state,OwnershipState.INHIBITED)
+        self.assertEqual(control.snapshot().reason,"REQUESTER_LOGOUT")
+
+    async def test_ownership_release_requires_current_owner_and_generation(self):
+        token = self.token(await self.login(),Role.INSPECTOR)
+        record = self.access.sessions[token]
+        control = self.access.ownership
+        free = control.snapshot()
+        self.assertTrue(control.admit_initial_inspector(record,generation=free.generation))
+        held = control.snapshot()
+        self.assertFalse(control.release(record,generation=free.generation,lease_id=held.lease_id))
+        self.assertFalse(control.release(record,generation=held.generation,lease_id="other"))
+        self.assertEqual(control.snapshot(),held)
+        self.assertTrue(control.release(record,generation=held.generation,lease_id=held.lease_id))
+        inhibited = control.snapshot()
+        self.assertEqual(inhibited.state,OwnershipState.INHIBITED)
+        self.assertFalse(control.release(record,generation=held.generation,lease_id=held.lease_id))
+        self.assertFalse(control.admit_initial_inspector(record,generation=inhibited.generation))
+
+    async def test_ownership_expired_session_and_restart_cannot_restore(self):
+        token = self.token(await self.login(),Role.INSPECTOR)
+        record = self.access.sessions[token]
+        control = self.access.ownership
+        self.assertTrue(control.admit_initial_inspector(record,generation=control.snapshot().generation))
+        held = control.snapshot()
+        # No subsequent login/prune is needed for an ownership check to fail.
+        with patch("app.sessions.preview.time.monotonic",return_value=record.expires):
+            self.assertFalse(control.owns(record,generation=held.generation,lease_id=held.lease_id))
+            self.assertEqual(control.snapshot().reason,"OWNER_SESSION_INVALID")
+        self.assertEqual(control.snapshot().state,OwnershipState.INHIBITED)
+        with patch.dict(os.environ,{"YORIK_PREVIEW_ORIGIN":""}):
+            restarted = PreviewAccess().ownership
+        self.assertEqual(restarted.snapshot().state,OwnershipState.FREE)
+        self.assertNotEqual(restarted.snapshot().generation,held.generation)
+        self.assertFalse(restarted.admit_initial_inspector(record,generation=restarted.snapshot().generation))
+
+    async def test_ownership_admission_conflict_and_no_external_route(self):
+        from app import main
+        token = self.token(await self.login(),Role.INSPECTOR)
+        record = self.access.sessions[token]
+        control = self.access.ownership
+        initial = control.snapshot()
+        async def attempt():
+            await asyncio.sleep(0)
+            return control.admit_initial_inspector(record,generation=initial.generation)
+        self.assertEqual(sum(await asyncio.gather(*(attempt() for _ in range(10)))),1)
+        # A04 is deliberately unmounted; no arbitrary HTTP or WSS control path.
+        routes = {route.path for route in main.app.routes}
+        self.assertNotIn("/ws/v1/control",routes)
+        self.assertFalse(any("lease" in path or "ownership" in path for path in routes))
+        self.assertEqual(control.snapshot().state,OwnershipState.HELD)
 
     async def test_cancelled_pin_request_still_counts_failed_attempt(self):
         entered, release = asyncio.Event(), asyncio.Event()

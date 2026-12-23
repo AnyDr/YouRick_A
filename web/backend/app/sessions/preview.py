@@ -7,13 +7,16 @@ import ipaddress
 import json
 import math
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 import os
 import secrets
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import uuid4
+
+from app.sessions.ownership import ControlOwnership
 
 from fastapi import Request, WebSocket
 from fastapi.responses import JSONResponse
@@ -63,6 +66,16 @@ ROLE_LIMITS = {Role.INSPECTOR: 1, Role.OBSERVER: 3, Role.DEVELOPER: 1}
 class Session:
     role: Role
     expires: float
+    # Independent non-credential identity; retained only through elevation.
+    session_id: str = field(default_factory=lambda: uuid4().hex)
+
+    @property
+    def is_inspector(self) -> bool:
+        return self.role == Role.INSPECTOR
+
+    @property
+    def is_developer(self) -> bool:
+        return self.role == Role.DEVELOPER
 
 
 def read_verifier(path: Path) -> tuple[bytes, bytes]:
@@ -154,6 +167,7 @@ class PreviewAccess:
     def __init__(self) -> None:
         self.origin = os.environ.get("YORIK_PREVIEW_ORIGIN")
         self.sessions: dict[str, Session] = {}
+        self.ownership = ControlOwnership(self._session_is_current)
         self.inspector_pin = PinGate()
         self.developer_pin = PinGate()
         if not self.origin:
@@ -251,9 +265,14 @@ class PreviewAccess:
                     and request.headers.getlist("origin") == [self.origin]
                     and request.headers.getlist("host") == [self.host])
 
+    def _session_is_current(self, session: Session) -> bool:
+        # Identity (not equal fields) and the existing hard expiry. At most five sessions.
+        return session.expires > time.monotonic() and any(record is session for record in self.sessions.values())
+
     def _prune(self) -> None:
         now = time.monotonic()
         self.sessions = {key: record for key, record in self.sessions.items() if record.expires > now}
+        self.ownership.reconcile()
 
     def _occupied(self, role: Role) -> bool:
         self._prune()
@@ -264,9 +283,11 @@ class PreviewAccess:
         # Called after atomic admission; no await between limit check and issue.
         deadline = expires if expires is not None else time.monotonic() + SESSION_SECONDS
         token = secrets.token_urlsafe(32)
-        if previous is not None:
-            self.sessions.pop(previous, None)
-        self.sessions[token] = Session(role, deadline)
+        original = self.sessions.pop(previous, None) if previous is not None else None
+        record = Session(role, deadline, original.session_id) if original is not None else Session(role, deadline)
+        self.sessions[token] = record
+        if original is not None:
+            self.ownership.session_elevated(original, record)
         response = self.response(state, role=role)
         response.set_cookie(COOKIE, token, max_age=max(1, math.ceil(deadline - time.monotonic())),
                             secure=True, httponly=True, samesite="strict", path="/")
@@ -310,7 +331,8 @@ class PreviewAccess:
         if self._occupied(Role.DEVELOPER):
             return self.response("DEVELOPER_OCCUPIED", 409)
         # Elevation rotates the cookie and revokes the old credential immediately.
-        # It never refreshes the original hard expiry or restores a control lease.
+        # The hard expiry is unchanged; an existing owner is retained with a
+        # new ownership generation. Elevation never acquires new authority.
         return self._issue(Role.DEVELOPER, state, expires=original.expires,
                            previous=request.cookies.get(COOKIE))
 
@@ -319,6 +341,7 @@ class PreviewAccess:
             return self.response("FORBIDDEN", 403)
         record = self.sessions.pop(request.cookies.get(COOKIE, ""), None)
         if record is not None:
+            self.ownership.session_ended(record)
             LOG.info("%s session logged out", record.role)
         result = self.response("AUTH_REQUIRED")
         result.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
