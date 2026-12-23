@@ -185,7 +185,7 @@ export function NetworkPanel() {
       <Card title="Internal · Robot interfaces"><Metrics rows={["DJI CAN","ESP32 UART","PTZ UART","Pi Zero 01 / 02","LiDAR Ethernet","YBMS"]}/>
         {observed.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}
       </Card>
-      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.11-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery"]}/></Card>
+      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.13-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery"]}/></Card>
     </div>
   </>;
 }

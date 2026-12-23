@@ -1,4 +1,4 @@
-"""A02: real session registry and admission; no physical OS calls."""
+"""A02/A03: real session admission and permission enforcement; no physical OS calls."""
 import asyncio
 import ipaddress
 import json
@@ -112,25 +112,82 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             restarted = PreviewAccess()
         self.assertFalse(restarted.valid_session(self.request(token=new)))
 
-    async def test_observer_has_no_data_path_until_a03(self):
+    async def test_observer_rest_is_live_only_and_shared_registry_unchanged(self):
         from app import main
         token = self.token(self.access.observe(self.request()),Role.OBSERVER)
-        async def call(path):
+        inspector = self.token(await self.login(),Role.INSPECTOR)
+        async def call(path, cookie=token):
             sent=[]
-            req=self.request(token=token)
+            req=self.request(token=cookie)
             scope={**req.scope,"method":"GET","path":path,"raw_path":path.encode(),"query_string":b"","root_path":"","http_version":"1.1"}
             events=asyncio.Queue()
             events.put_nowait({"type":"http.request","body":b"","more_body":False})
             async def send(event): sent.append(event)
             await main.app(scope,events.get,send)
-            return next(e["status"] for e in sent if e["type"]=="http.response.start")
+            status = next(e["status"] for e in sent if e["type"]=="http.response.start")
+            body = json.loads(b"".join(e.get("body",b"") for e in sent if e["type"]=="http.response.body"))
+            return status, body
         with patch.object(main,"access",self.access), patch.object(main,"maintenance",self.maintenance):
-            self.assertEqual(await call(main.SESSION_PATH),200)
-            for path in (main.REGISTRY_PATH,main.MAINTENANCE_PATH,"/api/v1/development/data/snapshot/test","/api/v1/development/computing","/api/v1/unknown"):
-                self.assertEqual(await call(path),403)
-        peer=SocketPeer(token=token).start(StateConnections(),self.access,lambda: self.fail("Observer reached Gateway"))
-        self.assertEqual(await peer.closed(),1008)
+            self.assertEqual((await call(main.SESSION_PATH))[0],200)
+            status, registry = await call(main.REGISTRY_PATH)
+            self.assertEqual(status,200)
+            view = registry["payload"]
+            self.assertEqual(len(view["registry"]["parameters"]),15)
+            self.assertEqual(set(view["assignments"].values()),{"LIVE"})
+            self.assertEqual({g["id"] for g in view["groups"]},{"computing","storage","network"})
+            self.assertEqual((await call("/api/v1/development/data/registry")),(200,view))
+            for group,count in (("computing",11),("storage",3),("network",1)):
+                status, snapshot = await call("/api/v1/development/data/snapshot/"+group)
+                self.assertEqual(status,200)
+                self.assertEqual(snapshot["preview_generation"],view["preview_generation"])
+                self.assertEqual(len(snapshot["records"]),count)
+                self.assertTrue(all(r["source"]=="LIVE" for r in snapshot["records"]))
+            for path in (main.MAINTENANCE_PATH,"/api/v1/development/data/snapshot/test","/api/v1/development/computing","/api/v1/unknown"):
+                self.assertEqual((await call(path))[0],403)
+            status, full = await call(main.REGISTRY_PATH,inspector)
+            self.assertEqual(status,200)
+            self.assertEqual(len(full["payload"]["registry"]["parameters"]),39)
+            self.assertNotEqual(view["preview_generation"],full["payload"]["preview_generation"])
         self.assertEqual((await self.maintenance.power(self.request({"action":"reboot"},token=token),self.access)).status_code,403)
+
+    async def test_observer_wss_rejects_test_and_elevation_replaces_projection(self):
+        from app.gateways.data_gateway import DataGateway
+        from app.protocol import encode_message
+        token = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        gateway, pool = DataGateway(), StateConnections()
+        peer=SocketPeer(token=token).start(pool,self.access,lambda:gateway)
+        try:
+            hello=await peer.hello()
+            generation=hello["payload"]["preview_generation"]
+            self.assertNotEqual(generation,gateway.generation)
+            stream=hello["stream_id"]
+            denied=await peer.reply(encode_message("state.subscribe",{"group":"test","interval_ms":None},stream_id=stream))
+            self.assertEqual(denied["type"],"state.error")
+            self.assertEqual(denied["payload"]["error"]["code"],"UNKNOWN_DATA_GROUP")
+            ack=await peer.reply(encode_message("state.subscribe",{"group":"storage","interval_ms":60000},stream_id=stream))
+            self.assertEqual(ack["type"],"state.subscription")
+            sample=await peer.next_message()
+            self.assertEqual(sample["type"],"state.snapshot")
+            self.assertEqual(sample["payload"]["preview_generation"],generation)
+            self.assertTrue(all(r["source"]=="LIVE" for r in sample["payload"]["records"]))
+            resync=await peer.reply(encode_message("state.resync",{"request_id":"observe"},stream_id=stream))
+            self.assertEqual(resync["payload"]["request_id"],"observe")
+            self.assertEqual(resync["payload"]["preview_generation"],generation)
+            dev=self.token(await self.elevate(token),Role.DEVELOPER)
+            self.assertEqual(await peer.closed(),1008)
+            new=SocketPeer(token=dev).start(pool,self.access,lambda:gateway)
+            try:
+                new_hello=await new.hello()
+                self.assertEqual(new_hello["payload"]["preview_generation"],gateway.generation)
+                ack=await new.reply(encode_message("state.subscribe",{"group":"test","interval_ms":None},stream_id=new_hello["stream_id"]))
+                self.assertEqual(ack["type"],"state.subscription")
+                self.assertEqual(len((await new.next_message())["payload"]["records"]),24)
+            finally:
+                await new.disconnect()
+        finally:
+            if not peer.task.done():
+                peer.task.cancel()
+                await asyncio.gather(peer.task,return_exceptions=True)
 
     async def test_revocation_during_verification_cannot_restore_authority(self):
         token = self.token(self.access.observe(self.request()),Role.OBSERVER)

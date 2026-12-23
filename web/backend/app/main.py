@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.computing import snapshot
 from app.api.network import snapshot as network_snapshot
 from app.sessions.preview import PreviewAccess, Role
+from app.sessions.permissions import observer_rest_allowed, registry_view, snapshot_view
 from app.sessions.maintenance import DeveloperMaintenance
 from app.sessions.state import StateConnections
 from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
@@ -27,7 +28,7 @@ SESSION_PATH = "/api/v1/development/session"
 MAINTENANCE_PATH = "/api/v1/development/maintenance"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
-BACKEND_VERSION = "0.1.12-dev"
+BACKEND_VERSION = "0.1.13-dev"
 
 
 def versioned_error(code: ErrorCode, status: int) -> JSONResponse:
@@ -54,13 +55,18 @@ async def preview_guard(request: Request, call_next):
     maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power", SESSION_PATH + "/developer")
     if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public and not maintenance_post):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
-    if access.origin and path.startswith("/api/") and not public and not access.valid_session(request):
+    protected = bool(access.origin and path.startswith("/api/") and not public)
+    if protected and not access.valid_session(request):
         return denied(versioned, ErrorCode.AUTH_REQUIRED, 401)
-    # A02 admits Observer identity only. A03 must define the data allowlist before opening telemetry.
-    if (access.origin and path.startswith("/api/") and not public and path != SESSION_PATH + "/developer"
-            and access.role(request) not in (Role.INSPECTOR, Role.DEVELOPER)):
-        return denied(versioned, ErrorCode.FORBIDDEN, 403)
+    role = access.role(request) if protected else None
+    if protected and path != SESSION_PATH + "/developer":
+        if role not in (Role.INSPECTOR, Role.DEVELOPER) and not (
+                role == Role.OBSERVER and observer_rest_allowed(request.method, path)):
+            return denied(versioned, ErrorCode.FORBIDDEN, 403)
     response = await call_next(request)
+    # A read that finishes after session revocation must not expose old authority.
+    if protected and request.method in ("GET", "HEAD") and (role is None or access.role(request) != role):
+        return denied(versioned, ErrorCode.AUTH_REQUIRED, 401)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -206,10 +212,13 @@ def robot_info():
 
 
 @app.get(REGISTRY_PATH)
-def data_registry():
+def data_registry(request: Request):
     try:
         # Same Gateway and payload as the accepted legacy Preview route.
-        return Response(encode_message("rest.registry", get_data_gateway().registry_payload()),
+        role = access.role(request)
+        if access.origin and role is None:
+            return versioned_error(ErrorCode.AUTH_REQUIRED, 401)
+        return Response(encode_message("rest.registry", registry_view(get_data_gateway().registry_payload(), role)),
                         media_type="application/json")
     except DataUnavailable:
         return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
@@ -219,17 +228,25 @@ def data_registry():
 
 
 @app.get("/api/v1/development/data/registry")
-def development_data_registry():
+def development_data_registry(request: Request):
+    role = access.role(request)
+    if access.origin and role is None:
+        return access.response("AUTH_REQUIRED", 401)
     try:
-        return JSONResponse(get_data_gateway().registry_payload())
+        return JSONResponse(registry_view(get_data_gateway().registry_payload(), role))
     except DataUnavailable:
         return JSONResponse({"error": {"code": "DATA_UNAVAILABLE"}}, status_code=503)
 
 
 @app.get("/api/v1/development/data/snapshot/{group}")
-def development_data_snapshot(group: str):
+def development_data_snapshot(group: str, request: Request):
+    role = access.role(request)
+    if access.origin and role is None:
+        return access.response("AUTH_REQUIRED", 401)
+    if role == Role.OBSERVER and not observer_rest_allowed("GET",request.url.path):
+        return access.response("FORBIDDEN", 403)
     try:
-        return JSONResponse(get_data_gateway().snapshot(group))
+        return JSONResponse(snapshot_view(get_data_gateway().snapshot(group), role))
     except UnknownGroup:
         return JSONResponse({"error": {"code": "UNKNOWN_DATA_GROUP"}}, status_code=404)
     except DataUnavailable:

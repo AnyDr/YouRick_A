@@ -1,5 +1,5 @@
 // Existing Preview session API, one polling/action owner. No WSS authentication,
-// role/lease, physical dispatch or screen ownership. The mounted WSS Runtime
+// lease, physical dispatch or screen ownership. The mounted WSS Runtime
 // uses this single session owner.
 import type { TimerDriver } from "./subscriptionManager";
 import type { RuntimeStatus, WssStateRuntime } from "./wssStateRuntime";
@@ -10,11 +10,13 @@ const INITIAL_WINDOW_MS = 60000;
 type Timer = ReturnType<typeof setTimeout>;
 const defaultTimers: TimerDriver = {schedule:(cb,ms)=>setTimeout(cb,ms),cancel:t=>clearTimeout(t)};
 export type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" | "CHECKING" | "UNAVAILABLE";
-type Result = {ok:boolean;state?:string;retryAfter?:number;storageAvailable?:unknown};
+export type SessionRole = "INSPECTOR" | "OBSERVER" | "DEVELOPER";
+const validRole=(role:unknown):role is SessionRole=>role==="INSPECTOR"||role==="OBSERVER"||role==="DEVELOPER";
+type Result = {ok:boolean;state?:string;role?:unknown;retryAfter?:number;storageAvailable?:unknown};
 type Runtime = Pick<WssStateRuntime,"status"|"retryAvailable"|"start"|"stop"|"retry">;
-type Operation = "check" | "/login" | "/logout";
+type Operation = "check" | "/login" | "/observe" | "/developer" | "/logout";
 export type SessionSnapshot = Readonly<{
-  state:SessionState; pending:boolean; logoutRequested:boolean; confirmedAccess:boolean; canLogout:boolean;
+  state:SessionState; role:SessionRole|null; pending:boolean; logoutRequested:boolean; confirmedAccess:boolean; canLogout:boolean;
   workAllowed:boolean; retryAvailable:boolean; initialExhausted:boolean;
   outageMs:number; message:string; storageAvailable:boolean|null;
 }>;
@@ -29,6 +31,7 @@ export class PreviewSession {
   readonly #now: ()=>number;
   readonly #timers: TimerDriver;
   #state:SessionState="CHECKING";
+  #role:SessionRole|null=null;
   #running=false;
   #confirmedAccess=false;
   #lastAuth:"AUTHENTICATED"|"LOCAL_PREVIEW"|null=null;
@@ -52,7 +55,7 @@ export class PreviewSession {
   get snapshot():SessionSnapshot {
     const pending=this.#returnCheck||(this.#request!==null&&this.#request.operation!=="check");
     const confirmedAccess=this.#confirmedAccess&&!this.#logoutRequested&&!this.#accessRejected;
-    return Object.freeze({state:this.#state,pending,logoutRequested:this.#logoutRequested,confirmedAccess,
+    return Object.freeze({state:this.#state,role:this.#logoutRequested?null:this.#role,pending,logoutRequested:this.#logoutRequested,confirmedAccess,
       canLogout:this.#running&&!pending&&(this.#logoutRequested||this.#lastAuth==="AUTHENTICATED"),
       workAllowed:confirmedAccess&&authorized(this.#state)&&this.#runtime.status==="READY",
       retryAvailable:this.#running&&!pending&&!this.#logoutRequested&&
@@ -83,7 +86,7 @@ export class PreviewSession {
     this.#initialExhausted=false;this.#message="";this.#emit();this.#check();
   }
   stop():void {
-    this.#running=false;this.#storageAvailable=null;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
+    this.#running=false;this.#role=null;this.#storageAvailable=null;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
     this.#returnCheck=false;this.#lastAuth=null;this.#accessRejected=false;this.#allowReconfirm=false;this.#initialExhausted=false;
     this.#outageSince=null;this.#message="";this.#state="CHECKING";this.#runtime.stop();this.#emit();
   }
@@ -112,6 +115,14 @@ export class PreviewSession {
   login(pin:string):boolean {
     if(!this.#running||this.snapshot.pending||this.#logoutRequested||this.#state!=="AUTH_REQUIRED")return false;
     this.#cancelRequest();this.#storageAvailable=null;this.#message="";this.#requestOperation("/login",pin);return true;
+  }
+  observe():boolean {
+    if(!this.#running||this.snapshot.pending||this.#logoutRequested||this.#state!=="AUTH_REQUIRED")return false;
+    this.#cancelRequest();this.#storageAvailable=null;this.#message="";this.#requestOperation("/observe");return true;
+  }
+  elevateDeveloper(pin:string):boolean {
+    if(!this.#running||this.snapshot.pending||!this.snapshot.workAllowed||this.#role===null||this.#role==="DEVELOPER")return false;
+    this.#cancelRequest();this.#message="";this.#requestOperation("/developer",pin);return true;
   }
   logout():boolean {
     if(!this.#running||this.snapshot.pending||
@@ -156,10 +167,10 @@ export class PreviewSession {
       try{
         const res=await this.#fetch(SESSION_PATH+(operation==="check"?"":operation),init);
         if(this.#request?.token!==token)return;
-        const raw=await res.json() as {state?:string;hardware_dispatch?:boolean;retry_after?:number;storage_available?:unknown};
+        const raw=await res.json() as {state?:string;role?:unknown;hardware_dispatch?:boolean;retry_after?:number;storage_available?:unknown};
         if(this.#request?.token!==token)return;
         if(raw.hardware_dispatch!==false)throw Error("Unexpected preview response");
-        this.#complete(token,{ok:res.ok,state:raw.state,retryAfter:raw.retry_after,storageAvailable:raw.storage_available});
+        this.#complete(token,{ok:res.ok,state:raw.state,role:raw.role,retryAfter:raw.retry_after,storageAvailable:raw.storage_available});
       }catch{this.#failed(token);}
     })();
   }
@@ -173,19 +184,30 @@ export class PreviewSession {
     if(this.#now()>=this.#request.deadline){this.#failed(token);return;}
     const request=this.#take(token);if(!request)return;
     const op=request.operation;
+    if(result.ok&&result.state==="AUTHENTICATED"&&!validRole(result.role)){
+      // An authenticated response without a recognized role is not authority.
+      this.#role=null;this.#confirmedAccess=false;this.#lastAuth=null;
+      this.#runtime.stop();this.#state="UNAVAILABLE";this.#message="Session role not confirmed.";
+      this.#failedResult(op,request.started);return;
+    }
+    const role=validRole(result.role)?result.role:null;
     if(op==="check"){
       if(!result.ok||(!authorized(result.state)&&result.state!=="AUTH_REQUIRED")){
         this.#failedResult(op,request.started);return;
       }
       this.#storageAvailable=result.state==="AUTH_REQUIRED"&&typeof result.storageAvailable==="boolean"
         ?result.storageAvailable:null;
-      this.#applyConfirmed(result.state);
-    }else if(result.ok&&result.state===(op==="/login"?"AUTHENTICATED":"AUTH_REQUIRED")){
-      this.#message="";this.#applyConfirmed(op==="/login"?"AUTHENTICATED":"AUTH_REQUIRED");
+      this.#applyConfirmed(result.state,role);
+    }else if(result.ok&&result.state===(op==="/logout"?"AUTH_REQUIRED":"AUTHENTICATED")&&
+      (op==="/logout"||(op==="/login"&&role==="INSPECTOR")||(op==="/observe"&&role==="OBSERVER")||(op==="/developer"&&role==="DEVELOPER"))){
+      this.#message="";this.#applyConfirmed(op==="/logout"?"AUTH_REQUIRED":"AUTHENTICATED",role);
     }else{
       this.#message=result.state==="PIN_LOCKED"?"Too many incorrect attempts. Retry after "+Math.ceil((result.retryAfter??900)/60)+" min.":
         result.state==="RETRY_LATER"?"Wait a moment and retry.":
-        result.state==="INSPECTOR_OCCUPIED"?"Another Inspector session is active.":
+        result.state==="INSPECTOR_OCCUPIED"?"Another Inspector session is active. Use Observe if needed.":
+        result.state==="OBSERVER_LIMIT"?"Observer limit reached.":
+        result.state==="DEVELOPER_OCCUPIED"?"Another Developer session is active.":
+        result.state==="DEVELOPER_REQUIRED"&&op==="/developer"?"Incorrect Developer PIN.":
         result.state==="SESSION_ACTIVE"?"A session is already active. Check connection or log out.":
         result.state==="SESSION_LIMIT"?"Development session limit reached.":
         result.state==="AUTH_REQUIRED"&&op==="/login"?"Incorrect PIN.":"Request not accepted.";
@@ -193,16 +215,23 @@ export class PreviewSession {
     }
     this.#emit();this.#scheduleCheck(false);
   }
-  #applyConfirmed(state:SessionState):void {
+  #applyConfirmed(state:SessionState,role:SessionRole|null):void {
     this.#state=state;this.#outageSince=null;this.#initialExhausted=false;
     if(state==="AUTH_REQUIRED"){
       if(this.#accessRejected||this.#logoutRequested)this.#message="";
-      this.#confirmedAccess=false;this.#lastAuth=null;this.#logoutRequested=false;this.#accessRejected=false;
+      this.#role=null;this.#confirmedAccess=false;this.#lastAuth=null;this.#logoutRequested=false;this.#accessRejected=false;
       this.#allowReconfirm=false;
       if(this.#runtime.status!=="STOPPED")this.#runtime.stop();return;
     }
     if(!authorized(state)||this.#logoutRequested)return;
+    const changed=this.#role!==null&&this.#role!==role;
+    this.#role=state==="AUTHENTICATED"?role:null;
     this.#lastAuth=state;
+    // Cookie rotation/role change retires the old transport and its admitted records.
+    if(changed){
+      this.#confirmedAccess=false;this.#accessRejected=false;this.#allowReconfirm=false;
+      this.#runtime.stop();
+    }
     if(this.#accessRejected&&!this.#allowReconfirm)return;
     this.#accessRejected=false;this.#allowReconfirm=false;this.#confirmedAccess=true;
     if(this.#runtime.status==="STOPPED"||this.#runtime.status==="AUTH_REQUIRED")this.#runtime.start();

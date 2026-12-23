@@ -44,13 +44,13 @@ function RecoveryOverlay({view,onRetry,onLogout}:{view:RecoveryView;onRetry:()=>
 // Keep the work subtree mounted throughout same-context recovery. Inert covers
 // native keyboard/pointer input; capture guards also reject retained events.
 // Local hold/gesture owners cancel their pending actions via the context.
-export function RecoveryBoundary({view,onRetry,onLogout,children}:{view:RecoveryView;onRetry:()=>void;onLogout?:()=>void;children:ReactNode}) {
-  const blocked=view.destination!=="WORK";
+export function RecoveryBoundary({view,onRetry,onLogout,children,inputBlocked=false}:{view:RecoveryView;onRetry:()=>void;onLogout?:()=>void;children:ReactNode;inputBlocked?:boolean}) {
+  const blocked=view.destination!=="WORK"||inputBlocked;
   const stop=(event:SyntheticEvent)=>{if(blocked){event.preventDefault();event.stopPropagation();}};
   return <WorkInputBlocked.Provider value={blocked}>
     <div className="recovery-work" inert={blocked} onClickCapture={stop} onPointerDownCapture={stop}
       onPointerMoveCapture={stop} onPointerUpCapture={stop} onKeyDownCapture={stop} onKeyUpCapture={stop}
       onChangeCapture={stop} onSubmitCapture={stop}>{children}</div>
-    {blocked&&<RecoveryOverlay view={view} onRetry={onRetry} onLogout={onLogout}/>}
+    {view.destination!=="WORK"&&<RecoveryOverlay view={view} onRetry={onRetry} onLogout={onLogout}/>}
   </WorkInputBlocked.Provider>;
 }

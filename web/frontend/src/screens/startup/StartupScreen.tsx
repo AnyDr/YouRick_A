@@ -39,9 +39,9 @@ function Subsystem({ label, kind, status=UNKNOWN_INDICATOR }: { label: string; k
   </div>;
 }
 
-export function StartupScreen({ session,pending,workAllowed,logoutRequested,message,pinOpen,onLogin,onPin,onCancelPin,onLogout,recovery,onRetry }: {
+export function StartupScreen({ session,pending,workAllowed,logoutRequested,message,pinOpen,onLogin,onObserve,onPin,onCancelPin,onLogout,recovery,onRetry }: {
   session:SessionState; pending:boolean; workAllowed:boolean; logoutRequested:boolean; message:string; pinOpen:boolean;
-  onLogin:()=>void; onPin:(pin:string)=>void; onCancelPin:()=>void; onLogout?:()=>void; recovery?:RecoveryView; onRetry?:()=>void;
+  onLogin:()=>void; onObserve:()=>void; onPin:(pin:string)=>void; onCancelPin:()=>void; onLogout?:()=>void; recovery?:RecoveryView; onRetry?:()=>void;
 }) {
   const authorized=workAllowed;
   const {sessionState,link}=useDataRuntime();
@@ -75,9 +75,10 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
       <p className="subsystem-legend">Green ✓ · Confirmed Preview function, not full subsystem readiness</p>
       {recovery?.diagnostic&&!authorized&&session!=="AUTH_REQUIRED"&&<p className="recovery-diagnostic">{recovery.diagnostic}</p>}
     </section>
-    <footer><span>HUD-00 · 0.1.11-dev</span><div className="startup-actions">
+    <footer><span>HUD-00 · 0.1.13-dev</span><div className="startup-actions">
       <button type="button" disabled={!recovery?.retryAvailable||!onRetry||pending} onClick={onRetry}>Retry Connection</button>
       <button type="button" disabled={(!authorized&&session!=="AUTH_REQUIRED")||pending||logoutRequested} onClick={onLogin}>{pending&&session==="CHECKING"&&!logoutRequested?"Checking…":"Login"}</button>
+      <button type="button" disabled={session!=="AUTH_REQUIRED"||pending||logoutRequested} onClick={onObserve}>Observe</button>
       <button type="button" disabled={!onLogout||pending} onClick={onLogout}>Logout</button>
     </div></footer>
     {recovery?.initialNotice&&!pinOpen&&<InitialConnectionNotice/>}

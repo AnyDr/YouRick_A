@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { PreviewSession } from "../frontend/src/services/previewSession.ts";
 
 const tick=()=>new Promise(r=>setImmediate(r));
-const reply=(state,ok=true,extra={})=>({ok,json:async()=>({state,hardware_dispatch:false,...extra})});
+const reply=(state,ok=true,extra={})=>({ok,json:async()=>({state,hardware_dispatch:false,...(state==="AUTHENTICATED"?{role:"INSPECTOR"}:{}),...extra})});
 function clock(){
   let now=0,id=0;const items=new Map();
   return {now:()=>now,schedule(cb,delay){items.set(++id,{cb,at:now+delay});return id;},cancel(i){items.delete(i);},
@@ -169,4 +169,54 @@ test("pre-auth storage status follows successful GET only and clears on loss, lo
   assert.equal(s.session.login("test"),true);await tick();
   assert.equal(s.session.snapshot.storageAvailable,null);assert.equal(s.runtime.starts,1);
   s.stop();assert.equal(s.session.snapshot.storageAvailable,null);
+});
+
+test("Observe is passwordless; admitted role comes from Backend and logout clears it",async()=>{
+  const s=setup(path=>path.endsWith("/observe")?reply("AUTHENTICATED",true,{role:"OBSERVER"}):reply("AUTH_REQUIRED"));
+  await s.start();assert.equal(s.session.snapshot.role,null);
+  assert.equal(s.session.observe(),true);await tick();
+  const post=s.calls.at(-1);assert.equal(post.path,"/api/v1/development/session/observe");
+  assert.equal(post.init.method,"POST");assert.equal(post.init.body,undefined);
+  assert.equal(s.session.snapshot.role,"OBSERVER");assert.equal(s.session.snapshot.workAllowed,false);
+  s.ready();assert.equal(s.session.snapshot.workAllowed,true);assert.equal(s.session.login("111111"),false);
+  assert.equal(s.session.logout(),true);await tick();
+  assert.equal(s.session.snapshot.role,null);assert.equal(s.session.snapshot.workAllowed,false);s.stop();
+});
+
+test("Developer elevation uses separate PIN and re-synchronizes only after admitted role",async()=>{
+  const s=setup(()=>reply("AUTHENTICATED",true,{role:"OBSERVER"}));await s.start();s.ready();
+  s.state.handler=()=>reply("DEVELOPER_REQUIRED",false);
+  assert.equal(s.session.elevateDeveloper("000000"),true);await tick();
+  assert.equal(s.session.snapshot.role,"OBSERVER");assert.equal(s.runtime.starts,1);
+  s.state.handler=()=>reply("DEVELOPER_OCCUPIED",false);
+  assert.equal(s.session.elevateDeveloper("222222"),true);await tick();
+  assert.equal(s.session.snapshot.role,"OBSERVER");assert.equal(s.runtime.starts,1);
+  s.state.handler=()=>reply("AUTHENTICATED",true,{role:"DEVELOPER"});
+  assert.equal(s.session.elevateDeveloper("222222"),true);await tick();
+  const post=s.calls.at(-1);assert.equal(post.path,"/api/v1/development/session/developer");
+  assert.equal(JSON.parse(post.init.body).pin,"222222");
+  assert.equal(s.session.snapshot.role,"DEVELOPER");assert.equal(s.runtime.starts,2);
+  assert.equal(s.runtime.stops,1);assert.equal(s.session.snapshot.workAllowed,false);
+  s.ready();assert.equal(s.session.snapshot.workAllowed,true);
+  assert.equal(s.session.elevateDeveloper("222222"),false);s.stop();
+});
+
+test("missing and unknown authenticated role fail closed",async()=>{
+  for(const role of [undefined,"ADMIN"]){
+    const s=setup(()=>reply("AUTHENTICATED",true,{role}));await s.start();
+    assert.equal(s.session.snapshot.role,null);assert.equal(s.session.snapshot.workAllowed,false);
+    assert.equal(s.runtime.starts,0);s.stop();
+  }
+});
+
+test("role-aware shell wires Observe and real Developer PIN; Observer menu has no command views",()=>{
+  const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
+  const shell=read("app/main.tsx"),main=read("screens/main_hud/MainHUD.tsx");
+  assert.match(shell,/onObserve=.*sessionOwner\.observe\(\)/);
+  assert.match(shell,/sessionOwner\.elevateDeveloper\(pin\)/);
+  assert.match(shell,/inputBlocked=\{developerDialog\}/);
+  assert.match(shell,/role==="DEVELOPER"&&screen==="developer"/);
+  assert.match(main,/role==="OBSERVER"\?\["startup","main","status","developer"\]/);
+  assert.match(main,/role==="DEVELOPER"&&<button className="menu-link menu-power"/);
+  assert.doesNotMatch(main,/DeveloperAccessPreview/);
 });

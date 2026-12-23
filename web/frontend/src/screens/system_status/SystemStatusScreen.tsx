@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tabs, type StatusTab } from "./StatusWidgets";
+import { useDataRuntime } from "../../store/DataRuntimeProvider";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { WorkingMenu } from "../main_hud/MainHUD";
 import { ComputingScreen } from "./ComputingScreen";
@@ -13,9 +14,13 @@ export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,sev
   onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStartup:()=>void;onLogout?:()=>void;
 }) {
   const [menu,setMenu]=useState(false);
+  const {sessionState}=useDataRuntime();
+  const observer=sessionState.role==="OBSERVER";
+  const allowedTabs:readonly StatusTab[]=observer?["Computing","Network"]:tabs;
   useEffect(()=>{if(wheelPickerRequested)onWheelPickerConsumed();},[wheelPickerRequested,onWheelPickerConsumed]);
   const content=useRef<HTMLDivElement>(null);
   function choose(next:StatusTab, fromTray=false) {
+    if(!allowedTabs.includes(next))return;
     if(content.current)positions[tab]=content.current.scrollTop;
     if(next==="Events"&&fromTray)onActiveEvents(true);
     onTab(next);
@@ -24,19 +29,19 @@ export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,sev
   return <main className="system-screen working-screen">
     <StatusTray onStatus={t=>choose(t,true)} onMenu={()=>setMenu(true)}/>
     <header className="system-top status-heading archive-header"><h1>System Status</h1><button type="button" className="lighting-back" onClick={onBack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button></header>
-    <nav className="system-tabs" aria-label="System Status tabs">{tabs.map(t => <button key={t} type="button" onClick={()=>choose(t)} aria-current={t===tab?"page":undefined}>{t}</button>)}</nav>
+    <nav className="system-tabs" aria-label="System Status tabs">{allowedTabs.map(t => <button key={t} type="button" onClick={()=>choose(t)} aria-current={t===tab?"page":undefined}>{t}</button>)}</nav>
     <div className="status-scroll" ref={content} onScroll={e=>{positions[tab]=e.currentTarget.scrollTop;}}><div className="status-content" key={tab}>
-      {tab==="Overview" && <OverviewPanel onTab={choose}/>}
-      {tab==="Power" && <PowerPanel/>}
+      {!observer&&tab==="Overview" && <OverviewPanel onTab={choose}/>}
+      {!observer&&tab==="Power" && <PowerPanel/>}
       {tab==="Computing" && <ComputingScreen/>}
-      {tab==="Motion" && <MotionPanel initialPicker={wheelPickerRequested}/>}
-      {tab==="Vision" && <VisionPanel/>}
-      {tab==="Navigation" && <NavigationPanel/>}
-      {tab==="Peripherals" && <PeripheralsPanel/>}
+      {!observer&&tab==="Motion" && <MotionPanel initialPicker={wheelPickerRequested}/>}
+      {!observer&&tab==="Vision" && <VisionPanel/>}
+      {!observer&&tab==="Navigation" && <NavigationPanel/>}
+      {!observer&&tab==="Peripherals" && <PeripheralsPanel/>}
       {tab==="Network" && <NetworkPanel/>}
-      {tab==="Events" && <EventsPanel activeOnly={activeEvents} onActiveOnly={onActiveEvents} severity={severity} onSeverity={onSeverity} query={query} onQuery={onQuery}/>}
+      {!observer&&tab==="Events" && <EventsPanel activeOnly={activeEvents} onActiveOnly={onActiveEvents} severity={severity} onSeverity={onSeverity} query={query} onQuery={onQuery}/>}
     </div></div>
-    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.11-dev</span><span>Read-only preview · No robot control</span></footer>
-    {menu&&<WorkingMenu current="status" onDeveloper={()=>{setMenu(false);onDeveloper();}} onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose("Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
+    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.13-dev</span><span>Read-only preview · No robot control</span></footer>
+    {menu&&<WorkingMenu current="status" onDeveloper={()=>{setMenu(false);onDeveloper();}} onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose(observer?"Computing":"Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }

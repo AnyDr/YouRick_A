@@ -5,6 +5,7 @@ import { WssDataRuntimeProvider, useDataRuntime } from "../store/DataRuntimeProv
 import { RecoveryBoundary } from "../components/dialogs/ConnectionRecovery";
 import { PowerProgressProvider } from "../components/dialogs/PowerProgressProvider";
 import { recoveryView, workEntryAction } from "../components/dialogs/recoveryPresentation";
+import { PinDialog } from "../screens/startup/PinDialog";
 import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
 import { MainHUD, initialTestMission, type TestMission } from "../screens/main_hud/MainHUD";
@@ -33,7 +34,9 @@ type WorkScreen = "setup" | "startup" | "status" | "main" | "lighting" | "detail
 function App() {
   const {session:sessionOwner,sessionState,revision,link,syncFailure}=useDataRuntime();
   const session=sessionState.state;
-  const {pending,logoutRequested,message,workAllowed}=sessionState;
+  const {pending,logoutRequested,message,workAllowed,role}=sessionState;
+  const observer=role==="OBSERVER";
+  const operatorView=role==="INSPECTOR"||role==="DEVELOPER"||session==="LOCAL_PREVIEW";
   const [screen, setScreen] = useState<WorkScreen>("startup");
   const [developerTab,setDeveloperTab]=useState<DeveloperTab>("Control");
   const developerReturn=useRef<WorkScreen>("main");
@@ -61,6 +64,9 @@ function App() {
   const statusPositions=useRef<Partial<Record<StatusTab,number>>>({});
   const [statusTab, setStatusTab] = useState<StatusTab>("Overview");
   const [pinOpen, setPinOpen] = useState(false);
+  const [developerPinOpen,setDeveloperPinOpen]=useState(false);
+  const developerCaller=useRef<WorkScreen>("main");
+  const developerFromObserver=useRef(false);
   const [draft,setDraft]=useState<SetupDraft>(blankSetup);
   const [identity,setIdentity]=useState<SetupDraft|null>(null);
   const enteredRevision=useRef<number|null>(null);
@@ -105,23 +111,36 @@ function App() {
   useLayoutEffect(()=>{
     const action=workEntryAction(sessionState,revision,enteredRevision.current,resumeRequested);
     if(action==="RESET"){
+      setDeveloperPinOpen(false);
       if(enteredRevision.current!==null||screen!=="startup"||resumeRequested){
         const prompt=resumeRequested&&session==="AUTH_REQUIRED"&&!logoutRequested;
         resetWorkContext();setScreen("startup");setPinOpen(prompt);
       }
       return;
     }
+    // A confirmed elevation rotates the session and resynchronizes State.
+    // Preserve the Inspector's local draft; an Observer had no such draft.
+    if(developerPinOpen&&role==="DEVELOPER"&&workAllowed){
+      const caller=developerCaller.current;
+      if(developerFromObserver.current){
+        resetWorkContext();setStatusReturn("main");setStatusTab("Computing");
+        developerOrigin.current="main";
+      }else developerOrigin.current=workingOrigin(caller);
+      developerReturn.current=caller==="startup"?"main":caller;
+      enteredRevision.current=revision;setDeveloperPinOpen(false);setResumeRequested(false);setScreen("developer");
+      return;
+    }
     if(action==="ENTER"||action==="REENTER"){
       if(action==="REENTER")resetWorkContext();
-      enteredRevision.current=revision;setPinOpen(false);setResumeRequested(false);setScreen("setup");
+      enteredRevision.current=revision;setPinOpen(false);setResumeRequested(false);setScreen(observer?"main":"setup");
     }else if(action==="RESUME"){
-      setResumeRequested(false);setPinOpen(false);setScreen(returnScreen.current==="startup"?"setup":returnScreen.current);
+      setResumeRequested(false);setPinOpen(false);setScreen(observer?(returnScreen.current==="status"?"status":"main"):(returnScreen.current==="startup"?"setup":returnScreen.current));
     }else if(!workAllowed&&enteredRevision.current!==null&&!(pending&&session==="CHECKING"&&sessionState.confirmedAccess)){
       // TEST program only: never resume a pre-loss RUN state automatically.
       // This is not a command, measured stop or physical pause confirmation.
       setMission(prev=>prev.program==="RUN"?{...prev,program:"PAUSE"}:prev);
     }
-  },[session,logoutRequested,workAllowed,revision,screen,resumeRequested,pending,sessionState.confirmedAccess]);
+  },[session,logoutRequested,workAllowed,revision,screen,resumeRequested,pending,sessionState.confirmedAccess,role,observer,developerPinOpen]);
 
   function openStartup() {
     // Navigation to startup is not logout. An explicit Login rechecks access.
@@ -132,7 +151,7 @@ function App() {
     if(sessionOwner.checkNow())setResumeRequested(true);
   }
   function logoutSession(){
-    if(sessionOwner.logout())setPinOpen(false);
+    if(sessionOwner.logout()){setPinOpen(false);setDeveloperPinOpen(false);}
   }
 
   // Aux views retain their caller when navigating back up an existing chain.
@@ -154,6 +173,7 @@ function App() {
   }
   function hasAuxAncestor(caller:WorkScreen,target:WorkScreen) {return auxLink(caller,target)!==null;}
   function openStatus(tab: StatusTab) {
+    if(observer){setStatusReturn("main");setStatusTab(tab==="Network"?"Network":"Computing");setScreen("status");return;}
     // Back now returns to the immediate opener. If Status was an ancestor,
     // detach its old incoming caller link before moving it to the front.
     const child=auxLink(screen,"status");
@@ -171,7 +191,11 @@ function App() {
     return source==="setup"||source==="lighting"?source:"main";
   }
   function openDeveloper() {
-    // Explicit TEST preview only; no role or lease is granted.
+    if(!workAllowed||role===null)return;
+    if(role!=="DEVELOPER"){
+      developerCaller.current=screen;developerFromObserver.current=observer;
+      sessionOwner.clearMessage();setDeveloperPinOpen(true);return;
+    }
     if(hasAuxAncestor(screen,"developer")){setScreen("developer");return;}
     developerReturn.current=screen;developerOrigin.current=workingOrigin(screen);setScreen("developer");
   }
@@ -225,22 +249,25 @@ function App() {
   const recovery=recoveryView(sessionState,link,syncFailure,enteredRevision.current!==null);
   const logout=sessionState.canLogout?logoutSession:undefined;
   const retry=()=>{sessionOwner.retry();};
-  if (recovery.destination==="STARTUP"||screen==="startup") return <StartupScreen session={session} pending={pending} workAllowed={workAllowed} logoutRequested={logoutRequested} message={message} pinOpen={pinOpen&&session==="AUTH_REQUIRED"}
+  if (recovery.destination==="STARTUP"||screen==="startup"||(!operatorView&&!observer)) return <StartupScreen session={session} pending={pending} workAllowed={workAllowed} logoutRequested={logoutRequested} message={message} pinOpen={pinOpen&&session==="AUTH_REQUIRED"}
     recovery={recovery} onRetry={retry}
     onLogin={()=>{if(workAllowed)resumeSession();else if(session==="AUTH_REQUIRED"){sessionOwner.clearMessage();setPinOpen(true);}}}
-    onPin={pin=>{sessionOwner.login(pin);}} onCancelPin={()=>{setPinOpen(false);sessionOwner.clearMessage();}} onLogout={logout}/>;
+    onObserve={()=>{sessionOwner.observe();}} onPin={pin=>{sessionOwner.login(pin);}} onCancelPin={()=>{setPinOpen(false);sessionOwner.clearMessage();}} onLogout={logout}/>;
+  const developerDialog=developerPinOpen&&role!==null&&role!=="DEVELOPER"&&recovery.destination==="WORK";
   return <AudioDraftContext.Provider value={{volume:audioVolume,onVolume:setAudioVolume}}>
-    <RecoveryBoundary view={recovery} onRetry={retry} onLogout={logout}>
-    {screen === "setup" && <InspectionSetup onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
+    <RecoveryBoundary view={recovery} onRetry={retry} onLogout={logout} inputBlocked={developerDialog}>
+    {operatorView&&screen === "setup" && <InspectionSetup onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
     {screen === "status" && <SystemStatusScreen onDeveloper={openDeveloper} onBack={()=>setScreen(statusReturn==="startup"?"setup":statusReturn)} onSettings={openSettings} wheelPickerRequested={wheelPickerRequested} onWheelPickerConsumed={()=>setWheelPickerRequested(false)} onArchive={openArchive} tab={statusTab} onTab={setStatusTab} activeEvents={activeEvents} onActiveEvents={setActiveEvents} severity={eventSeverity} onSeverity={setEventSeverity} query={eventQuery} onQuery={setEventQuery} positions={statusPositions.current} onSetup={mission.program==="IDLE"?()=>statusNavigate("setup"):undefined} onMain={()=>statusNavigate("main")} onLighting={()=>statusNavigate("lighting")} onStartup={openStartup} onLogout={logout} />}
-    {screen === "main" && <MainHUD onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
-    {screen === "lighting" && <LightingControl onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} onSetup={()=>leaveDetail("setup")} draft={lighting} onDraft={setLighting} mission={mission} onBack={()=>setScreen(lightingReturn.current)} onMain={()=>leaveDetail("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
-    {screen==="archive"&&<InspectionArchive onDeveloper={openDeveloper} onSettings={openSettings} view={archiveView} onView={setArchiveView} positions={archivePositions.current} mission={mission} onMission={setMission} onBack={()=>setScreen(archiveReturn.current)} onSetup={mission.program==="IDLE"?()=>archiveNavigate("setup"):undefined} onMain={()=>archiveNavigate("main")} onLighting={()=>archiveNavigate("lighting")} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
-    {screen==="settings"&&<SettingsScreen onDeveloper={openDeveloper} preview={settings} onApply={values=>setSettings(prev=>({revision:prev.revision+1,values}))} tab={settingsTab} onTab={setSettingsTab} mission={mission} onMission={setMission} onBack={()=>setScreen(settingsReturn.current)} onSetup={mission.program==="IDLE"?()=>settingsNavigate("setup"):undefined} onMain={()=>settingsNavigate("main")} onLighting={()=>settingsNavigate("lighting")} onStatus={openStatus} onWheelProfile={openWheelProfile} onArchive={openArchive} onStartup={openStartup} onLogout={logout}/>}
-    {screen==="developer"&&<DeveloperConsole tab={developerTab} onTab={setDeveloperTab} mission={mission} onMission={setMission} onBack={()=>setScreen(developerReturn.current)} onSetup={mission.program==="IDLE"?()=>developerNavigate("setup"):undefined} onMain={()=>developerNavigate("main")} onLighting={()=>developerNavigate("lighting")} onStatus={openStatus} onArchive={openArchive} onSettings={openSettings} onStartup={openStartup} onLogout={logout}/>}
-    {screen==="detail"&&<DetailedInspection zoom={detailZoom} onZoom={setDetailZoom} onLighting={()=>openLighting("detail")} onClose={()=>leaveDetail("main")} onViewSample={()=>setScreen("viewer")}/>}
-    {screen==="viewer"&&<MediaViewer onClose={()=>setScreen("detail")}/>}
+    {(screen === "main"||observer&&screen!=="status") && <MainHUD onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
+    {operatorView&&screen === "lighting" && <LightingControl onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} onSetup={()=>leaveDetail("setup")} draft={lighting} onDraft={setLighting} mission={mission} onBack={()=>setScreen(lightingReturn.current)} onMain={()=>leaveDetail("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
+    {operatorView&&screen==="archive"&&<InspectionArchive onDeveloper={openDeveloper} onSettings={openSettings} view={archiveView} onView={setArchiveView} positions={archivePositions.current} mission={mission} onMission={setMission} onBack={()=>setScreen(archiveReturn.current)} onSetup={mission.program==="IDLE"?()=>archiveNavigate("setup"):undefined} onMain={()=>archiveNavigate("main")} onLighting={()=>archiveNavigate("lighting")} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
+    {operatorView&&screen==="settings"&&<SettingsScreen onDeveloper={openDeveloper} preview={settings} onApply={values=>setSettings(prev=>({revision:prev.revision+1,values}))} tab={settingsTab} onTab={setSettingsTab} mission={mission} onMission={setMission} onBack={()=>setScreen(settingsReturn.current)} onSetup={mission.program==="IDLE"?()=>settingsNavigate("setup"):undefined} onMain={()=>settingsNavigate("main")} onLighting={()=>settingsNavigate("lighting")} onStatus={openStatus} onWheelProfile={openWheelProfile} onArchive={openArchive} onStartup={openStartup} onLogout={logout}/>}
+    {role==="DEVELOPER"&&screen==="developer"&&<DeveloperConsole tab={developerTab} onTab={setDeveloperTab} mission={mission} onMission={setMission} onBack={()=>setScreen(developerReturn.current)} onSetup={mission.program==="IDLE"?()=>developerNavigate("setup"):undefined} onMain={()=>developerNavigate("main")} onLighting={()=>developerNavigate("lighting")} onStatus={openStatus} onArchive={openArchive} onSettings={openSettings} onStartup={openStartup} onLogout={logout}/>}
+    {operatorView&&screen==="detail"&&<DetailedInspection zoom={detailZoom} onZoom={setDetailZoom} onLighting={()=>openLighting("detail")} onClose={()=>leaveDetail("main")} onViewSample={()=>setScreen("viewer")}/>}
+    {operatorView&&screen==="viewer"&&<MediaViewer onClose={()=>setScreen("detail")}/>}
     </RecoveryBoundary>
+    {developerDialog&&<PinDialog pending={pending} message={message} title="Developer Authorization" prompt="Enter separate six-digit Developer PIN." submitLabel="Unlock"
+      onSubmit={pin=>sessionOwner.elevateDeveloper(pin)} onClose={()=>{setDeveloperPinOpen(false);sessionOwner.clearMessage();}}/>}
   </AudioDraftContext.Provider>;
 }
 

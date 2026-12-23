@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-export function PinDialog({pending,message,onSubmit,onClose,title="YORIK-A · Login",prompt="Enter six-digit development PIN.",submitLabel="Login"}: {
+export function PinDialog({pending,message,onSubmit,onClose,title="YORIK-A · Login",prompt="Enter six-digit Inspector PIN.",submitLabel="Login"}: {
   pending:boolean; message:string; onSubmit:(pin:string)=>void; onClose:()=>void; title?:string; prompt?:string; submitLabel?:string;
 }) {
   const [pin,setPin] = useState("");

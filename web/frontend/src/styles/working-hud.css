@@ -237,3 +237,6 @@
 .power-progress-compact{inset:12px 0 auto;background:none;pointer-events:none;place-items:start center;padding:0 12px}
 .power-progress-compact .power-progress{pointer-events:auto}
 .power-progress small{font-size:13px;color:#aab8ca}
+
+.observer-camera>div{display:grid;gap:8px;text-align:center;color:#cbd5e1}.observer-camera small{color:#94a3b8}
+.compact-tray .tray-role{white-space:nowrap;min-width:max-content;padding:0 6px}

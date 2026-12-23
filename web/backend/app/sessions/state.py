@@ -9,7 +9,8 @@ from fastapi import WebSocket, WebSocketDisconnect
 from app.data_registry import positive_integer
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 from app.protocol import ErrorCode, ProtocolError, STATE_CLIENT_TYPES, decode_message, encode_message, error_body, read_boot_id, valid_id
-from app.sessions.preview import COOKIE, PreviewAccess, Role
+from app.sessions.preview import COOKIE, PreviewAccess
+from app.sessions.permissions import registry_view, snapshot_view, scoped_generation, state_allowed
 from app.sessions.subscriptions import ActiveSubscription, SubscriptionPlan
 
 MAX_STATE_CONNECTIONS = 5
@@ -65,7 +66,7 @@ class StateConnections:
 
     @staticmethod
     def _authorized(socket: WebSocket, access: PreviewAccess) -> bool:
-        return not access.origin or access.role(socket) in (Role.INSPECTOR, Role.DEVELOPER)
+        return not access.origin or state_allowed(access.role(socket))
 
     @staticmethod
     async def _close(socket: WebSocket, code: int) -> None:
@@ -79,6 +80,7 @@ class StateConnections:
         if not access.allows_state_socket(socket) or not self._authorized(socket, access):
             await self._close(socket, 1008)
             return
+        role = access.role(socket) if access.origin else None
         key = socket.cookies.get(COOKIE, "") if access.origin else None
         if key in self._active or len(self._active) >= MAX_STATE_CONNECTIONS:
             await self._close(socket, 1013)
@@ -105,7 +107,7 @@ class StateConnections:
 
         try:
             gateway = await asyncio.to_thread(gateway_provider)
-            plan = SubscriptionPlan(gateway.registry_payload()["groups"])
+            plan = SubscriptionPlan(registry_view(gateway.registry_payload(), role)["groups"])
             if not self._authorized(socket, access):
                 await self._close(socket, 1008)
                 return
@@ -113,7 +115,7 @@ class StateConnections:
             if not await send("state.hello", {
                 "robot_id": None,
                 "boot_id": read_boot_id(),
-                "preview_generation": gateway.generation,
+                "preview_generation": scoped_generation(gateway.generation, role),
                 "registry_revision": gateway.registry.revision,
                 "mode": "DEVELOPMENT",
                 "hardware_dispatch": False,
@@ -201,7 +203,8 @@ class StateConnections:
                                 raise DataUnavailable("Resync cannot recover from an old sample")
                             if newer or resync_id is not None:
                                 kind = "state.snapshot" if entry.snapshot_required or entry.sample_sequence == 0 else "state.delta"
-                                payload = body if resync_id is None else {**body, "request_id": resync_id}
+                                view = snapshot_view(body, role)
+                                payload = view if resync_id is None else {**view, "request_id": resync_id}
                                 if not await send(kind, payload):
                                     break
                                 entry.sample_sequence = sample_sequence

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PowerDialog } from "../../components/dialogs/PowerDialog";
 import { usePowerProgress } from "../../components/dialogs/PowerProgressProvider";
-import { DeveloperAccessPreview } from "../developer_console/DeveloperAccessPreview";
+import { useDataRuntime } from "../../store/DataRuntimeProvider";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { useTestNumber } from "../../components/indicators/TestReadout";
 import { formatTestNumber } from "../../components/indicators/testPresentation";
@@ -45,8 +45,9 @@ function MenuIcon({page}:{page:MenuPage}) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={menuIcons[page]}/></svg>;
 }
 export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
-  const [developerAuth,setDeveloperAuth]=useState(false);
   const [powerOpen,setPowerOpen]=useState(false);
+  const {sessionState}=useDataRuntime();
+  const role=sessionState.role;
   const powerProgress=usePowerProgress();
   const entries:{page:MenuPage;label:string;action?:()=>void}[]=[
     {page:"startup",label:"Startup & Connection",action:onStartup},
@@ -56,24 +57,24 @@ export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, 
     {page:"status",label:"System Status",action:onStatus},
     {page:"archive",label:"Inspection Archive",action:onArchive},
     {page:"settings",label:"Settings",action:onSettings},
-    {page:"developer",label:"Developer Console",action:onDeveloper?(current==="developer"?onDeveloper:()=>setDeveloperAuth(true)):undefined}
+    {page:"developer",label:"Developer Console",action:role!==null?onDeveloper:undefined}
   ];
   return <div className="working-menu-overlay" onClick={onClose}>
     <aside className="working-menu" aria-label="Development navigation" onClick={e=>e.stopPropagation()}>
-      <header><div className="menu-brand"><strong>YORIK-A</strong><small>TEST</small></div>
+      <header><div className="menu-brand"><strong>YORIK-A</strong><small>{role??"TEST"}</small></div>
         <button className="menu-close" onClick={onClose} type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg></button></header>
       <nav className="menu-links" aria-label="Screens">
-        {entries.map(({page,label,action})=><button key={page} className="menu-link" type="button" disabled={!action} aria-current={page===current?"page":undefined} onClick={action}><MenuIcon page={page}/><span>{label}</span>{page===current&&<span className="menu-current-dot" aria-hidden="true"/>}{page==="developer"&&<span className="menu-lock" title="Developer authorization locked"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>}</button>)}
+        {entries.filter(({page})=>role==="OBSERVER"?["startup","main","status","developer"].includes(page):page!=="developer"||role!==null).map(({page,label,action})=><button key={page} className="menu-link" type="button" disabled={!action} aria-current={page===current?"page":undefined} onClick={action}><MenuIcon page={page}/><span>{label}</span>{page===current&&<span className="menu-current-dot" aria-hidden="true"/>}{page==="developer"&&role!=="DEVELOPER"&&<span className="menu-lock" title="Developer authorization locked"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>}</button>)}
       </nav>
-      <div className="menu-bottom">{onLogout&&<button className="menu-link menu-logout" onClick={onLogout} type="button"><MenuIcon page="logout"/><span>Logout</span></button>}<button className="menu-link menu-power" type="button" aria-label="Power control" onClick={()=>{if(powerProgress.tracking){powerProgress.show();onClose();}else setPowerOpen(true);}}><MenuIcon page="startup"/></button></div>
+      <div className="menu-bottom">{onLogout&&<button className="menu-link menu-logout" onClick={onLogout} type="button"><MenuIcon page="logout"/><span>Logout</span></button>}{role==="DEVELOPER"&&<button className="menu-link menu-power" type="button" aria-label="Power control" onClick={()=>{if(powerProgress.tracking){powerProgress.show();onClose();}else setPowerOpen(true);}}><MenuIcon page="startup"/></button>}</div>
     </aside>
-    {powerOpen&&<PowerDialog onClose={()=>setPowerOpen(false)} onSubmitted={onClose}/>}
-    {developerAuth&&onDeveloper&&<DeveloperAccessPreview onClose={()=>setDeveloperAuth(false)} onPreview={()=>{setDeveloperAuth(false);onDeveloper();}}/>}
+    {powerOpen&&role==="DEVELOPER"&&<PowerDialog onClose={()=>setPowerOpen(false)} onSubmitted={onClose}/>}
   </div>;
 }
 type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
 export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
+  const {sessionState}=useDataRuntime();
   const [audioOpen,setAudioOpen]=useState(false);
   const [object,setObject]=useState(false);
   const [parameter,setParameter]=useState<Parameter|null>(null);
@@ -82,6 +83,11 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
   const gesturesDisabled=menu||object||parameter!==null||audioOpen;
   const station=useTestNumber("motion.blade_station"),speed=useTestNumber("motion.velocity.x.measured");
   const pan=useTestNumber("peripherals.ptz.pan.measured"),tilt=useTestNumber("peripherals.ptz.tilt.measured");
+  if(sessionState.role==="OBSERVER")return <main className="main-hud working-screen">
+    <div className="test-camera-frame observer-camera" role="status"><div><strong>Live video unavailable</strong><small>Camera service not connected</small></div></div>
+    <StatusTray onStatus={onStatus} onMenu={()=>setMenu(true)}/>
+    {menu&&<WorkingMenu current="main" onDeveloper={()=>leave(onDeveloper)} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>{}} onStatus={()=>leave(()=>onStatus("Computing"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
+  </main>;
   return <main className="main-hud working-screen">
     <div className="test-camera-frame"><img src={backdrop} alt="Static illustrative blade interior, not live video" draggable={false}/>
       <div className="test-reticle" aria-hidden="true"><span/><i/></div>

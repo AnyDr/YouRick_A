@@ -42,10 +42,10 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
     <nav className="system-tabs archive-tabs" aria-label="Developer Console tabs">{tabs.map(t=><button type="button" key={t} aria-current={tab===t?"page":undefined} onClick={()=>chooseTab(t)}>{t}</button>)}</nav>
     {running&&<div className={"archive-run"+(audioOpen?" audio-open":"")}><MissionBar mission={mission} onChange={onMission} blocked allowPause compact/><span>TEST program only · no physical control.</span></div>}
     <div className="archive-scroll developer-scroll" ref={content} onScroll={e=>{positions.current[tab]=e.currentTarget.scrollTop;}}>
-      <div className="developer-banner"><span><strong>TEST PREVIEW</strong> · Developer role not granted</span><span>Privileged operations locked</span></div>
+      <div className="developer-banner"><span><strong>TEST PREVIEW</strong> · Developer authorized</span><span>Control lease not implemented</span></div>
       {tab==="Control"&&<div className="settings-grid">
         <Panel title="Control Authority">
-          <Metric label="Access level">Development preview</Metric><Metric label="Developer authorization">Locked</Metric>
+          <Metric label="Access level">Developer</Metric><Metric label="Developer authorization">Confirmed</Metric>
           <Metric label="Control owner"><Unknown/></Metric><Metric label="Control lease"><Unknown/></Metric>
           <Metric label="Actual motion state"><Unknown/></Metric><Metric label="Mission state"><span className="developer-test">{mission.program} · TEST</span></Metric>
           <Metric label="Developer inhibit"><Unknown/></Metric>
@@ -60,7 +60,7 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
           <p className="settings-note">Confirmed authorization, lease, standstill and protection state are required before control transfer. No command dispatch.</p>
         </Panel>
         <Panel title="Connected Terminals" className="settings-span">
-          <div className="developer-terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><div><strong>Current browser</strong><small>Development session · no assigned control role</small></div><span className="developer-test">TEST</span></div>
+          <div className="developer-terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><div><strong>Current browser</strong><small>Developer session · no assigned Control Lease</small></div><span className="developer-test">TEST</span></div>
           <Metric label="Other terminals / roles">Unavailable</Metric>
         </Panel>
       </div>}
@@ -86,12 +86,12 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
         <Panel title="TEST Data"><Metric label="Source">Backend static fixture · TEST</Metric><Metric label="Fixture data">{fixtureCount===null?"Unavailable":fixtureCount+" records · TEST"}</Metric><small className="settings-note">No automatic LIVE substitution or runtime fixture editor.</small></Panel>
       </div>}
       {tab==="System"&&<div className="settings-grid">
-        <Panel title="Developer PIN"><div className="settings-stack">{["Current PIN","New PIN","Repeat new PIN"].map(x=><label className="settings-field" key={x}><span>{x}</span><input type="password" disabled value="" readOnly placeholder="Unavailable"/></label>)}</div><button type="button" disabled>Change PIN</button><small className="settings-note">Separate Developer credential service is not connected.</small></Panel>
+        <Panel title="Developer PIN"><div className="settings-stack">{["Current PIN","New PIN","Repeat new PIN"].map(x=><label className="settings-field" key={x}><span>{x}</span><input type="password" disabled value="" readOnly placeholder="Unavailable"/></label>)}</div><button type="button" disabled>Change PIN</button><small className="settings-note">PIN change is not implemented.</small></Panel>
         <Panel title="Configuration Management"><Metric label="Active configuration">Unknown</Metric><Metric label="Last known good">Unknown</Metric><Metric label="Backup / Recovery">Unavailable</Metric><div className="settings-actions">{["Export config","Import config","Restore defaults"].map(x=><button type="button" key={x} disabled>{x}</button>)}</div></Panel>
-        <Panel title="System" className="settings-span"><Metric label="Software build">0.1.11-dev</Metric><Metric label="HUD layout">Source maintained · Git</Metric><Metric label="Authorization / Lease">Not connected</Metric></Panel>
+        <Panel title="System" className="settings-span"><Metric label="Software build">0.1.13-dev</Metric><Metric label="HUD layout">Source maintained · Git</Metric><Metric label="Authorization / Lease">Developer / unavailable</Metric></Panel>
       </div>}
     </div>
-    <footer className="system-footer"><span>YORIK-A · Developer Console · 0.1.11-dev</span><span>Read-only TEST layout · No privileged access</span></footer>
+    <footer className="system-footer"><span>YORIK-A · Developer Console · 0.1.13-dev</span><span>Developer authorized · No physical control</span></footer>
     {menu&&<WorkingMenu current="developer" onDeveloper={()=>setMenu(false)} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>onStatus("Overview")} onArchive={onArchive} onSettings={onSettings} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }
