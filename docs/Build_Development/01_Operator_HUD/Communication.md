@@ -150,11 +150,13 @@ Initial State heartbeat 1 s (send if no other eligible activity for that interva
 - [Recovery boundary](../../../web/frontend/src/components/dialogs/ConnectionRecovery.tsx) stays mounted around working view, with inert/capture input lock, existing local gesture/hold/slider/viewer cancellation, no automatic replay or video restart. Overlay uses owner-driven elapsed updates and stage/code diagnostics, with explicit Retry and optional Logout; no new transport timer or network path. Confirmed AUTH_REQUIRED or explicit Logout requires HUD-00 and existing reset; temporary failure preserves work context. Neither open socket nor session alone establishes work readiness or physical control.
 - Prepared boundary and status projection are not wired into actual App yet; the legacy REST App displays the fixed disabled Retry button. C04.04.03 must switch session/transport ownership, integrate screen reset/recovery and launcher together. Actual browser input lock/focus/layout and remote TLS WSS verification are pending.
 
-### C04.04.03 · Frontend activation (implemented; target deployment pending)
+### C04.04.03 · Frontend activation (initial target smoke check passed)
 
 - [App](../../../web/frontend/src/app/main.tsx) mounts only WssDataRuntimeProvider, with one PreviewSession owner and one StateConnection. Previous REST provider/duplicate App session loop removed from mounted path; isolated REST transport, server routes and regression tests retained. HTTPS session/Registry requests remain; no concurrent HTTP telemetry polling or automatic fallback. No Control connection or authority.
 - Startup enters work after combined confirmed session and synchronized State. Explicit return uses a fresh check; confirmed session revocation or requested Logout locks and resets work, unresolved Logout permits explicit retry. Mounted recovery UI retains same-context screen/drafts/subscriptions, cancels input and pauses the local TEST RUN indicator (not a physical action or confirmed stop). New data context after successful synchronization enters fresh Setup rather than restoring old mission controls. Network diagnostics expose actual State link/sync/session/attempts without fabricated latency. No new socket/timer or command path.
 - Loopback Vite proxies /api/v1 and /ws/v1/state preserving Host/Origin. Target read-only HTTPS Preview must use approved [app.serve](../../../web/backend/app/serve.py), same private network, origin, PIN verifier and TLS files; single worker, bounded transport as accepted in C03. Physical deployment is owner-executed; target TypeScript/build, browser recovery and operational C05 acceptance still pending.
+
+- Owner reported working deployed HUD with Network transport WSS on 23 December 2026 at 0a52107. Initial smoke check accepted only within reported scope; detailed target test/build output, browser recovery and full C05 remain pending.
 
 ## 05 · WSS Control, reliability and limits
 
