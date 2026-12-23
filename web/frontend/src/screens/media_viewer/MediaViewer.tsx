@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { WorkInputBlocked } from "../../components/controls/WorkInputContext";
 import sample from "../../assets/test-viewer.svg";
 
 type Point={x:number;y:number};
@@ -18,6 +19,7 @@ export function MediaViewer({media=testMedia,...props}:Props) {
   return <Viewer key={media.id} media={media} {...props}/>;
 }
 function Viewer({media,onClose,onPrevious,onNext,onRetake}:Omit<Props,"media">&{media:Media}) {
+  const blocked=useContext(WorkInputBlocked);
   const stage=useRef<HTMLDivElement>(null);
   const video=useRef<HTMLVideoElement>(null);
   const [size,setSize]=useState<Size>({w:window.innerWidth,h:window.innerHeight});
@@ -59,6 +61,13 @@ function Viewer({media,onClose,onPrevious,onNext,onRetake}:Omit<Props,"media">&{
     window.addEventListener("blur",cancel);document.addEventListener("visibilitychange",cancel);
     return ()=>{observer?.disconnect();window.removeEventListener("resize",measure);window.removeEventListener("blur",cancel);document.removeEventListener("visibilitychange",cancel);};
   },[]);
+  useLayoutEffect(()=>{
+    if(!blocked)return;
+    const ids=[...pointers.current.keys()];
+    pointers.current.clear();gesture.current=null;lastTap.current=null;setDrawing(null);
+    for(const id of ids)if(stage.current?.hasPointerCapture(id))stage.current.releasePointerCapture(id);
+    video.current?.pause();
+  },[blocked]);
   const point=(e:PointerEvent<HTMLDivElement>):Point=>{
     const b=e.currentTarget.getBoundingClientRect();return {x:e.clientX-b.left-size.w/2,y:e.clientY-b.top-size.h/2};
   };
@@ -68,7 +77,7 @@ function Viewer({media,onClose,onPrevious,onNext,onRetake}:Omit<Props,"media">&{
     return clamp?{x:bound(x,0,1),y:bound(y,0,1)}:x>=0&&x<=1&&y>=0&&y<=1?{x,y}:null;
   }
   function down(e:PointerEvent<HTMLDivElement>) {
-    if(e.button!==0||error||draft||leave||pointers.current.size>=2)return;
+    if(blocked||e.button!==0||error||draft||leave||pointers.current.size>=2)return;
     const p=point(e);pointers.current.set(e.pointerId,p);e.currentTarget.setPointerCapture(e.pointerId);
     if(pointers.current.size===2){if(gesture.current){gesture.current.multi=true;gesture.current.mark=undefined;}setDrawing(null);lastTap.current=null;return;}
     gesture.current={start:p,moved:false,multi:false};
@@ -81,7 +90,7 @@ function Viewer({media,onClose,onPrevious,onNext,onRetake}:Omit<Props,"media">&{
     }
   }
   function move(e:PointerEvent<HTMLDivElement>) {
-    const old=pointers.current.get(e.pointerId),g=gesture.current;if(!old||!g||draft||leave)return;
+    const old=pointers.current.get(e.pointerId),g=gesture.current;if(blocked||!old||!g||draft||leave)return;
     const before=[...pointers.current.values()],p=point(e);pointers.current.set(e.pointerId,p);
     const v=latestView.current;
     if(pointers.current.size===2){
@@ -98,7 +107,7 @@ function Viewer({media,onClose,onPrevious,onNext,onRetake}:Omit<Props,"media">&{
     if(!g.multi||v.zoom>1)updateView({...v,x:v.x+p.x-old.x,y:v.y+p.y-old.y});
   }
   function up(e:PointerEvent<HTMLDivElement>,cancel=false) {
-    if(!pointers.current.has(e.pointerId))return;
+    if(blocked||!pointers.current.has(e.pointerId))return;
     const p=point(e),g=gesture.current;pointers.current.delete(e.pointerId);
     if(cancel){pointers.current.clear();gesture.current=null;lastTap.current=null;setDrawing(null);return;}
     if(pointers.current.size)return;

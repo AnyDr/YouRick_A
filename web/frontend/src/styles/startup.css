@@ -52,3 +52,11 @@ footer button{font-size:14px}
 .pin-submit{background:#255999;border-color:#60a5fa;font-size:17px}
 .pin-message{color:#facc15}
 @media(max-height:500px){.pin-dialog{gap:4px;padding:8px}.pin-dialog header button{min-height:44px}.pin-keypad{gap:4px}.pin-keypad button{min-height:48px}.pin-dots{padding:4px 0}.pin-submit{min-height:48px}}
+
+/* Recovery UI uses the existing modal styling and stays above working dialogs. */
+.connection-recovery,.connection-notice{z-index:50}
+.connection-recovery .dialog{max-height:calc(100dvh - 32px);overflow:auto}
+.recovery-work[inert]{pointer-events:none}
+.connection-recovery button:disabled{opacity:.42;cursor:default}
+.recovery-diagnostic{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:440px){.startup footer{flex-wrap:wrap}.startup-actions{margin-left:auto}}

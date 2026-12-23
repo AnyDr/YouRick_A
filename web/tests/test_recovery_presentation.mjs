@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import {recoveryView} from "../frontend/src/components/dialogs/recoveryPresentation.ts";
+
+const session=(patch={})=>({state:"CHECKING",pending:false,logoutRequested:false,confirmedAccess:false,workAllowed:false,retryAvailable:false,initialExhausted:false,outageMs:0,message:"",...patch});
+const link=(patch={})=>({status:"STOPPED",mode:"INITIAL",retryAvailable:false,attempts:0,outageMs:0,failure:null,closeCode:null,hello:null,streamId:null,...patch});
+const auth=(patch={})=>session({state:"AUTHENTICATED",confirmedAccess:true,...patch});
+const connected=link({status:"CONNECTED"});
+const operational=link({status:"CONNECTED",mode:"OPERATIONAL"});
+
+test("initial status uses owner timing but cannot create Retry permission",()=>{
+  assert.match(recoveryView(session(),link(),null,false).heading,/SEARCHING/);
+  let view=recoveryView(session({state:"UNAVAILABLE",outageMs:10000}),link(),null,false);
+  assert.match(view.heading,/ROBOT UNAVAILABLE/);assert.equal(view.retryAvailable,false);
+  view=recoveryView(session({state:"UNAVAILABLE",outageMs:70000}),link(),null,false);
+  assert.equal(view.initialNotice,false);assert.equal(view.retryAvailable,false);
+});
+test("initial HTTPS exhaustion shows notice; owner restart clears it",()=>{
+  const stopped=session({state:"UNAVAILABLE",initialExhausted:true,retryAvailable:true,outageMs:60000});
+  let view=recoveryView(stopped,link(),null,false);
+  assert.equal(view.destination,"STARTUP");assert.equal(view.initialNotice,true);assert.equal(view.retryAvailable,true);
+  view=recoveryView(session(),link(),null,false);
+  assert.equal(view.initialNotice,false);assert.equal(view.retryAvailable,false);
+});
+test("initial WSS exhaustion is distinct from synchronization failure and close fence",()=>{
+  const stopped=link({status:"RETRY_REQUIRED",outageMs:60000,failure:"TIMEOUT"});
+  assert.equal(recoveryView(auth(),stopped,null,false).initialNotice,true);
+  assert.equal(recoveryView(auth(),stopped,null,false).retryAvailable,false);
+  assert.equal(recoveryView(auth({retryAvailable:true}),stopped,null,false).retryAvailable,true);
+  const sync=recoveryView(auth({retryAvailable:true}),link(),{stage:"WSS_SYNC",kind:"REGISTRY"},false);
+  assert.equal(sync.initialNotice,false);assert.equal(sync.heading,"SYNCHRONIZATION FAILED");assert.equal(sync.retryAvailable,true);
+});
+test("initial authorization or open socket alone cannot enter work; synchronized session can",()=>{
+  assert.equal(recoveryView(auth(),connected,null,false).destination,"STARTUP");
+  assert.equal(recoveryView(auth(),connected,null,false).heading,"SYNCHRONIZING");
+  assert.equal(recoveryView(auth({workAllowed:true}),operational,null,false).destination,"WORK");
+});
+test("operational failure retains working destination, uses owner Retry and cannot unlock on Hello",()=>{
+  const lost=link({mode:"OPERATIONAL",status:"RECONNECTING",outageMs:70000,failure:"CLOSED"});
+  let view=recoveryView(auth(),lost,null,true);
+  assert.equal(view.destination,"RECOVERY");assert.equal(view.retryAvailable,false);assert.equal(view.initialNotice,false);
+  view=recoveryView(auth({retryAvailable:true}),lost,null,true);
+  assert.equal(view.retryAvailable,true);assert.equal(view.elapsedMs,70000);
+  assert.equal(recoveryView(auth(),operational,null,true).destination,"RECOVERY");
+  assert.equal(recoveryView(auth({workAllowed:true}),operational,null,true).destination,"WORK");
+});
+test("HTTPS loss retains recovery despite healthy State and restores only after combined confirmation",()=>{
+  const view=recoveryView(auth({state:"UNAVAILABLE",outageMs:3000}),operational,null,true);
+  assert.equal(view.destination,"RECOVERY");assert.equal(view.diagnostic,"HTTPS · SESSION UNAVAILABLE");
+});
+test("confirmed revoke or logout supersedes old exhaustion and blocks work; Registry denial is not logout",()=>{
+  for(const s of [session({state:"AUTH_REQUIRED",retryAvailable:true,initialExhausted:true}),auth({logoutRequested:true,retryAvailable:true})]){
+    const view=recoveryView(s,link({status:"RETRY_REQUIRED"}),null,true);
+    assert.equal(view.destination,"STARTUP");assert.equal(view.initialNotice,false);assert.equal(view.retryAvailable,false);
+  }
+  const denied=recoveryView(auth({confirmedAccess:false,retryAvailable:true}),link(),null,true);
+  assert.equal(denied.destination,"RECOVERY");assert.equal(denied.heading,"DATA ACCESS DENIED");assert.equal(denied.retryAvailable,true);
+});
+const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
+test("startup footer, notice lifetime and work lock wiring are prepared without switching App",()=>{
+  const startup=read("screens/startup/StartupScreen.tsx"),ui=read("components/dialogs/ConnectionRecovery.tsx"),main=read("app/main.tsx");
+  assert.match(startup,/Retry Connection<\/button>[\s\S]*Login[\s\S]*Logout<\/button>/);
+  assert.match(startup,/recovery\?\.initialNotice&&!pinOpen&&<InitialConnectionNotice\/>/);
+  assert.match(ui,/if\(dismissed\)return null/);assert.match(ui,/onClick=\{\(\)=>setDismissed\(true\)\}/);
+  assert.match(ui,/inert=\{blocked\}/);assert.match(ui,/>\{children\}<\/div>/);
+  assert.match(ui,/WorkInputBlocked.Provider value=\{blocked\}/);
+  assert.doesNotMatch(ui,/setTimeout|setInterval|\bfetch\(|new WebSocket/);
+  assert.match(main,/<DataRuntimeProvider><App/);assert.doesNotMatch(main,/<RecoveryBoundary/);
+});
+test("gesture owners cancel holds, slider and media pointer state when blocked (source wiring)",()=>{
+  const controls=read("components/controls/PreviewControls.tsx"),light=read("screens/lighting_control/LightingControl.tsx"),media=read("screens/media_viewer/MediaViewer.tsx");
+  assert.match(controls,/useLayoutEffect\(\(\) => \{ if \(unavailable\) release\(true\)/);
+  assert.match(controls,/useLayoutEffect\(\(\) => \{ cancel\(\); \}, \[label, unavailable, duration\]/);
+  assert.match(controls,/holdToken.current!==token/);assert.match(controls,/holdToken.current = null/);
+  assert.match(light,/if\(blocked\)end\(\)/);assert.match(light,/disabled=\{disabled\|\|blocked\}/);
+  assert.match(media,/pointers.current.clear\(\);gesture.current=null;lastTap.current=null;setDrawing\(null\)/);
+  assert.match(media,/releasePointerCapture\(id\)/);assert.match(media,/video.current\?\.pause\(\)/);
+});

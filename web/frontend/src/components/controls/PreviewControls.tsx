@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+
+import { WorkInputBlocked } from "./WorkInputContext";
 
 type Point = { x: number; y: number };
 const zero = { x: 0, y: 0 };
@@ -21,6 +23,8 @@ function useCancelOnInterruption(cancel: () => void) {
 
 // Browser-only visual input. Never emits a robot command or derives measured motion.
 export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" | "slide"; disabled?: boolean }) {
+  const blocked = useContext(WorkInputBlocked);
+  const unavailable = disabled || blocked;
   const slide = kind === "slide";
   const owner = useRef<{ id: number; start: Point; offset: Point; limit: number } | null>(null);
   const target = useRef<HTMLDivElement>(null);
@@ -40,10 +44,10 @@ export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" 
     else dismiss.current = setTimeout(() => { setRing(false); setOrigin(zero); }, 300);
   }
   useCancelOnInterruption(() => release(true));
-  useEffect(() => { if (disabled) release(true); }, [disabled]);
+  useLayoutEffect(() => { if (unavailable) release(true); }, [unavailable]);
   useEffect(() => () => { if (dismiss.current) clearTimeout(dismiss.current); owner.current = null; }, []);
   function down(e: PointerEvent<HTMLDivElement>) {
-    if (disabled || owner.current || e.button !== 0) return;
+    if (unavailable || owner.current || e.button !== 0) return;
     if (dismiss.current) clearTimeout(dismiss.current);
     const rect = e.currentTarget.getBoundingClientRect();
     const offset = { x: e.clientX - rect.left - rect.width / 2, y: slide ? 0 : e.clientY - rect.top - rect.height / 2 };
@@ -55,13 +59,13 @@ export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" 
   }
   function move(e: PointerEvent<HTMLDivElement>) {
     const o = owner.current;
-    if (!o || o.id !== e.pointerId) return;
+    if (unavailable || !o || o.id !== e.pointerId) return;
     const dx = e.clientX - o.start.x, dy = slide ? 0 : e.clientY - o.start.y;
     const divisor = Math.max(1, Math.hypot(dx, dy) / o.limit);
     setGrip({ x: o.offset.x + dx / divisor, y: o.offset.y + dy / divisor });
   }
   function up(e: PointerEvent<HTMLDivElement>) { if (owner.current?.id === e.pointerId) release(); }
-  return <div className={"preview-pad " + kind + (active ? " active" : "") + (disabled ? " pad-disabled" : "")}>
+  return <div className={"preview-pad " + kind + (active ? " active" : "") + (unavailable ? " pad-disabled" : "")}>
     {slide && <div className="slide-track"><span>←</span><span>→</span></div>}
     {!slide && <div className={"pad-ring"+(ring?" visible":"")} style={{transform:"translate(calc(-50% + "+origin.x+"px), calc(-50% + "+origin.y+"px))"}}/>}
     <div className="pad-grip" style={{transform:"translate(calc(-50% + "+grip.x+"px), calc(-50% + "+grip.y+"px))"}}>
@@ -71,7 +75,7 @@ export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" 
         </svg>)}
     </div>
     <div ref={target} className="pad-hit" aria-label={kind.toUpperCase()+" local test gesture"} role="application"
-      aria-disabled={disabled} onPointerDown={down} onPointerMove={move}
+      aria-disabled={unavailable} onPointerDown={down} onPointerMove={move}
       onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/>
   </div>;
 }
@@ -79,12 +83,16 @@ export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" 
 export function HoldButton({ label, duration, onComplete, disabled, tone = "", children, className = "", progress = "svg" }: {
   label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string; children?:ReactNode; className?:string; progress?:"svg"|"edges";
 }) {
+  const blocked = useContext(WorkInputBlocked);
+  const unavailable = !!disabled || blocked;
   const owner = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdToken = useRef<symbol|null>(null);
   const ref = useRef<HTMLButtonElement>(null);
   const latest = useRef(onComplete); latest.current = onComplete;
   const [holding, setHolding] = useState(false);
   function cancel() {
+    holdToken.current = null;
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     const id = owner.current;
@@ -93,26 +101,28 @@ export function HoldButton({ label, duration, onComplete, disabled, tone = "", c
     setHolding(false);
   }
   useCancelOnInterruption(cancel);
-  useEffect(() => { cancel(); }, [label, disabled, duration]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  useLayoutEffect(() => { cancel(); }, [label, unavailable, duration]);
+  useEffect(() => () => { holdToken.current=null;owner.current=null;if (timer.current) clearTimeout(timer.current); }, []);
   function down(e: PointerEvent<HTMLButtonElement>) {
-    if (disabled || owner.current !== null || e.button !== 0) return;
+    if (unavailable || owner.current !== null || e.button !== 0) return;
     owner.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     setHolding(true);
+    const token=Symbol();holdToken.current=token;
     timer.current = setTimeout(() => {
-      timer.current = null;
-      if (owner.current !== null) { setHolding(false); latest.current(); }
+      if(holdToken.current!==token)return;
+      holdToken.current=null;timer.current = null;
+      if (owner.current !== null && ref.current && !ref.current.disabled) { setHolding(false); latest.current(); }
     }, duration);
     e.preventDefault();
   }
   function move(e: PointerEvent<HTMLButtonElement>) {
-    if (owner.current !== e.pointerId) return;
+    if (unavailable || owner.current !== e.pointerId) return;
     const b = e.currentTarget.getBoundingClientRect();
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) cancel();
   }
   function up(e: PointerEvent<HTMLButtonElement>) { if (owner.current === e.pointerId) cancel(); }
-  return <button ref={ref} type="button" disabled={disabled} title={"Hold "+duration+" ms · local UI test"}
+  return <button ref={ref} type="button" disabled={unavailable} title={"Hold "+duration+" ms · local UI test"}
     aria-label={label} className={"hold-control "+tone+(holding?" holding":"")+(className?" "+className:"")} style={{"--hold-time":duration+"ms"} as CSSProperties}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
     {children??label}

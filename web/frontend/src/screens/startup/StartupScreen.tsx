@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { PinDialog } from "./PinDialog";
-import type { SessionState } from "../../app/main";
+import type { SessionState } from "../../services/previewSession";
+import { InitialConnectionNotice } from "../../components/dialogs/ConnectionRecovery";
+import type { RecoveryView } from "../../components/dialogs/recoveryPresentation";
 
 const left = [
   ["Power", "battery"], ["Computing", "cpu"], ["Storage", "storage"],
@@ -30,9 +32,9 @@ function Subsystem({ label, kind }: { label: string; kind: string }) {
   </div>;
 }
 
-export function StartupScreen({ session,pending,workAllowed,logoutRequested,message,pinOpen,onLogin,onPin,onCancelPin,onLogout }: {
+export function StartupScreen({ session,pending,workAllowed,logoutRequested,message,pinOpen,onLogin,onPin,onCancelPin,onLogout,recovery,onRetry }: {
   session:SessionState; pending:boolean; workAllowed:boolean; logoutRequested:boolean; message:string; pinOpen:boolean;
-  onLogin:()=>void; onPin:(pin:string)=>void; onCancelPin:()=>void; onLogout?:()=>void;
+  onLogin:()=>void; onPin:(pin:string)=>void; onCancelPin:()=>void; onLogout?:()=>void; recovery?:RecoveryView; onRetry?:()=>void;
 }) {
   const authorized=workAllowed;
   return <main className="startup">
@@ -52,14 +54,17 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
     <h2 className="identity">YORIK-A</h2>
     <section className="connection" aria-live="polite">
       <div className={authorized?"link available":session==="AUTH_REQUIRED"?"link awaiting":"link searching"} aria-hidden="true">{authorized?"✓":session==="AUTH_REQUIRED"?"?":"·"}</div>
-      <h3>{logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND"}</h3>
-      <p>{logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown · No control":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…"}</p>
+      <h3>{recovery?.heading??(logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND")}</h3>
+      <p>{recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown · No control":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…")}</p>
+      {recovery?.diagnostic&&!authorized&&session!=="AUTH_REQUIRED"&&<p className="recovery-diagnostic">{recovery.diagnostic}</p>}
     </section>
     <footer><span>HUD-00 · 0.1.11-dev</span><div className="startup-actions">
+      <button type="button" disabled={!recovery?.retryAvailable||!onRetry||pending} onClick={onRetry}>Retry Connection</button>
       <button type="button" disabled={(!authorized&&session!=="AUTH_REQUIRED")||pending||logoutRequested} onClick={onLogin}>{pending&&authorized?"Checking…":"Login"}</button>
       <button type="button" disabled={!onLogout||pending} onClick={onLogout}>Logout</button>
     </div></footer>
-    {message&&!pinOpen&&<div role="status" className="session-notice">{message}</div>}
+    {recovery?.initialNotice&&!pinOpen&&<InitialConnectionNotice/>}
+    {message&&!pinOpen&&!recovery?.initialNotice&&<div role="status" className="session-notice">{message}</div>}
     {pinOpen&&<PinDialog pending={pending} message={message} onSubmit={onPin} onClose={onCancelPin}/>}
 
   </main>;

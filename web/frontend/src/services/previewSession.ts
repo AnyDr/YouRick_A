@@ -54,7 +54,7 @@ export class PreviewSession {
       workAllowed:confirmedAccess&&authorized(this.#state)&&this.#runtime.status==="READY",
       retryAvailable:this.#running&&!pending&&!this.#logoutRequested&&
         (this.#initialExhausted||(confirmedAccess&&this.#runtime.retryAvailable)||
-          (this.#accessRejected&&authorized(this.#state))),
+          (this.#accessRejected&&!this.#allowReconfirm&&authorized(this.#state))),
       initialExhausted:this.#initialExhausted,
       outageMs:this.#outageSince===null?0:Math.max(0,this.#now()-this.#outageSince),message:this.#message});
   }

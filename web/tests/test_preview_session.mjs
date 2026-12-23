@@ -113,3 +113,11 @@ test("prepared WSS provider preserves demand eligibility and does not replace mo
   assert.match(main,/<WebStateProvider><DataRuntimeProvider><App/);
   assert.doesNotMatch(main,/<WssDataRuntimeProvider/);
 });
+
+test("explicit Registry recovery cannot be repeatedly requested during session reconfirmation",async()=>{
+  const s=setup();await s.start();s.ready();s.reject();
+  let resolve;s.state.handler=()=>new Promise(r=>{resolve=r;});
+  assert.equal(s.session.retry(),true);assert.equal(s.session.snapshot.retryAvailable,false);
+  const count=s.calls.length;assert.equal(s.session.retry(),false);assert.equal(s.calls.length,count);
+  resolve(reply("AUTHENTICATED"));await tick();assert.equal(s.runtime.starts,2);s.stop();
+});

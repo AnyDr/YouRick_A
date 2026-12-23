@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction, type CSSProperties } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type CSSProperties } from "react";
+import { WorkInputBlocked } from "../../components/controls/WorkInputContext";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { WorkingMenu, type TestMission } from "../main_hud/MainHUD";
 import type { StatusTab } from "../system_status/StatusWidgets";
@@ -49,17 +50,19 @@ export function LightRange({ title,value,min,max,step,unit,onChange,disabled,onS
   title:string; value:number|null|undefined; min:number; max:number; step:number; unit:string;
   onChange:(v:number)=>void; disabled?:boolean; onStart?:()=>void; onEnd?:()=>void; gradient?:boolean;
 }) {
+  const blocked=useContext(WorkInputBlocked);
   return <label className="light-range"><span><strong>{title}</strong><b>{value===null?"MIXED":value===undefined?"—":value+unit}</b></span>
-    <input type="range" min={min} max={max} step={step} disabled={disabled} value={value??min}
+    <input type="range" min={min} max={max} step={step} disabled={disabled||blocked} value={value??min}
       className={(value==null?"mixed ":"")+(gradient?"cct":"")}
       onPointerDown={onStart} onPointerUp={onEnd} onPointerCancel={onEnd} onLostPointerCapture={onEnd}
-      onChange={e=>onChange(Number(e.currentTarget.value))}/>
+      onChange={e=>{if(!blocked)onChange(Number(e.currentTarget.value));}}/>
     <small><span>{min}{unit}</span><span>{max}{unit}</span></small>
   </label>;
 }
 type Props = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:TestMission;
   onSetup?:()=>void; onBack:()=>void; onMain:()=>void; onStatus:(t:StatusTab)=>void; onStartup:()=>void; onLogout?:()=>void };
 export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onStatus,onStartup,onLogout,onArchive,onSettings,onDeveloper}:Props) {
+  const blocked=useContext(WorkInputBlocked);
   const [menu,setMenu]=useState(false);
   const frozen=useRef<number[]|null>(null);
   const [adjusting,setAdjusting]=useState(false);
@@ -71,16 +74,17 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onS
     const v=draft.zones[selected[0]][field];
     return selected.every(z=>draft.zones[z][field]===v)?v:null;
   }
-  function begin() { if(!frozen.current)frozen.current=[...selected];setAdjusting(true); }
+  function begin() { if(blocked)return;if(!frozen.current)frozen.current=[...selected];setAdjusting(true); }
   function end() { frozen.current=null;setAdjusting(false); }
   useEffect(()=>{
     const stop=()=>{frozen.current=null;setAdjusting(false);};
     window.addEventListener("pointerup",stop);window.addEventListener("pointercancel",stop);window.addEventListener("blur",stop);document.addEventListener("visibilitychange",stop);
     return ()=>{window.removeEventListener("pointerup",stop);window.removeEventListener("pointercancel",stop);window.removeEventListener("blur",stop);document.removeEventListener("visibilitychange",stop);};
   },[]);
+  useLayoutEffect(()=>{if(blocked)end();},[blocked]);
   useEffect(()=>{if(mission.mode==="AUTO")end();},[mission.mode]);
   function update(field:keyof Light,v:number) {
-    if (mission.mode==="AUTO") return;
+    if (blocked||mission.mode==="AUTO") return;
     const ids=frozen.current??selected;
     onDraft(prev=>({...prev,zones:prev.zones.map((zone,z)=>ids.includes(z)?{...zone,[field]:v}:zone)}));
   }
