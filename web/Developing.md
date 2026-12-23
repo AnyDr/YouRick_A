@@ -254,6 +254,11 @@ Target deployment: pull main, run full Node and frontend build on Pi; stop only 
 
 Owner reported working deployed HUD and Network transport WSS after the C04.04.03 launch instructions at `0a52107` on 23 December 2026 (“everything works that should”). Initial target smoke check accepted within that reported scope; separate Pi test/build summaries, per-endpoint captures, browser/device identification and recovery/resource evidence not supplied. No claim that all C05 checks or G1–G3 passed.
 
+### C05 · Target regression and acceptance (in progress)
+
+- C05.01 PASS on owner Pi at code 0a52107 / documentation HEAD 2928a76: Python 120/120 (66.705 s; expected transport-limit warnings), Node 145/145 (17376.28702 ms), TypeScript command completed and REGRESSION PASS marker present. Actual loopback tests included; no new source change.
+- Owner reported HUD-00 initial loss, automatic connection, exhausted-window warning and manual Retry working. From working HUD the owner observed recovery overlay and required PIN after both short and longer interruption. Clarified test method: stopped Backend with Ctrl+C, then relaunched. That destroys the RAM-only Preview session registry; new instance correctly reports AUTH_REQUIRED and requires the same PIN under approved restart/re-authentication policy. These are Backend restart observations, not proof of same-process Wi-Fi reconnect. No defect or scope change inferred. Repeat short and >60 s operational network interruption while keeping the same Backend process running; validate same-screen recovery and no PIN prompt with valid session. Full HUD navigation, browser and resource acceptance remain open.
+
 ## Next work
 
 1. Communication, API & WebSocket implementation (next session; proposed block order, confirm before coding). Authoritative [Communication design](../docs/Build_Development/01_Operator_HUD/Communication.md) and [CommandControl](../docs/Build_Development/01_Operator_HUD/CommandControl.md):
