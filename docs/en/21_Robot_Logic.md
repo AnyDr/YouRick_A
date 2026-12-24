@@ -1,5 +1,7 @@
 # 21 — Robot Logic
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification. SCH/SSM, physical stop, dispatch and complete robot halt are not implemented. Isolated Pi power is a temporary exception.
+
 [Русский](../ru/21_Robot_Logic.md) · English
 
 > YORIK-A · Rev. 0.1 · 09.12.2026 · Design specification for review; open policies identified in section 12.

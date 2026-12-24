@@ -1,5 +1,7 @@
 # 20B — System Status (HUD-05) & Navigation
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 
 Approved detailed design: [HUD-05](../Build_Development/01_Operator_HUD/SystemStatus.md). Detailed diagnostics reference: [SVG](../Build_Development/01_Operator_HUD/HUD-05_Parameter_Details.svg).
 
@@ -63,7 +65,7 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 | Settings | Settings |
 | Developer Console | Always visible, locked before authorization; tap opens PIN popup, successful entry opens Console. |
 | Logout | Ends session, owner releases control safely; return HUD-00 |
-| Shutdown Robot | Inspector/Developer holding Control Lease; hold and confirm normal §19.L shutdown, manual battery removal after confirmed safe halt |
+| Power (Preview) | Isolated Pi Restart/Shutdown, synchronized Inspector/Developer owning current lease; full §19.L robot shutdown not implemented |
 | Help | Simple local operator instructions; no separate application |
 | Back | Previous page/context; close top overlay before navigating |
 | Home | Directly to Main HUD |

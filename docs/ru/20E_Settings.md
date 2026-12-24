@@ -1,5 +1,7 @@
 # 20E — Settings (HUD-07)
 
+> **Статус реализации (24.12.2026):** существующий код — единственный источник истины о поведении Preview. [Актуальный checkpoint](../../web/Developing.md). Ниже — проектные требования к полной системе, не доказательство реализации или квалификации.
+
 Русский · [English](../en/20E_Settings.md)
 
 > YORIK-A · Rev. 1.0 · Настройки робота и терминала; функциональный минимум на основе 19.K, 20 и 20B. Макет не задаёт реальные физические пределы.
@@ -56,7 +58,7 @@
 | Export config | Версионируемый backup с timestamp/checksum, без секретов по умолчанию |
 | Import config | Staging, проверка schema/hardware compatibility, preview scope, затем явный Apply; несовместимость не игнорируется |
 | Restore defaults | Preview и отдельное подтверждение; qualified factory baseline/last-known-good, не сбрасывать архив и аккаунты |
-| Logout / Shutdown | В Navigation Drawer, не System; штатное выключение по 19.L, ручное отключение аккумуляторов после безопасного завершения |
+| Logout / Power | Navigation Drawer; только изолированный Pi, полный halt §19.L отложен |
 | Back/Home/Menu | Предупреждение при несохранённом draft; движение не возобновляется |
 
 LIVE (разрешённые UI/audio), IDLE_ONLY (wheel, шаг новой инспекции, camera setup), SERVICE_RESTART (сеть/интерфейсы), REBOOT/HARDWARE (сервис) согласно 19.K. Operator/Observer/Developer с правами backend; HUD только отображает доступность. После Apply показать actual revision/ACK, restart required или failure; при частичном отказе rollback/reconciliation, зависимые функции блокируются пока applied state не подтверждён. Не заявлять атомарность между устройствами. JSON versioned configuration, существующая система хранения и журнал изменений, без отдельной БД. Runtime-команда не сохраняется автоматически как default. При возврате в рабочий экран требуется новая команда управления.

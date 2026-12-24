@@ -1,5 +1,7 @@
 # D02.B.02 · Application Shell
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 [Русский](ApplicationShell.ru.md) · [D02.A](Overview.md) · [B.01](DesignSystem.md) · [Progress](Developing.md)
 
 19 Dec 2026 · 01–10 approved. No implementation or test results. Numerical values are initial targets, not qualified operating limits.

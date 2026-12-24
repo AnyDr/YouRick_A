@@ -1,5 +1,7 @@
 # 11 — Wireless Communication
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification. Implemented: Development (STA), Standalone (AP YORIK-A 192.168.10.1), Office (optional STA); one wlan0, Developer-only switching with 300 s confirmation, read-only profile indication for all roles.
+
 [Русский](../ru/11_Wireless_Communication.md) · English
 
 ## 1. Purpose and hardware configuration

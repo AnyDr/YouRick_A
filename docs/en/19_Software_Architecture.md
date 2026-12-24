@@ -1,5 +1,7 @@
 # 19 — Software Architecture
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification. SCH/SSM, physical stop, dispatch and complete robot halt are not implemented. Isolated Pi power is a temporary exception.
+
 [Русский](../ru/19_Software_Architecture.md) · English
 
 > YORIK-A · Rev. 1.0 · 08.12.2026 · Software architecture. Describes the intended implementation; specific parameters and hardware compatibility are verified during integration.
@@ -816,7 +818,7 @@ Purpose: change operational settings without recompilation, without weakening ha
 | Resource / System | SRM, network, logging, export, storage policies | Authorized service; SRM changes only verified profiles |
 | Credentials | Passwords, keys, certificates | Separate protected store, not ordinary export JSON, not Git/SDH |
 
-HUD roles are Operator, Observer and Developer. Service denotes a maintenance function, not a fourth login role. Service privileges require explicit Developer authorization. Invalid builds inhibit control; recover through approved deployment. See [§20F](20F_Developer_Console.md).
+HUD roles are Inspector (operator), Observer and Developer. Service denotes a maintenance function, not a fourth login role. General service configuration requires Developer authorization; isolated Pi power is a scoped Preview exception for synchronized Inspector/Developer owners. Invalid builds inhibit control; recover through approved deployment. See [§20F](20F_Developer_Console.md).
 
 Unified Configuration Manager proposed (logical module; separate process not mandatory) for revision and transaction management. Domain validators and application remain with owners. Normal change requests through SCH, configuration messages through CONFIG/YCL; Config Manager does not become second arbiter. SDH publishes requested/active revision, applied status and diagnostics, but does not store secrets. Hardware limits built into MCU/protection cannot be overridden by Pi config.
 

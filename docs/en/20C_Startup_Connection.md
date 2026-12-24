@@ -1,5 +1,7 @@
 # 20C — Startup & Connection (HUD-00)
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 [Русский](../ru/20C_Startup_Connection.md) · English
 
 > YORIK-A · Rev. 1.0 · Local splash screen and connection recovery.
@@ -36,7 +38,7 @@ The SVGs above are historical sketches. [D02.B.03](../Build_Development/01_Opera
 
 No motion controls. The splash screen does not replace authorization or display a green system readiness status from cache.
 
-Register robots by Manual Entry only. Reconnect to the last selected profile without automatic switching. Observers enter read-only HUD-02. At three Observers offer Retry and protected Developer Login to the next viewer without evicting anyone. Normal entry offers Operator (default, password or revocable token) and Observer (always enabled, no HUD password). Backend limits Observer to live camera feeds, telemetry and sensor readings. Archive and export are denied. One Developer session per robot via the locked Developer Console item in Navigation Drawer requires a separate six-digit PIN each session. Recover invalid builds through protected local service access. [B.03.06 access rules](../Build_Development/01_Operator_HUD/StartupConnection.md).
+Preview: one active HTTPS endpoint; Inspector PIN, passwordless Observer (up to three), Developer elevation via Console from an authenticated session (one, separate PIN). Fourth Observer is denied without bypass. Real video, persistent Remembered Token and multi-robot registration are not implemented. See current checkpoint.
 
 ## 20C.2. Offline startup
 
@@ -79,6 +81,6 @@ References: [MDN Service Worker](https://developer.mozilla.org/en-US/docs/Web/AP
 
 ### Developer session follow-up (D02.B.10)
 
-[Approved settings design](../Build_Development/01_Operator_HUD/Settings.md). Locked Console remains visible, authenticated PIN immediately opens Console; no logout on screen exit or inactivity. One Developer slot, no eviction, rate-limit failed attempts, no stored PIN or elevation. Valid short reconnect after revalidation may retain session; Logout, expiry/invalidation, robot change or backend/Pi reboot requires fresh PIN. Preserve protected local recovery and the existing full-Observer admission exception. TAKE CONTROL held within Console, confirmed standstill/readiness before exclusive lease transfer; old Inspector warned CONTROL OVERRIDDEN, role retained and control inactive. RELEASE CONTROL and confirmed Logout return to a synchronized Inspector when ready; no Inspector request button and no program resume. Already controlling elevated user retains own lease. Logout ends session and safely releases owned lease without ending Mission. Shutdown Robot is standard §19.L software halt only, manual battery removal.
+[Approved settings design](../Build_Development/01_Operator_HUD/Settings.md). Locked Console remains visible, authenticated PIN immediately opens Console; no logout on screen exit or inactivity. One Developer slot, no eviction, rate-limit failed attempts, no stored PIN or elevation. Valid short reconnect after revalidation may retain session; Logout, expiry/invalidation, robot change or backend/Pi reboot requires fresh PIN. Preserve protected local recovery; no full-Observer admission exception. TAKE CONTROL held within Console, confirmed standstill/readiness before exclusive lease transfer; old Inspector warned CONTROL OVERRIDDEN, role retained and control inactive. RELEASE CONTROL and confirmed Logout return to a synchronized Inspector when ready; no Inspector request button and no program resume. Already controlling elevated user retains own lease. Logout ends session and safely releases owned lease without ending Mission. Preview Power is isolated Pi maintenance; full §19.L halt remains future.
 
 Confirmed Developer elevation rotates the credential and recreates State synchronization; this intentional transition displays neutral AUTHORIZING DEVELOPER / Synchronizing session, retaining the existing work lock until readiness. Actual transport failure, synchronization failure or access revocation keeps the normal recovery/authorization presentation and existing retry policy. No change to session or Control Lease authority.

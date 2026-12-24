@@ -1,5 +1,7 @@
 # 12 — Operator Terminal
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 [Русский](../ru/12_Operator_Terminal.md) · English
 
 ## 1. Purpose and hardware configuration
@@ -84,7 +86,7 @@ Exact profile parameters and suitability of Skid Steering must be confirmed by t
 | OpenAMRobot UI | Browser-based ROS 2 operator interface, control, visualization, cameras and missions |
 | Vizanti | Browser-based ROS visualization, control, map and configurable interface elements |
 
-Investigate OpenAMRobot UI first; Vizanti remains an alternative candidate. Neither has been finally selected or is considered a ready-made safe YORIK-A implementation. Robot-specific functions, API, authentication, control ownership, wheel profiles, inspection cycles and diagnostics require integration.
+OpenAMRobot UI and Vizanti were historical candidates. The current Preview uses the repository React/FastAPI implementation; full robot and ROS 2 integration remain unqualified.
 
 Video protocol, HTTPS, browser versions and specific software stack are selected after compatibility verification. Do not introduce mandatory internet dependence or separate native clients.
 

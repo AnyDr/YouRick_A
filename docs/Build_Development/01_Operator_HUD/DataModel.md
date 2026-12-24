@@ -1,5 +1,7 @@
 # D02.C.02 — Data Model & State Management
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 21 December 2026 · Blocks 01–05 approved. Logical design, not wire schema or implementation evidence. [Русский](DataModel.ru.md) · [Software Architecture §19.F–I](../../en/19_Software_Architecture.md) · [Operator HUD §20.C.10](../../en/20_Operator_HUD.md) · [Robot Logic §21](../../en/21_Robot_Logic.md) · [Application Shell](ApplicationShell.md).
 
 ## 01 · Data ownership
@@ -46,12 +48,12 @@ Provisional targets: 60 FPS, p95 frame interval ≤20 ms, p95 local feedback ≤
 
 ## Verification and handover
 
-No app code, runtime or hardware result yet. G1: registry, LIVE/TEST isolation, source loss, freshness, reconnect and selective subscriptions. G2: permissions/lease invalidation, no stale command replay; isolated from actuators until protected integration. G3: load, frame timing, bounded queues and caches, recovery with existing tools. Reuse grouped checks, no new test campaign. D02.C.03 defines versioned transport/envelopes, subscription/snapshot protocol and API; .04 defines command authorization, timing and lifecycle.
+Historical design-stage verification plan (not current status). G1: registry, LIVE/TEST isolation, source loss, freshness, reconnect and selective subscriptions. G2: permissions/lease invalidation, no stale command replay; isolated from actuators until protected integration. G3: load, frame timing, bounded queues and caches, recovery with existing tools. Reuse grouped checks, no new test campaign. D02.C.03 defines versioned transport/envelopes, subscription/snapshot protocol and API; .04 defines command authorization, timing and lifecycle.
 
 
 
 ## Current approved follow-up
 
-[Inspection Setup](../../en/20A_Inspection_Setup.md#approved-follow-up--offline-turbine-catalogue). See the new requirement; previous contracts remain valid unless explicitly superseded. No implementation.
+[Inspection Setup](../../en/20A_Inspection_Setup.md#approved-follow-up--offline-turbine-catalogue). See the new requirement; previous contracts remain valid unless explicitly superseded. Offline turbine catalogue implementation status is separate from the current data runtime.
 
 Registry revision 4 adds one read-only LIVE object `network.profile` (active/confirmed profile and phase), owner network.management, 1000 ms interval / 3000 ms freshness. Root-verified status only, unknown if absent/invalid; no transaction identifiers or credentials. Existing Network group and role projections reused; total 40 IDs (16 LIVE, 24 TEST).

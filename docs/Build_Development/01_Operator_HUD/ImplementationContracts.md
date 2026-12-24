@@ -1,5 +1,7 @@
 # D02.C — implementation contracts and environment evidence
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 Historical approval checkpoint, 21 Dec 2026; later follow-up requirements are in chapter 20 and linked design contracts.
 
 ## D02.C.01 — approved decisions

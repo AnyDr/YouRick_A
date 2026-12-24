@@ -1,5 +1,7 @@
 # D02.D — preview evidence and outstanding integration audit
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification. Historical visual/test records retain their original scope.
+
 Historical source reviews and owner visual feedback; later entries supersede earlier preview layout details. These are not operational acceptance. Earlier preview steps and test records: [Exact prior implementation handover](https://github.com/AnyDr/YouRick_A/blob/3fc5048a1d6f64240ce3ff8193d93010634ca192/web/Developing.md).
 
 ## D02.D — HUD-03 tablet refinement and accepted-screen gap audit (0.1.6-dev)

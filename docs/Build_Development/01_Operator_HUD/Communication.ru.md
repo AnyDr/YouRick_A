@@ -1,5 +1,7 @@
 # D02.C.03 — Communication / API / WebSocket
 
+> **Статус реализации (24.12.2026):** существующий код — единственный источник истины о поведении Preview. [Актуальный checkpoint](../../../web/Developing.md). Ниже — проектные требования к полной системе, не доказательство реализации или квалификации.
+
 21 декабря 2026 · Блоки 01–05 утверждены. [English](Communication.md) · [Data Model](DataModel.ru.md) · [Application Shell](ApplicationShell.ru.md) · [§19.I](../../ru/19_Software_Architecture.md). Спецификация коммуникации, не доказательство реализации или испытаний. Авторизация и тайминг команд — D02.C.04; медиа и архив — .05/.06.
 
 ## 01 · Communication Architecture

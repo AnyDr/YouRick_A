@@ -1,5 +1,7 @@
 # InspektoCrawler “Yorik” — YORIK-A
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 English · [Русский](README.ru.md)
 
 > Mobile robotic platform for inspection of wind turbine blade interiors.

@@ -1,5 +1,7 @@
 # D02.C.03 — Communication / API / WebSocket
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 21 Dec 2026 · Blocks 01–05 approved. [Русский](Communication.ru.md) · [Data Model](DataModel.md) · [Application Shell](ApplicationShell.md) · [§19.I](../../en/19_Software_Architecture.md). Protocol design, not implementation or test evidence. Command authorization/timing in D02.C.04; media and archive details in .05/.06.
 
 ## 01 · Communication architecture

@@ -1,5 +1,7 @@
 # 20B — System Status (HUD-05) & Navigation
 
+> **Статус реализации (24.12.2026):** существующий код — единственный источник истины о поведении Preview. [Актуальный checkpoint](../../web/Developing.md). Ниже — проектные требования к полной системе, не доказательство реализации или квалификации.
+
 
 Утверждённое детальное проектирование: [HUD-05](../Build_Development/01_Operator_HUD/SystemStatus.ru.md). Макет подробной диагностики: [SVG](../Build_Development/01_Operator_HUD/HUD-05_Parameter_Details.svg).
 
@@ -63,7 +65,7 @@ React SPA использует общую оболочку AppShell, StatusTray,
 | Settings | Настройки |
 | Developer Console | Всегда виден, заблокирован до авторизации; нажатие открывает PIN, успех открывает Console. |
 | Logout | Завершение сессии, владелец безопасно освобождает Lease; возврат HUD-00 |
-| Shutdown Robot | Inspector/Developer с Control Lease; удержание и подтверждение штатного shutdown §19.L, ручное снятие аккумуляторов после безопасного завершения |
+| Power (Preview) | Restart/Shutdown изолированного Pi; синхронизированный Inspector/Developer с действующим Lease; полный halt §19.L не реализован |
 | Help | Простая локальная инструкция оператора; без отдельного приложения |
 | Back | Предыдущая страница/контекст; закрытие верхнего overlay прежде перехода |
 | Home | Непосредственно Main HUD |

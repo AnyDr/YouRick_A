@@ -1,8 +1,6 @@
 # Network Profiles — N03/N04/N05
 
-Owner-approved preparation only. Do not activate either new profile until N04
-(TLS/addressing) and N05 (rollback, boot recovery and network isolation) are ready.
-The current Development connection and Web HUD stay running.
+**Current status (24 Dec 2026):** Development/Standalone switching, manual terminal connection, Developer confirmation and 300 s countdown accepted by owner. Office optional/unprovisioned. See [current checkpoint](../../web/Developing.md). Existing code and installed root runtime are authoritative. Sections N03–N05 describe fresh installation and historical gates; do not rerun them on the accepted target. Any 120 s reference records the superseded initial window; current deadline/timer is 300 s. Cold boot, Recovery AP and routed packet qualification remain open.
 
 | Profile | NetworkManager connection | Mode | IPv4 | Initial state |
 |---|---|---|---|---|
@@ -216,7 +214,7 @@ traffic performance. Do not activate Standalone before N05.B/C rollback and
 boot recovery gates. References: [Debian nftables](https://manpages.debian.org/trixie/nftables/nft.8.en.html),
 [atomic replacement](https://wiki.nftables.org/wiki-nftables/index.php/Atomic_rule_replacement).
 
-## N05.B — Transaction and independent rollback (prepared, activation blocked)
+## N05.B — Transaction and independent rollback (historical preparation)
 
 Owner target output verified the N05.A live table, both drop rules, zero
 counters, active guard/HUD services and enabled guard. This proves loaded
@@ -304,7 +302,7 @@ committed on reboot. Recovery uses its own state identity without replacing
 the last confirmed preference; explicit confirmation is needed to promote
 it. Both candidates failing leaves the journal intact and blocks HUD.
 Runtime rollback tries the previous source then one guarded AP fallback;
-the 120-second rollback trigger is unchanged, with a 240-second worker
+the current 300-second rollback trigger supersedes the original 120 seconds, with a 240-second worker
 bound to allow recovery. The boot unit does not start HUD itself. Startup
 health is checked by HUD/terminal following boot; boot owner verifies
 endpoint, TLS material, guard and environment before releasing the HUD
@@ -347,7 +345,7 @@ With the Pi isolated from physical control, retain Windows on its Internet
 network and have the tablet available for direct Standalone access. Use only
 the root-local bounded switch unit, not raw nmcli. First intentionally do
 not confirm the switch: verify the independent timer returns the previous
-Development profile and exact HTTPS HUD environment after the 120-second
+Development profile and exact HTTPS HUD environment after the 300-second
 window plus restoration time. Verify SSH/HUD and redacted journal after
 return. Subsequent separate tests cover explicit confirmation, cold boot,
 interrupted transaction and Recovery AP. No Developer API or UI control
@@ -413,7 +411,7 @@ Existing verified rollback and client association are not a separate gate.
 Cold boot, recovery AP qualification and full routed packet isolation remain
 deferred. Physical control remains disabled.
 
-### N06/N07 confirmation window update
+### N06/N07 confirmation window update (migration from historical 120 s only)
 
 Owner reported the expected unconfirmed rollback after both terminals joined
 Standalone; no confirmation was submitted. The approved window is now **300 s**

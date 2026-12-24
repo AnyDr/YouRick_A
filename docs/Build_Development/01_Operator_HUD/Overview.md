@@ -1,5 +1,7 @@
 # D02.A · Operator HUD — approved design
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 [Русский](Overview.ru.md) · [Progress](Developing.md) · [Acceptance](../../en/18_System_Integration.md)
 
 18 Dec 2026 · Design review against main 1531000. Implementation and all checks are NOT TESTED. Use this baseline for D02.B. The grouped runs below replace the 18 separate HUD runs. They do not qualify physical subsystems.
@@ -26,7 +28,7 @@
 ## A.06 · Profiles and permissions
 
 - Pi owns versioned JSON. Use Data, Command, Configuration, Widget and Screen registries. Standard widgets, anchors and viewport profiles. Registered devices populate diagnostics automatically. Working screens require approved layouts. No arbitrary scripts. New widget types require code.
-- Operator by default after password or revocable remembered token. First synchronized Operator gets exclusive terminal control. Later clients enter read-only Observer or explicitly authenticate as Developer with a separate six-digit PIN via locked Console. No remembered elevation, automatic promotion or replay. Developer INHIBIT revokes control. TAKE CONTROL requires verified stop and new lease, logged without bypassing SSM.
+- Inspector: one six-digit PIN slot; Observer: three passwordless slots; Developer: one slot via separate PIN from an authenticated session. Inspector automatically receives vacant/returned logical Lease. TAKE/RELEASE only in Console; reservation 180 s without authority. No independent INHIBIT/CLEAR or persistent token; physical stop remains unqualified.
 - Developer only for restricted Console and TEST fixture maintenance. Source-built layout and registered settings; invalid build inhibits control and is recovered by protected redeployment of a known working version. Retain config revision checks; no runtime HUD Editor.
 
 ## A.07 · Measurement and logging

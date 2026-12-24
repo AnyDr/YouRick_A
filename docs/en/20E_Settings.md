@@ -1,5 +1,7 @@
 # 20E — Settings (HUD-07)
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+
 [Русский](../ru/20E_Settings.md) · English
 
 > YORIK-A · Rev. 1.0 · Robot and terminal settings; functional minimum based on 19.K, 20 and 20B. The mockup does not define actual physical limits.
@@ -56,7 +58,7 @@ Exact supported controls, ranges, defaults, access levels and apply classes are 
 | Export config | Versioned backup with timestamp/checksum, no secrets by default |
 | Import config | Staging, schema/hardware compatibility checks, scope preview, then explicit Apply; do not ignore incompatibility |
 | Restore defaults | Preview and separate confirmation; qualified factory baseline/last-known-good, do not reset archive or accounts |
-| Logout / Shutdown | In Navigation Drawer, not System settings; normal shutdown per 19.L, manual battery removal after safe halt |
+| Logout / Power | Navigation Drawer; isolated Pi maintenance only, §19.L robot shutdown deferred |
 | Back/Home/Menu | Warn about unsaved draft; motion does not resume |
 
 LIVE (permitted UI/audio), IDLE_ONLY (wheel, new inspection interval, camera setup), SERVICE_RESTART (network/interfaces), REBOOT/HARDWARE (service) according to 19.K. Operator/Observer/Developer access enforced by backend; HUD only displays availability. After Apply show actual revision/ACK, restart required or failure. On partial failure perform rollback/reconciliation, blocking dependent functions until applied state is confirmed. Do not claim atomicity across devices. Versioned JSON configuration, existing storage and change log, no separate database. A runtime command is not automatically saved as default. Returning to the operating screen requires a new control command.

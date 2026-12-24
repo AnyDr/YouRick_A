@@ -1,9 +1,11 @@
 # HUD-05 — System Status
 
+> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification. Observer: Computing and Network screens; no real camera feeds. Network Profile is read-only for all roles.
+
 D02.B.08 detailed design — approved (12/12). Implementation and G1–G3 NOT TESTED. The complete target parameter inventory remains in [§20B](../../en/20B_System_Status.md). All displays use the actual available data registry and existing status semantics.
 
 ## 01 · Shell and access
-One screen, nine tabs: Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Common tray, navigation and Mission Control Bar per Application Shell. Menu opens Overview; tray links to relevant tabs; SYS opens Events with Active Only. Preserve scroll/filter/tab context; Back closes detail first, Home returns to HUD-02. Baseline periodic display update 1 Hz, events independently; subscribe to extended data/history only as needed. Operator receives basic diagnostic cards; Observer has read-only live camera, telemetry and sensor access, no archive/export. Detailed Parameter Table, TimeSeriesChart and Data Explorer are Developer-only UI. Existing compact passive traces may remain. No separate Backend authorization or special Backend tests for read-only diagnostic values; existing authorization for commands, control ownership and protected changes remains intact.
+Nine designed tabs: Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Preview Inspector/Developer use standard shell; Observer has Computing and Network only, without control or real video. Remaining tabs and diagnostics below are intended full-system design.
 
 ## 02 · Overview
 Nine cards: Propulsion, Autonomous Power, Computing, Vision, Navigation, Peripherals, Network, Storage, YAS Audio. SSM owns overall status; show highest-priority cause and count, not a browser-derived safety decision. Operation Permissions MANUAL/AUTO/INSPECT/PTZ/LIGHT/EXPORT: allowed (green), limited (yellow), inhibited (red), unknown (gray); show reason, not a toggle. E-STOP input does not establish standstill. Show control owner, uptime and data age.
