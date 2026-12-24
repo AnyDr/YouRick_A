@@ -1,5 +1,7 @@
 # D02.C.05 — Video & Media Pipeline
 
+> V05.A design. When enabled, CAM05 records MJPEG streamcopy in MKV segments (60 s trial). After FINISH encode MP4 H.264, with H.265 as second candidate. Live Preview is independent. Apply §03 V05.A retention and cleanup. Bitrate and load unmeasured.
+
 21 Dec 2026 · Blocks 01–05 approved. [Русский](VideoMedia.ru.md) · [Communication](Communication.md) · [Data Model](DataModel.md) · [Camera §05](../../en/05_Inspection_Cameras.md) · [CAM05 §06](../../en/06_Course_and_Zoom_Camera.md) · [Media Viewer](MediaViewer.md). Design and target profiles only, no camera/runtime/performance qualification.
 
 ## 01 · Media architecture and ownership

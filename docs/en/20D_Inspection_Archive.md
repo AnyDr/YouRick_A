@@ -1,5 +1,7 @@
 # 20D — Inspection Archive (HUD-06)
 
+> V05.A supersedes earlier export rules. Archive cleanup requires current server verification under [§03](03_Storage.md) and explicit approval. HDD is transport only. Working sources follow the separate §03 policy.
+
 [Русский](../ru/20D_Inspection_Archive.md) · English
 
 > YORIK-A · Rev. 1.0 · Local catalog, completeness and export. Functional specification based on chapter 19.J and HUD-01–04; mockup values are illustrative.
@@ -28,7 +30,7 @@ Detailed approved design and outstanding contracts: [InspectionArchive](../Build
 
 [SVG · Inspection Archive](../assets/20D_HUD_assets/20D_01_Archive.svg)
 
-Operator and Developer only; no Archive access for Observer. First open Inspections; restore last tab, selected folder, filters and scroll within session. A single page with Inspections, Completeness, Files and Export tabs, shared Status Tray and Back/Home/Menu according to 20B. The backend uses the existing SQLite `catalog/mission_index.sqlite3`, manifest and Storage Service; no separate HUD database is required. Hierarchy: park/site → turbine → campaign (start date + Campaign ID) → blade (Blade Record ID, serial/position) → chamber → mission/pass. Retain the catalog throughout the robot's service life and after deleting large files. Test captures are a separate category. Search by park, turbine, serial number, position, chamber, date, camera, distance with tolerance and angular reference, including previous inspections. Sort by date and state, filter local/verified/missing. Fetch paginated results, thumbnails as required and originals only on request.
+Operator and Developer only; Observer limited to the current Mission view. First open Inspections; restore last tab, selected folder, filters and scroll within session. A single page with Inspections, Completeness, Files and Export tabs, shared Status Tray and Back/Home/Menu according to 20B. The backend uses the existing SQLite `catalog/mission_index.sqlite3`, manifest and Storage Service; no separate HUD database is required. Hierarchy: park/site → turbine → campaign (start date + Campaign ID) → blade (Blade Record ID, serial/position) → chamber → mission/pass. Retain the catalog throughout the robot's service life and after deleting large files. Test captures are a separate category. Search by park, turbine, serial number, position, chamber, date, camera, distance with tolerance and angular reference, including previous inspections. Sort by date and state, filter local/verified/missing. Fetch paginated results, thumbnails as required and originals only on request.
 
 | Element | Function / change |
 |---|---|
@@ -41,7 +43,7 @@ Operator and Developer only; no Archive access for Observer. First open Inspecti
 | Completeness | Open slots for the selected mission |
 | Export | Open export for the currently selected mission |
 
-If an original has been deleted after verified export, show its retained index, receipt and external archive link/path, but do not claim that a local photo is available. Do not require an external server to browse the local catalog. Tablet ID/SN/Root photos have a separate category/storage location, but are included in the combined photo list and unified export under 20A rules. Robot filename convention per 19.J.9; separate tablet category and actual metadata, without fabricated distance/angle.
+If an original has been deleted after verified server synchronization, show its retained index, receipt and external archive link/path, but do not claim that a local photo is available. Do not require an external server to browse the local catalog. Tablet ID/SN/Root photos have a separate category/storage location, but are included in the combined photo list and unified export under 20A rules. Robot filename convention per 19.J.9; separate tablet category and actual metadata, without fabricated distance/angle.
 
 ## 20D.2. Completeness
 
@@ -88,3 +90,5 @@ Related: 19.J, [20A](20A_Inspection_Setup.md), [20](20_Operator_HUD.md), [20B](2
 ## Approved follow-up — direct viewer and separate synchronization
 
 Tap an available photo/video thumbnail or record to open HUD-04 directly; separate selection via checkbox/selection mode. Unavailable capture slots retain details rather than opening fabricated media. Existing RUN/standstill/permission guards remain. Synchronize Mission/catalogue metadata together as a lightweight operation separate from large original photo/video transfer; independently show metadata sync and media transfer/verification/receipt status, including offline. Captured or accepted does not mean server-verified original. Stable IDs and frozen catalogue revision survive sync; API, conflict handling and resume rules remain to be designed. No actual sync or new Viewer behavior implemented.
+
+V05.A.05 — Backend checks each Media ID against the current Mission. Observer may view its photos, recordings, identification photos and metadata including prior captures until context exit/change, even after FINISH. No historical search, downloads, export or commands.

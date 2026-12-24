@@ -1,5 +1,7 @@
 # 19 — Software Architecture
 
+> V05.A — приоритет над прежними правилами экспорта. Только актуальное подтверждение сервера по [§03](03_Storage.md) и явная команда разрешают очистку архива. HDD — только транспорт. Рабочие исходники регулируются отдельно по §03.
+
 > **Статус реализации (24.12.2026):** существующий код — единственный источник истины о поведении Preview. [Актуальный checkpoint](../../web/Developing.md). Ниже — проектные требования к полной системе, не доказательство реализации или квалификации. SCH/SSM, физическая остановка, команды и штатный halt всей системы не реализованы. Изолированное питание Pi — временное исключение.
 
 Русский · [English](../en/19_Software_Architecture.md)
@@ -624,7 +626,7 @@ DJI: штатный прикладной протокол поверх CAN, из
 
 ## 19.J — Storage, Logging & Mission Data
 
-Полноразмерные JPEG, RAW/DNG опционально, автофокус перед каждым кадром, телеметрия на момент кадра, серверная сшивка, удаление оригиналов только после проверенной выгрузки и явной команды. Проверки конкретного SSD, объема записи, восстановления и поведения при потере питания выполняются при интеграции.
+Применяется §03 V05.A. Рабочий DNG, AF перед каждой экспозицией, телеметрия на момент кадра, сшивка на сервере. Проверить запись, восстановление и потерю питания на целевом SSD.
 
 ### J.1. Назначение и структура накопителя
 
@@ -649,7 +651,7 @@ NVMe 1 TB TLC — основной носитель ОС, приложений �
 /var/lib/yorik/                   # служебное состояние, ограниченный объем
 /var/log/journal/                 # системные журналы (лимит)
 /srv/yorik-data/                   # отдельный data mount
-  catalog/mission_index.sqlite3    # каталог миссий
+  catalogue.sqlite3    # каталог миссий
   missions/<mission_id>/
     mission.json                  # версия схемы, объект/сессия/платформа
     captures/<point_id>/<camera_id>/<readable_filename>.jpg
@@ -665,7 +667,7 @@ NVMe 1 TB TLC — основной носитель ОС, приложений �
 
 ### J.2. Модель инспекционных материалов
 
-Hierarchy: Inspection/Mission ID → Capture Point ID → Camera ID → Frame ID; Capture/Operation ID для дедупликации, attempt ID для повторной фактической съемки. Сохранять исходные 4 полноразмерных JPEG CM3 на точку при штатной инспекции; RAW/DNG опционально, PTZ still/video по выбранному режиму. Не считать, что UVC имеет подтвержденный still/RAW API. Планируемый набор камер задается профилем; неполный набор — явно INCOMPLETE, не успешная точка. Не переписывать существующий оригинал при повторной съемке; выбор кадра и причина повторения отдельно. Производные thumbnails/панорамы не заменяют оригинал. Сшивка вне робота. Не считать номер точки координатой; хранить реальную доступную телеметрию.
+Hierarchy: Inspection/Mission ID → Capture Point ID → Camera ID → Frame ID; Capture/Operation ID для дедупликации, attempt ID для повторной фактической съемки. Для штатной точки сохранять DNG четырёх CM3 согласно §03 V05.A, PTZ still/video по выбранному режиму. Не считать, что UVC имеет подтвержденный still/RAW API. Планируемый набор камер задается профилем; неполный набор — явно INCOMPLETE, не успешная точка. Не переписывать существующий оригинал при повторной съемке; выбор кадра и причина повторения отдельно. Производные thumbnails/панорамы не заменяют оригинал. Сшивка вне робота. Не считать номер точки координатой; хранить реальную доступную телеметрию.
 
 | Metadata | Содержание |
 |---|---|
@@ -702,7 +704,7 @@ Remote Pi Zero: Plan A candidate persistent bounded spool on its existing microS
 ### J.4. Catalog and telemetry history
 
 SQLite serves as embedded local catalog and structured mission/event history; no separate database server. Originals remain files, not BLOBs by default. Storage/index writer and Logger have clear ownership, separate DBs/queues where justified. WAL candidate for concurrent reads on local filesystem; synchronous=FULL candidate for important commits, batch lower-priority sampled history as allowed by loss budget. WAL NORMAL may lose last commits after power failure; WAL files are part of database state, use SQLite backup API/consistent snapshot for export and backup, not copy live main file alone. Checkpoint/rotation and DB integrity/recovery test; do not hold long reader transactions causing unbounded WAL. Exact schema, versions, retention, batches, timing, power-loss guarantee OPEN. Portable mission exports include JSON manifest/metadata and machine-readable telemetry (CSV/JSONL or SQLite, final format agreed with server); preserve units/schema/validity and sequence/clock domain.
-Оригиналы TABLET (идентификационные фото) регистрируются вместе с CAM01–CAM05. Стабильный asset ID, source/category, SHA-256, draft→mission link; общие фото турбины могут ссылаться на несколько миссий без дублирования. Хранение Wind Farm → Turbine → Blade → Mission; SQLite сохраняет связи. В manifest явно отмечать недостающие данные. Единый экспорт всех источников через Ethernet/SSD/Wi-Fi; повторный экспорт передаёт отсутствующие/новые материалы с проверкой SHA-256 и комплектности. Удаление только по отдельной явной команде после VERIFIED текущего manifest; общие фото защищены от удаления при наличии невыгруженных зависимых миссий. Метаданные/SQLite/история/receipts сохраняются на протяжении срока службы робота.
+Оригиналы TABLET (идентификационные фото) регистрируются вместе с CAM01–CAM05. Стабильный asset ID, source/category, SHA-256, draft→mission link; общие фото турбины могут ссылаться на несколько миссий без дублирования. Хранение Wind Farm → Turbine → Blade → Mission; SQLite сохраняет связи. В manifest явно отмечать недостающие данные. Единый экспорт всех источников через Ethernet/SSD/Wi-Fi; повторный экспорт передаёт отсутствующие/новые материалы с проверкой SHA-256 и комплектности. Удаление только по отдельной явной команде после SERVER_VERIFIED текущего manifest; общие фото защищены от удаления при наличии невыгруженных зависимых миссий. Метаданные/SQLite/история/receipts сохраняются на протяжении срока службы робота.
 
 | Stream | Policy |
 |---|---|
@@ -741,7 +743,7 @@ Manifest используется не только сервером, но и л
 
 #### J.8.2. Persistent Inspection Archive
 
-Сохраняем SQLite на Pi 5: локальный компактный индекс без обязательного PostgreSQL-сервера и без BLOB оригиналов. PostgreSQL допустим на внешнем сервере для многопользовательского/многороботного каталога, не выбран как бортовая зависимость. Используется `catalog/mission_index.sqlite3`, сохранять идентификацию объектов/миссий/точек/кадров, manifest revisions, export receipts и выбранную историю движения; независимое долговременное хранение от локального наличия JPEG/RAW. После VERIFIED и отдельной разрешенной команды удаляются только указанные тяжелые файлы, не история инспекции, индекс, необходимые метаданные или доказательство экспорта. Не удалять автоматически архивные записи; хранение на протяжении службы робота, внешние резервные копии/согласованные SQLite snapshots; политику длительного хранения детальной телеметрии определить отдельно.
+Сохраняем SQLite на Pi 5: локальный компактный индекс без обязательного PostgreSQL-сервера и без BLOB оригиналов. PostgreSQL допустим на внешнем сервере для многопользовательского/многороботного каталога, не выбран как бортовая зависимость. Используется `catalogue.sqlite3`, сохранять идентификацию объектов/миссий/точек/кадров, manifest revisions, export receipts и выбранную историю движения; независимое долговременное хранение от локального наличия JPEG/RAW. После VERIFIED и отдельной разрешенной команды удаляются только указанные тяжелые файлы, не история инспекции, индекс, необходимые метаданные или доказательство экспорта. Не удалять автоматически архивные записи; хранение на протяжении службы робота, внешние резервные копии/согласованные SQLite snapshots; политику длительного хранения детальной телеметрии определить отдельно.
 
 | Группа | Архивные поля (кандидаты) |
 |---|---|

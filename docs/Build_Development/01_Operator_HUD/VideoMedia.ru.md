@@ -1,5 +1,7 @@
 # D02.C.05 — Video & Media Pipeline
 
+> V05.A (проект). Запись CAM05 при включении — MJPEG streamcopy в сегменты MKV (60 с для испытаний). После FINISH — MP4 H.264, второй кандидат H.265. Live Preview независим. Правила хранения и очистки — §03 V05.A. Битрейт и нагрузка не измерены.
+
 21 декабря 2026 · Блоки 01–05 утверждены. [English](VideoMedia.md) · [Communication](Communication.ru.md) · [Data Model](DataModel.ru.md) · [Камеры §05](../../ru/05_Inspection_Cameras.md) · [CAM05 §06](../../ru/06_Course_and_Zoom_Camera.md) · [Media Viewer](MediaViewer.ru.md). Проект и целевые профили, не подтверждение камеры, Runtime или производительности.
 
 ## 01 · Media Architecture & Ownership

@@ -28,7 +28,7 @@ Camera Module 3 Standard with Sony IMX708 sensor and factory IR-cut filter is us
 | Field of view (H / V / D) | 66° / 41° / 75° |
 | Focus range | 0.10 m — ∞ |
 | Focusing | Software-controlled autofocus |
-| Formats | JPEG; optional RAW/DNG |
+| Formats | Working DNG, archive JPEG or AVIF |
 
 Full specification: [Raspberry Pi Camera Module 3](https://www.raspberrypi.com/products/camera-module-3/).
 
@@ -174,7 +174,7 @@ Autofocus success confirms AF completion but does not guarantee required image s
 
 ## 8. Originals, telemetry and data transfer
 
-Full-resolution JPEG is the primary working format. RAW/DNG capability is retained as an optional mode; final recording modes are refined during testing.
+Commit full-resolution DNG and metadata before durable ACK. No separate full-resolution JPEG required at capture. See §03 V05.A for retention.
 
 Each photograph must be unambiguously linked to all related telemetry. The following data are retained (values or unambiguous references to corresponding telemetry records):
 

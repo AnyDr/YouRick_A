@@ -1,5 +1,7 @@
 # 19 — Software Architecture
 
+> V05.A supersedes earlier export rules. Archive cleanup requires current server verification under [§03](03_Storage.md) and explicit approval. HDD is transport only. Working sources follow the separate §03 policy.
+
 > **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification. SCH/SSM, physical stop, dispatch and complete robot halt are not implemented. Isolated Pi power is a temporary exception.
 
 [Русский](../ru/19_Software_Architecture.md) · English
@@ -624,7 +626,7 @@ Verify during integration:
 
 ## 19.J — Storage, Logging & Mission Data
 
-Full-resolution JPEG, RAW/DNG optionally, autofocus before every frame, telemetry at frame time, server-side stitching, deletion of originals only after verified export and explicit command. Verification of specific SSD, write volume, recovery and power loss behavior takes place during integration.
+Apply §03 V05.A. Working DNG, AF per exposure, capture-time telemetry and server stitching. Verify writes, recovery and power loss on target SSD.
 
 ### J.1. Purpose and storage structure
 
@@ -649,7 +651,7 @@ Example logical layout (paths are not APIs):
 /var/lib/yorik/                   # service state, bounded volume
 /var/log/journal/                 # system logs (limit)
 /srv/yorik-data/                   # separate data mount
-  catalog/mission_index.sqlite3    # mission catalogue
+  catalogue.sqlite3    # mission catalogue
   missions/<mission_id>/
     mission.json                  # schema version, object/session/platform
     captures/<point_id>/<camera_id>/<readable_filename>.jpg
@@ -665,7 +667,7 @@ Paths are generated from validated IDs, not arbitrary user paths. IDs are unique
 
 ### J.2. Inspection material model
 
-Hierarchy: Inspection/Mission ID → Capture Point ID → Camera ID → Frame ID; Capture/Operation ID for deduplication, attempt ID for repeated actual capture. Save original 4 full-resolution CM3 JPEGs per point during normal inspection; RAW/DNG optional, PTZ still/video according to selected mode. Do not assume UVC has a confirmed still/RAW API. Planned camera set defined by profile; incomplete set explicitly INCOMPLETE, not a successful point. Do not overwrite existing original on repeat capture; frame selection and repeat reason separate. Derived thumbnails/panoramas do not replace original. Stitching outside robot. Do not treat point number as coordinate; store actual available telemetry.
+Hierarchy: Inspection/Mission ID → Capture Point ID → Camera ID → Frame ID; Capture/Operation ID for deduplication, attempt ID for repeated actual capture. Commit four CM3 working DNGs per normal point under §03 V05.A, PTZ still/video according to selected mode. Do not assume UVC has a confirmed still/RAW API. Planned camera set defined by profile; incomplete set explicitly INCOMPLETE, not a successful point. Do not overwrite existing original on repeat capture; frame selection and repeat reason separate. Derived thumbnails/panoramas do not replace original. Stitching outside robot. Do not treat point number as coordinate; store actual available telemetry.
 
 | Metadata | Content |
 |---|---|
@@ -702,7 +704,7 @@ Remote Pi Zero: Plan A candidate persistent bounded spool on its existing microS
 ### J.4. Catalog and telemetry history
 
 SQLite serves as embedded local catalog and structured mission/event history; no separate database server. Originals remain files, not BLOBs by default. Storage/index writer and Logger have clear ownership, separate DBs/queues where justified. WAL candidate for concurrent reads on local filesystem; synchronous=FULL candidate for important commits, batch lower-priority sampled history as allowed by loss budget. WAL NORMAL may lose last commits after power failure; WAL files are part of database state, use SQLite backup API/consistent snapshot for export and backup, not copy live main file alone. Checkpoint/rotation and DB integrity/recovery test; do not hold long reader transactions causing unbounded WAL. Exact schema, versions, retention, batches, timing, power-loss guarantee OPEN. Portable mission exports include JSON manifest/metadata and machine-readable telemetry (CSV/JSONL or SQLite, final format agreed with server); preserve units/schema/validity and sequence/clock domain.
-TABLET originals (identification photos) are registered together with CAM01–CAM05. Stable asset ID, source/category, SHA-256, draft→mission link; shared turbine photos may be referenced by multiple missions without duplication. Storage Wind Farm → Turbine → Blade → Mission; SQLite retains relationships. Explicitly mark missing data in manifest. Unified export of all sources via Ethernet/SSD/Wi-Fi; repeat export transfers missing/new materials with SHA-256 and completeness verification. Deletion only on separate explicit command after VERIFIED of current manifest; shared photos protected from deletion while dependent unexported missions exist. Metadata/SQLite/history/receipts retained throughout robot service life.
+TABLET originals (identification photos) are registered together with CAM01–CAM05. Stable asset ID, source/category, SHA-256, draft→mission link; shared turbine photos may be referenced by multiple missions without duplication. Storage Wind Farm → Turbine → Blade → Mission; SQLite retains relationships. Explicitly mark missing data in manifest. Unified export of all sources via Ethernet/SSD/Wi-Fi; repeat export transfers missing/new materials with SHA-256 and completeness verification. Deletion only on separate explicit command after SERVER_VERIFIED of current manifest; shared photos protected from deletion while dependent unexported missions exist. Metadata/SQLite/history/receipts retained throughout robot service life.
 
 | Stream | Policy |
 |---|---|
@@ -741,7 +743,7 @@ Manifest is used not only by the server but by local logic/HUD to identify missi
 
 #### J.8.2. Persistent Inspection Archive
 
-Retain SQLite on Pi 5: compact local index without mandatory PostgreSQL server or original BLOBs. PostgreSQL permissible on external server for multiuser/multirobot catalogue, not selected as onboard dependency. Use `catalog/mission_index.sqlite3`, retain identification of objects/missions/points/frames, manifest revisions, export receipts and selected motion history; long-term storage independent of local JPEG/RAW presence. After VERIFIED and separate authorized command, delete only specified large files, not inspection history, index, necessary metadata or export evidence. Do not automatically delete archive records; retain for robot service life, external backups/consistent SQLite snapshots; determine long-term detailed telemetry retention policy separately.
+Retain SQLite on Pi 5: compact local index without mandatory PostgreSQL server or original BLOBs. PostgreSQL permissible on external server for multiuser/multirobot catalogue, not selected as onboard dependency. Use `catalogue.sqlite3`, retain identification of objects/missions/points/frames, manifest revisions, export receipts and selected motion history; long-term storage independent of local JPEG/RAW presence. After VERIFIED and separate authorized command, delete only specified large files, not inspection history, index, necessary metadata or export evidence. Do not automatically delete archive records; retain for robot service life, external backups/consistent SQLite snapshots; determine long-term detailed telemetry retention policy separately.
 
 | Group | Candidate archive fields |
 |---|---|

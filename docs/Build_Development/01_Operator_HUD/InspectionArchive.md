@@ -1,9 +1,11 @@
 # HUD-06 — Inspection Archive
 
+> V05.A supersedes earlier export rules. Archive cleanup requires current server verification under [§03](../../en/03_Storage.md) and explicit approval. HDD is transport only. Working sources follow the separate §03 policy.
+
 D02.B.09 — detailed design approved (7/7). Implementation and G1–G3 NOT TESTED. Baseline: [§20D](../../en/20D_Inspection_Archive.md), [§19.J.8](../../en/19_Software_Architecture.md), [HUD-04](MediaViewer.md). All SVG values and thumbnails are illustrative.
 
 ## 01 · Shell and navigation
-Four tabs: Inspections, Completeness, Files, Export. Operator/Developer; no Archive access for Observer. Use common tray, Back/Home/Menu and Mission Control Bar per Application Shell. Open Inspections initially, restore last tab/folder/filter/selection/scroll during session. Opening Archive never changes active Mission; clear manual gestures and neutralize MAN. Authorized supervised AUTO may continue under existing conditions. One SQLite catalogue and Storage Service, no HUD database.
+Four tabs: Inspections, Completeness, Files, Export. Operator/Developer; Observer limited to the current Mission view. Use common tray, Back/Home/Menu and Mission Control Bar per Application Shell. Open Inspections initially, restore last tab/folder/filter/selection/scroll during session. Opening Archive never changes active Mission; clear manual gestures and neutralize MAN. Authorized supervised AUTO may continue under existing conditions. One SQLite catalogue and Storage Service, no HUD database.
 
 ## 02 · Inspections
 [SVG](../../assets/20D_HUD_assets/20D_01_Archive.svg). Initial tree/content split 35/65; tune during terminal work. Wind Farm → Turbine → Inspection Campaign (start date + ID) → Blade (immutable Blade Record ID, actual serial) → Chamber → Mission/pass. Repeat inspections create new records. Show date, inspector, mission state, capture/documentation completeness, photos/videos, local size and export state. Combined robot/tablet media list with Grid (default) / List, annotation marker, thumbnails on demand and HUD-04 for originals. Search/filter by farm, turbine ID/name, blade serial, date, chamber, camera, Blade Station range/tolerance and Mission/Export state; retain existing angular-reference search. Identity correction requires separate confirmation and logged old/new values after capture; immutable IDs and original capture facts unchanged (§19.J.9). View selection never activates a Mission. Mission continuation/reopening/completion per Mission Lifecycle.
@@ -34,3 +36,5 @@ G1: catalogue, filters, Files, completeness, HUD-04/context, annotation, deleted
 ## Current approved follow-up
 
 [Inspection Archive](../../en/20D_Inspection_Archive.md#approved-follow-up--direct-viewer-and-separate-synchronization). See the new requirement; previous contracts remain valid unless explicitly superseded. No implementation.
+
+V05.A.05 — Backend checks each Media ID against the current Mission. Observer may view its photos, recordings, identification photos and metadata including prior captures until context exit/change, even after FINISH. No historical search, downloads, export or commands.

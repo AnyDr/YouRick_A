@@ -1,5 +1,7 @@
 # 06 — Course and Zoom Camera
 
+> V05.A design. When enabled, CAM05 records MJPEG streamcopy in MKV segments (60 s trial). After FINISH encode MP4 H.264, with H.265 as second candidate. Live Preview is independent. Apply §03 V05.A retention and cleanup. Bitrate and load unmeasured.
+
 [Русский](../ru/06_Course_and_Zoom_Camera.md) · English
 
 ## 1. Subsystem purpose
