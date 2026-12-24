@@ -5,7 +5,8 @@
 B.1 target acceptance: owner-reported 20/20 PASS (0.120 s, local HEAD output
 not supplied). B.2 implemented after approval; executor 49/49 PASS (20
 catalogue and 29 publication/migration tests, Python 3.13.5, SQLite 3.46.1).
-Target verification pending. No runtime service, camera or motion dispatch.
+Owner-reported Pi verification 49/49 PASS (0.250 s, prescribed test command;
+local HEAD output not supplied). No runtime service, camera or motion dispatch.
 
 - [Catalogue](catalogue.py): one local writer on its owning thread, advisory
   process lock, explicit existing service-private root, schema v2, WAL/FULL,
@@ -60,7 +61,7 @@ Run isolated tests from repo root:
 ```
 
 [Vision implementation plan](../docs/Build_Development/05_Vision/ImplementationPlan.md).
-Next: target verification, then approve B.3 bounded recovery/reconciliation.
+Next: approve B.3 bounded recovery/reconciliation.
 B.4 NVMe acceptance, production configuration and service integration
 pending. Isolated tests simulate I/O/ENOSPC, directory sync, late collision,
 SQLite transaction faults and restart; not real disk exhaustion or sudden
