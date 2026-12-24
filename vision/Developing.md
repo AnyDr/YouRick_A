@@ -135,7 +135,7 @@ timeout. No claim of actual AF or capture quality.
 C.1 accepted; owner approved C.2 after target provider 25/25 PASS (0.004 s).
 
 
-## V05.C.2 — Single-frame Camera Manager (implemented, target pending)
+## V05.C.2 — Single-frame Camera Manager (automated target verification passed)
 
 - `manager.py` is the synchronous, single owning-thread coordinator; zero queued
   captures. `CaptureProvider` extends the model-independent interface with
@@ -193,12 +193,12 @@ C.1 accepted; owner approved C.2 after target provider 25/25 PASS (0.004 s).
 
 Executor system Python 3.13.5: 48/48 camera tests (25 C.1 + 23 C.2) and 74/74 storage regression
 PASS; fake native, actual temporary SQLite/filesystem; no physical capture.
-Target next (after pulling main, ordinary user, no actual camera access):
+Owner-reported target results: camera 48/48 PASS (0.114 s), storage 74/74 PASS (1.651 s). Target local HEAD not included in output; physical capture not tested. Reproducible regression commands (ordinary user, no actual camera access):
 
 ```sh
 /usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
 /usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
 ```
 
-Then agree C.3 physical capture, same-request restart/replay, independent
+Next: agree C.3 physical capture, same-request restart/replay, independent
 DNG decode/hash and metadata validation, resource and timing evidence.
