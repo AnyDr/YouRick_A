@@ -548,3 +548,41 @@ Expect 57 YCL tests and 26 Vision tests per runtime, 48 camera, 74 storage
 (288 test executions), VISION_RECOVERY_TARGET_PASS with raw timing/resource
 summary and Web active at both samples. No production service activation,
 power-loss or live capture test. D.2 scope approval after target acceptance.
+
+### D.1.4 target acceptance — 25 Dec 2026
+
+Owner supplied target HEAD 985e5a7 and VISION_RECOVERY_TARGET_PASS.
+YCL 57/57 in system/Web runtimes (1.065/1.064 s), Vision 26/26
+(0.470/0.486 s), camera 48/48 (0.114 s), storage 74/74 (1.662 s):
+288 test executions PASS; injected faults expected. Web active at both
+samples.
+
+| Measurement | Pi result |
+|---|---:|
+| Initial process-to-READY | 184.850 ms |
+| Restart process-to-READY | 163.206 ms |
+| Explicit reconciliation CLI | 151.844 ms |
+| Clean shutdown after restart | 163.643 ms |
+| Established client loss detection | SEND_TIMEOUT, 500.899 ms |
+| Idle CPU (3.001 s sample) | 10 ms / 0.333% of one core |
+| Idle RSS / HWM | 34,816 / 34,816 KiB (34 MiB) |
+| Worker OS threads | 4 |
+| 50 Web status RTT min / median / max | 0.149942 / 0.160145 / 0.276940 ms |
+
+Actual read-only worker SIGKILL, prior client retired, duplicate owner,
+live reconciliation and stale bind refused, absent reconcile no-op;
+new generation 57951ccb-80fb-4eb4-97a0-5f0fce685bf8 replaced
+fb1efe9e-2465-4fdf-bde5-a4270095d304, stale rejected, zero operations/media.
+Separate complete sealed synthetic fixture: 163,840 B checked, COMMITTED,
+receipt retained across subsequent clean reopen, zero reserved,
+RECONCILED_SET=1/VERIFIED=1, CLEAN_SHUTDOWN; ready/stop/reopen
+184.189/163.597/163.073 ms. Partial fixture: expected 163,840 B, 1024 B
+prefix retained and checked, SEALED, no receipt, 327,680 B reserved,
+ACTIVE, CORRUPT=1/INCOMPLETE_SET=1/STAGE_PRESENT=1; fault status/stop
+184.163/163.612 ms. Retained roots ~/yorik-vision-nneksma5,
+~/yorik-vision-u3404889 and ~/yorik-vision-l8jtw3hy plus adjacent logs.
+D.1.4 PASS and V05.D.1 complete within isolated read-only scope.
+No physical power loss/camera capture, sustained load, operational service
+or full Web functional acceptance; 3 s idle and 50 serial local status
+requests are short samples, not performance guarantees. Next V05.D.2
+Authorized Media API scope approval.

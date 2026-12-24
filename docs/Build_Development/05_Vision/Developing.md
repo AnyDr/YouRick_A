@@ -91,3 +91,14 @@ change performed; agree exact setup before implementation.
   storage 74/74 PASS; actual native endpoint test EPERM. Target 288
   test executions and VISION_RECOVERY_TARGET_PASS pending, no physical
   capture or power loss. [Vision handover](../../../vision/Developing.md).
+
+- 25 December 2026: D.1.4 owner target at 985e5a7 PASS, all 288
+  test executions and VISION_RECOVERY_TARGET_PASS. Actual SIGKILL and
+  explicit IPC recovery, old generation rejection/client retirement,
+  duplicate/live/stale fences PASS. Initial/restart/reconcile/clean stop
+  184.850/163.206/151.844/163.643 ms, idle RSS 34 MiB, 0.333% of one
+  core (3 s), 50 Web status median 0.160145 ms. Sealed synthetic 163,840 B
+  recovered and receipt persisted; incomplete 1024 B prefix retained,
+  no receipt, ACTIVE/reservation preserved. Web active at both samples.
+  Full evidence/limits in [Vision handover](../../../vision/Developing.md).
+  V05.D.1 complete; D.2 scope approval next.

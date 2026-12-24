@@ -156,3 +156,12 @@ Executor 15 policy + 26 available previous YCL tests PASS per runtime;
 actual native AF_UNIX test refused EPERM, four native reconciliation
 tests and full 38 old transport tests per runtime require Pi.
 See [Vision handover](../../vision/Developing.md) for precise acceptance.
+
+25 December 2026: owner target at 985e5a7, 57/57 YCL PASS per runtime
+(1.065/1.064 s), VISION_RECOVERY_TARGET_PASS. Actual live/duplicate/stale
+fences, explicit stale removal, absent no-op, separate new generation and
+retired client confirmed. Explicit reconciliation CLI wall 151.844 ms
+(includes Python launch); client loss timeout 500.899 ms; 50 serial Web
+status exchanges 0.149942/0.160145/0.276940 ms min/median/max.
+D.1.4 target transport PASS in isolated local scope, no long-run,
+production service or physical fault claim. V05.D.1 complete.
