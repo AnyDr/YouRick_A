@@ -133,6 +133,7 @@ class LocalRouter(_Socket):
 
     def __init__(self, path):
         self._lock = None
+        self._bound_identity = None
         super().__init__(path, zmq.ROUTER)
         try:
             lock_path = self.path.with_name(self.path.name + ".lock")
@@ -153,6 +154,12 @@ class LocalRouter(_Socket):
             self._socket.setsockopt(zmq.ROUTER_MANDATORY, 1)
             self._socket.setsockopt(zmq.ROUTER_HANDOVER, 0)
             self._socket.bind("ipc://" + str(self.path))
+            # Some libzmq builds leave the filesystem socket after close.
+            # Record only the node created by this successful, locked bind.
+            info = self.path.lstat()
+            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+                raise TransportError("ENDPOINT_CHANGED")
+            self._bound_identity = (info.st_dev, info.st_ino)
         except zmq.ZMQError as exc:
             self.close()
             raise TransportError("BIND_FAILED", str(exc)) from exc
@@ -160,11 +167,31 @@ class LocalRouter(_Socket):
             self.close()
             raise
 
+    def _remove_owned_endpoint(self):
+        if self._bound_identity is None:
+            return
+        try:
+            info = self.path.lstat()
+        except FileNotFoundError:
+            return  # libzmq or normal platform cleanup already removed it
+        if (not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid()
+                or (info.st_dev, info.st_ino) != self._bound_identity):
+            raise TransportError("ENDPOINT_CHANGED", "replacement left untouched")
+        self.path.unlink()
+
     def close(self):
-        super().close()
-        if self._lock is not None:
-            os.close(self._lock)
-            self._lock = None
+        self._owner()
+        try:
+            super().close()
+            # The cooperative endpoint lock remains held until cleanup is
+            # complete. Never remove an unverified pre-existing socket.
+            if self._lock is not None:
+                self._remove_owned_endpoint()
+        finally:
+            self._bound_identity = None
+            if self._lock is not None:
+                os.close(self._lock)
+                self._lock = None
 
     def receive(self, timeout_ms=1000):
         self._check()

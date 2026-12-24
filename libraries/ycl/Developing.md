@@ -39,8 +39,13 @@ This is a Python transport client/server, not a separate service.
 - Only absolute canonical filesystem IPC path in current-user-owned mode
   0700 directory, max Linux pathname 107 bytes; reject non-socket existing
   target, owner-only lock file and nonblocking flock prevent duplicate bind
-  by YCL. Never unlink a pre-existing endpoint; stale socket after abrupt
-  owner exit requires explicit reconciliation (D.1.4 scope). No TCP or
+  by YCL. Never unlink a pre-existing endpoint at bind. On normal close,
+  after socket/context shutdown and while holding the endpoint lock, unlink
+  only the socket node recorded at successful bind (device/inode, socket
+  type and current owner still match); absent is fine, replacement fails
+  closed and is left untouched by application cleanup. Same-UID interference
+  is outside this cooperative protection. Stale socket after abrupt owner
+  exit requires explicit reconciliation (D.1.4 scope). No TCP or
   abstract Unix endpoints. Same-UID peers are trusted for this development
   liveness scope, not authenticated command authorities. OS/service security
   and SCH policy separate.
@@ -80,8 +85,24 @@ WEBPY="$HOME/.local/venvs/yorik-web/bin/python"
 /usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
 ```
 
-Expected 34 YCL tests in each interpreter (actual private local socket tests
+Expected 38 YCL tests in each interpreter (actual private local socket tests
 plus wire and mocked framing); YCL_CROSS_RUNTIME_PASS, 48 camera and 74
 storage regression PASS. No camera exposure. Target results required before
 D.1.3 Camera Worker scope approval. D.1.4 abrupt restart/reconciliation,
 resource profiling and operational service/security remain open.
+
+### Target finding and correction — 25 December 2026
+
+Owner target at fc629b3: pip check PASS; system YCL 32/34, two errors
+ENDPOINT_EXISTS in clean rebind and restart generation tests. Remaining 32
+passed; Web/cross-runtime not run because shell set -e. Native libzmq
+close on this Pi left the socket pathname, and our conservative bind
+fence (correctly) refused the existing entry. Corrected normal close to
+remember its own bound socket node and remove it only after socket/context
+shutdown while still owning the lock. Never unlink an existing socket at
+bind, or an unverified/replaced node at close. Lock file remains for safe
+subsequent flock; no automated crash cleanup. Four new deterministic
+cleanup tests (owned, failed bind, already absent, changed node) PASS
+on both executor runtimes; 13 wire + 6 framing also PASS on each, camera
+48/48/storage 74/74 PASS. Executor still cannot bind native AF_UNIX:
+target retest 38/38 each interpreter and cross-runtime check required.

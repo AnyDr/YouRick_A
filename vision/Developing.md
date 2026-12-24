@@ -366,3 +366,11 @@ versions; 3 additional safe transport checks PASS on new runtime; camera
 full 34 tests on each Pi interpreter and actual cross-runtime target check
 pending. Generated code not committed; exact target commands in YCL handover.
 Next target D.1.2 verification then D.1.3 agreement; no camera capture.
+
+25 December 2026 target D.1.2 finding: owner reported pip check PASS,
+system YCL 32/34 PASS, two clean-rebind/restart errors because libzmq left
+the socket pathname. Fixed normal close to remove only its recorded own
+socket while still holding endpoint lock, never remove pre-existing
+or replaced socket. Four new cleanup regression tests PASS on each
+executor runtime; target full 38/38 each and cross-runtime check pending.
+Other regressions 48/48 camera and 74/74 storage PASS. See YCL handover.

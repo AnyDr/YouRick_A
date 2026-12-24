@@ -47,3 +47,8 @@ change performed; agree exact setup before implementation.
   (EPERM), Pi full 34-test suites and cross-runtime check pending.
   Camera 48/48, storage 74/74 regression PASS. See
   [YCL source handover](../../../libraries/ycl/Developing.md).
+
+- D.1.2 target initial system tests 32/34, pip check PASS; two clean
+  rebind/restart errors from native socket pathname retained after close.
+  Normal owner cleanup corrected without removing pre-existing socket
+  protection; target 38/38 per runtime and cross-runtime retest pending.

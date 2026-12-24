@@ -1,6 +1,7 @@
 """Actual private Unix IPC, typed Protobuf and failure tests; no camera."""
 
 import os
+import stat
 from pathlib import Path
 from queue import Queue
 from tempfile import TemporaryDirectory
@@ -9,6 +10,7 @@ import time
 import unittest
 from uuid import uuid4
 from unittest.mock import Mock
+from types import SimpleNamespace
 
 import zmq
 import ycl_transport_v1_pb2 as wire
@@ -156,7 +158,7 @@ class FramingTests(unittest.TestCase):
     def test_unroutable_first_frame_does_not_retire(self):
         router = LocalRouter.__new__(LocalRouter)
         router._thread = current_thread()
-        router._context = router._lock = None
+        router._context = router._lock = router._bound_identity = None
         router._socket = Mock()
         router._socket.send.side_effect = zmq.ZMQError(zmq.EHOSTUNREACH)
         with self.assertRaises(TransportError) as error:
@@ -167,7 +169,7 @@ class FramingTests(unittest.TestCase):
     def test_failed_second_frame_retires(self):
         router = LocalRouter.__new__(LocalRouter)
         router._thread = current_thread()
-        router._context = router._lock = None
+        router._context = router._lock = router._bound_identity = None
         fake = router._socket = Mock()
         fake.send.side_effect = [None, zmq.ZMQError(zmq.EAGAIN)]
         with self.assertRaises(TransportError) as error:
@@ -175,6 +177,61 @@ class FramingTests(unittest.TestCase):
         self.assertEqual(error.exception.code, "SEND_FAILED")
         self.assertIsNone(router._socket)
         fake.close.assert_called_once_with(linger=0)
+
+
+class EndpointCleanupTests(unittest.TestCase):
+    def make_router(self, info, identity=(42, 17)):
+        router = LocalRouter.__new__(LocalRouter)
+        router._thread = current_thread()
+        router._socket = Mock()
+        router._context = None
+        router._lock = os.open(os.devnull, os.O_RDONLY)
+        router._bound_identity = identity
+        router.path = Mock()
+        if isinstance(info, Exception):
+            router.path.lstat.side_effect = info
+        else:
+            router.path.lstat.return_value = info
+        self.addCleanup(router.close)
+        return router
+
+    def socket_info(self, *, device=42, inode=17, mode=stat.S_IFSOCK):
+        return SimpleNamespace(st_dev=device, st_ino=inode,
+                               st_mode=mode | 0o700, st_uid=os.getuid())
+
+    def test_owned_socket_removed_before_lock_release(self):
+        router = self.make_router(self.socket_info())
+        lock = router._lock
+        router.path.unlink.side_effect = lambda: os.fstat(lock)
+        router.close()
+        router.path.unlink.assert_called_once_with()
+        with self.assertRaises(OSError):
+            os.fstat(lock)
+        self.assertIsNone(router._bound_identity)
+
+    def test_no_cleanup_if_failed_bind(self):
+        router = self.make_router(self.socket_info(), identity=None)
+        router.close()
+        router.path.lstat.assert_not_called()
+        router.path.unlink.assert_not_called()
+
+    def test_already_removed_socket_is_clean(self):
+        router = self.make_router(FileNotFoundError())
+        router.close()
+        router.path.unlink.assert_not_called()
+
+    def test_replaced_endpoint_not_removed(self):
+        for info in (self.socket_info(inode=18), self.socket_info(device=43),
+                     self.socket_info(mode=stat.S_IFREG)):
+            with self.subTest(info=info):
+                router = self.make_router(info)
+                lock = router._lock
+                with self.assertRaises(TransportError) as err:
+                    router.close()
+                self.assertEqual(err.exception.code, "ENDPOINT_CHANGED")
+                router.path.unlink.assert_not_called()
+                with self.assertRaises(OSError):
+                    os.fstat(lock)
 
 
 class TransportTests(unittest.TestCase):
@@ -295,6 +352,8 @@ class TransportTests(unittest.TestCase):
             with self.assertRaises(TransportError) as err:
                 LocalRouter(self.path)
             self.assertEqual(err.exception.code, "ENDPOINT_OWNED")
+            self.assertTrue(self.path.is_socket())
+        self.assertFalse(self.path.exists())
         with LocalRouter(self.path) as router:
             self.assertIsNone(router.receive(0))
 
