@@ -139,3 +139,23 @@ install -m 600 "$PKI/server.pre-n04.pem" "$PKI/server.restore.pem" && \
 No Wi-Fi switch in N04. Actual Standalone/Office HTTPS and network isolation
 require N05 and target testing. References: [OpenSSL x509](https://docs.openssl.org/master/man1/openssl-x509/),
 [OpenSSL verify](https://docs.openssl.org/master/man1/openssl-verify/).
+
+### Existing CA held on Windows — actual target path
+
+The target CA private key was correctly absent on Pi. The existing CA and
+original YORIK-A server certificate are available in the Windows certificate
+store. Use their verified thumbprints/identities locally (do not commit keys
+or local thumbprints). Use .NET CertificateRequest with the original server
+RSA public key, SHA-256/PKCS#1 CA signing, basicConstraints CA=false,
+serverAuth EKU, both IPv4 SANs, 180-day validity and a random serial. Export
+only the public DER leaf and transfer as PKI/server-n04.cer. This preserves
+server.key and the established trusted CA. Never export the CA private key.
+
+On Pi, as PKI owner, convert DER to PEM, verify both IP identities under the
+existing CA and compare the candidate public key to the current server.key.
+Only after all checks pass, preserve the old leaf (server.pre-n04.pem) and
+atomically replace server.pem with the verified candidate at mode 0600.
+Restart only the existing HUD service during Preview IDLE and confirm normal
+HTTPS/WSS. The actual owner reported apparently normal operation; individual
+final command outputs not provided. No new CA, private-key transfer or Wi-Fi
+switch performed. Standalone handshake still requires N05.
