@@ -8,7 +8,8 @@ catalogue and 29 publication/migration tests, Python 3.13.5, SQLite 3.46.1).
 Owner-reported Pi verification 49/49 PASS (0.250 s, prescribed test command;
 local HEAD output not supplied). B.3 implemented after approval; executor
 74/74 PASS (49 regression + 25 recovery/migration tests, including 12 abrupt
-process-exit subcases). Target verification pending. No runtime service,
+process-exit subcases). Owner-reported Pi verification 74/74 PASS (1.697 s,
+prescribed test command; local HEAD output not supplied). No runtime service,
 camera or motion dispatch.
 
 - [Catalogue](catalogue.py): one local writer on its owning thread, advisory
@@ -104,7 +105,7 @@ Run isolated tests from repo root:
 ```
 
 [Vision implementation plan](../docs/Build_Development/05_Vision/ImplementationPlan.md).
-Next: target verification, then approve B.4 disposable NVMe acceptance.
+Next: approve B.4 disposable NVMe acceptance.
 Production configuration and service integration remain pending. Isolated
 tests simulate I/O/ENOSPC, directory sync, late collision, SQLite faults and
 12 separate process exits from admission to final receipt. No real disk
