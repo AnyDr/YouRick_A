@@ -455,3 +455,21 @@ SKIPPED_CLEAN, new generation and stale generation rejected, health
 compatible, no camera ownership/acquisition, zero catalogue operations
 and media), Web service active at final sample. No Web functional load
 or service activation. D.1.4 scope approval after target verification.
+
+### Target acceptance — 25 Dec 2026
+
+Owner verified Pi HEAD 50a7049: pip check PASS, Worker 23/23 in each
+runtime (0.061 s each), YCL 38/38 in each (1.044 s each), Camera
+48/48 (0.115 s), Storage 74/74 (1.666 s): 244 test executions total.
+Reported injected fault messages are expected assertions, not live faults.
+VISION_WORKER_TARGET_PASS: two actual processes on system Python, Web
+runtime status and compatible liveness PASS. First generation
+0041c49a-631b-4b46-8276-a0ee4f15001c STARTUP, second
+eac6c385-5ecf-4e03-a12e-f10d0c5c621b SKIPPED_CLEAN; generation fences
+PASS, camera_owned=false and capture_ready=false both cycles, two
+confirmed clean shutdowns, zero catalogue operations/media. Web service
+active at final sample. Fixture/logs retained at
+~/yorik-vision-dgv5d72u (cycle logs adjacent). D.1.3 target PASS within
+read-only isolated scope; D.1.4 abrupt restart/reconciliation and
+resource profiling require scope approval. No native capture, actual
+power loss, operational service or full Web functional/load test.

@@ -128,3 +128,11 @@ both modules with protoc before starting the isolated worker. See
 Executor YCL available subset 26/26 on both runtimes after extraction;
 full native 38/38 target retest pending. No new generic command registry,
 service-specific logic or automatic stale endpoint cleanup in YCL.
+
+25 December 2026: owner-reported D.1.3 target at 50a7049, YCL 38/38
+PASS per runtime (1.044 s each), pip check PASS; actual system worker
+and Web VisionClient plus compatible HealthClient roundtrip PASS across
+two normal startup/shutdown cycles, new Worker Generation and stale
+generation rejection verified. D.1.3 transport non-regression PASS.
+Abrupt stale-node reconciliation remains D.1.4; no automatic unlink at
+startup, no operational service or full Web functional/load acceptance.

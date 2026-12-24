@@ -70,3 +70,13 @@ change performed; agree exact setup before implementation.
   before catalogue open. Pi two-cycle worker acceptance and full target
   regression pending. See [Vision handover](../../../vision/Developing.md).
   Next D.1.4 scope approval after target evidence.
+
+- 25 December 2026: D.1.3 owner-reported target at 50a7049 PASS:
+  Worker 23/23 each (0.061 s), YCL 38/38 each (1.044 s), Camera 48/48
+  (0.115 s), Storage 74/74 (1.666 s), pip check PASS; 244 executions.
+  VISION_WORKER_TARGET_PASS, two actual clean startup/shutdown cycles
+  STARTUP then SKIPPED_CLEAN, new generations and stale rejection,
+  camera unowned/capture not ready, zero catalogue operations/media,
+  Web active at final sample. Fixture retained; full evidence in
+  [Vision handover](../../../vision/Developing.md). D.1.4 scope approval
+  next; no camera/operational service/power-loss or Web-load claim.
