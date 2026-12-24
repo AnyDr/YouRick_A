@@ -434,3 +434,10 @@ before the new journal deadline, reloads systemd and restarts the HUD. It does
 not change profiles, TLS or credentials. After choosing the new network and
 reauthenticating as Developer, return to Configuration and explicitly select
 Confirm Network Profile. Both Active and Confirmed must show the new profile.
+
+The Configuration panel keeps Apply and Confirm in the same fixed action row.
+The rollback clock is server-derived (MM:SS), unavailable when no transaction
+status can be verified; Confirm is highlighted only while an eligible transaction
+is pending. If status is unavailable or the button remains disabled after target
+reconnection, inspect switch/confirm/rollback worker and HUD journals rather
+than bypassing confirmation.

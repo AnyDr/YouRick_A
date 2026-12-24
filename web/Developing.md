@@ -428,6 +428,8 @@ Owner request, 21 December 2026: find an appropriate location for the normal sys
  
 - Owner confirmed that both terminals joined Standalone but no explicit confirmation was submitted; automatic rollback was expected. Approved 300 s confirmation window from switch initiation (replaces 120 s), synchronized timer, root deadline, Backend and UI. Dedicated guarded updater for existing installations; no profile/TLS/rollback algorithm or control behavior change. 79 network Python and 2 Node policy tests PASS; updater shell syntax PASS. Target update/build and confirmed UI round trip still pending.
 
+- Owner could not locate confirmation after Standalone reconnection. Keep Apply and Confirm permanently visible in the same Configuration panel, prominent enabled Confirm and server-derived MM:SS rollback clock refreshed each second; show unavailable/authorization/idle status explicitly, never synthesize a pending transaction. Root transaction and 300 s deadline unchanged; target journal diagnosis and actual UI acceptance pending.
+
 ## Update rule
 
 Keep this handover current; record historical evidence in Git and Engineering History, screen-specific requirements in chapter 20. Build and target verification by owner. Blocks 02–06 were unmounted; block 07.A adds read-only preview API endpoints without replacing legacy routes.

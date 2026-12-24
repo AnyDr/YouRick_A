@@ -30,6 +30,7 @@ export function NetworkProfilePanel(){
   const [status,setStatus]=useState<Status|null>(null);
   const [selected,setSelected]=useState<Profile|null>(null);
   const [loading,setLoading]=useState(true);
+  const [statusIssue,setStatusIssue]=useState("");
   const [sending,setSending]=useState(false);
   const [waiting,setWaiting]=useState<{kind:"switch"|"confirm";target:Profile;until:number}|null>(null);
   const [message,setMessage]=useState("");
@@ -40,23 +41,38 @@ export function NetworkProfilePanel(){
       active=new AbortController();const timeout=setTimeout(()=>active?.abort(),4000);
       try{
         const res=await fetch(PATH,{credentials:"same-origin",cache:"no-store",signal:active.signal});
-        if(!res.ok)throw Error("Network status unavailable");
+        if(!res.ok){
+          if(!stopped){
+            setStatus(null);
+            setStatusIssue(res.status===403?"Developer authorization required.":
+              "Robot network transaction status unavailable (HTTP "+res.status+").");
+          }
+          return;
+        }
         const next=parseStatus(await res.json());
         if(!stopped){
-          setStatus(next);
+          setStatus(next);setStatusIssue("");
         }
-      }catch{if(!stopped)setStatus(null);}
-      finally{clearTimeout(timeout);if(!stopped){setLoading(false);timer=setTimeout(poll,1500);}}
+      }catch{if(!stopped){setStatus(null);setStatusIssue("Could not verify network transaction status.");}}
+      finally{clearTimeout(timeout);if(!stopped){setLoading(false);timer=setTimeout(poll,1000);}}
     }
     void poll();
     return()=>{stopped=true;if(timer)clearTimeout(timer);active?.abort();};
   },[]);
-  const target=selected??status?.current??null;
   const pending=status?.pending??null;
+  const target=pending?.target??selected??status?.current??null;
   const canApply=!!status&&!!target&&status.profiles[target]&&!pending&&!sending&&!waiting&&
     (target!==status.current||status.recovery===target);
   const canConfirm=!!status&&!!pending&&pending.phase==="awaiting_confirmation"&&pending.target===status.current&&
     pending.remaining_seconds>0&&!sending&&!waiting;
+  const seconds=pending?.remaining_seconds;
+  const countdown=seconds===undefined?"--:--":
+    String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+  const phaseLabel=!status?(loading?"Checking network status…":"Network status unavailable"):
+    !pending?(waiting?.kind==="switch"?"Waiting for target network…":"No pending switch"):
+    pending.phase==="awaiting_confirmation"?(seconds===0?"Confirmation window expired":"Confirm "+LABEL[pending.target]):
+    pending.phase==="rollback_failed"?"Recovery incomplete":
+    pending.phase==="switching"?"Network change in progress":"Rolling back";
   async function send(kind:"switch"|"confirm"){
     if(requestInFlight.current||!status||(kind==="switch"?!canApply:!canConfirm))return;
     const destination=kind==="switch"?target!:pending!.target;
@@ -107,16 +123,26 @@ export function NetworkProfilePanel(){
         <span><strong>{LABEL[p]}</strong><small>{p==="development"?"Existing development Wi-Fi":p==="standalone"?"YORIK-A · Direct terminal connection":status?.profiles.office?"Configured office Wi-Fi":"Not configured"}</small></span>
       </label>)}
     </div>
-    {pending?<div className="network-profile-pending" role="status">
-      <strong>{pending.phase==="awaiting_confirmation"?"Confirm "+LABEL[pending.target]:pending.phase==="rollback_failed"?"Recovery incomplete":"Network change in progress"}</strong>
-      <span>{pending.remaining_seconds>0?pending.remaining_seconds+" s remaining":"Confirmation window expired"}</span>
-      <button type="button" disabled={!canConfirm} onClick={()=>void send("confirm")}>Confirm Network Profile</button>
-    </div>:<>
-      <p className="settings-note">Join the target Wi-Fi, reopen the HUD and log in as Developer. Return here and select Confirm Network Profile within 5 minutes, or the previous profile will be restored.</p>
-      {target&&status?.origins[target]&&<p className="network-profile-address">{status.origins[target]}</p>}
-      <button type="button" disabled={!canApply} onClick={()=>void send("switch")}>Apply Network Profile</button>
-    </>}
+    <div className={"network-profile-pending"+(canConfirm?" network-confirm-required":"")}>
+      <div className="network-profile-confirmation">
+        <div className="network-profile-confirm-copy">
+          <small>{pending?"Pending transaction":"Network confirmation"}</small>
+          <strong role="status">{phaseLabel}</strong>
+        </div>
+        <div className="network-profile-clock">
+          <small>Rollback in</small>
+          <strong aria-label={seconds===undefined?"Countdown unavailable":countdown}>{countdown}</strong>
+        </div>
+      </div>
+      {pending&&pending.phase==="awaiting_confirmation"&&<p className="network-profile-confirm-hint">Confirm now to keep {LABEL[pending.target]}. Otherwise the previous network will be restored.</p>}
+      <div className="network-profile-actions">
+        <button type="button" disabled={!canApply} onClick={()=>void send("switch")}>Apply Network Profile</button>
+        <button type="button" className="network-profile-confirm" disabled={!canConfirm} onClick={()=>void send("confirm")}>Confirm Network Profile</button>
+      </div>
+    </div>
+    {!pending&&<p className="settings-note">Join the target Wi-Fi, reopen the HUD and log in as Developer. Return here and select Confirm Network Profile within 5 minutes.</p>}
+    {target&&status?.origins[target]&&<p className="network-profile-address">{status.origins[target]}</p>}
     {message&&<p className="settings-note" role="status">{message}</p>}
-    {!status&&!loading&&<p className="settings-note" role="status">Network management unavailable. Controls disabled.</p>}
+    {!status&&!loading&&<p className="settings-note" role="status">{statusIssue || "Network status unavailable."} Confirmation disabled.</p>}
   </section>;
 }
