@@ -351,3 +351,18 @@ Next: agree D.1.2 minimal YCL transport and typed, versioned schema, then
 implement/test. D.1.3 worker integration, D.1.4 transport and restart
 acceptance remain separate scope approvals. D.2 read API, D.3 capture
 authority/fences and D.4 end-to-end acceptance not yet implemented.
+
+## V05.D.1.2 — minimal permanent YCL transport — 25 Dec 2026
+
+Owner approved D.1.2; implemented in [YCL source handover](../libraries/ycl/Developing.md).
+Common typed versioned Protobuf headers and liveness-only messages, private
+Unix ROUTER/DEALER, per-peer HWM and bounded frames/timeouts, no automatic
+application replay, identity/generation/deadline validation, duplicate bind
+fence and no automatic stale socket unlink. No Camera Worker or physical
+commands, role policy, Web routes, deployment or SCH replacement.
+Executor 13 wire + 6 mocked framing tests PASS on each of two runtime
+versions; 3 additional safe transport checks PASS on new runtime; camera
+48/48 and storage 74/74 PASS. Native IPC bind blocked by executor EPERM;
+full 34 tests on each Pi interpreter and actual cross-runtime target check
+pending. Generated code not committed; exact target commands in YCL handover.
+Next target D.1.2 verification then D.1.3 agreement; no camera capture.

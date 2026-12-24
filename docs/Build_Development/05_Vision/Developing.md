@@ -39,3 +39,11 @@ change performed; agree exact setup before implementation.
   no upgrades/removals; Web requirements pinned. Web service active,
   no hardware access or service changes; pip check/Web regression output
   not supplied. Next D.1.2 concrete scope approval; see Vision handover.
+
+- 25 December 2026: D.1.2 approved/implemented minimal permanent YCL
+  Protobuf liveness/headers and bounded local transport, no hardware or
+  command policy. Executor schema/wire and framing tests PASS on both
+  runtime versions; actual Unix socket creation prohibited by executor
+  (EPERM), Pi full 34-test suites and cross-runtime check pending.
+  Camera 48/48, storage 74/74 regression PASS. See
+  [YCL source handover](../../../libraries/ycl/Developing.md).

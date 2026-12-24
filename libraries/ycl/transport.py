@@ -1,0 +1,243 @@
+"""Small bounded local ZeroMQ transport. No service/device or role policy."""
+
+from dataclasses import dataclass
+import fcntl
+import os
+from pathlib import Path
+import stat
+from threading import current_thread
+import time
+from uuid import uuid4
+
+import zmq
+
+MAX_MESSAGE_BYTES = 64 * 1024
+MAX_TIMEOUT_MS = 5000
+HWM = 4  # per-peer message watermark, not a global memory limit
+MAX_EXTRA_PARTS = 8
+
+
+class TransportError(RuntimeError):
+    def __init__(self, code, detail=""):
+        self.code = code
+        super().__init__(f"{code}: {detail}" if detail else code)
+
+
+@dataclass(frozen=True)
+class RoutedMessage:
+    route: bytes
+    payload: bytes
+
+
+def _timeout(value, *, zero=False):
+    if type(value) is not int or not int(not zero) <= value <= MAX_TIMEOUT_MS:
+        raise ValueError("invalid bounded timeout")
+    return value
+
+
+def _payload(value):
+    if type(value) is not bytes or not 0 < len(value) <= MAX_MESSAGE_BYTES:
+        raise TransportError("INVALID_SIZE", "one nonempty bounded binary frame required")
+    return value
+
+
+def _path(value):
+    path = Path(value)
+    if not path.is_absolute() or path.parent.resolve(strict=True) != path.parent:
+        raise ValueError("absolute canonical IPC path required")
+    if len(os.fsencode(path)) > 107 or path.name in ("", ".", ".."):
+        raise ValueError("IPC path exceeds Linux address limit or is invalid")
+    info = path.parent.stat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o700):
+        raise ValueError("IPC parent must be an owner-private mode 0700 directory")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+            raise ValueError("existing IPC entry is not an owned socket")
+    return path
+
+
+def _remaining(deadline_ns):
+    return max(0, (deadline_ns - time.monotonic_ns() + 999999) // 1000000)
+
+
+class _Socket:
+    """One thread owns one socket and its private context."""
+
+    def __init__(self, path, kind):
+        self.path = _path(path)
+        self._thread = current_thread()
+        self._context = None
+        self._socket = None
+        self._context = zmq.Context(io_threads=1)
+        try:
+            self._socket = self._context.socket(kind)
+            self._socket.setsockopt(zmq.LINGER, 0)
+            self._socket.setsockopt(zmq.SNDHWM, HWM)
+            self._socket.setsockopt(zmq.RCVHWM, HWM)
+            self._socket.setsockopt(zmq.MAXMSGSIZE, MAX_MESSAGE_BYTES)
+        except BaseException:
+            self.close()
+            raise
+
+    def _owner(self):
+        if current_thread() is not self._thread:
+            raise TransportError("WRONG_THREAD")
+
+    def _check(self):
+        self._owner()
+        if self._socket is None:
+            raise TransportError("CLOSED")
+
+    def close(self):
+        self._owner()
+        if self._socket is not None:
+            self._socket.close(linger=0)
+            self._socket = None
+        if self._context is not None:
+            self._context.term()
+            self._context = None
+
+    def __enter__(self):
+        self._check()
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def _read(self, expected):
+        # Do not use recv_multipart: application memory must not accumulate
+        # an arbitrarily long list of frames. libzmq buffering is separate.
+        frames = []
+        for index in range(expected):
+            if index and not self._socket.getsockopt(zmq.RCVMORE):
+                raise TransportError("INVALID_FRAMING")
+            frames.append(self._socket.recv(flags=zmq.DONTWAIT))
+        if self._socket.getsockopt(zmq.RCVMORE):
+            for _ in range(MAX_EXTRA_PARTS):
+                self._socket.recv(flags=zmq.DONTWAIT)
+                if not self._socket.getsockopt(zmq.RCVMORE):
+                    raise TransportError("INVALID_FRAMING")
+            # Refuse to drain an unbounded malformed multipart sequence.
+            self.close()
+            raise TransportError("FRAMING_LIMIT", "socket retired")
+        return frames
+
+
+class LocalRouter(_Socket):
+    """Sole bound endpoint owner. No arbitrary path unlink or replay."""
+
+    def __init__(self, path):
+        self._lock = None
+        super().__init__(path, zmq.ROUTER)
+        try:
+            lock_path = self.path.with_name(self.path.name + ".lock")
+            self._lock = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW
+                                 | os.O_NONBLOCK, 0o600)
+            info = os.fstat(self._lock)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or stat.S_IMODE(info.st_mode) != 0o600):
+                raise ValueError("invalid endpoint lock")
+            try:
+                fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise TransportError("ENDPOINT_OWNED") from exc
+            # libzmq bind can replace an existing Unix socket. Never let it
+            # silently replace one, even if it appears stale.
+            if self.path.exists() or self.path.is_symlink():
+                raise TransportError("ENDPOINT_EXISTS", "explicit reconciliation required")
+            self._socket.setsockopt(zmq.ROUTER_MANDATORY, 1)
+            self._socket.setsockopt(zmq.ROUTER_HANDOVER, 0)
+            self._socket.bind("ipc://" + str(self.path))
+        except zmq.ZMQError as exc:
+            self.close()
+            raise TransportError("BIND_FAILED", str(exc)) from exc
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        super().close()
+        if self._lock is not None:
+            os.close(self._lock)
+            self._lock = None
+
+    def receive(self, timeout_ms=1000):
+        self._check()
+        try:
+            if not self._socket.poll(_timeout(timeout_ms, zero=True), zmq.POLLIN):
+                return None
+            route, data = self._read(2)
+            if not 0 < len(route) <= 255:
+                raise TransportError("INVALID_ROUTE")
+            return RoutedMessage(route, _payload(data))
+        except zmq.ZMQError as exc:
+            self.close()
+            raise TransportError("RECEIVE_FAILED", "socket retired") from exc
+
+    def reply(self, request, data):
+        self._check()
+        data = _payload(data)
+        if (not isinstance(request, RoutedMessage) or type(request.route) is not bytes
+                or not 0 < len(request.route) <= 255):
+            raise TransportError("INVALID_ROUTE")
+        try:
+            self._socket.send(request.route, flags=zmq.SNDMORE | zmq.DONTWAIT)
+        except zmq.ZMQError as exc:
+            # No first frame accepted: a disconnected/backpressured route
+            # must not retire an otherwise healthy endpoint.
+            if exc.errno in (zmq.EHOSTUNREACH, zmq.EAGAIN):
+                raise TransportError("ROUTE_UNAVAILABLE") from exc
+            self.close()
+            raise TransportError("SEND_FAILED", "socket retired") from exc
+        try:
+            self._socket.send(data, flags=zmq.DONTWAIT)
+        except zmq.ZMQError as exc:
+            # First frame accepted; multipart state may be uncertain.
+            # Never silently queue or replay an ambiguous result.
+            self.close()
+            raise TransportError("SEND_FAILED", "socket retired") from exc
+
+
+class LocalDealer(_Socket):
+    """Synchronous one-outstanding exchange; retire on uncertain delivery."""
+
+    def __init__(self, path):
+        super().__init__(path, zmq.DEALER)
+        try:
+            self._socket.setsockopt(zmq.IMMEDIATE, 1)
+            self._socket.setsockopt(zmq.ROUTING_ID, uuid4().hex.encode("ascii"))
+            self._socket.connect("ipc://" + str(self.path))
+        except zmq.ZMQError as exc:
+            self.close()
+            raise TransportError("CONNECT_FAILED", str(exc)) from exc
+        except BaseException:
+            self.close()
+            raise
+
+    def exchange(self, data, timeout_ms=1000):
+        self._check()
+        data = _payload(data)
+        deadline = time.monotonic_ns() + _timeout(timeout_ms) * 1000000
+        try:
+            if not self._socket.poll(_remaining(deadline), zmq.POLLOUT):
+                raise TransportError("SEND_TIMEOUT")
+            if time.monotonic_ns() >= deadline:
+                raise TransportError("SEND_TIMEOUT")
+            self._socket.send(data, flags=zmq.DONTWAIT)
+            if not self._socket.poll(_remaining(deadline), zmq.POLLIN):
+                raise TransportError("REPLY_TIMEOUT")
+            (reply,) = self._read(1)
+            if time.monotonic_ns() >= deadline:
+                raise TransportError("REPLY_TIMEOUT")
+            return _payload(reply)
+        except TransportError:
+            self.close()
+            raise
+        except zmq.ZMQError as exc:
+            self.close()
+            raise TransportError("EXCHANGE_FAILED", "socket retired") from exc

@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package yorik.ycl.v1;
+
+// Local Pi IPC: deadline uses the same Linux monotonic clock on both ends.
+// Instance IDs are correlation/diagnostic data, NOT authenticated principals.
+message RequestHeader {
+  uint32 protocol_version = 1;
+  string correlation_id = 2;
+  string source_instance_id = 3;
+  uint64 deadline_monotonic_ns = 4;
+  optional string expected_worker_generation = 5;
+}
+
+enum ResultCode {
+  RESULT_UNSPECIFIED = 0;
+  OK = 1;
+  UNSUPPORTED_VERSION = 2;
+  INVALID_REQUEST = 3;
+  DEADLINE_EXPIRED = 4;
+  STALE_GENERATION = 5;
+}
+
+message ReplyHeader {
+  uint32 protocol_version = 1;
+  string correlation_id = 2;
+  string source_instance_id = 3;
+  string worker_generation = 4;
+  ResultCode result = 5;
+}
+
+// Transport liveness only. No acquisition, authorization or command payload.
+// Future service-specific contracts can reuse the headers without changing
+// the generic ROUTER/DEALER framing implementation.
+message HealthRequest {}
+message HealthReply {}
+
+message Request {
+  RequestHeader header = 1;
+  oneof payload {
+    HealthRequest health = 2;
+  }
+}
+
+message Reply {
+  ReplyHeader header = 1;
+  oneof payload {
+    HealthReply health = 2;
+  }
+}
