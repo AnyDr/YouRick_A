@@ -457,3 +457,13 @@ Owner request, 21 December 2026: find an appropriate location for the normal sys
 ## Update rule
 
 Keep this handover current; record historical evidence in Git and Engineering History, screen-specific requirements in chapter 20. Build and target verification by owner. Blocks 02–06 were unmounted; block 07.A adds read-only preview API endpoints without replacing legacy routes.
+
+## 25 December 2026 — Vision IPC dependency compatibility
+
+Owner-approved D.1.1 installed pinned Web venv PyZMQ 27.3.0 and Protobuf
+7.37.1; existing dependency pins unchanged. Pi system Python PyZMQ 26.4.0,
+Protobuf 4.21.12, both libzmq 4.3.5; system protoc 3.21.12. Actual private
+local IPC system ROUTER ↔ Web DEALER generated-schema roundtrip and optional
+presence PASS. Web service active at test end, no restart or new Web routes.
+Owner did not paste pip check/full Web regression output; confirm before
+new API integration. See [Vision handover](../vision/Developing.md).

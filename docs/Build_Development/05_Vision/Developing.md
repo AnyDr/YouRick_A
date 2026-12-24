@@ -30,3 +30,12 @@ If avoiding duplication requires deferral, agree that before implementation.
 D.1 dependency audit (owner output): system Python and Web venv both lack
 zmq and google.protobuf; protoc not on PATH. No installation or service
 change performed; agree exact setup before implementation.
+
+- 25 December 2026: D.1.1 dependency compatibility PASS (owner output).
+  System PyZMQ 26.4.0 / Protobuf runtime 4.21.12 / protoc 3.21.12;
+  Web PyZMQ 27.3.0 / Protobuf 7.37.1, both libzmq 4.3.5.
+  Actual system ROUTER ↔ Web DEALER local IPC, same generated schema,
+  typed roundtrip and optional-field presence PASS. Four new APT packages,
+  no upgrades/removals; Web requirements pinned. Web service active,
+  no hardware access or service changes; pip check/Web regression output
+  not supplied. Next D.1.2 concrete scope approval; see Vision handover.

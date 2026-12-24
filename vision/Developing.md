@@ -321,3 +321,33 @@ venv report zmq and google.protobuf unavailable; protoc not found on PATH
 (no version output). No packages installed, no service config changed.
 The intended local ZeroMQ/Protobuf contract remains unchanged; verify
 package/runtime compatibility and agree installation before D.1.
+
+## V05.D.1.1 — Local IPC dependency and compatibility verification — 25 December 2026
+
+Owner approved dependency setup and permanent ZeroMQ/Protobuf local transport.
+Pi 5 Debian 13.8/aarch64, system Python 3.13.5. APT installed exactly four
+new packages, no upgrades/removals: python3-zmq 26.4.0-1,
+python3-protobuf, protobuf-compiler and libprotoc32t64 3.21.12-11+deb13u1.
+Additional disk use reported 5,328 kB. System runtime reports PyZMQ 26.4.0,
+libzmq 4.3.5, Python Protobuf 4.21.12, protoc 3.21.12 (Debian package
+version and Python module version differ). Web venv wheel-only dry-run
+selected PyZMQ 27.3.0 and Protobuf 7.37.1; installed versions observed in
+owner compatibility test, libzmq 4.3.5. Pins added to
+[Web requirements](../web/backend/requirements.txt); existing pins unchanged.
+
+Actual local IPC: one generated proto3 Python module (system protoc),
+ROUTER on system Python, DEALER on Web venv, private scratch Unix socket,
+64 KiB receive bound, 5 s send/receive timeouts, LINGER=0. Both directions
+decoded request ID and sequence; optional bool presence checked (absent
+request, present true response). SYSTEM_RECEIVE_PASS, WEB_RECEIVE_PASS,
+IPC_COMPATIBILITY_PASS. Scratch retained at
+`/home/yorick/yorik-ipc-test-3RFAMM`. Web service active at final sample.
+No camera access, production socket, service restart or runtime code change.
+Owner did not paste pip check or Web regression output: confirm separately
+before exposure of new Web behavior. This is a dependency/interoperability
+PASS, not transport security, load or production Worker acceptance.
+
+Next: agree D.1.2 minimal YCL transport and typed, versioned schema, then
+implement/test. D.1.3 worker integration, D.1.4 transport and restart
+acceptance remain separate scope approvals. D.2 read API, D.3 capture
+authority/fences and D.4 end-to-end acceptance not yet implemented.
