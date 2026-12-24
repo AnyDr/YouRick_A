@@ -1,13 +1,14 @@
 """Native CSI adapter; only this module knows Picamera2 and libcamera details."""
 
 import importlib
+import io
 import math
 from collections.abc import Mapping
 from threading import Lock, current_thread
 import time
 
 from vision.provider import (CameraBinding, CameraCapabilities, CameraStatus,
-                             ControlCapability, DeviceInfo, ProviderError,
+                             CapturedFrame, ControlCapability, DeviceInfo, ProviderError,
                              ProviderState, SensorMode)
 
 PROVIDER_ID = "picamera2"
@@ -27,6 +28,24 @@ _CONTROL_MAP = (
     ("sharpness", "Sharpness", None),
     ("noise_reduction_mode", "NoiseReductionMode", None),
 )
+
+
+class _BoundedDng(io.BytesIO):
+    """Bound the returned encoded bytes; native codec scratch is separate."""
+
+    def __init__(self, limit):
+        super().__init__()
+        self.limit = limit
+
+    def write(self, data):
+        if self.tell() + len(data) > self.limit:
+            raise ValueError("encoded original exceeds reservation")
+        return super().write(data)
+
+    def truncate(self, size=None):
+        if (self.tell() if size is None else size) > self.limit:
+            raise ValueError("encoded original exceeds reservation")
+        return super().truncate(size)
 
 
 def _error_detail(exc):
@@ -167,6 +186,9 @@ class Picamera2Provider:
         self._camera = None
         self._claimed = False
         self._caps = None
+        self._stream_started = False
+        self._configured = None
+        self._focused = False
         self._status = CameraStatus(binding, ProviderState.UNAVAILABLE, False, False, time.time_ns())
 
     @classmethod
@@ -181,8 +203,8 @@ class Picamera2Provider:
         if current_thread() is not self._thread:
             raise ProviderError("WRONG_THREAD", "native owner thread required")
 
-    def _set_status(self, state, owned, error=None):
-        self._status = CameraStatus(self.binding, state, owned, False, time.time_ns(),
+    def _set_status(self, state, owned, error=None, *, capture_ready=False):
+        self._status = CameraStatus(self.binding, state, owned, capture_ready, time.time_ns(),
                                     error.code if error else None, error.detail if error else None)
 
     def _claim(self):
@@ -256,6 +278,8 @@ class Picamera2Provider:
     def release(self):
         self._owner_thread()
         self._caps = None
+        self._configured = None
+        self._focused = False
         if self._camera is None:
             if self._claimed:
                 raise ProviderError("OWNERSHIP_UNCERTAIN", "constructor outcome unknown; terminate owner")
@@ -270,5 +294,141 @@ class Picamera2Provider:
                 raise
             raise error from exc
         self._camera = None
+        self._stream_started = False
         self._unclaim()
         self._set_status(ProviderState.UNAVAILABLE, False)
+
+    def _capture_error(self, code, exc):
+        error = ProviderError(code, _error_detail(exc))
+        self._focused = False
+        self._set_status(ProviderState.ERROR, True, error)
+        return error
+
+    def configure(self, profile):
+        self._owner_thread()
+        caps = self.capabilities()
+        self._focused = False
+        self._configured = None
+        self._set_status(ProviderState.BUSY, True)
+        try:
+            if self._stream_started:
+                self._camera.stop()
+                self._stream_started = False
+            modes = [m for m in caps.sensor_modes if m.resolution == profile.resolution
+                     and m.bit_depth is not None]
+            if not modes or not caps.autofocus_advertised:
+                raise ValueError("requested raw resolution or autofocus unsupported")
+            depth = max(m.bit_depth for m in modes)
+            # Select by sensor geometry/depth, not a hardcoded Bayer string.
+            config = self._camera.create_still_configuration(
+                main={"size": (640, 480), "format": "YUV420"},
+                raw={"size": profile.resolution},
+                sensor={"output_size": profile.resolution, "bit_depth": depth},
+                buffer_count=3, queue=False, display=None)
+            self._camera.configure(config)
+            actual = self._camera.camera_configuration()
+            raw = actual.get("raw")
+            sensor = actual.get("sensor")
+            if (not raw or _size(raw.get("size")) != profile.resolution
+                    or not raw.get("format") or not sensor
+                    or _size(sensor.get("output_size")) != profile.resolution
+                    or sensor.get("bit_depth") != depth):
+                raise ValueError("negotiated raw/sensor configuration differs from intent")
+            limits = self._camera.camera_controls
+            commanded = {"AeEnable": False, "AwbEnable": False,
+                         "ExposureTime": profile.exposure_us,
+                         "AnalogueGain": profile.analogue_gain,
+                         "ColourGains": profile.colour_gains}
+            # Avoid blindly applying invalid probe defaults / long frame times.
+            lo, hi, _ = limits["FrameDurationLimits"]
+            duration = max(lo, profile.exposure_us + 10000)
+            if duration > min(hi, 200000):
+                raise ValueError("frame duration outside isolated bench budget")
+            commanded["FrameDurationLimits"] = (duration, duration)
+            for name, value in commanded.items():
+                lo, hi, _ = limits[name]
+                values = value if isinstance(value, tuple) else (value,)
+                lower = lo if isinstance(lo, (tuple, list)) else (lo,) * len(values)
+                upper = hi if isinstance(hi, (tuple, list)) else (hi,) * len(values)
+                if (len(lower) != len(values) or len(upper) != len(values)
+                        or not all(a <= v <= b for a, v, b in zip(lower, values, upper))):
+                    raise ValueError(f"{name} outside configured control range")
+            self._camera.set_controls(commanded)
+            self._camera.start()
+            self._stream_started = True
+            self._configured = {"resolution": list(profile.resolution), "sensor_bit_depth": depth,
+                                "native_raw_format": str(raw["format"]),
+                                "controls_sent": {k: _scalar(v) for k, v in commanded.items()}}
+            self._set_status(ProviderState.READY, True)
+            return self._configured
+        except Exception as exc:
+            raise self._capture_error("CONFIGURE_FAILED", exc) from exc
+
+    def autofocus(self, timeout_s):
+        self._owner_thread()
+        if self._status.state != ProviderState.READY or self._configured is None:
+            raise ProviderError("NOT_CONFIGURED", "configure before autofocus")
+        self._focused = False
+        self._set_status(ProviderState.BUSY, True)
+        try:
+            job = self._camera.autofocus_cycle(wait=False)
+            if self._camera.wait(job, timeout=timeout_s) is not True:
+                raise ValueError("autofocus did not report success")
+        except Exception as exc:
+            # Timed-out native jobs may still be pending; no further capture
+            # or reconfiguration until explicit owner release.
+            raise self._capture_error("AF_FAILED", exc) from exc
+        self._focused = True
+        self._set_status(ProviderState.READY, True, capture_ready=True)
+
+    def capture(self, timeout_s, max_bytes):
+        self._owner_thread()
+        if not self._focused or not self._status.capture_ready:
+            raise ProviderError("NOT_CAPTURE_READY", "successful fresh autofocus required")
+        self._focused = False
+        self._set_status(ProviderState.BUSY, True)
+        request = None
+        frame = None
+        try:
+            # flush=True fences exposure start after the AF/authority check,
+            # even with queue=False. A timeout is not a cancellation.
+            job = self._camera.capture_request(wait=False, flush=True)
+            request = self._camera.wait(job, timeout=timeout_s)
+            acquired_ns = time.time_ns()
+            native = request.get_metadata()
+            metadata = {key: _scalar(native.get(name)) for key, name in (
+                ("sensor_timestamp_ns", "SensorTimestamp"), ("exposure_us", "ExposureTime"),
+                ("analogue_gain", "AnalogueGain"), ("digital_gain", "DigitalGain"),
+                ("colour_gains", "ColourGains"), ("colour_temperature_k", "ColourTemperature"),
+                ("lens_position_dioptre", "LensPosition"), ("native_af_state", "AfState"),
+                ("focus_fom", "FocusFoM"), ("frame_duration_us", "FrameDuration"),
+                ("estimated_lux", "Lux"))}
+            metadata["af_focused"] = (metadata["native_af_state"] == 2
+                                      if metadata["native_af_state"] is not None else None)
+            metadata["sensor_clock"] = "LIBCAMERA_BOOT_RELATIVE_NS"
+            metadata["validity"] = {key: ("OBSERVED" if value is not None else "UNAVAILABLE")
+                                    for key, value in metadata.items() if key != "sensor_clock"}
+            start = time.perf_counter_ns()
+            with _BoundedDng(max_bytes) as output:
+                request.save_dng(output)
+                if not 0 < output.getbuffer().nbytes <= max_bytes:
+                    raise ValueError("encoded original empty or above reservation")
+                payload = output.getvalue()
+            if payload[:4] not in (b"II*\x00", b"MM\x00*"):
+                raise ValueError("native encoder did not return TIFF/DNG header")
+            frame = CapturedFrame("dng", payload, metadata, acquired_ns,
+                                  (time.perf_counter_ns() - start) / 1e6)
+        except Exception as exc:
+            raise self._capture_error("CAPTURE_UNCERTAIN", exc) from exc
+        finally:
+            if request is not None:
+                try:
+                    request.release()
+                except Exception as exc:
+                    error = self._capture_error("REQUEST_RELEASE_FAILED", exc)
+                    if frame is None:
+                        raise error from exc
+                    # Keep an already encoded original even if cleanup failed.
+        if self._status.state != ProviderState.ERROR:
+            self._set_status(ProviderState.READY, True)
+        return frame

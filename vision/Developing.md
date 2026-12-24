@@ -7,8 +7,8 @@ implemented; executor 25/25 provider tests and 74/74 storage regression
 tests PASS (Python 3.13.5). No native stack in executor: explicit
 DEPENDENCY_UNAVAILABLE observed in discovery CLI. Owner target discovery
 and two-cycle native ownership probe PASS; see results below. Target storage
-regression 74/74 PASS (1.735 s); target provider test result and local HEAD
-output not supplied. Target Pi inventory supplied previously: system Python 3.13.5,
+regression 74/74 PASS (1.735 s); target provider regression 25/25 PASS (0.004 s, owner-reported; local HEAD
+output not supplied). Target Pi inventory supplied previously: system Python 3.13.5,
 Picamera2 0.3.39, libcamera 0.8.0; dependencies absent in Web venv.
 Storage B.1–B.4 accepted in isolated scope; see [Storage handover](../storage/Developing.md).
 
@@ -132,11 +132,73 @@ intent, re-query configured controls, validate and record requested versus
 applied settings. Huge advertised max exposure is not an allowed operational
 timeout. No claim of actual AF or capture quality.
 
-Next: confirm 25 target provider tests (executor already PASS; physical C.1
-probe PASS), then agree C.2 Camera Manager/real single
-capture through Storage Service (explicit configuration, per-frame AF,
-metadata and full-resolution working DNG, durable ACK), independent
-system-Python worker and existing narrow authorization boundary later in
-V05.D. V06 preview, V07 Registry and V08 integrated acceptance not started.
-No operational service or System Command Hub policy changes. V09 remains
-gated by V08 and separate approval.
+C.1 accepted; owner approved C.2 after target provider 25/25 PASS (0.004 s).
+
+
+## V05.C.2 — Single-frame Camera Manager (implemented, target pending)
+
+- `manager.py` is the synchronous, single owning-thread coordinator; zero queued
+  captures. `CaptureProvider` extends the model-independent interface with
+  resolved profile, configuration, per-frame autofocus and one encoded result.
+  Manager has no Picamera2 imports or model branches; a different fake adapter
+  returning another raw extension passes the same storage pipeline.
+- Persist canonical request, scope, profile, binding and 64 MiB reservation
+  before native acquisition. Check caller-provided authority before admission
+  and immediately before selected exposure. A confirmed pre-capture failure
+  cancels unused admission; uncertainty after native capture dispatch does not.
+  Known request cannot start another exposure, even after restart. A committed
+  retry re-verifies exact sealed members and returns the original receipt.
+- Native adapter selects sensor geometry/depth and checks negotiated raw size,
+  sensor and control ranges, not Bayer pattern or probe defaults. Provisional
+  L09_BENCH revision 1: native 4608×2592, 50,000 us, gain 1.1228070259,
+  manual R/B 2.30/1.35; no physical lighting control. Fixed frame duration
+  max(configured minimum, exposure + 10 ms), capped at 200 ms; three buffers,
+  640×480 YUV420 auxiliary main stream, no preview/encoder, queue disabled.
+  Native 10-bit sensor mode and DNG encoded bit depth are distinct.
+- AF job deadline 10 s; selected request deadline 5 s; flush=True fences
+  exposure after AF/authority check. Same CompletedRequest supplies metadata
+  and native DNG; always attempt native request release. If release fails
+  after encoding, preserve original and flag provider ERROR. Native job
+  timeout does not imply cancellation; release owner explicitly, no automatic
+  next exposure. Native configure, codec, cleanup and filesystem calls are
+  synchronous, not hard deadline-bounded. Codec scratch RAM is not capped
+  by the bounded encoded output buffer; measure on target.
+- One immutable WORKING original + JSON, separate Frame/Media IDs, hashes,
+  metadata revision and sealed set; no JPEG or postprocessing. Sidecar
+  distinguishes requested, configured controls sent, observed settings,
+  metadata availability, boot-relative sensor timestamp and host observation;
+  pose/range/lighting unavailable, never invented. COMPLETED means durable
+  verified bytes only, not optical quality or a completed inspection point.
+  Capture quality/metadata acceptance is C.3.
+- Same live manager retains one encoded frame in RAM on storage failure and
+  blocks another request until explicit identical retry reconciles it.
+  Existing partial stages are never overwritten; recovery remains Storage
+  Service responsibility. If encoding fails or the process dies before
+  durable publication, material may be unavailable; report uncertainty,
+  retain reservations and any stages, never re-expose automatically.
+  One-shot bench process exits on failure, so volatile data not yet written
+  is not guaranteed to survive. No operational worker supervisor/IPC yet.
+- `bench_capture.py` is the explicit isolated system-Python runner, not SCH
+  or a role authority. It requires a private direct home child named
+  yorik-cam01-*; runs existing targeted startup recovery, uses a fixed local
+  bench scope, releases camera and attempts clean catalogue shutdown.
+  Do not point at the production catalogue. Do not start capture until C.3
+  scope approval. No systemd, Web/HUD, motion, lighting, power or network
+  changes; no other cameras. V09 remains gated by V08 and separate approval.
+- References: [Picamera2 manual](https://pip-assets.raspberrypi.com/categories/652-raspberry-pi-camera-module-2/documents/RP-008156-DS-7-picamera2-manual.pdf)
+  (sensor selection, request flush, borrowed buffers, async jobs);
+  [native request encoder](https://github.com/raspberrypi/picamera2/blob/main/picamera2/request.py)
+  and [native camera API](https://github.com/raspberrypi/picamera2/blob/main/picamera2/picamera2.py).
+  Upstream source reviewed; installed 0.3.39 capture behaviour not verified.
+
+Executor system Python 3.13.5: 48/48 camera tests (25 C.1 + 23 C.2) and 74/74 storage regression
+PASS; fake native, actual temporary SQLite/filesystem; no physical capture.
+Target next (after pulling main, ordinary user, no actual camera access):
+
+```sh
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
+```
+
+Then agree C.3 physical capture, same-request restart/replay, independent
+DNG decode/hash and metadata validation, resource and timing evidence.

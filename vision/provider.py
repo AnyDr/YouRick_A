@@ -114,3 +114,59 @@ class CameraProvider(Protocol):
     def status(self) -> CameraStatus: ...
 
     def release(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class CaptureProfile:
+    """Resolved single-frame intent, independent of the native camera API."""
+
+    preset_id: str
+    revision: int
+    resolution: tuple[int, int]
+    exposure_us: int
+    analogue_gain: float
+    colour_gains: tuple[float, float]
+    autofocus_timeout_s: float = 10.0
+    capture_timeout_s: float = 5.0
+
+    def __post_init__(self):
+        import math
+        _text(self.preset_id, "preset ID", 128)
+        if type(self.revision) is not int or self.revision < 1:
+            raise ValueError("invalid preset revision")
+        if (not isinstance(self.resolution, tuple) or len(self.resolution) != 2
+                or any(type(v) is not int or v <= 0 for v in self.resolution)):
+            raise ValueError("invalid resolution")
+        if type(self.exposure_us) is not int or self.exposure_us <= 0:
+            raise ValueError("invalid exposure")
+        if not isinstance(self.colour_gains, tuple) or len(self.colour_gains) != 2:
+            raise ValueError("invalid colour gains")
+        for v in (self.analogue_gain, *self.colour_gains,
+                  self.autofocus_timeout_s, self.capture_timeout_s):
+            if type(v) not in (int, float) or not math.isfinite(v) or v <= 0:
+                raise ValueError("invalid capture parameter")
+        if self.autofocus_timeout_s > 30 or self.capture_timeout_s > 30:
+            raise ValueError("timeout exceeds single-frame limit")
+
+
+@dataclass(frozen=True)
+class CapturedFrame:
+    """One selected exposure, encoded by its adapter; no native handles escape."""
+
+    extension: str
+    payload: bytes
+    actual: dict
+    acquired_ns: int
+    encoding_ms: float
+
+
+class CaptureProvider(CameraProvider, Protocol):
+    """Single owning thread; configure and AF precede each selected frame."""
+
+    binding: CameraBinding
+
+    def configure(self, profile: CaptureProfile) -> dict: ...
+
+    def autofocus(self, timeout_s: float) -> None: ...
+
+    def capture(self, timeout_s: float, max_bytes: int) -> CapturedFrame: ...
