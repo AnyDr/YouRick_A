@@ -65,7 +65,7 @@ def read_status(origin):
                 or (phase == "awaiting_confirmation" and target != current)):
             raise ValueError("Invalid network transaction")
         pending = {"id": pending["id"], "target": target, "phase": phase,
-                   "remaining_seconds": max(0, min(120, math.ceil(deadline - time.monotonic())))}
+                   "remaining_seconds": max(0, min(300, math.ceil(deadline - time.monotonic())))}
     return {"profiles": profiles, "origins": origins, "current": current,
             "confirmed": confirmed, "recovery": recovery, "pending": pending}
 

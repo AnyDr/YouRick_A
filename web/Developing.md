@@ -426,6 +426,8 @@ Owner request, 21 December 2026: find an appropriate location for the normal sys
 - Configuration panel exposes Developer-only profile selection, Apply and pending transaction confirmation with server-derived countdown; Office disabled until provisioned. Narrow opt-in Backend API validates session, origin and transaction; root status projection contains no credentials, and polkit allows only fixed switch/confirm unit starts from the HUD service. No network edit, privilege escalation shell or hardware dispatch.
 - 173 available Python regression tests PASS, including 9 new network-management tests; 2 Node policy tests PASS; shell syntax, Python syntax and systemd static unit verification PASS. Frontend build, live policy and confirmed round trip through HUD on target pending. Install via dedicated UI runbook without reprovisioning or reinstalling N05 runtime. Next after target acceptance: Camera Module 3.
  
+- Owner confirmed that both terminals joined Standalone but no explicit confirmation was submitted; automatic rollback was expected. Approved 300 s confirmation window from switch initiation (replaces 120 s), synchronized timer, root deadline, Backend and UI. Dedicated guarded updater for existing installations; no profile/TLS/rollback algorithm or control behavior change. 79 network Python and 2 Node policy tests PASS; updater shell syntax PASS. Target update/build and confirmed UI round trip still pending.
+
 ## Update rule
 
 Keep this handover current; record historical evidence in Git and Engineering History, screen-specific requirements in chapter 20. Build and target verification by owner. Blocks 02–06 were unmounted; block 07.A adds read-only preview API endpoints without replacing legacy routes.

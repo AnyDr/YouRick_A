@@ -37,7 +37,7 @@ def projection(*, pending=None, confirmed="development", recovery=None):
 
 
 def waiting():
-    return {"id": ID, "boot": BOOT, "deadline": time.monotonic() + 105,
+    return {"id": ID, "boot": BOOT, "deadline": time.monotonic() + 285,
             "source": identity("development"), "target": identity("standalone"),
             "phase": "awaiting_confirmation", "previous_env": "PRIVATE_VALUE"}
 
@@ -118,6 +118,8 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(data["hardware_dispatch"])
         self.assertNotIn("deadline",data["pending"])
         self.assertEqual(data["pending"]["id"],ID)
+        self.assertGreater(data["pending"]["remaining_seconds"], 280)
+        self.assertLessEqual(data["pending"]["remaining_seconds"], 300)
         self.assertEqual((await self.adapter.action(self.request({"profile":"development"}),self.access,"switch")).status_code,409)
         self.assertEqual((await self.adapter.action(self.request({"id":"00000000-0000-0000-0000-000000000000"}),self.access,"confirm")).status_code,409)
         self.worker.assert_not_awaited()

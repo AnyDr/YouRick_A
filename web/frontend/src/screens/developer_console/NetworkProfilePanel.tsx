@@ -22,7 +22,7 @@ function parseStatus(raw:unknown):Status{
   const p=v.pending;
   if(p!==null&&(!p||!profile(p.target)||!/^([0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12})$/.test(p.id)||
     !["switching","awaiting_confirmation","rollback_requested","rolling_back","rollback_failed"].includes(p.phase)||
-    !Number.isInteger(p.remaining_seconds)||p.remaining_seconds<0||p.remaining_seconds>120))throw Error("Invalid transaction");
+    !Number.isInteger(p.remaining_seconds)||p.remaining_seconds<0||p.remaining_seconds>300))throw Error("Invalid transaction");
   return v;
 }
 
@@ -62,9 +62,9 @@ export function NetworkProfilePanel(){
     const destination=kind==="switch"?target!:pending!.target;
     const address=status.origins[destination];
     requestInFlight.current=true;setSending(true);
-    setWaiting({kind,target:destination,until:Date.now()+(kind==="switch"?125000:35000)});
+    setWaiting({kind,target:destination,until:Date.now()+(kind==="switch"?305000:35000)});
     setMessage(kind==="switch"?
-      "Requesting switch. Join "+LABEL[destination]+" Wi-Fi, then open "+(address??"the configured HUD address")+". Log in as Developer and confirm within 120 s.":
+      "Requesting switch. Join "+LABEL[destination]+" Wi-Fi, then open "+(address??"the configured HUD address")+". Log in as Developer, open Configuration and select Confirm Network Profile within 5 minutes.":
       "Confirmation requested. Waiting for verified status.");
     const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),7000);
     try{
@@ -72,7 +72,7 @@ export function NetworkProfilePanel(){
         headers:{"Content-Type":"application/json"},body:JSON.stringify(kind==="switch"?{profile:destination}:{id:pending!.id})});
       const result=await res.json() as {state:string;hardware_dispatch?:boolean};
       if(res.status===202&&result.state==="NETWORK_ACCEPTED"&&result.hardware_dispatch===false){
-        if(kind==="switch")setMessage("Request accepted. Join "+LABEL[destination]+" Wi-Fi and open "+(address??"the configured HUD address")+". Log in as Developer to confirm within 120 s.");
+        if(kind==="switch")setMessage("Request accepted. Join "+LABEL[destination]+" Wi-Fi and open "+(address??"the configured HUD address")+". Log in as Developer, open Configuration and select Confirm Network Profile within 5 minutes.");
         return;
       }
       if([400,401,403,409].includes(res.status)){
@@ -112,7 +112,7 @@ export function NetworkProfilePanel(){
       <span>{pending.remaining_seconds>0?pending.remaining_seconds+" s remaining":"Confirmation window expired"}</span>
       <button type="button" disabled={!canConfirm} onClick={()=>void send("confirm")}>Confirm Network Profile</button>
     </div>:<>
-      <p className="settings-note">After applying, select the target Wi-Fi in terminal settings and reopen the HUD. Without confirmation, the previous profile is restored after 120 seconds.</p>
+      <p className="settings-note">Join the target Wi-Fi, reopen the HUD and log in as Developer. Return here and select Confirm Network Profile within 5 minutes, or the previous profile will be restored.</p>
       {target&&status?.origins[target]&&<p className="network-profile-address">{status.origins[target]}</p>}
       <button type="button" disabled={!canApply} onClick={()=>void send("switch")}>Apply Network Profile</button>
     </>}

@@ -247,7 +247,7 @@ The prepared systemd units are root-only fixed workers (switch 100 s,
 confirm 30 s, rollback 180 s) using root-installed code under
 `/usr/local/libexec/yorik-network`, not the editable Git working tree.
 The dedicated one-shot timer starts before link change, independently of
-Backend/SSH, deadline 120 s; date/time changes do not renew it.
+Backend/SSH, deadline 300 s; date/time changes do not renew it.
 Worker failure requests immediate rollback; if scheduling fails or worker is
 killed, the already-armed timer remains. Watchdog waits for the bounded worker
 lock; stale/early timer delivery is a no-op. Rollback restores the previous UUID
@@ -257,7 +257,7 @@ if that cannot be restored, disconnect known Standalone AP rather than allow
 unisolated forwarding. If rollback cannot complete, retain rollback_failed
 journal; N05.C must handle Recovery AP/boot recovery, including interrupted
 transactions, without evicting last confirmed profile. Deadline is time to
-start rollback, not a guarantee of reconnect in exactly 120 seconds.
+start rollback, not a guarantee of reconnect in exactly 300 seconds.
 One systemd watchdog owns the complete rollback; no competing NM checkpoint
 timer. No arbitrary commands, new dependencies or web privilege grant.
 
@@ -400,7 +400,7 @@ Open Developer Console → Configuration → Network Profile. Verify Development
 is active and confirmed; Office is unavailable until configured. Select
 Standalone, Apply, manually join YORIK-A Wi-Fi, open
 https://192.168.10.1:8000, authenticate as Developer and confirm from the same
-panel before the 120 s deadline. Verify Standalone is active and confirmed.
+panel before the 300 s deadline. Verify Standalone is active and confirmed.
 Return to Development using the same workflow and the existing development
 Wi-Fi and HUD address. Windows may stay on its internet-connected development
 network while the tablet tests the robot AP. A lost HTTP response is not a
@@ -412,3 +412,25 @@ Owner consolidated the remaining confirmed-switch test into this UI acceptance.
 Existing verified rollback and client association are not a separate gate.
 Cold boot, recovery AP qualification and full routed packet isolation remain
 deferred. Physical control remains disabled.
+
+### N06/N07 confirmation window update
+
+Owner reported the expected unconfirmed rollback after both terminals joined
+Standalone; no confirmation was submitted. The approved window is now **300 s**
+from transaction creation, including link transition, replacing 120 s.
+For an already installed N06/N07 system with no pending transaction or recovery,
+update the installed root runtime and timer together:
+
+```bash
+cd ~/YouRick_A &&
+git pull --ff-only origin main &&
+(cd web/frontend && npm run build) &&
+sudo bash deployment/network/update_window.sh
+```
+
+The updater accepts only the expected old or new runtime and timer, holds the
+transaction lock, refuses active recovery/timer, installs the longer watchdog
+before the new journal deadline, reloads systemd and restarts the HUD. It does
+not change profiles, TLS or credentials. After choosing the new network and
+reauthenticating as Developer, return to Configuration and explicitly select
+Confirm Network Profile. Both Active and Confirmed must show the new profile.

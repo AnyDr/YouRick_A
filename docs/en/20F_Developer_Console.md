@@ -20,7 +20,7 @@ A06.1 implementation: role authorization, logical lease/reservation and two held
 
 ![Services](../assets/HUD/Screenshots/IMG_2292.png)
 
-Network Profile Management (Development, Standalone, Office) is available under Configuration to Developer only. Unprovisioned profiles are disabled. Apply starts the existing guarded network transaction; the terminal joins the selected Wi-Fi manually, opens its HTTPS HUD and authenticates as Developer to confirm within 120 seconds. Without confirmation the independent root-owned rollback restores the previous profile; the screen distinguishes active and confirmed profiles. No general network editing, credentials, or Linux administration is exposed. Hardware dispatch remains disabled in Preview. Target UI acceptance is pending; screenshots below predate this panel.
+Network Profile Management (Development, Standalone, Office) is available under Configuration to Developer only. Unprovisioned profiles are disabled. Apply starts the existing guarded network transaction; the terminal joins the selected Wi-Fi manually, opens its HTTPS HUD and authenticates as Developer to confirm within 300 seconds (5 minutes). Without confirmation the independent root-owned rollback restores the previous profile; the screen distinguishes active and confirmed profiles. No general network editing, credentials, or Linux administration is exposed. Hardware dispatch remains disabled in Preview. Target UI acceptance is pending; screenshots below predate this panel.
 
 ![Configuration](../assets/HUD/Screenshots/IMG_2293.png)
 

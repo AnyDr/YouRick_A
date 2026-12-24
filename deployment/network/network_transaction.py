@@ -29,7 +29,7 @@ ROLLBACK = "yorik-network-rollback.service"
 HUD = "yorik-web.service"
 ISOLATION = "yorik-operator-isolation.service"
 BOOT = "yorik-network-boot.service"
-WINDOW = 120
+WINDOW = 300
 
 
 def command(*args, timeout=10):

@@ -153,7 +153,7 @@ class TransactionTests(unittest.TestCase):
         pending = self.store.state["pending"]
         self.assertEqual(change["id"], pending["id"])
         self.assertEqual(pending["previous_env"], ENV)
-        self.assertEqual(pending["deadline"], 130)
+        self.assertEqual(pending["deadline"], 310)
         self.assertEqual(pending["phase"], "awaiting_confirmation")
         self.assertEqual(self.store.state["confirmed"]["profile"], "development")
         self.assertLess(self.ops.actions.index("arm"), self.ops.actions.index("stop"))
@@ -163,19 +163,21 @@ class TransactionTests(unittest.TestCase):
 
     def test_confirm_new_profile_and_stale_timer_noop(self):
         change = self.switch()
-        self.now = 129
+        self.now = 309
         self.tx.confirm(change["id"])
         self.assertEqual(self.store.state, {"confirmed": net.identity(ENDPOINTS["standalone"]), "pending": None})
         self.assertFalse(self.ops.armed)
-        self.now = 140
+        self.now = 320
         self.assertFalse(self.tx.rollback())
         self.assertEqual(self.ops.current, "standalone")
 
     def test_timeout_and_early_timer_noop(self):
         self.switch()
-        self.now = 129.999
-        self.assertFalse(self.tx.rollback())
         self.now = 130
+        self.assertFalse(self.tx.rollback())  # old two-minute deadline no longer applies
+        self.now = 309.999
+        self.assertFalse(self.tx.rollback())
+        self.now = 310
         self.assertTrue(self.tx.rollback())
         self.assertEqual(self.ops.current, "development")
         self.assertEqual(self.ops.env, ENV)
@@ -186,15 +188,15 @@ class TransactionTests(unittest.TestCase):
 
     def test_exact_deadline_confirmation_denied(self):
         change = self.switch()
-        self.now = 130
+        self.now = 310
         with self.assertRaises(ValueError):
             self.tx.confirm(change["id"])
         self.assertIsNotNone(self.store.state["pending"])
 
     def test_deadline_rechecked_after_health(self):
         change = self.switch()
-        self.now = 129
-        self.ops.hook = lambda name: setattr(self, "now", 131) if name == "health_standalone" else None
+        self.now = 309
+        self.ops.hook = lambda name: setattr(self, "now", 311) if name == "health_standalone" else None
         with self.assertRaises(ValueError):
             self.tx.confirm(change["id"])
         self.assertIsNotNone(self.store.state["pending"])
@@ -264,13 +266,13 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(self.store.state["pending"]["phase"], "switching")
         self.assertTrue(self.ops.armed)
         self.ops.hook = None
-        self.now = 130
+        self.now = 310
         self.assertTrue(self.tx.rollback())
         self.assertEqual(self.ops.current, "development")
 
     def test_rollback_failed_journal_preserved(self):
         self.switch()
-        self.now = 130
+        self.now = 310
         def fail_both(name):
             if name in ("activate_development", "activate_standalone"):
                 raise ValueError("unavailable")
@@ -283,7 +285,7 @@ class TransactionTests(unittest.TestCase):
 
     def test_rollback_restores_guard_before_previous_profile(self):
         self.switch()
-        self.now = 130
+        self.now = 310
         self.assertTrue(self.tx.rollback())
         self.assertLess(self.ops.actions.index("restore_guard"), self.ops.actions.index("activate_development"))
 
@@ -379,7 +381,7 @@ class TransactionTests(unittest.TestCase):
 
     def test_failed_runtime_rollback_uses_recovery_ap_without_confirming_it(self):
         self.switch()
-        self.now = 130
+        self.now = 310
         self.ops.fail = "activate_development"
         self.assertTrue(self.tx.rollback())
         self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
@@ -395,7 +397,7 @@ class TransactionTests(unittest.TestCase):
         result = self.tx.switch("development")
         self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
         self.assertEqual(result["target"]["profile"], "development")
-        self.now = 130
+        self.now = 310
         self.assertTrue(self.tx.rollback())
         self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
         self.assertEqual(self.store.state["recovery"], net.identity(ENDPOINTS["standalone"]))
@@ -420,7 +422,7 @@ class TransactionTests(unittest.TestCase):
         self.ops.current = "standalone"
         self.ops.env = net.env_update(ENV, ENDPOINTS["standalone"])
         self.tx.switch("standalone")
-        self.now = 130
+        self.now = 310
         self.assertTrue(self.tx.rollback())
         self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
         self.assertEqual(self.store.state["recovery"], net.identity(ENDPOINTS["standalone"]))
@@ -431,7 +433,7 @@ class TransactionTests(unittest.TestCase):
         self.now = 20
         visible = self.tx.status()
         self.assertEqual(visible["pending"]["id"], result["id"])
-        self.assertEqual(visible["pending"]["remaining_seconds"], 110)
+        self.assertEqual(visible["pending"]["remaining_seconds"], 290)
         self.assertNotIn("previous_env", visible["pending"])
         self.assertNotIn("YORIK_PREVIEW", repr(visible))
 
@@ -546,7 +548,7 @@ class ContractTests(unittest.TestCase):
     def test_static_timer_and_units_no_user_writable_exec(self):
         units = ROOT / "deployment/systemd"
         timer = (units / "yorik-network-rollback.timer").read_text()
-        self.assertIn("OnActiveSec=120s", timer)
+        self.assertIn("OnActiveSec=300s", timer)
         self.assertIn("Unit=yorik-network-rollback.service", timer)
         self.assertNotIn("[Install]", timer)
         for file in ("yorik-network-switch@.service", "yorik-network-confirm@.service", "yorik-network-rollback.service"):
