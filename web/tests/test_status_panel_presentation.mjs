@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {powerPhase} from "../frontend/src/components/dialogs/powerProgress.ts";
+const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
+
+test("Developer hold actions select one fill surface without changing the 800 ms gate",()=>{
+  const console=read("screens/developer_console/DeveloperConsole.tsx"), controls=read("components/controls/PreviewControls.tsx"), css=read("styles/developer-console.css");
+  assert.match(console,/label="TAKE CONTROL".*progress="fill" duration=\{800\}/);
+  assert.match(console,/label="RELEASE CONTROL".*progress="fill" duration=\{800\}/);
+  assert.match(controls,/progress==="fill"\?null:progress==="edges"/);
+  assert.match(controls,/holdToken.current!==token/);
+  assert.match(css,/\.holding \.hold-fill\{transform:scaleX\(1\);transition:transform var\(--hold-time\) linear\}/);
+  assert.doesNotMatch(css,/\.developer-control-button::after|\.take-control \.hold-outline/);
+});
+test("control and power notifications share presentation; existing recovery and dismissal remain",()=>{
+  const power=read("components/dialogs/PowerProgressProvider.tsx"),notice=read("components/dialogs/ControlNotice.tsx"),css=read("styles/working-hud.css");
+  assert.match(power,/power-progress status-panel/);
+  assert.match(notice,/control-notice status-panel/);
+  assert.match(notice,/reservationTime\(control.view\?\.reservation_seconds\?\?0\)/);
+  assert.match(notice,/setTimeout\(\(\)=>setNotice\(""\),5000\)/);
+  assert.match(power,/setTimeout\(clear,2000\)/);
+  assert.match(power,/aria-modal=\{!compact\}/);
+  assert.match(css,/\.power-progress-compact\{[^}]*pointer-events:none/);
+  assert.match(css,/\.power-progress-compact \.power-progress\{pointer-events:auto\}/);
+});
+test("restart success still needs a distinct boot and synchronized authorized session",()=>{
+  const observation={state:"AUTHENTICATED",workAllowed:true,connected:true,bootId:"old"};
+  assert.equal(powerPhase("reboot","old","ACCEPTED",false,observation),"WAIT_REBOOT");
+  assert.equal(powerPhase("reboot","old","ACCEPTED",true,observation),"UNCHANGED");
+  assert.equal(powerPhase("reboot","old","ACCEPTED",false,{...observation,state:"AUTH_REQUIRED",workAllowed:false,bootId:"new"}),"AUTH_REQUIRED");
+  assert.equal(powerPhase("reboot","old","ACCEPTED",false,{...observation,bootId:"new"}),"RESTORED");
+  assert.equal(powerPhase("shutdown","old","ACCEPTED",false,{...observation,connected:false,workAllowed:false,bootId:null}),"SHUTDOWN_OFFLINE");
+});

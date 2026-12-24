@@ -56,8 +56,8 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
         </Panel>
         <Panel title="Control Actions">
           <div className="developer-actions">
-            <HoldButton key={"take-"+lease?.generation} label="TAKE CONTROL" hint="Hold 0.8 s to take control" className="developer-control-button take-control" duration={800} disabled={actionPending||!lease||lease.owned||lease.protection_active||lease.state==="TRANSFER_PENDING"||lease.state==="RESERVED"} onComplete={()=>takeControl()}/>
-            <HoldButton key={"release-"+lease?.generation} label="RELEASE CONTROL" hint="Hold 0.8 s to release control" className="developer-control-button release-control" duration={800} disabled={actionPending||!lease?.owned} onComplete={()=>releaseControl()}/>
+            <HoldButton key={"take-"+lease?.generation} label="TAKE CONTROL" hint="Hold 0.8 s to take control" className="developer-control-button take-control" progress="fill" duration={800} disabled={actionPending||!lease||lease.owned||lease.protection_active||lease.state==="TRANSFER_PENDING"||lease.state==="RESERVED"} onComplete={()=>takeControl()}/>
+            <HoldButton key={"release-"+lease?.generation} label="RELEASE CONTROL" hint="Hold 0.8 s to release control" className="developer-control-button release-control" progress="fill" duration={800} disabled={actionPending||!lease?.owned} onComplete={()=>releaseControl()}/>
           </div>
           <p className="control-action-result" role="status">{action?("Last request: "+(action.kind==="take"?"Take":"Release")+" control · "+action.phase):"Hold for 0.8 s"}</p>
           <p className="settings-note">Logical Preview ownership only; physical motion state remains unknown. No motion dispatch.</p>

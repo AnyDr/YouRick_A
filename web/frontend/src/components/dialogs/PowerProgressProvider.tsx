@@ -14,30 +14,30 @@ export function usePowerProgress(){
 
 function heading(phase:PowerPhase,action:PowerAction):string {
   switch(phase){
-    case "SENT":return "Command sent";
-    case "WAIT_REBOOT":return "Waiting for restart";
-    case "WAIT_CONNECTION":return "Waiting for connection";
-    case "AUTH_REQUIRED":return "Connected · Login required";
+    case "SENT":return "Request sent";
+    case "WAIT_REBOOT":return "Restart pending";
+    case "WAIT_CONNECTION":return "Reconnecting";
+    case "AUTH_REQUIRED":return "Login required";
     case "SYNCING":return "Synchronizing";
     case "RESTORED":return "System restored";
-    case "UNCHANGED":return action==="shutdown"?"Shutdown not confirmed":"Restart not observed";
-    case "REJECTED":return "Command not accepted";
+    case "UNCHANGED":return action==="shutdown"?"Shutdown not confirmed":"Restart not confirmed";
+    case "REJECTED":return "Request rejected";
     case "SHUTDOWN_WAIT":return "Shutdown requested";
     case "SHUTDOWN_OFFLINE":return "Connection lost";
   }
 }
 function description(phase:PowerPhase,action:PowerAction,receipt:Tracking["receipt"]):string {
   switch(phase){
-    case "SENT":return "Waiting for acknowledgment from the robot.";
-    case "WAIT_REBOOT":return "Waiting for a new Raspberry Pi Boot ID.";
-    case "WAIT_CONNECTION":return "Existing connection recovery is active. No command will be repeated.";
-    case "AUTH_REQUIRED":return "Use Login to authorize the new session.";
-    case "SYNCING":return "Waiting for authorization and current State synchronization.";
-    case "RESTORED":return action==="reboot"?"New Boot ID confirmed. Session authorized and synchronized.":"A new boot is online and synchronized. Previous shutdown is not independently confirmed.";
-    case "UNCHANGED":return "The original Boot ID is still active. Check system logs; do not repeat the command.";
-    case "REJECTED":return "The request was not admitted. Check Control Lease and system status.";
-    case "SHUTDOWN_OFFLINE":return "Robot is unreachable. Shutdown cannot be independently confirmed from the terminal.";
-    case "SHUTDOWN_WAIT":return receipt==="SENDING"?"Waiting for acknowledgment.":"Waiting for connection loss. Loss of access does not confirm shutdown.";
+    case "SENT":return "Awaiting acknowledgment.";
+    case "WAIT_REBOOT":return "Waiting for a new boot.";
+    case "WAIT_CONNECTION":return "Waiting for the robot. No repeat request.";
+    case "AUTH_REQUIRED":return "Connection restored. Log in to continue.";
+    case "SYNCING":return "Restoring session and State.";
+    case "RESTORED":return action==="reboot"?"New boot confirmed. Session synchronized.":"New boot synchronized. Previous shutdown unverified.";
+    case "UNCHANGED":return "Previous boot still active. Check logs; do not repeat.";
+    case "REJECTED":return "Check Control Lease and system status.";
+    case "SHUTDOWN_OFFLINE":return "Robot unreachable. Shutdown unconfirmed.";
+    case "SHUTDOWN_WAIT":return receipt==="SENDING"?"Waiting for acknowledgment.":"Waiting for connection loss. Shutdown not yet confirmed.";
   }
 }
 
@@ -80,14 +80,21 @@ export function PowerProgressProvider({children}:{children:ReactNode}){
   const hide=()=>setVisible(false); // close only hides observation; never cancels or repeats.
   // Authentication/retry controls in the existing shell remain usable.
   const compact=phase==="AUTH_REQUIRED"||phase==="WAIT_CONNECTION"||phase==="SYNCING"||phase==="SHUTDOWN_WAIT"||phase==="SHUTDOWN_OFFLINE";
+  // Style only: existing power phase and all observation/admission decisions stay unchanged.
+  const tone=phase==="RESTORED"?"status-success":phase==="REJECTED"||phase==="UNCHANGED"?"status-danger":phase==="AUTH_REQUIRED"||phase==="SHUTDOWN_OFFLINE"?"status-warning":"status-info";
+  const waiting=tone==="status-info";
   return <Context.Provider value={{tracking:tracking!==null,canStart,begin,show:()=>setVisible(true)}}>
     {children}
     {tracking&&visible&&phase&&<div className={"power-progress-layer"+(compact?" power-progress-compact":"")} onClick={e=>e.stopPropagation()}>
-      <section className="dialog power-dialog power-progress" role="dialog" aria-modal={!compact} aria-labelledby="power-progress-title">
-        <header><h2 id="power-progress-title">{heading(phase,tracking.action)}</h2>
-          <button type="button" aria-label="Close status" onClick={hide}>×</button></header>
-        <p role="status">{description(phase,tracking.action,tracking.receipt)}</p>
-        <small>{tracking.receipt==="SENDING"?"Request transmitted · acknowledgment pending":tracking.receipt==="ACCEPTED"?"OS accepted request":tracking.receipt==="REJECTED"?"Request rejected":"OS acknowledgment not confirmed"}</small>
+      <section className={"dialog power-dialog power-progress status-panel "+tone} role="dialog" aria-modal={!compact} aria-labelledby="power-progress-title">
+        <span className={"status-panel-icon"+(waiting?" status-panel-spinner":"")} aria-hidden="true">{waiting?"":phase==="RESTORED"?"✓":"!"}</span>
+        <div className="status-panel-copy" role="status">
+          <span className="status-panel-kicker">{tracking.action==="reboot"?"Restart":"Shutdown"}</span>
+          <h2 className="status-panel-title" id="power-progress-title">{heading(phase,tracking.action)}</h2>
+          <p className="status-panel-detail">{description(phase,tracking.action,tracking.receipt)}</p>
+          {phase!=="RESTORED"&&phase!=="REJECTED"&&tracking.receipt!=="SENDING"&&<span className="status-panel-receipt">{tracking.receipt==="ACCEPTED"?"OS accepted request":tracking.receipt==="REJECTED"?"Request rejected":"OS acknowledgment unconfirmed"}</span>}
+        </div>
+        <button className="status-panel-close" type="button" aria-label="Close status" onClick={hide}>×</button>
       </section>
     </div>}
   </Context.Provider>;

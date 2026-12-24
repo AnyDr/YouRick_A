@@ -81,7 +81,7 @@ export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" 
 }
 
 export function HoldButton({ label, duration, onComplete, disabled, tone = "", children, className = "", progress = "svg", hint }: {
-  label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string; children?:ReactNode; className?:string; progress?:"svg"|"edges"; hint?:string;
+  label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string; children?:ReactNode; className?:string; progress?:"svg"|"edges"|"fill"; hint?:string;
 }) {
   const blocked = useContext(WorkInputBlocked);
   const unavailable = !!disabled || blocked;
@@ -125,7 +125,7 @@ export function HoldButton({ label, duration, onComplete, disabled, tone = "", c
   return <button ref={ref} type="button" disabled={unavailable} title={hint??("Hold "+duration+" ms · local UI test")}
     aria-label={label} className={"hold-control "+tone+(holding?" holding":"")+(className?" "+className:"")} style={{"--hold-time":duration+"ms"} as CSSProperties}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
-    {children??label}
-    {progress==="edges"?<span className="hold-edges" aria-hidden="true"><i/><i/><i/><i/></span>:<svg className="hold-outline" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><rect x="2" y="2" width="96" height="46" rx="6" pathLength="100"/></svg>}
+    {progress==="fill"?<><span className="hold-fill" aria-hidden="true"/><span className="hold-fill-label">{children??label}</span></>:children??label}
+    {progress==="fill"?null:progress==="edges"?<span className="hold-edges" aria-hidden="true"><i/><i/><i/><i/></span>:<svg className="hold-outline" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><rect x="2" y="2" width="96" height="46" rx="6" pathLength="100"/></svg>}
   </button>;
 }

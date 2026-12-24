@@ -24,9 +24,20 @@ export function ControlNotice(){
   },[status,sessionState.role]);
   useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(""),5000);return ()=>clearTimeout(id);},[notice]);
   if(sessionState.role!=="INSPECTOR")return null;
-  if(reservation&&dismissed!==generation)return <aside className="control-notice reservation-notice" role="status">
-    <strong>Developer connection lost</strong><span>Control reserved · {reservationTime(control.view?.reservation_seconds??0)}</span>
-    <button type="button" aria-label="Dismiss control notification" onClick={()=>setDismissed(generation)}>×</button></aside>;
-  return notice?<aside className="control-notice" role="status"><strong>{notice}</strong>
-    <button type="button" aria-label="Dismiss control notification" onClick={()=>setNotice("")}>×</button></aside>:null;
+  if(reservation&&dismissed!==generation)return <aside className="control-notice status-panel status-warning" role="status">
+    <span className="status-panel-icon" aria-hidden="true">!</span>
+    <div className="status-panel-copy">
+      <strong className="status-panel-title">Developer connection lost</strong>
+      <span className="status-panel-detail">Control reserved</span>
+      <span className="status-panel-countdown">{reservationTime(control.view?.reservation_seconds??0)}</span>
+    </div>
+    <button className="status-panel-close" type="button" aria-label="Dismiss control notification" onClick={()=>setDismissed(generation)}>×</button></aside>;
+  const restored=notice==="Control restored";
+  return notice?<aside className={"control-notice status-panel "+(restored?"status-success":"status-warning")} role="status">
+    <span className="status-panel-icon" aria-hidden="true">{restored?"✓":"⇄"}</span>
+    <div className="status-panel-copy">
+      <strong className="status-panel-title">{restored?"Control restored":"Control overridden"}</strong>
+      <span className="status-panel-detail">{restored?"Inspector has control.":"Developer has control."}</span>
+    </div>
+    <button className="status-panel-close" type="button" aria-label="Dismiss control notification" onClick={()=>setNotice("")}>×</button></aside>:null;
 }
