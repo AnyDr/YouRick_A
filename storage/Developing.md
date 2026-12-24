@@ -1,6 +1,6 @@
 # Storage Service — development handover
 
-## 24 December 2026 · V05.B.4 benchmark prepared
+## 24 December 2026 · V05.B.4 target benchmark PASS
 
 B.1 target acceptance: owner-reported 20/20 PASS (0.120 s, local HEAD output
 not supplied). B.2 implemented after approval; executor 49/49 PASS (20
@@ -136,15 +136,61 @@ the ordinary Pi user from repository root:
   Total 30 normal operations + one recovery, 261 verified files, about
   3.07 GiB payload, 4 GiB allocated test budget.
 - Printed summary plus raw per-operation JSON in test directory;
-  preserve results for engineering review. Target verification pending.
+  preserve results for engineering review. Target verification PASS; see results below.
   Executor: 74/74 regression PASS, small `--smoke` on tmpfs PASS
   (3 normal operations, 27 files including recovery); ordinary full
   benchmark refused on tmpfs. No performance inference from smoke.
 
+### B.4 target results — 24 December 2026
+
+Owner supplied summary for full benchmark at verified target HEAD
+[f4ce418](https://github.com/AnyDr/YouRick_A/commit/f4ce418fae451d4d5c00d0b3fd1e7c79a9a2def0),
+Python 3.13.5, /dev/nvme0n1p2 ext4 root, web service active at all three
+sample points. **NVME_TEST_PASS within approved synthetic workload scope.**
+30 normal operations, 130 frames, 31 committed operations including recovery,
+261 verified unique files, 3,297,255,424 verified payload bytes (3.071 GiB),
+3,297,689,600 allocated bytes, zero pending media and reserved bytes.
+Full raw report retained on Pi at `~/yorik-nvme-b4-0ajgfurw/report.json`;
+owner supplied summary, not raw samples. Test materials remain isolated
+and retained; no cleanup performed.
+
+All entries below are min / median / max, milliseconds except throughput.
+
+| Measurement | 1 frame | 4 frames | 8 frames |
+|---|---:|---:|---:|
+| Admission | 1.224 / 1.778 / 5.541 | 1.713 / 1.758 / 5.289 | 1.739 / 1.764 / 5.251 |
+| Synthetic input preparation (generation + prehash) | 118.452 / 118.502 / 130.808 | 473.874 / 474.023 / 478.622 | 947.897 / 948.040 / 964.940 |
+| Registration | 11.401 / 11.656 / 31.215 | 46.036 / 47.008 / 153.039 | 92.531 / 96.547 / 242.383 |
+| Publication | 126.562 / 136.482 / 137.816 | 505.839 / 546.324 / 561.239 | 1011.655 / 1090.165 / 1112.024 |
+| Verification + commit ACK | 35.203 / 35.591 / 37.501 | 97.219 / 98.521 / 103.397 | 180.335 / 181.653 / 189.480 |
+| Storage active (excludes input prep) | 184.773 / 185.742 / 211.807 | 691.642 / 698.928 / 804.957 | 1366.068 / 1385.537 / 1443.983 |
+| Wall through ACK (includes synthetic input prep) | 303.414 / 304.927 / 334.284 | 1165.904 / 1173.150 / 1282.527 | 2314.452 / 2333.798 / 2409.161 |
+| Effective storage MiB/s | 113.329 / 129.233 / 129.910 | 119.280 / 137.380 / 138.823 | 132.987 / 138.600 / 140.572 |
+
+- Workload-wide system CPU busy 15.28%, iowait 10.24% (separate); process
+  median CPU equivalent to 57.241/58.963/59.505% of one core (includes
+  synthetic input preparation). Peak process RSS 50,128 KiB (48.95 MiB).
+  Available RAM 7,160,240 → 7,023,968 → 7,007,952 KiB; Pi temperature
+  46.6 → 50.5 → 51.0 °C, throttled=0x0 at all samples. Free bytes
+  933,058,961,408 → 929,782,304,768 → 929,761,267,712.
+- Independent verification 2502.393 ms (page cache allowed; not raw SSD
+  read throughput). Clean shutdown 19.986 ms; clean open 16.036 ms + recovery
+  0.038 ms, zero records/bytes. Dirty open 10.862 ms + recovery 74.218 ms;
+  50,331,648 bytes read (twice one 24 MiB fixture), RESTORED=1,
+  RECONCILED_SET=1; no new exposure or archive scan.
+- Decision/recommendation: retain current algorithm for CAM01 integration.
+  Publication dominates storage time; final verification/ACK is about
+  13–19% of profile medians, not evidence to remove durability checks.
+  Near-linear scaling and resource baseline do not justify speculative
+  optimization. L13 4.167 s for eight encoded JPEG/DNG/JSON sets did not
+  measure durable ACK; synthetic input preparation is not DNG encoding.
+  No claim of actual stop-to-resume, multi-camera throughput, media quality
+  or sudden-power-loss qualification. Measure full camera critical path in V08.
+
 [Vision implementation plan](../docs/Build_Development/05_Vision/ImplementationPlan.md).
-Next: run B.4 disposable benchmark on Pi 5; evaluate returned measurements
-and decide whether optimization is justified before V05.C.
+Next: approve V05.C provider scope. No storage optimization before CAM01
+integration; revisit with measured end-to-end timings in V08.
 Production configuration and service integration remain pending. Isolated
 tests simulate I/O/ENOSPC, directory sync, late collision, SQLite faults and
-12 separate process exits from admission to final receipt. No real disk
-exhaustion, sudden power loss or measured NVMe latency qualification.
+12 separate process exits from admission to final receipt. No real disk exhaustion or sudden power-loss qualification; synthetic
+single-owner NVMe latency measured below.
