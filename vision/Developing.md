@@ -5,8 +5,10 @@
 Owner approved universal provider and native Picamera2 adapter. C.1 code
 implemented; executor 25/25 provider tests and 74/74 storage regression
 tests PASS (Python 3.13.5). No native stack in executor: explicit
-DEPENDENCY_UNAVAILABLE observed in discovery CLI. No hardware evidence
-yet. Target Pi inventory supplied previously: system Python 3.13.5,
+DEPENDENCY_UNAVAILABLE observed in discovery CLI. Owner target discovery
+and two-cycle native ownership probe PASS; see results below. Target storage
+regression 74/74 PASS (1.735 s); target provider test result and local HEAD
+output not supplied. Target Pi inventory supplied previously: system Python 3.13.5,
 Picamera2 0.3.39, libcamera 0.8.0; dependencies absent in Web venv.
 Storage B.1–B.4 accepted in isolated scope; see [Storage handover](../storage/Developing.md).
 
@@ -49,8 +51,8 @@ Storage B.1–B.4 accepted in isolated scope; see [Storage handover](../storage/
 - Reference: [Raspberry Pi Picamera2 manual](https://pip-assets.raspberrypi.com/categories/652-raspberry-pi-camera-module-2/documents/RP-008156-DS-7-picamera2-manual.pdf)
   and [upstream implementation](https://github.com/raspberrypi/picamera2/blob/main/picamera2/picamera2.py)
   for ordered global_camera_info, native acquire/release and sensor_modes
-  configure behaviour. Upstream main reviewed, not proof of installed
-  0.3.39 build behaviour; verify actual target.
+  configure behaviour. Upstream main reviewed; actual installed behaviour confirmed within the
+  owner-reported discovery/ownership probe scope, not capture.
 
 ## Target check
 
@@ -73,11 +75,65 @@ timeout --kill-after=5s 30s /usr/bin/python3 -B -m vision.probe owner --device-i
 
 Expected DISCOVERY_OK, OWNER_PROBE_PASS, same physical Id both cycles,
 READY owns_device=true, capture_ready=false; UNAVAILABLE owns_device=false
-after release. No proof of hardware until owner returns output. On error
+after release. Owner confirmed this outcome below. On error
 record exact diagnostic, stop further opening attempts; do not modify OS,
 services or other camera nodes to force it.
 
-Next: target C.1 acceptance, then agree C.2 Camera Manager/real single
+## Target evidence — 24 December 2026
+
+Owner supplied DISCOVERY_OK (one IMX708) and OWNER_PROBE_PASS for the
+prescribed target commands. Logical CAM01 exact native binding:
+`/base/axi/pcie@1000120000/rp1/i2c@80000/imx708@1a`.
+libcamera 0.8.0+rpt20261104, libpisp 1.8.0, PiSP BCM2712_D0,
+CFE /dev/media2 and ISP /dev/media0 (observed, not permanent IDs).
+Existing PipeWire/WirePlumber unchanged. Both cycles READY with
+owns_device=true, capture_ready=false; release UNAVAILABLE with
+owns_device=false. Capability snapshot equal on both cycles; error fields
+null. Neither streaming nor capture tested.
+
+| Owner probe | Initialize (ms) | Release (ms) |
+|---|---:|---:|
+| Cycle 1 | 182.933 | 180.445 |
+| Cycle 2 | 43.321 | 180.049 |
+
+Native 4608×2592, 10-bit raw sensor modes advertised:
+
+| Resolution | Advertised format | Advertised max FPS |
+|---|---|---:|
+| 1536×864 | SRGGB10_CSI2P | 120.13 |
+| 2304×1296 | SRGGB10_CSI2P | 56.03 |
+| 4608×2592 | SRGGB10_CSI2P | 14.35 |
+
+Mode-specific exposure_limits_us returned null on all modes (no inference).
+Probe logs show PiSP negotiated BGGR_PISP_COMP1 RAW output and SBGGR10_1X10
+sensor format while enumerating stopped modes. Advertised mode string is not
+the effective format of a configured stream; C.2 must verify actual config
+and use native DNG encoding/metadata, not assume a Bayer pattern.
+
+| Control (probe snapshot) | Min | Max | Default |
+|---|---|---|---|
+| AfMode | 0 | 2 | 0 |
+| AfTrigger | 0 | 1 | 0 |
+| LensPosition (dioptre) | 0 | 15 | 1 |
+| AeEnable | false | true | true |
+| ExposureTime (us) | 26 | 220416802 | 20000 |
+| AnalogueGain | 1.1228070259 | 16 | 1 |
+| ExposureValue (EV) | -8 | 8 | 0 |
+| AwbEnable | false | true | null |
+| AwbMode | 0 | 7 | 0 |
+| ColourGains | 0 | 32 | null |
+| FrameDurationLimits (us) | 69669 | 220535845 | [33333,33333] |
+| Sharpness | 0 | 16 | 1 |
+| NoiseReductionMode | 0 | 4 | 0 |
+
+AF/raw advertised true. AnalogueGain and FrameDurationLimits defaults outside
+reported probe range: never apply defaults blindly; choose the qualified bench
+intent, re-query configured controls, validate and record requested versus
+applied settings. Huge advertised max exposure is not an allowed operational
+timeout. No claim of actual AF or capture quality.
+
+Next: confirm 25 target provider tests (executor already PASS; physical C.1
+probe PASS), then agree C.2 Camera Manager/real single
 capture through Storage Service (explicit configuration, per-frame AF,
 metadata and full-resolution working DNG, durable ACK), independent
 system-Python worker and existing narrow authorization boundary later in
