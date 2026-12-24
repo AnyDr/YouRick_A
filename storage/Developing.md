@@ -1,6 +1,6 @@
 # Storage Service — development handover
 
-## 24 December 2026 · V05.B.3
+## 24 December 2026 · V05.B.4 benchmark prepared
 
 B.1 target acceptance: owner-reported 20/20 PASS (0.120 s, local HEAD output
 not supplied). B.2 implemented after approval; executor 49/49 PASS (20
@@ -104,8 +104,46 @@ Run isolated tests from repo root:
 /usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -v
 ```
 
+
+### B.4 target benchmark
+
+[Benchmark script](../tests/bench_storage_nvme.py), owner approved. Run as
+the ordinary Pi user from repository root:
+
+```sh
+/usr/bin/python3 -B tests/bench_storage_nvme.py --parent "$HOME"
+```
+
+- Verifies direct NVMe ext4 source and matching block-device identity,
+  requires 30 GiB reserve plus 4 GiB test budget and active yorik-web,
+  creates a private fresh directory outside Git. No service changes, camera,
+  formatting, physical power interruption or deletion. Data retained in
+  printed `yorik-nvme-b4-*` directory for review; do not use a production
+  storage root. Full test is refused on other filesystems.
+- Interleaved 10 repetitions each of 1/4/8 synthetic 24 MiB working files
+  plus 4 KiB JSON per frame (130 frames / 260 files), separate admission,
+  registration, publication and verification/commit ACK timings.
+  Input generation and prehash preparation explicitly separated; full
+  wall and summed storage-active time both reported. Report minimum,
+  median and maximum. Measure process CPU and peak RSS, aggregate CPU/iowait,
+  available RAM, temperature, throttling, free space and service state.
+  OS caches remain enabled; not a raw SSD or codec benchmark.
+- Independently reread every file and verify byte/hash, ID/inode uniqueness,
+  zero unsettled media/reservations, final names and catalogue membership.
+  Clean reopen must read/scan zero archive records. One additional 24 MiB
+  sealed fixture with deliberate child exit before hard-link publication
+  checks targeted dirty recovery and deduplication (no hardware power loss).
+  Total 30 normal operations + one recovery, 261 verified files, about
+  3.07 GiB payload, 4 GiB allocated test budget.
+- Printed summary plus raw per-operation JSON in test directory;
+  preserve results for engineering review. Target verification pending.
+  Executor: 74/74 regression PASS, small `--smoke` on tmpfs PASS
+  (3 normal operations, 27 files including recovery); ordinary full
+  benchmark refused on tmpfs. No performance inference from smoke.
+
 [Vision implementation plan](../docs/Build_Development/05_Vision/ImplementationPlan.md).
-Next: approve B.4 disposable NVMe acceptance.
+Next: run B.4 disposable benchmark on Pi 5; evaluate returned measurements
+and decide whether optimization is justified before V05.C.
 Production configuration and service integration remain pending. Isolated
 tests simulate I/O/ENOSPC, directory sync, late collision, SQLite faults and
 12 separate process exits from admission to final receipt. No real disk
