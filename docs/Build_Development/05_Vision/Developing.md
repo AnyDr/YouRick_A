@@ -20,11 +20,32 @@ Three-frame means, not calibrated light measurements. L02 improves exposure but 
 
 ### V03.C — Diffuse-light optimization (active)
 
-Owner confirmed bench geometry: HoneyComb lamp placed on its side immediately behind camera, camera-to-door 1.00 m, lamp-to-door 1.10 m; door distance is not necessarily the distance to every test object. Lamp brightness and white-temperature setpoints adjustable; actual L03 setpoints, electrical power, calibrated illuminance, CCT and spectral quality not yet supplied. AWB CCT estimate above is distinct from lamp setpoint and measured CCT. HoneyComb RGB source is a bench reference, not a substitute for the planned COB CCT inspection lighting (§08).
+Owner confirmed bench geometry: HoneyComb lamp on its side immediately behind camera, camera-to-door 1.00 m, lamp-to-door 1.10 m; door distance is not necessarily the distance to every test object. Lamp brightness at maximum normal setting (100%), initial White Light parameter at boot default, geometry unchanged for L04–L08B. HoneyComb V1.5 source review confirmed nominal CCT range 2700–6500 K, 100 K per encoder detent, 4000 K boot default; RGB anchors are experimental, not physically measured CCT. L07/L08/L08B nominal setpoints 3500/6500/5500 K respectively. No calibrated illuminance, CCT, spectral quality or electrical power measurement. HoneyComb RGB source is a bench reference, not a substitute for planned COB CCT inspection lighting (§08).
 
-Owner approved retaining diffuse illumination and finding best attainable inspection detail using capture settings and non-destructive post-processing. Establish reference images at recorded lamp brightness/CCT; vary brightness and CCT separately, then exposure/gain, AF and ISP/RAW processing. Preserve originals, record derivative settings, verify fine-detail retention / artefacts. Do not equate sharpened edges with new information or use generative reconstruction. Compare repeated frames; assess calibrated detail/representative composite targets before setting a production quality threshold.
+**Exposure sweep:** full-resolution 4608×2592, JPEG quality 100, ZSL, RAW DNG requested, AF and automatic WB; requested gain 1, measured minimum observed analogue gain 1.122807×, digital gain ≈1. All three captures per L04–L06 and L07–L08B reported AfState=2, AeState=0 (manual exposure). 
 
-**Next exact action:** L04 — at unchanged lamp CCT and geometry, record previous L03 brightness/CCT and test higher normal lamp brightness (if already maximum, report and select next variable), same CLI settings, three frames. Then optimize exposure/gain and white balance; RAW/DNG and sharpening comparison separately.
+| Series | Exposure ms | Estimated lx | FocusFoM | JPEG any channel ≥250 (%) | DNG samples at 65535 (%) |
+|---|---:|---:|---:|---:|---:|
+| L04 4000 K | 39.987 | 357.0 | 2250 | 0.023 | 0.00060 |
+| L05 4000 K | 49.977 | 349.1 | 3357 | 0.075 | 0.00340 |
+| L06 4000 K | 59.994 | 345.9 | 4722 | 9.828 | 0.00959 |
+
+L05 provisional diffuse-light JPEG reference; L06 retains useful RAW headroom, but 2.542% of JPEG pixels have at least one channel at 255 (vs 0.040% L05), principally blue. No convincing additional resolvable text detail at 1:1 from L06. FoM is exposure-dependent; not a resolution measurement.
+
+**Nominal lamp CCT sweep:** fixed 49.977 ms / 1.122807× / 1.000442×, same capture options and brightness. Three JPEGs/JSON per condition, one middle DNG per condition examined, including L05 reference.
+
+| Series | Nominal K | Estimated lx | AWB estimate K | AWB R/B gain | FocusFoM | JPEG any ≥250 (%) | JPEG any =255 (%) | DNG =65535 (%) |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| L07 | 3500 | 313.4 | 4513 | 1.864 / 1.860 | 2865 | 0.0291 | 0.0192 | 0.00156 |
+| L05 | 4000 | 349.1 | 5224 | 2.016 / 1.692 | 3357 | 0.0745 | 0.0403 | 0.00340 |
+| L08B | 5500 | 417.6 | 7776 | 2.554 / 1.406 | 4576 | 14.070 | 6.3633 | 0.00861 |
+| L08 | 6500 | 441.9 | 7853 | 2.572 / 1.400 | 5168 | 20.097 | 8.4116 | 0.01336 |
+
+JPEG saturation predominantly blue (6.232%/8.249% at 255 for 5500/6500 K). Identical relatively homogeneous door ROI (x=2000–3099, y=1800–2199 in native JPEG coordinates): mean RGB 209/218/220, 221/221/237, 241/228/254, 242/239/254 respectively. RAW black-subtracted green-plane mean signals in same ROI approx. 37268, 40561, 47326, 50492 DNG counts; R signal approx. 17784, 18930, 18396, 18552. The colder light raised mainly G/B signal, not R. Relative Gaussian high-pass residual on G planes (sigma 1 Bayer-plane pixel, 4-pixel border excluded) 1.226%, 1.211%, 1.145%, 1.136% respectively; this includes surface texture and is not pure sensor noise or calibrated SNR. DNG 16-bit container, native sensor mode 10-bit. Strong magenta/blue cast at colder settings, no convincing additional readable characters in the compared native text crop. Door not a calibrated neutral target; color accuracy and defect resolution not qualified.
+
+**Evidence:** owner archives CAM01_L04_Comparison.zip, CAM01_Exposure_Comparison.zip and CAM01_CCT_Comparison.zip; originals remain outside Git. JPEG metrics are means of three images, DNG metrics one middle frame per series. Preserving RAW and evaluating ISP/AWB separately is necessary: JPEG channel clipping can be extensive even with little RAW saturation. Estimated Lux and FoM alone are insufficient for Adaptive Lighting Manager; consider per-channel highlight statistics, ROI luminance, exposure/gain, and independently assessed focus/detail. These are bench findings, not new production thresholds.
+
+**Next exact action (proposed, awaiting owner confirmation):** retain L05 4000 K / 50 ms as provisional standard JPEG reference; test 4500 K at same exposure and gain to narrow the transition before selecting a lamp setpoint, then evaluate manual WB, ISP sharpness/noise reduction and classical RAW development (including cold-light RAW headroom), multi-frame processing and local contrast. Preserve originals, record derivative settings, verify fine-detail retention / artefacts. Do not equate sharpened edges with new information or use generative reconstruction. Compare repeated frames; assess calibrated detail/representative composite targets before setting a production quality threshold.
 
 **Decision gate:** V04.G — ACCEPT / OPTIMIZE / REPLACE based on measured inspection quality; currently OPTIMIZE, no replacement decision. V05 storage qualification, V06 camera service/live preview, V07 registry, V08 acceptance remain open. No operational media service, actuator control, full Vision hardware qualification or code implementation claimed.
 
