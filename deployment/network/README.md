@@ -1,4 +1,4 @@
-# Network Profiles — N03/N04
+# Network Profiles — N03/N04/N05
 
 Owner-approved preparation only. Do not activate either new profile until N04
 (TLS/addressing) and N05 (rollback, boot recovery and network isolation) are ready.
@@ -159,3 +159,55 @@ Restart only the existing HUD service during Preview IDLE and confirm normal
 HTTPS/WSS. The actual owner reported apparently normal operation; individual
 final command outputs not provided. No new CA, private-key transfer or Wi-Fi
 switch performed. Standalone handshake still requires N05.
+
+## N05.A — Operator network routed isolation
+
+Target inventory confirmed nft available at /usr/sbin/nft, no tables listed,
+IPv4 forwarding initially 0 and yorik-web.service enabled. NM shared IPv4 AP
+will enable forwarding; do not rely on the current sysctl or never-default.
+Use one dedicated inet table for IPv4/IPv6 with a forward base chain at
+priority -10, drop and count traffic entering or leaving wlan0. No INPUT,
+OUTPUT, NAT, sysctl, global ruleset or interface changes. This prevents routed
+operator access to internal links/uplinks; locally terminated SSH, HTTPS/WSS,
+DHCP and DNS remain outside these two rules. It is not a general host firewall
+or layer-2/client isolation. No operator bridge, software/hardware flow
+offload bypass or unreviewed ruleset reload; N05.B must check interface/route
+separation and verify the actual table before activation. N05.C must check the
+guard before boot recovery AP activation. The existing HUD/app stays unchanged.
+
+Install from Development SSH while Preview IDLE. Check syntax before any
+deployment; do not proceed if this check fails.
+
+```bash
+cd "$HOME/YouRick_A"
+sudo nft --check --file deployment/network/operator-isolation.nft &&
+sudo install -o root -g root -m 0644 deployment/network/operator-isolation.nft /etc/yorik-web/operator-isolation.nft &&
+sudo install -o root -g root -m 0644 deployment/systemd/yorik-operator-isolation.service /etc/systemd/system/yorik-operator-isolation.service &&
+sudo systemd-analyze verify /etc/systemd/system/yorik-operator-isolation.service &&
+sudo systemctl daemon-reload &&
+sudo systemctl enable --now yorik-operator-isolation.service
+```
+
+The root-owned unit applies only its named table atomically, is ordered after
+nftables.service and before NetworkManager/HUD when queued at boot; it has no
+ExecStop removal. Do not edit global nftables configuration or enable/reload
+nftables.service just for this. A failed isolation unit does not intentionally
+block access to the existing Development network; future switch/boot recovery
+must explicitly refuse activation unless guard is verified (active systemd
+unit alone is insufficient). No reboot or HUD restart is requested in N05.A.
+
+```bash
+sudo python3 deployment/network/verify_isolation.py
+sudo nft list table inet yorik_operator_isolation
+systemctl is-active yorik-operator-isolation.service yorik-web.service
+systemctl is-enabled yorik-operator-isolation.service
+nmcli -f NAME,TYPE,DEVICE,AUTOCONNECT connection show
+```
+
+Expect exact live guard verified, two drop rules with counters, both services
+active, isolation enabled, Development still on wlan0 and Standalone inactive.
+Confirm existing terminal and SSH remain functional. Packet-level forwarding
+test and actual cold boot remain pending; live rules inspection is not proof of
+traffic performance. Do not activate Standalone before N05.B/C rollback and
+boot recovery gates. References: [Debian nftables](https://manpages.debian.org/trixie/nftables/nft.8.en.html),
+[atomic replacement](https://wiki.nftables.org/wiki-nftables/index.php/Atomic_rule_replacement).

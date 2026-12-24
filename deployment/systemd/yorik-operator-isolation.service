@@ -1,0 +1,14 @@
+[Unit]
+Description=YORIK-A operator Wi-Fi routed traffic isolation
+After=nftables.service
+Before=NetworkManager.service yorik-web.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/sbin/nft --check --file /etc/yorik-web/operator-isolation.nft
+ExecStart=/usr/sbin/nft --file /etc/yorik-web/operator-isolation.nft
+RemainAfterExit=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+# N05.A: only routed IPv4/IPv6 traffic across the operator Wi-Fi is blocked.
+# NetworkManager's shared IPv4 AP activates forwarding; never-default is not isolation.
+# Replace only the dedicated table, in one nft transaction. Never flush the ruleset.
+destroy table inet yorik_operator_isolation
+table inet yorik_operator_isolation {
+    chain operator_forward {
+        type filter hook forward priority -10; policy accept;
+        iifname "wlan0" counter drop
+        oifname "wlan0" counter drop
+    }
+}
