@@ -169,7 +169,7 @@ C.1 accepted; owner approved C.2 after target provider 25/25 PASS (0.004 s).
   metadata availability, boot-relative sensor timestamp and host observation;
   pose/range/lighting unavailable, never invented. COMPLETED means durable
   verified bytes only, not optical quality or a completed inspection point.
-  Capture quality/metadata acceptance is C.3.
+  Capture metadata and RAW decode accepted in C.3; optical/field quality still unqualified.
 - Same live manager retains one encoded frame in RAM on storage failure and
   blocks another request until explicit identical retry reconciles it.
   Existing partial stages are never overwritten; recovery remains Storage
@@ -182,23 +182,116 @@ C.1 accepted; owner approved C.2 after target provider 25/25 PASS (0.004 s).
   or a role authority. It requires a private direct home child named
   yorik-cam01-*; runs existing targeted startup recovery, uses a fixed local
   bench scope, releases camera and attempts clean catalogue shutdown.
-  Do not point at the production catalogue. Do not start capture until C.3
-  scope approval. No systemd, Web/HUD, motion, lighting, power or network
+  Do not point at the production catalogue. C.3 isolated physical capture scope completed below. No systemd, Web/HUD, motion, lighting, power or network
   changes; no other cameras. V09 remains gated by V08 and separate approval.
 - References: [Picamera2 manual](https://pip-assets.raspberrypi.com/categories/652-raspberry-pi-camera-module-2/documents/RP-008156-DS-7-picamera2-manual.pdf)
   (sensor selection, request flush, borrowed buffers, async jobs);
   [native request encoder](https://github.com/raspberrypi/picamera2/blob/main/picamera2/request.py)
   and [native camera API](https://github.com/raspberrypi/picamera2/blob/main/picamera2/picamera2.py).
-  Upstream source reviewed; installed 0.3.39 capture behaviour not verified.
+  Upstream source reviewed; installed 0.3.39 single-frame capture verified in C.3.
 
 Executor system Python 3.13.5: 48/48 camera tests (25 C.1 + 23 C.2) and 74/74 storage regression
 PASS; fake native, actual temporary SQLite/filesystem; no physical capture.
-Owner-reported target results: camera 48/48 PASS (0.114 s), storage 74/74 PASS (1.651 s). Target local HEAD not included in output; physical capture not tested. Reproducible regression commands (ordinary user, no actual camera access):
+Owner-reported target results: camera 48/48 PASS (0.114 s), storage 74/74 PASS (1.651 s). Target C.2 test output did not include local HEAD; C.3 confirmed bf9d5a1 before physical capture. Reproducible regression commands (ordinary user, no actual camera access):
 
 ```sh
 /usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
 /usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
 ```
 
-Next: agree C.3 physical capture, same-request restart/replay, independent
-DNG decode/hash and metadata validation, resource and timing evidence.
+
+
+## V05.C.3 — Target CAM01 capture acceptance — 24 December 2026
+
+**PASS within the isolated single-camera scope**, owner-supplied output at
+bf9d5a1 (confirmed at C.3.1). Pi 5 system Python 3.13.5, Picamera2 0.3.39,
+libcamera 0.8.0+rpt20261104, PiSP BCM2712_D0. Exact CAM01 binding as above.
+L09_BENCH revision 1 used for capture settings, but owner confirmed HoneyComb
+was OFF for the first photograph. No calibrated illumination/defect target
+or optical-quality acceptance. Other cameras, motion and actuation excluded.
+
+### C.3.1 — first frame and durable receipt
+
+DURABLE_CAPTURE, COMPLETED, replay=false; DNG 23,888,608 bytes
+(22.78 MiB), JSON 2,236 bytes, common frame id, two distinct media IDs,
+revision 1. DNG SHA-256
+`6f9ec00fef860ec6d8e58d28db673d3004708f6b0a51b27ac8b438aa27c1b6c1`;
+JSON SHA-256
+`d5980d68b59a0c17b3958245cb5ae07d1ebe587a173a2fb47c80cf78d08f8e67`.
+Native configured RAW BGGR_PISP_COMP1, sensor 4608×2592, 10-bit.
+Observed AF Focused (state 2), exposure 49,977 us, analogue gain
+1.1228070259, digital 1.0004421, R/B 2.29999995/1.35000002,
+frame duration 69,669 us, lens position 1.2486337 dioptres, focus FoM 203,
+estimated lux 33.763 (camera estimate), reported CCT 6875 K (not lamp CCT).
+Mandatory metadata missing_fields empty; pose/distance/lighting unavailable.
+Provider READY/owns=true → UNAVAILABLE/owns=false, zero pending/reserved,
+clean shutdown true.
+
+| First capture stage | ms |
+|---|---:|
+| Admission | 5.459 |
+| Prepare | 230.065 |
+| AF | 1110.649 |
+| Capture including encoding | 589.682 |
+| Encoding (included above) | 450.182 |
+| Register | 52.736 |
+| Publication | 132.990 |
+| Verify/commit ACK | 31.604 |
+| Wall through ACK | 2169.894 |
+
+### C.3.2 and C.3.3 — integrity and replay
+
+Independent Python SHA-256 / size / SQLite read-only integrity, foreign keys,
+frame and media links, sidecar equality PASS. LibRaw open/unpack PASS,
+raw and image resolution both 4608×2592, no derivative written. Same request
+after process restart: replay=true, original operation/frame/media IDs,
+receipt committed_ns and hashes unchanged; provider UNAVAILABLE and
+owns=false before and after (no camera initialization logs). SKIPPED_CLEAN
+startup recovery 0.022 ms; replay through ACK 27.319 ms (verifies the
+requested set, not the entire archive). Zero reservations/pending and clean
+shutdown true. Root `/home/yorick/yorik-cam01-JY9LkB` with sibling
+.capture.json and .replay.json reports retained outside Git.
+
+### C.3.4 — repeat capture, one owning process
+
+REPEATED_CAPTURE_PASS: five distinct frames, ten independently size/hash
+verified files (five DNG, five JSON), zero pending/reserved, owner released,
+clean shutdown. Logs show per-capture native reconfiguration, no repeated
+device discovery/open. All five capture calls completed the manager's AF
+cycle and durable set; no per-frame independent optical/metadata decode in
+this repeat run. First call includes cold initialization, subsequent calls
+reuse acquired owner with reconfiguration stopped/restarted each time.
+
+| Capture | Wall through ACK ms | Process CPU ms | Prepare ms | AF ms | Capture incl. encode ms | Encode ms | Register ms | Publish ms | ACK ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 2094.21 | 793.01 | 236.29 | 1040.99 | 573.86 | 433.99 | 52.47 | 132.30 | 36.51 |
+| 2 | 1813.61 | 584.75 | 34.88 | 1010.73 | 540.44 | 401.12 | 51.59 | 123.23 | 31.01 |
+| 3 | 1915.54 | 613.25 | 34.44 | 1083.95 | 568.04 | 425.41 | 52.64 | 122.90 | 31.89 |
+| 4 | 1811.24 | 581.92 | 34.85 | 1010.52 | 538.16 | 398.63 | 51.25 | 123.80 | 31.09 |
+| 5 | 1881.01 | 582.18 | 36.10 | 1080.23 | 536.24 | 396.87 | 51.40 | 124.20 | 31.12 |
+
+Wall min/median/max 1811.243/1881.013/2094.211 ms; warm owner (2–5)
+median 1847.31 ms, preparation 34.44–36.10 ms. Five-call median AF
+1040.99 ms and encoding 401.12 ms (included in capture duration);
+median register+publish+ACK 206.714 ms. Process CPU time / summed wall
+33.16% of one core equivalent for these calls, not system-wide CPU use.
+Process peak RSS 23,488→394,080 KiB (384.84 MiB peak), not current working
+set or full CMA/ISP/other process memory. Temperature sampled 46.6→49.9 °C,
+throttled=0x0 and Web service active both samples; not a concurrent Web
+load or sustained thermal qualification. Root
+`/home/yorick/yorik-cam01-1WqMm4` and sibling .repeat.jsonl retained.
+
+### Disposition
+
+V05.C isolated single CAM01 acceptance PASS. Six real unique exposures
+across the two roots, twelve files independently hash/size verified; one
+DNG independently unpacked. Do not extrapolate five sequential shots to
+multi-camera/burst performance or claim no memory leak/power-loss safety.
+No kill/power-loss or native camera fault injection; C.2 fake tests and
+B.3 process-exit tests remain separate evidence. Retain the implementation:
+AF dominates measured critical path, encoding next, and storage is not
+the dominant cost. Avoid speculative optimization until V08 integrated
+preview/inspection measurement. No operational worker service, API,
+live preview, field photometric qualification or robot integration yet.
+Next V05.D: agree worker IPC and narrow authorization/lease contract, read
+media by ID, fence power/network changes before capture, no SCH replacement.
