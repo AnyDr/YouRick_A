@@ -1,0 +1,1 @@
+"""Replaceable camera hardware adapters."""
