@@ -43,7 +43,7 @@ class CatalogueTests(unittest.TestCase):
 
     def test_creation_settings(self):
         d = self.cat.diagnostics()
-        self.assertEqual(d["schema_version"], 2)
+        self.assertEqual(d["schema_version"], 3)
         self.assertEqual(d["journal_mode"], "wal")
         self.assertEqual(d["synchronous"], 2)
         self.assertTrue(d["foreign_keys"])
@@ -56,7 +56,7 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaises(WriterBusy):
             Catalogue(self.root)
         self.reopen()
-        self.assertEqual(self.cat.diagnostics()["schema_version"], 2)
+        self.assertEqual(self.cat.diagnostics()["schema_version"], 3)
 
     def test_persistence_and_duplicate_after_restart(self):
         op = self.admit(parameters={"a": 1, "b": 2})

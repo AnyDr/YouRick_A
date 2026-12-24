@@ -38,7 +38,7 @@ def _directory(parent_fd, name, *, create=False):
         os.close(fd)
 
 
-def _consume(source, row, destination=None):
+def _consume_steps(source, row, destination=None):
     """Bound each read; reject short, long or unequal content."""
     digest = hashlib.sha256()
     remaining = row["expected_bytes"]
@@ -51,11 +51,32 @@ def _consume(source, row, destination=None):
             raise OSError("short media write")
         digest.update(chunk)
         remaining -= len(chunk)
+        yield len(chunk)
     if source.read(1) != b"" or digest.hexdigest() != row["expected_sha256"]:
         raise IntegrityError("media size or SHA-256 mismatch")
 
 
-def _verify(directory_fd, name, row):
+def _finish(steps):
+    while True:
+        try:
+            next(steps)
+        except StopIteration as result:
+            return result.value
+
+
+def _consume(source, row, destination=None):
+    return _finish(_consume_steps(source, row, destination))
+
+
+def _identity(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _same_inode(a, b):
+    return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+
+def _verify_steps(directory_fd, name, row):
     """Open a regular local file without following links; verify and flush it."""
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
     try:
@@ -64,11 +85,52 @@ def _verify(directory_fd, name, row):
                 or info.st_size != row["expected_bytes"]):
             raise IntegrityError("unexpected file identity or length")
         with os.fdopen(fd, "rb", closefd=False) as source:
-            _consume(source, row)
+            yield from _consume_steps(source, row)
+        if (_identity(os.fstat(fd)) != _identity(info)
+                or _identity(os.stat(name, dir_fd=directory_fd, follow_symlinks=False)) != _identity(info)):
+            raise IntegrityError("file changed during verification")
         os.fsync(fd)
         return info
     finally:
         os.close(fd)
+
+
+def _verify(directory_fd, name, row):
+    return _finish(_verify_steps(directory_fd, name, row))
+
+
+def _remove_redundant_stage(stage_fd, staged, target_info):
+    try:
+        info = os.stat(staged, dir_fd=stage_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    if not stat.S_ISREG(info.st_mode) or not _same_inode(info, target_info):
+        return False
+    os.unlink(staged, dir_fd=stage_fd)
+    os.fsync(stage_fd)
+    return True
+
+
+def _link_stage_steps(stage_fd, staged, staged_info, target_fd, filename, row):
+    os.fsync(stage_fd)
+    if _identity(os.stat(staged, dir_fd=stage_fd, follow_symlinks=False)) != _identity(staged_info):
+        raise IntegrityError("stage changed before publication")
+    try:
+        os.link(staged, filename, src_dir_fd=stage_fd, dst_dir_fd=target_fd,
+                follow_symlinks=False)
+        final_info = staged_info
+    except FileExistsError:
+        final_info = yield from _verify_steps(target_fd, filename, row)
+    os.fsync(target_fd)
+    _remove_redundant_stage(stage_fd, staged, final_info)
+
+
+def verification_failure(exc):
+    if isinstance(exc, FileNotFoundError):
+        return "MISSING", "file or directory absent"
+    if isinstance(exc, IntegrityError):
+        return "CORRUPT", str(exc)[:256]
+    return "IO_ERROR", f"{type(exc).__name__}: errno={getattr(exc, 'errno', None)}"
 
 
 def _names(row):
@@ -137,19 +199,44 @@ class Publication:
                         staged_info = os.fstat(stream.fileno())
                 else:
                     _consume(source, row)
-                os.fsync(stage_fd)
+                _finish(_link_stage_steps(stage_fd, staged, staged_info, target_fd, filename, row))
+
+    def verify_file_steps(self, row):
+        """Verify existing final bytes only; no publication or deletion."""
+        directory, filename = _names(row)
+        yield 0
+        with self._root() as root_fd, _directory(root_fd, directory) as target_fd:
+            yield from _verify_steps(target_fd, filename, row)
+            os.fsync(target_fd)
+
+    def recover_file_steps(self, row):
+        """Recover from an already acquired stage; never consume a new source."""
+        directory, filename = _names(row)
+        staged = f"{row['id']}.part"
+        yield 0
+        with self._root() as root_fd:
+            # Try final first; a corrupt final is never replaced automatically.
+            try:
+                with _directory(root_fd, directory) as target_fd:
+                    info = yield from _verify_steps(target_fd, filename, row)
+                    os.fsync(target_fd)
+            except FileNotFoundError:
+                with _directory(root_fd, "staging") as stage_fd:
+                    stage_info = yield from _verify_steps(stage_fd, staged, row)
+                    with _directory(root_fd, directory, create=True) as target_fd:
+                        yield from _link_stage_steps(stage_fd, staged, stage_info, target_fd,
+                                                     filename, row)
+                return "RESTORED"
+            else:
                 try:
-                    # Same-filesystem hard link is atomic and refuses overwrite.
-                    os.link(staged, filename, src_dir_fd=stage_fd, dst_dir_fd=target_fd,
-                            follow_symlinks=False)
-                    final_info = staged_info
-                except FileExistsError:
-                    final_info = _verify(target_fd, filename, row)
-                os.fsync(target_fd)
-                # Remove only our redundant staging name, never a sole copy.
-                if (staged_info.st_dev, staged_info.st_ino) == (final_info.st_dev, final_info.st_ino):
-                    os.unlink(staged, dir_fd=stage_fd)
-                    os.fsync(stage_fd)
+                    with _directory(root_fd, "staging") as stage_fd:
+                        if _remove_redundant_stage(stage_fd, staged, info):
+                            return "REDUNDANT_STAGE_REMOVED"
+                        os.stat(staged, dir_fd=stage_fd, follow_symlinks=False)
+                        return "STAGE_RETAINED"
+                except FileNotFoundError:
+                    pass
+                return "VERIFIED"
 
     def commit_set(self, operation_id, media_ids):
         """Reverify the sealed set, sync directories, commit and return durable ACK.
@@ -157,15 +244,21 @@ class Publication:
         A retry verifies current bytes before reissuing the same historical receipt.
         If any member is missing or corrupt, never return an ACK.
         """
+        return _finish(self.commit_set_steps(operation_id, media_ids))
+
+    def commit_set_steps(self, operation_id, media_ids):
+        """Shared resumable verification; receipt returned only after root sync."""
         seal = self.catalogue.seal_set(operation_id, media_ids)
+        for media_id in media_ids:
+            row = self.catalogue.media(media_id)
+            try:
+                yield from self.verify_file_steps(row)
+            except (OSError, IntegrityError) as exc:
+                self.catalogue.record_availability(media_id, *verification_failure(exc))
+                raise
         with self._root() as root_fd:
-            for media_id in media_ids:
-                row = self.catalogue.media(media_id)
-                directory, filename = _names(row)
-                with _directory(root_fd, directory) as target_fd:
-                    _verify(target_fd, filename, row)
-                    os.fsync(target_fd)
             os.fsync(root_fd)
             receipt = self.catalogue._commit_verified_set(operation_id, seal)
             os.fsync(root_fd)
+            self.catalogue._confirm_root_sync(operation_id)
             return receipt

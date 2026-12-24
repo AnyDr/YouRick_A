@@ -11,7 +11,7 @@ import sqlite3
 import time
 from uuid import UUID, uuid4
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DEFAULT_MAX_MEDIA = 64
 APPLICATION_ID = 0x594F524B  # YORK
 DEFAULT_RESERVE = 30 * 1024**3
@@ -53,7 +53,7 @@ _SCHEMA_V1 = (
 
 
 # Preserve the exact old schema for explicit migration and fail-closed validation.
-_SCHEMA = tuple(statement.replace(
+_SCHEMA_V2 = tuple(statement.replace(
     "('ADMITTED', 'CANCELLED')", "('ADMITTED', 'SEALED', 'COMMITTED', 'CANCELLED')")
     .replace("CHECK(state = 'PENDING')", "CHECK(state IN ('PENDING','COMMITTED'))")
     for statement in _SCHEMA_V1) + (
@@ -62,6 +62,28 @@ _SCHEMA = tuple(statement.replace(
         members TEXT NOT NULL, sealed_ns INTEGER NOT NULL,
         committed_ns INTEGER)""",
 )
+
+
+_RECOVERY_SCHEMA = (
+    """CREATE TABLE storage_session (
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+        state TEXT NOT NULL CHECK(state IN ('ACTIVE','CLEAN_SHUTDOWN')),
+        updated_ns INTEGER NOT NULL)""",
+    """CREATE TABLE media_availability (
+        media_id TEXT PRIMARY KEY REFERENCES media(id),
+        status TEXT NOT NULL CHECK(status IN ('VERIFIED','MISSING','CORRUPT','IO_ERROR')),
+        checked_ns INTEGER NOT NULL, detail TEXT NOT NULL)""",
+    """CREATE TABLE unsettled_commits (
+        operation_id TEXT PRIMARY KEY REFERENCES publication_sets(operation_id))""",
+    """CREATE TABLE recovery_reports (
+        mode TEXT PRIMARY KEY CHECK(mode IN ('STARTUP','FULL_AUDIT')),
+        checked_ns INTEGER NOT NULL, complete INTEGER NOT NULL CHECK(complete IN (0,1)),
+        payload TEXT NOT NULL)""",
+    "CREATE INDEX operations_state_id ON operations(state,id)",
+    "CREATE INDEX media_operation_id ON media(operation_id,id)",
+    "CREATE INDEX media_state_id ON media(state,id)",
+)
+_SCHEMA = _SCHEMA_V2 + _RECOVERY_SCHEMA
 
 
 class CatalogueError(RuntimeError):
@@ -124,7 +146,7 @@ class Catalogue:
     """
 
     def __init__(self, root, *, reserve_bytes=DEFAULT_RESERVE,
-                 max_media_per_operation=DEFAULT_MAX_MEDIA, migrate_v1=False):
+                 max_media_per_operation=DEFAULT_MAX_MEDIA, migrate_v1=False, migrate_v2=False):
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("storage root must be a directory")
@@ -155,10 +177,13 @@ class Catalogue:
                 "SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
             ).fetchall()
             empty = version == application == 0 and not objects
-            upgrade = (version == 1 and application == APPLICATION_ID and migrate_v1 is True)
-            if not empty and not upgrade and (version != SCHEMA_VERSION or application != APPLICATION_ID):
+            upgrade_v1 = version == 1 and application == APPLICATION_ID and migrate_v1 is True
+            upgrade_v2 = version == 2 and application == APPLICATION_ID and migrate_v2 is True
+            if not empty and not (upgrade_v1 or upgrade_v2) and (
+                    version != SCHEMA_VERSION or application != APPLICATION_ID):
                 raise InvalidCatalogue("unsupported catalogue identity or schema version")
-            if not empty and {row[0] for row in objects} != set(_SCHEMA_V1 if upgrade else _SCHEMA):
+            expected_schema = _SCHEMA_V1 if upgrade_v1 else _SCHEMA_V2 if upgrade_v2 else _SCHEMA
+            if not empty and {row[0] for row in objects} != set(expected_schema):
                 raise InvalidCatalogue("unexpected catalogue schema")
             if self._db.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
                 raise InvalidCatalogue("WAL unavailable")
@@ -170,8 +195,26 @@ class Catalogue:
                         self._db.execute(statement)
                     self._db.execute(f"PRAGMA application_id={APPLICATION_ID}")
                     self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-            elif upgrade:
+            elif upgrade_v1:
                 self._migrate_v1()
+            elif upgrade_v2:
+                with self._transaction():
+                    for statement in _RECOVERY_SCHEMA:
+                        self._db.execute(statement)
+                    if self._db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                        raise InvalidCatalogue("migration foreign key failure")
+                    self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            prior = self._one("SELECT state FROM storage_session WHERE singleton=1")
+            self.previous_shutdown = prior["state"] if prior else "UNKNOWN"
+            self._startup_recovered = (self.previous_shutdown == "CLEAN_SHUTDOWN"
+                                       and not self._one("SELECT operation_id FROM unsettled_commits LIMIT 1")
+                                       and not self._one("SELECT id FROM operations WHERE state IN "
+                                                         "('ADMITTED','SEALED') LIMIT 1"))
+            self._recovery_active = False
+            with self._transaction():
+                self._db.execute("INSERT OR REPLACE INTO storage_session VALUES (1,'ACTIVE',?)",
+                                 (time.time_ns(),))
+            self.sync_root()
         except BaseException:
             self.close()
             raise
@@ -197,6 +240,46 @@ class Catalogue:
             if self._db.execute("PRAGMA foreign_key_check").fetchone() is not None:
                 raise InvalidCatalogue("migration foreign key failure")
             self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+
+    def sync_root(self):
+        fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    @property
+    def needs_startup_recovery(self):
+        return not self._startup_recovered
+
+    def _startup_recovery_complete(self):
+        self._startup_recovered = True
+
+    def clean_shutdown(self):
+        """Close owner after a confirmed drain, not merely a shutdown request.
+
+        Refuse a clean marker if recovery or any operation is still unsettled.
+        This does not control OS power; an incomplete shutdown retains ACTIVE.
+        """
+        if self._recovery_active:
+            raise Conflict("close recovery iterator before shutdown")
+        try:
+            if (self.needs_startup_recovery
+                    or self._one("SELECT id FROM operations WHERE state IN ('ADMITTED','SEALED') LIMIT 1")
+                    or self._one("SELECT operation_id FROM unsettled_commits LIMIT 1")):
+                return False
+            checkpoint = self.checkpoint()
+            if checkpoint[0] or checkpoint[1] != checkpoint[2]:
+                return False
+            self.sync_root()
+            # Prior media and catalogue writes have been synced. No mutating
+            # call may follow this final marker; close while still owning lock.
+            with self._transaction():
+                self._db.execute("UPDATE storage_session SET state='CLEAN_SHUTDOWN', updated_ns=?",
+                                 (time.time_ns(),))
+            return True
+        finally:
+            self.close()
 
     def close(self):
         try:
@@ -357,6 +440,61 @@ class Catalogue:
     def media(self, media_id):
         return self._one("SELECT * FROM media WHERE id=?", (_uuid(media_id),))
 
+    def availability(self, media_id):
+        row = self.media(media_id)
+        if row is None:
+            raise Conflict("unknown media")
+        return self._one("SELECT * FROM media_availability WHERE media_id=?", (media_id,)) or {
+            "media_id": media_id, "status": "UNVERIFIED", "checked_ns": None, "detail": ""}
+
+    def record_availability(self, media_id, status, detail=""):
+        _uuid(media_id)
+        if status not in ("VERIFIED", "MISSING", "CORRUPT", "IO_ERROR"):
+            raise ValueError("invalid availability state")
+        if not isinstance(detail, str) or len(detail) > 256:
+            raise ValueError("invalid availability detail")
+        with self._transaction():
+            self._db.execute("INSERT OR REPLACE INTO media_availability VALUES (?,?,?,?)",
+                             (media_id, status, time.time_ns(), detail))
+
+    def record_recovery_report(self, mode, complete, counts, samples):
+        if mode not in ("STARTUP", "FULL_AUDIT") or type(complete) is not bool:
+            raise ValueError("invalid recovery report")
+        payload = _json({"counts": counts, "samples": samples})
+        with self._transaction():
+            self._db.execute("INSERT OR REPLACE INTO recovery_reports VALUES (?,?,?,?)",
+                             (mode, time.time_ns(), int(complete), payload))
+
+    def recovery_report(self, mode):
+        row = self._one("SELECT * FROM recovery_reports WHERE mode=?", (mode,))
+        return None if row is None else {
+            "mode": row["mode"], "checked_ns": row["checked_ns"], "complete": bool(row["complete"]),
+            **json.loads(row["payload"])}
+
+    def next_operation(self, state, after=""):
+        return self._one("SELECT * FROM operations WHERE state=? AND id>? ORDER BY id LIMIT 1",
+                         (state, after))
+
+    def next_unsettled(self, after=""):
+        return self._one("SELECT operation_id FROM unsettled_commits WHERE operation_id>? "
+                         "ORDER BY operation_id LIMIT 1", (after,))
+
+    def next_media(self, after="", *, operation_id=None):
+        if operation_id is None:
+            return self._one("SELECT * FROM media WHERE id>? ORDER BY id LIMIT 1", (after,))
+        return self._one("SELECT * FROM media WHERE operation_id=? AND id>? ORDER BY id LIMIT 1",
+                         (_uuid(operation_id), after))
+
+    def set_record(self, operation_id):
+        return self._one("SELECT * FROM publication_sets WHERE operation_id=?", (_uuid(operation_id),))
+
+    def media_by_path(self, relative_path):
+        return self._one("SELECT * FROM media WHERE relative_path=?", (relative_path,))
+
+    def _confirm_root_sync(self, operation_id):
+        with self._transaction():
+            self._db.execute("DELETE FROM unsettled_commits WHERE operation_id=?", (_uuid(operation_id),))
+
     def check_write_capacity(self, media_id):
         """Protect the floor and other reservations, without counting this write twice."""
         row = self.media(media_id)
@@ -427,7 +565,13 @@ class Catalogue:
                 if self._db.execute("DELETE FROM reservations WHERE operation_id=?",
                                     (operation_id,)).rowcount != 1:
                     raise Conflict("reservation missing")
+                self._db.execute("INSERT INTO unsettled_commits VALUES (?)", (operation_id,))
                 known = self._one("SELECT * FROM publication_sets WHERE operation_id=?", (operation_id,))
+            # Record verified availability in the set transaction, not one
+            # extra SQLite FULL-sync transaction per acquired file.
+            self._db.execute("""INSERT OR REPLACE INTO media_availability
+                                SELECT id,'VERIFIED',?,'' FROM media WHERE operation_id=?""",
+                             (time.time_ns(), operation_id))
             return {"operation_id": operation_id,
                     "members": json.loads(known["members"]),
                     "committed_ns": known["committed_ns"]}
@@ -454,6 +598,9 @@ class Catalogue:
 
     def diagnostics(self):
         return {"schema_version": SCHEMA_VERSION, "capacity": self.capacity(),
+                "previous_shutdown": self.previous_shutdown,
+                "startup_recovery_required": self.needs_startup_recovery,
+                "unsettled_commits": self._db.execute("SELECT COUNT(*) FROM unsettled_commits").fetchone()[0],
                 "journal_mode": self._db.execute("PRAGMA journal_mode").fetchone()[0],
                 "synchronous": self._db.execute("PRAGMA synchronous").fetchone()[0],
                 "foreign_keys": bool(self._db.execute("PRAGMA foreign_keys").fetchone()[0]),

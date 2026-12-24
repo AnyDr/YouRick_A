@@ -440,7 +440,7 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(pub.commit_set(op, [media, derived])["members"],
                                  {media: 1, derived: 1})
             with Catalogue(root, reserve_bytes=0) as cat:
-                self.assertEqual(cat.diagnostics()["schema_version"], 2)
+                self.assertEqual(cat.diagnostics()["schema_version"], 3)
                 self.assertEqual(cat.operation(op)["state"], "COMMITTED")
 
     def test_failed_migration_rolls_back_old_schema(self):

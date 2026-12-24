@@ -1,19 +1,23 @@
 # Storage Service — development handover
 
-## 24 December 2026 · V05.B.2
+## 24 December 2026 · V05.B.3
 
 B.1 target acceptance: owner-reported 20/20 PASS (0.120 s, local HEAD output
 not supplied). B.2 implemented after approval; executor 49/49 PASS (20
 catalogue and 29 publication/migration tests, Python 3.13.5, SQLite 3.46.1).
 Owner-reported Pi verification 49/49 PASS (0.250 s, prescribed test command;
-local HEAD output not supplied). No runtime service, camera or motion dispatch.
+local HEAD output not supplied). B.3 implemented after approval; executor
+74/74 PASS (49 regression + 25 recovery/migration tests, including 12 abrupt
+process-exit subcases). Target verification pending. No runtime service,
+camera or motion dispatch.
 
 - [Catalogue](catalogue.py): one local writer on its owning thread, advisory
-  process lock, explicit existing service-private root, schema v2, WAL/FULL,
+  process lock, explicit existing service-private root, schema v3, WAL/FULL,
   foreign keys, 1 s busy timeout and passive checkpoint. Exact schema identity
-  checked. Explicit `Catalogue(root, migrate_v1=True)` upgrades known v1
-  within a single transaction, preserving all rows and FK relationships;
-  ordinary open rejects v1 and unknown schemas. No existing production DB
+  checked. Explicit `Catalogue(root, migrate_v1=True)` or
+  `Catalogue(root, migrate_v2=True)` upgrades the respective known version
+  to v3 within a single transaction, preserving rows and FK relationships;
+  ordinary open rejects old and unknown schemas. No existing production DB
   is migrated by this implementation.
 - `admit`: persistent Request ID, trusted authority scope, canonical
   arguments and reservation, unique Operation ID. Only `created=True` is a
@@ -48,11 +52,50 @@ local HEAD output not supplied). No runtime service, camera or motion dispatch.
   release in SQLite. Receipt reissue verifies current bytes; corrupt or
   missing member rejects, never re-exposes. COMMITTED describes historical
   durable publication, not proof of present availability after external loss.
-  B.3 will expose and reconcile discrepancies and orphan/staged entries.
+  B.3 records independent availability observations and reconciles affected
+  entries without replay. Successful set verification updates availability in
+  the same SQLite transaction; the final root-sync marker is cleared by one
+  additional transaction per set, not per file. Measure its cost in B.4.
 - B.2 intentionally rehashes the complete set prior to ACK; B.4 must measure
   this additional read cost before tuning the stop-to-resume critical path.
   Upstream encoded-length/hash preparation, codec and actual NVMe throughput
   are not measured yet. No original-retention, sync, role or UI logic here.
+
+- [Recovery](recovery.py): persistent ACTIVE marker before accepting work;
+  explicit `clean_shutdown()` only marks CLEAN_SHUTDOWN after recovery is
+  complete, no admitted/sealed operation or unsettled receipt remains,
+  checkpoint and root sync succeed; then closes the writer. Plain `close()`
+  never implies clean. A refusal leaves ACTIVE and does not control OS power.
+  Pending uncertain/incomplete work can therefore require targeted recovery
+  again after an otherwise orderly OS shutdown. The future service must drain,
+  close any scan, and invoke this hook through the existing power/control
+  policy, not from a new route. This integration is not implemented.
+- **Owner decision:** clean startup skips all archive/staging enumeration and
+  content reads; ordinary DB open/identity and indexed pending checks remain.
+  Unknown/dirty startup prioritizes ADMITTED/SEALED operations, committed
+  sets between SQLite commit and final root sync, and staging entries only.
+  No startup-wide archive scan even after power loss. A sealed complete set
+  may be verified and finalized through Publication, but unsealed or
+  incomplete sets retain pending state/reservation; never infer completeness,
+  release uncertain work or issue a new exposure. A valid stage may restore
+  a missing registered file without copying bytes; a corrupt/conflicting
+  final or partial stage is preserved. Only a redundant same-inode staging
+  name is removed after final verification/sync.
+- Availability is independent of historical COMMITTED: UNVERIFIED (no
+  observation), VERIFIED, MISSING, CORRUPT, IO_ERROR, with checked timestamp
+  and bounded reason in Catalogue. A previous VERIFIED observation is not
+  proof of current presence. Startup and explicit full audit reports persist
+  exact counters for encountered entries and up to 16 diagnostic samples
+  per mode; no unbounded orphan registry. Unknown final-path files outside
+  staging are discovered only by explicit full audit. Audit does not repair
+  or delete files; completion means scan finished, not all files healthy.
+- `Recovery.step()` is cooperative, default 16 record events / 16 MiB
+  read budget per call (1 MiB reads, one open file at a time; OS calls may
+  block). Uses keyset queries and incremental directory iteration; caller
+  runs startup pass before enabling new capture and schedules explicit audit
+  during idle time. No autonomous service/thread or Developer Menu yet.
+  Full-file verification remains incremental across calls, including
+  re-verification of recovered sealed sets; no real-time latency claim.
 
 Run isolated tests from repo root:
 
@@ -61,8 +104,8 @@ Run isolated tests from repo root:
 ```
 
 [Vision implementation plan](../docs/Build_Development/05_Vision/ImplementationPlan.md).
-Next: approve B.3 bounded recovery/reconciliation.
-B.4 NVMe acceptance, production configuration and service integration
-pending. Isolated tests simulate I/O/ENOSPC, directory sync, late collision,
-SQLite transaction faults and restart; not real disk exhaustion or sudden
-power-loss hardware qualification.
+Next: target verification, then approve B.4 disposable NVMe acceptance.
+Production configuration and service integration remain pending. Isolated
+tests simulate I/O/ENOSPC, directory sync, late collision, SQLite faults and
+12 separate process exits from admission to final receipt. No real disk
+exhaustion, sudden power loss or measured NVMe latency qualification.
