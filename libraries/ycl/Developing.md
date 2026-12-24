@@ -136,3 +136,23 @@ two normal startup/shutdown cycles, new Worker Generation and stale
 generation rejection verified. D.1.3 transport non-regression PASS.
 Abrupt stale-node reconciliation remains D.1.4; no automatic unlink at
 startup, no operational service or full Web functional/load acceptance.
+
+## D.1.4 — explicit offline endpoint reconciliation — 25 December 2026
+
+Owner-approved `reconcile_stale_endpoint` uses the existing nonblocking
+owner lock (shared acquisition helper with LocalRouter); normal bind
+unchanged and never invokes it. Existing socket requires existing valid
+owner-private lock, same Linux namespace and cooperative same-UID owners.
+Check Linux socket table (bounded 65,536 entries, exact path or ambiguous
+relative basename), native AF_UNIX connection probe (250 ms timeout,
+only ECONNREFUSED permits continuation), socket table again, socket
+device/inode/ctime and lock inode under held lock. Active, ambiguous,
+inaccessible, replaced or non-socket entries are never removed; no-lock
+existing socket refused, absent is a no-op, lock retained. No arbitrary
+automatic unlink, no replay, no application messages in the probe.
+No guarantee against a non-cooperating same-UID pathname race.
+Vision isolated local CLI is the only integration for now.
+Executor 15 policy + 26 available previous YCL tests PASS per runtime;
+actual native AF_UNIX test refused EPERM, four native reconciliation
+tests and full 38 old transport tests per runtime require Pi.
+See [Vision handover](../../vision/Developing.md) for precise acceptance.

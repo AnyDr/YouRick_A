@@ -80,3 +80,14 @@ change performed; agree exact setup before implementation.
   Web active at final sample. Fixture retained; full evidence in
   [Vision handover](../../../vision/Developing.md). D.1.4 scope approval
   next; no camera/operational service/power-loss or Web-load claim.
+
+- 25 December 2026: D.1.4 owner-approved explicit Linux stale endpoint
+  reconciliation implemented using existing YCL lock, kernel registration
+  and native refusal probe, identity recheck; normal startup still fences
+  stale node. Isolated CLI does not open storage or camera. Target harness
+  tests actual isolated SIGKILL, stale/duplicate/live fences and restart,
+  separate sealed/partial synthetic fixtures, idle CPU/RSS and Web RTT.
+  Executor 67/67 available YCL/Vision tests per runtime, camera 48/48,
+  storage 74/74 PASS; actual native endpoint test EPERM. Target 288
+  test executions and VISION_RECOVERY_TARGET_PASS pending, no physical
+  capture or power loss. [Vision handover](../../../vision/Developing.md).

@@ -12,7 +12,7 @@ import time
 from uuid import uuid4
 
 from libraries.ycl.protocol import ProtocolError
-from libraries.ycl.transport import LocalRouter, TransportError
+from libraries.ycl.transport import LocalRouter, TransportError, reconcile_stale_endpoint
 from storage.catalogue import Catalogue
 from storage.recovery import Recovery
 from vision.manager import CameraManager
@@ -176,7 +176,7 @@ def _private_directory(path):
         raise ValueError("directory must be canonical, owned, mode 0700")
 
 
-def isolated_root(value):
+def isolated_root(value, *, prepare_storage=True):
     path = Path(value).expanduser().absolute()
     _private_directory(path)
     if path.parent != Path.home().resolve() or not path.name.startswith("yorik-vision-"):
@@ -184,6 +184,8 @@ def isolated_root(value):
     if any(entry.name not in ("worker.sock", "worker.sock.lock", "storage")
            for entry in path.iterdir()):
         raise ValueError("unexpected entry in isolated worker root")
+    if not prepare_storage:
+        return path
     data = path / "storage"
     data.mkdir(mode=0o700, exist_ok=True)
     _private_directory(data)
@@ -195,13 +197,24 @@ def isolated_root(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True)
-    parser.add_argument("--device-id", required=True)
+    parser.add_argument("--device-id")
+    parser.add_argument("--reconcile-endpoint", action="store_true",
+                        help="explicit offline stale IPC recovery; no storage or camera access")
     args = parser.parse_args()
+    if not args.reconcile_endpoint and not args.device_id:
+        parser.error("--device-id is required to start the worker")
+    if args.reconcile_endpoint and args.device_id is not None:
+        parser.error("--reconcile-endpoint does not accept a device ID")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     stop = Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, lambda *_: stop.set())
     try:
+        if args.reconcile_endpoint:
+            root = isolated_root(args.root, prepare_storage=False)
+            result = reconcile_stale_endpoint(root / "worker.sock")
+            print("VISION_ENDPOINT_" + result, flush=True)
+            return 0
         # Composition root: only this bench entry point selects the adapter.
         from vision.providers.picamera2 import PROVIDER_ID, Picamera2Provider
 

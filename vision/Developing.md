@@ -473,3 +473,78 @@ active at final sample. Fixture/logs retained at
 read-only isolated scope; D.1.4 abrupt restart/reconciliation and
 resource profiling require scope approval. No native capture, actual
 power loss, operational service or full Web functional/load test.
+
+## V05.D.1.4 — explicit stale endpoint recovery and restart acceptance — 25 Dec 2026
+
+Owner approved the isolated restart/recovery scope. Added explicit local
+`python -m vision.worker --root <existing private test root> --reconcile-endpoint`.
+It validates the existing isolated root without creating storage, does not
+accept a device ID, and calls the generic YCL reconciler. Normal worker
+startup still refuses a retained endpoint; no implicit removal or restart,
+no privileged command, service, camera, motion or SCH policy.
+
+YCL reuses the same endpoint flock for binding and recovery. Recovery
+requires the existing valid lock for an existing socket, confirms no
+live registration in Linux /proc/net/unix (including ambiguous relative
+basenames), checks native Unix connection returns ECONNREFUSED with
+250 ms probe timeout and checks the kernel registration again, then
+rechecks socket device/inode/ctime and the held lock node. Unknown/active/
+changed/non-socket entries are refused; absent path is a no-op, lock file
+retained. Cooperative same-UID/same-Linux-namespace contract, not a
+defence against a non-cooperating actor racing pathname edits.
+No changes to storage or capture algorithms, protobuf or command transport.
+
+- `tests/accept_vision_recovery.py`: isolated actual Worker SIGKILL after
+  READY; duplicate owner/live reconciliation refused, established client
+  observes bounded transport failure and becomes retired, retained socket
+  prevents ordinary bind, explicit reconciliation leaves ACTIVE catalogue
+  unchanged, restart uses STARTUP with new generation, Web client confirms
+  status and stale-generation rejection; clean exit and zero operations/media.
+- Separate synthetic storage fixtures, not a claim of worker crash during
+  real capture: a complete published but uncommitted sealed member is
+  finalized via existing Recovery; independent file bytes/IDs/receipt,
+  reservation and clean subsequent reopen verified. A partial sealed
+  staging file remains byte-identical, pending, reserved and without
+  receipt; Worker reports STORAGE_RECONCILIATION_REQUIRED, exit 1 and
+  ACTIVE marker. No physical exposures or automatic retry.
+- Target profiling: process wall-to-first-status and restart, explicit
+  reconciliation CLI wall time including process startup, SIGTERM-to-exit,
+  3 s idle process CPU (one-core equivalent via /proc ticks), RSS/HWM and
+  thread count, 50 sequential warm Web status exchange min/median/max.
+  No absolute real-time threshold inferred; status requests have 1 s
+  timeout and the established client loss probe has 500 ms timeout.
+  Retain three private roots and adjacent per-worker logs.
+- Executor: 15/15 stale endpoint policy and 3/3 Vision recovery fixture/CLI
+  tests on both previous runtime versions; 26/26 available YCL transport
+  and 23/23 Vision Worker tests per runtime (67 each); 48 camera and 74
+  storage PASS. Real local SQLite and synthetic fixture bytes checked,
+  reserve set to zero solely for fixture tests on small executor tmpfs.
+  Actual AF_UNIX creation again denied EPERM on native stale/rebind test;
+  4 native reconciliation tests, 12 remaining YCL transport tests per
+  runtime and actual process/IPC profiling require Pi. No measured native
+  restart/latency/RSS/CPU claim yet.
+
+Target Pi, ordinary user, repository root, no service restart:
+```sh
+set -e
+GEN=$(mktemp -d "$HOME/yorik-vision-gen-XXXXXX")
+protoc -I contracts/ycl/v1 -I contracts/vision/v1 --python_out="$GEN" \
+  contracts/ycl/v1/ycl_transport_v1.proto contracts/vision/v1/vision_worker_v1.proto
+export PYTHONPATH="$PWD:$GEN"
+WEBPY="$HOME/.local/venvs/yorik-web/bin/python"
+DEVICE='/base/axi/pcie@1000120000/rp1/i2c@80000/imx708@1a'
+systemctl is-active yorik-web.service
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_ycl_*.py' -q
+"$WEBPY" -B -m unittest discover -s tests -p 'test_ycl_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_vision_*.py' -q
+"$WEBPY" -B -m unittest discover -s tests -p 'test_vision_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
+/usr/bin/python3 -B tests/accept_vision_recovery.py --web-python "$WEBPY" --device-id "$DEVICE"
+systemctl is-active yorik-web.service
+```
+
+Expect 57 YCL tests and 26 Vision tests per runtime, 48 camera, 74 storage
+(288 test executions), VISION_RECOVERY_TARGET_PASS with raw timing/resource
+summary and Web active at both samples. No production service activation,
+power-loss or live capture test. D.2 scope approval after target acceptance.

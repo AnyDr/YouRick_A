@@ -1,9 +1,11 @@
 """Small bounded local ZeroMQ transport. No service/device or role policy."""
 
 from dataclasses import dataclass
+import errno
 import fcntl
 import os
 from pathlib import Path
+import socket
 import stat
 from threading import current_thread
 import time
@@ -59,6 +61,113 @@ def _path(value):
         if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
             raise ValueError("existing IPC entry is not an owned socket")
     return path
+
+
+def _acquire_endpoint_lock(path, *, create):
+    lock_path = path.with_name(path.name + ".lock")
+    flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+    if create:
+        flags |= os.O_CREAT
+    fd = os.open(lock_path, flags, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or stat.S_IMODE(info.st_mode) != 0o600):
+            raise ValueError("invalid endpoint lock")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise TransportError("ENDPOINT_OWNED") from exc
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _socket_identity(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+        raise TransportError("ENDPOINT_CHANGED", "not an owned socket")
+    return info.st_dev, info.st_ino, info.st_ctime_ns
+
+
+def _kernel_endpoint_present(path):
+    """Linux registry also detects bound but non-listening local sockets.
+
+    Relative names with the same basename are ambiguous and fail closed;
+    no attempt to infer another process's working directory or namespace.
+    """
+    target = os.fsencode(path)
+    name = os.fsencode(path.name)
+    with open("/proc/net/unix", "rb") as stream:
+        if stream.readline().split() != [b"Num", b"RefCount", b"Protocol", b"Flags",
+                                         b"Type", b"St", b"Inode", b"Path"]:
+            raise TransportError("ENDPOINT_PROBE_FAILED", "unexpected Linux socket registry")
+        for index, line in enumerate(stream):
+            if index >= 65536:
+                raise TransportError("ENDPOINT_PROBE_FAILED", "socket registry limit")
+            fields = line.rstrip(b"\n").split(maxsplit=7)
+            if len(fields) not in (7, 8):
+                raise TransportError("ENDPOINT_PROBE_FAILED", "invalid socket registry row")
+            if len(fields) == 8:
+                address = fields[7]
+                if (address == target or (not address.startswith((b"/", b"@"))
+                                          and address.rsplit(b"/", 1)[-1] == name)):
+                    return True
+    return False
+
+
+def _confirm_inactive(path):
+    # A connection probe sends no application message. Only ECONNREFUSED
+    # plus an absent kernel registration is accepted; uncertainty is not stale.
+    try:
+        if _kernel_endpoint_present(path):
+            raise TransportError("ENDPOINT_ACTIVE")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+            probe.settimeout(0.25)
+            result = probe.connect_ex(os.fspath(path))
+        if result == 0:
+            raise TransportError("ENDPOINT_ACTIVE")
+        if result != errno.ECONNREFUSED:
+            raise TransportError("ENDPOINT_PROBE_FAILED", str(result))
+        if _kernel_endpoint_present(path):
+            raise TransportError("ENDPOINT_ACTIVE")
+    except OSError as exc:
+        raise TransportError("ENDPOINT_PROBE_FAILED", str(exc)) from exc
+
+
+def reconcile_stale_endpoint(value):
+    """Explicit local Linux recovery, never called by bind or automatically.
+
+    Trust boundary: cooperating same-UID owners in the same Linux namespace.
+    A non-cooperating actor racing modifications is outside this contract.
+    Retain the lock file and refuse any unknown/replaced/active socket.
+    """
+    path = _path(value)
+    try:
+        fd = _acquire_endpoint_lock(path, create=False)
+    except FileNotFoundError as exc:
+        if _socket_identity(path) is None:
+            return "ABSENT"
+        raise TransportError("ENDPOINT_LOCK_MISSING") from exc
+    try:
+        identity = _socket_identity(path)
+        if identity is None:
+            return "ABSENT"
+        _confirm_inactive(path)
+        if _socket_identity(path) != identity:
+            raise TransportError("ENDPOINT_CHANGED", "replacement left untouched")
+        lock = path.with_name(path.name + ".lock").lstat()
+        held = os.fstat(fd)
+        if (lock.st_dev, lock.st_ino) != (held.st_dev, held.st_ino):
+            raise TransportError("ENDPOINT_CHANGED", "endpoint lock replaced")
+        path.unlink()
+        return "REMOVED_STALE"
+    finally:
+        os.close(fd)
 
 
 def _remaining(deadline_ns):
@@ -136,17 +245,7 @@ class LocalRouter(_Socket):
         self._bound_identity = None
         super().__init__(path, zmq.ROUTER)
         try:
-            lock_path = self.path.with_name(self.path.name + ".lock")
-            self._lock = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW
-                                 | os.O_NONBLOCK, 0o600)
-            info = os.fstat(self._lock)
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                    or stat.S_IMODE(info.st_mode) != 0o600):
-                raise ValueError("invalid endpoint lock")
-            try:
-                fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise TransportError("ENDPOINT_OWNED") from exc
+            self._lock = _acquire_endpoint_lock(self.path, create=True)
             # libzmq bind can replace an existing Unix socket. Never let it
             # silently replace one, even if it appears stale.
             if self.path.exists() or self.path.is_symlink():
