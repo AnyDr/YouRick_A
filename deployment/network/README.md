@@ -279,3 +279,73 @@ N05.B does not expose a Web endpoint or grant privileges to yorik-web.
 
 Reference: [systemd timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html),
 [NetworkManager 1.52 nmcli](https://networkmanager.dev/docs/api/1.52.0/nmcli.html).
+
+
+## N05.C — Boot recovery and guarded runtime installation
+
+N05.B target check initially failed on Python 3.13 strict TLS: curl succeeded,
+but the leaf lacked Authority Key Identifier. The original leaf passed strict
+verification. Reissue using the same CA and server public key, preserving all
+original extensions except SAN (replace with both planned IP addresses).
+Keep CA private key on its established host; transfer only the leaf. Verify
+the resulting chain with `openssl verify -x509_strict -purpose sslserver`
+for both IP SANs before installation. Owner reported successful subsequent
+transaction check. Resolver and health now require strict X.509 validation;
+local issuance includes SKI and AKI. Never disable verification.
+
+The boot owner runs before HUD, restores the confirmed profile and resolves
+its actual endpoint, or activates a guarded temporary Standalone Recovery AP
+if the confirmed profile is unavailable. An interrupted transaction is not
+committed on reboot. Recovery uses its own state identity without replacing
+the last confirmed preference; explicit confirmation is needed to promote
+it. Both candidates failing leaves the journal intact and blocks HUD.
+Runtime rollback tries the previous source then one guarded AP fallback;
+the 120-second rollback trigger is unchanged, with a 240-second worker
+bound to allow recovery. The boot unit does not start HUD itself. Startup
+health is checked by HUD/terminal following boot; boot owner verifies
+endpoint, TLS material, guard and environment before releasing the HUD
+dependency.
+
+### Install on the currently working Development profile
+
+N05.C supersedes the earlier N05.B installation prohibition. Do not manually
+activate profiles. Install from the verified checkout, as root:
+
+```bash
+cd "$HOME/YouRick_A" &&
+sudo bash deployment/network/install_runtime.sh
+```
+
+The installer validates the existing live HUD and AP prerequisites, refuses
+a pending transaction or differing pre-existing managed files, installs
+root-owned code and units, initializes the boot owner while HUD is active,
+then attaches its required dependency and enables boot recovery. The existing
+HUD unit, maintenance drop-ins, service settings and active connection are
+preserved. There is no network activation, HUD restart or reboot in this
+installation. If any step fails, stop and inspect the output; do not activate
+a profile manually.
+
+```bash
+systemctl is-active yorik-network-boot.service yorik-web.service yorik-operator-isolation.service
+systemctl is-enabled yorik-network-boot.service
+sudo python3 -E -B /usr/local/libexec/yorik-network/network_transaction.py status
+nmcli -f NAME,TYPE,DEVICE,AUTOCONNECT connection show
+```
+
+Expect all three active, boot owner enabled, confirmed Development, recovery
+null, pending null, Development connected and Standalone inactive. Check
+current terminal and Windows SSH remain usable. Do not reboot or switch before
+this gate is accepted.
+
+### First live test (after installation acceptance)
+
+With the Pi isolated from physical control, retain Windows on its Internet
+network and have the tablet available for direct Standalone access. Use only
+the root-local bounded switch unit, not raw nmcli. First intentionally do
+not confirm the switch: verify the independent timer returns the previous
+Development profile and exact HTTPS HUD environment after the 120-second
+window plus restoration time. Verify SSH/HUD and redacted journal after
+return. Subsequent separate tests cover explicit confirmation, cold boot,
+interrupted transaction and Recovery AP. No Developer API or UI control
+until N06/N07. Actual target switch, rollback, cold boot and packet isolation
+are pending.

@@ -1,4 +1,4 @@
-"""N05.B: root-owned network transaction kernel; activation gated until N05.C."""
+"""N05.B/C: root-owned profile transaction, rollback and boot recovery."""
 import argparse
 import contextlib
 import fcntl
@@ -28,9 +28,8 @@ TIMER = "yorik-network-rollback.timer"
 ROLLBACK = "yorik-network-rollback.service"
 HUD = "yorik-web.service"
 ISOLATION = "yorik-operator-isolation.service"
+BOOT = "yorik-network-boot.service"
 WINDOW = 120
-# N05.C must install and qualify the boot recovery owner before this is enabled.
-ACTIVATION_READY = False
 
 
 def command(*args, timeout=10):
@@ -141,7 +140,7 @@ class Store:
         if not path.exists():
             return {"confirmed": None, "pending": None}
         state = json.loads(path.read_text(encoding="utf-8"))
-        if set(state) != {"confirmed", "pending"}:
+        if set(state) not in ({"confirmed", "pending"}, {"confirmed", "pending", "recovery"}):
             raise ValueError("Invalid transaction journal")
         return state
 
@@ -223,6 +222,9 @@ class System:
     def request_rollback(self):
         systemctl("start", "--no-block", ROLLBACK)
 
+    def hud_active(self):
+        return systemctl("show", "-p", "ActiveState", "--value", HUD).strip() in ("active", "reloading")
+
     def stop_hud(self):
         systemctl("stop", HUD, timeout=35)
         # Do not switch a running Backend; failed/inactive status returns nonzero.
@@ -256,6 +258,7 @@ class System:
     def health(self, endpoint):
         """Local verified TLS + public Preview info only, not terminal authority."""
         context = ssl.create_default_context(cafile=str(PKI / "ca.pem"))
+        context.verify_flags |= ssl.VERIFY_X509_STRICT
         limit = time.monotonic() + 10
         while time.monotonic() < limit:
             conn = http.client.HTTPSConnection(endpoint["YORIK_PREVIEW_HOST"], 8000,
@@ -274,6 +277,8 @@ class System:
                             and payload.get("boot_id") == boot_id()):
                         return
                     raise ValueError("Unexpected Preview health response")
+            except ssl.SSLCertVerificationError as exc:
+                raise ValueError(f"Strict TLS verification failed: {exc.verify_message}") from exc
             except (OSError, http.client.HTTPException):
                 pass
             finally:
@@ -284,6 +289,13 @@ class System:
 
 def identity(endpoint):
     return {"profile": endpoint["profile"], "uuid": endpoint["uuid"]}
+
+
+def stable_state(confirmed, recovery=None, pending=None):
+    state = {"confirmed": confirmed, "pending": pending}
+    if recovery is not None:
+        state["recovery"] = recovery
+    return state
 
 
 class Transaction:
@@ -314,9 +326,13 @@ class Transaction:
                 raise ValueError("Another network transaction is pending")
             source = self.check()
             current = identity(source)
-            if state["confirmed"] not in (None, current):
-                raise ValueError("Active profile differs from last confirmed profile")
-            if target == current["profile"]:
+            recovery = state.get("recovery")
+            if state["confirmed"] not in (None, current) and recovery != current:
+                raise ValueError("Active profile differs from last confirmed or Recovery AP")
+            if recovery is not None and recovery != current:
+                raise ValueError("Active profile differs from recorded Recovery AP")
+            promote_recovery = target == current["profile"] and recovery == current
+            if target == current["profile"] and not promote_recovery:
                 raise ValueError("Requested profile is already active")
             self.ops.verify_profile(target)
             destination = {"profile": target, "uuid": self.ops.configured(target)}
@@ -325,25 +341,31 @@ class Transaction:
             pending = {"id": str(uuid.uuid4()), "boot": self.boot(), "deadline": self.clock() + WINDOW,
                        "source": current, "target": destination, "previous_env": old_env,
                        "phase": "switching"}
-            state = {"confirmed": current, "pending": pending}
+            confirmed = state["confirmed"] if recovery is not None else (state["confirmed"] or current)
+            state = stable_state(confirmed, recovery, pending)
             self.store.write(state)
             # No link or HUD mutation unless the independent timer is armed.
             try:
                 self.ops.arm()
             except Exception:
-                self.store.write({"confirmed": current, "pending": None})
+                self.store.write(stable_state(confirmed, recovery))
                 raise
             try:
                 self._deadline(pending)
-                self.ops.stop_hud()
-                self._deadline(pending)
-                self.ops.activate(target)
-                result = self._target(target)
-                self._deadline(pending)
-                if self.ops.read_env() != old_env:
-                    raise ValueError("Preview environment changed during switch")
-                self.ops.write_env(env_update(old_env, result))
-                self.ops.start_hud()
+                if promote_recovery:
+                    # Explicitly confirm an already-running temporary AP without
+                    # interrupting the terminal or silently persisting the mode.
+                    result = self._target(target)
+                else:
+                    self.ops.stop_hud()
+                    self._deadline(pending)
+                    self.ops.activate(target)
+                    result = self._target(target)
+                    self._deadline(pending)
+                    if self.ops.read_env() != old_env:
+                        raise ValueError("Preview environment changed during switch")
+                    self.ops.write_env(env_update(old_env, result))
+                    self.ops.start_hud()
                 self.ops.health(result)
                 if self._target(target) != result:
                     raise ValueError("Endpoint changed during health check")
@@ -379,6 +401,95 @@ class Transaction:
             self.store.write({"confirmed": pending["target"], "pending": None})
             self._cleanup_timer()
 
+    def status(self):
+        # A redacted atomic snapshot; never expose the previous EnvironmentFile.
+        state = self.store.read()
+        pending = state["pending"]
+        visible = {"confirmed": state["confirmed"], "recovery": state.get("recovery"), "pending": None}
+        if pending:
+            visible["pending"] = {key: pending[key] for key in ("id", "source", "target", "phase")}
+            visible["pending"]["remaining_seconds"] = max(0, int(pending["deadline"] - self.clock())) if pending["boot"] == self.boot() else 0
+        return visible
+
+    def _boot_candidate(self, name, expected):
+        if self.ops.configured(name) != expected:
+            raise ValueError("Boot profile mapping changed")
+        self.ops.verify_profile(name)
+        try:
+            return self._target(name)
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+            self.ops.activate(name)
+            return self._target(name)
+
+    def recover_boot(self):
+        """Before HUD startup: choose confirmed profile, or temporary Recovery AP.
+
+        An initial installation with HUD already running may only seed/verify the
+        existing connection. Never stop/start HUD from a boot dependency unit.
+        """
+        with self.store.lock():
+            state = self.store.read()
+            confirmed = state["confirmed"]
+            pending = state["pending"]
+            recovery = state.get("recovery")
+            if self.ops.hud_active():
+                if pending:
+                    raise ValueError("Cannot initialize boot owner during a pending switch")
+                result = self.check()
+                current = identity(result)
+                if confirmed is None and recovery is None:
+                    if current["profile"] != "development":
+                        raise ValueError("Initial installation requires verified Development")
+                    self.store.write(stable_state(current))
+                elif current != (recovery or confirmed):
+                    raise ValueError("Running HUD profile differs from saved state")
+                return {"endpoint": result, "recovery": recovery is not None}
+            # HUD is not running. Preserve unrelated settings even across power loss.
+            base_env = pending["previous_env"] if pending else self.ops.read_env()
+            env_update(base_env, {key: "" for key in ENV_KEYS})
+            desired = confirmed or {"profile": "development", "uuid": self.ops.configured("development")}
+            self.ops.restore_guard()
+            candidates = [desired]
+            if desired["profile"] != "standalone":
+                candidates.append({"profile": "standalone", "uuid": self.ops.configured("standalone")})
+            for index, candidate in enumerate(candidates):
+                try:
+                    result = self._boot_candidate(candidate["profile"], candidate["uuid"])
+                    self.ops.write_env(env_update(base_env, result))
+                    if self._target(candidate["profile"]) != result:
+                        raise ValueError("Boot endpoint changed")
+                    env_update(self.ops.read_env(), result, require_match=True)
+                    # Only the previous confirmed/default choice may be retained.
+                    if index == 0:
+                        self.store.write(stable_state(confirmed or desired))
+                    else:
+                        self.store.write(stable_state(confirmed, identity(result)))
+                    self._cleanup_timer()
+                    return {"endpoint": result, "recovery": index != 0}
+                except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+                    continue
+            # Failed boot remains visible and blocks HUD startup. Preserve journal.
+            self.ops.write_env(base_env)
+            # If a concurrent guard failure occurred after AP activation, reapply
+            # or disconnect the known AP before leaving recovery blocked.
+            self.ops.restore_guard()
+            raise ValueError("Neither confirmed profile nor guarded Recovery AP is ready")
+
+    def _restore_runtime(self, profile, expected_uuid, base_env):
+        if self.ops.configured(profile) != expected_uuid:
+            raise ValueError("Previous profile mapping changed")
+        self.ops.restore_guard()
+        self.ops.stop_hud()
+        self.ops.activate(profile)
+        result = self._target(profile)
+        self.ops.write_env(env_update(base_env, result))
+        self.ops.start_hud()
+        self.ops.health(result)
+        if self._target(profile) != result:
+            raise ValueError("Endpoint changed during rollback")
+        env_update(self.ops.read_env(), result, require_match=True)
+        return result
+
     def _cleanup_timer(self):
         try:
             self.ops.disarm()
@@ -398,24 +509,38 @@ class Transaction:
                 return False  # stale/early timer delivery
             pending["phase"] = "rolling_back"
             self.store.write(state)
+            source = pending["source"]
+            confirmed = state["confirmed"]
             try:
-                source = pending["source"]
-                if self.ops.configured(source["profile"]) != source["uuid"]:
-                    raise ValueError("Previous profile mapping changed")
-                self.ops.restore_guard()
-                self.ops.stop_hud()
-                self.ops.activate(source["profile"])
-                result = self._target(source["profile"])
-                self.ops.write_env(env_update(pending["previous_env"], result))
-                self.ops.start_hud()
-                self.ops.health(result)
-                if self._target(source["profile"]) != result:
-                    raise ValueError("Endpoint changed during rollback")
-                env_update(self.ops.read_env(), result, require_match=True)
-                self.store.write({"confirmed": source, "pending": None})
+                if source == pending["target"]:
+                    try:
+                        result = self._target(source["profile"])
+                        env_update(self.ops.read_env(), result, require_match=True)
+                        self.ops.health(result)
+                    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+                        result = self._restore_runtime(source["profile"], source["uuid"], pending["previous_env"])
+                else:
+                    result = self._restore_runtime(source["profile"], source["uuid"], pending["previous_env"])
+                recovery = identity(result) if identity(result) != confirmed else None
+                self.store.write(stable_state(confirmed, recovery))
             except Exception:
+                # A failed source recovery may still leave a guarded AP reachable.
+                # Never turn that temporary recovery into a confirmed selection.
+                if source["profile"] != "standalone":
+                    try:
+                        ap = self._restore_runtime("standalone", self.ops.configured("standalone"),
+                                                   pending["previous_env"])
+                        self.store.write(stable_state(confirmed, identity(ap) if identity(ap) != confirmed else None))
+                        self._cleanup_timer()
+                        return True
+                    except Exception:
+                        pass
                 pending["phase"] = "rollback_failed"
                 self.store.write(state)
+                try:
+                    self.ops.restore_guard()
+                finally:
+                    self.ops.stop_hud()
                 raise
             self._cleanup_timer()
             return True
@@ -425,6 +550,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("check", help="read-only active endpoint, AP configuration and local TLS health")
+    sub.add_parser("status", help="redacted transaction state")
+    sub.add_parser("boot", help="systemd boot recovery owner")
     switch = sub.add_parser("switch")
     switch.add_argument("profile", choices=PROFILES)
     confirm = sub.add_parser("confirm")
@@ -433,14 +560,19 @@ def main():
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise ValueError("Root-local operation only")
-    if args.action != "check":
-        if not ACTIVATION_READY:
-            raise ValueError("Network activation blocked pending N05.C boot recovery")
+    if args.action not in ("check", "status"):
         if not os.environ.get("INVOCATION_ID"):
             raise ValueError("Mutating operations require the bounded systemd worker")
+        if args.action in ("switch", "confirm"):
+            systemctl("is-active", "--quiet", BOOT)
+            systemctl("is-enabled", "--quiet", BOOT)
     transaction = Transaction(System(), Store())
     if args.action == "check":
         print(json.dumps(transaction.check(), indent=2))
+    elif args.action == "status":
+        print(json.dumps(transaction.status(), indent=2))
+    elif args.action == "boot":
+        print(json.dumps(transaction.recover_boot(), indent=2))
     elif args.action == "switch":
         print(json.dumps(transaction.switch(args.profile), indent=2))
     elif args.action == "confirm":

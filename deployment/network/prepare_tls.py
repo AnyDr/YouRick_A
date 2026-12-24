@@ -36,6 +36,7 @@ def sign(ca, ca_key, server_key, addresses, target, work):
     extensions.write_text(
         "[server]\nbasicConstraints=critical,CA:FALSE\n"
         "keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n"
+        "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always,issuer\n"
         "subjectAltName=" + ",".join(f"IP:{ipaddress.IPv4Address(ip)}" for ip in addresses) + "\n",
         encoding="ascii",
     )

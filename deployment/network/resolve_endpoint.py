@@ -54,7 +54,7 @@ def profile_name(manifest, current):
 
 def verify_certificate(certificate, ca, address):
     subprocess.run(
-        ["/usr/bin/openssl", "verify", "-CAfile", str(ca),
+        ["/usr/bin/openssl", "verify", "-x509_strict", "-CAfile", str(ca),
          "-no-CApath", "-no-CAstore", "-purpose", "sslserver",
          "-verify_ip", str(address), str(certificate)],
         check=True, capture_output=True, text=True, timeout=10,

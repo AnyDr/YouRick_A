@@ -1,0 +1,19 @@
+[Unit]
+Description=YORIK-A recover confirmed operator network before HUD startup
+Wants=NetworkManager.service yorik-operator-isolation.service
+After=NetworkManager.service yorik-operator-isolation.service
+Before=yorik-web.service
+
+[Service]
+Type=oneshot
+User=root
+StateDirectory=yorik-network
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -E -B /usr/local/libexec/yorik-network/network_transaction.py boot
+RemainAfterExit=yes
+TimeoutStartSec=180s
+TimeoutStopSec=5s
+
+[Install]
+WantedBy=multi-user.target

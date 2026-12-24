@@ -9,5 +9,5 @@ StateDirectory=yorik-network
 StateDirectoryMode=0700
 UMask=0077
 ExecStart=/usr/bin/python3 -E -B /usr/local/libexec/yorik-network/network_transaction.py rollback
-TimeoutStartSec=180s
+TimeoutStartSec=240s
 TimeoutStopSec=5s

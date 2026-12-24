@@ -107,6 +107,9 @@ class FakeSystem:
     def request_rollback(self):
         self.event("request_rollback")
 
+    def hud_active(self):
+        return self.running
+
     def stop_hud(self):
         self.event("stop")
         self.running = False
@@ -268,7 +271,10 @@ class TransactionTests(unittest.TestCase):
     def test_rollback_failed_journal_preserved(self):
         self.switch()
         self.now = 130
-        self.ops.fail = "activate_development"
+        def fail_both(name):
+            if name in ("activate_development", "activate_standalone"):
+                raise ValueError("unavailable")
+        self.ops.hook = fail_both
         with self.assertRaises(ValueError):
             self.tx.rollback()
         self.assertEqual(self.store.state["pending"]["phase"], "rollback_failed")
@@ -301,6 +307,133 @@ class TransactionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.tx.confirm(change["id"])
         self.assertIsNotNone(self.store.state["pending"])
+
+    def test_initial_boot_owner_only_seeds_live_development(self):
+        result = self.tx.recover_boot()
+        self.assertEqual(result["endpoint"], ENDPOINTS["development"])
+        self.assertFalse(result["recovery"])
+        self.assertEqual(self.store.state, {"confirmed": net.identity(ENDPOINTS["development"]), "pending": None})
+        self.assertNotIn("stop", self.ops.actions)
+        self.assertNotIn("start", self.ops.actions)
+        self.assertNotIn("activate_standalone", self.ops.actions)
+        self.assertNotIn("write_env", self.ops.actions)
+
+    def test_cold_boot_confirmed_standalone(self):
+        self.store.state["confirmed"] = net.identity(ENDPOINTS["standalone"])
+        self.ops.running = False
+        result = self.tx.recover_boot()
+        self.assertEqual(result["endpoint"], ENDPOINTS["standalone"])
+        self.assertFalse(result["recovery"])
+        self.assertEqual(self.ops.env, net.env_update(ENV, ENDPOINTS["standalone"]))
+        self.assertFalse(self.ops.running)
+        self.assertNotIn("start", self.ops.actions)
+
+    def test_boot_fallback_is_temporary_and_next_boot_retries_confirmed(self):
+        self.store.state["confirmed"] = net.identity(ENDPOINTS["development"])
+        self.ops.running = False
+        self.ops.current = "standalone"
+        self.ops.fail = "activate_development"
+        result = self.tx.recover_boot()
+        self.assertTrue(result["recovery"])
+        self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
+        self.assertEqual(self.store.state["recovery"], net.identity(ENDPOINTS["standalone"]))
+        self.ops.fail = None
+        result = self.tx.recover_boot()
+        self.assertFalse(result["recovery"])
+        self.assertEqual(self.ops.current, "development")
+        self.assertNotIn("recovery", self.store.state)
+        self.assertEqual(self.ops.env, ENV)
+
+    def test_reboot_during_pending_restores_confirmed_not_target(self):
+        self.switch()
+        self.boot = "new-boot"
+        self.ops.running = False
+        result = self.tx.recover_boot()
+        self.assertEqual(result["endpoint"], ENDPOINTS["development"])
+        self.assertEqual(self.ops.env, ENV)
+        self.assertIsNone(self.store.state["pending"])
+        self.assertNotIn("recovery", self.store.state)
+
+    def test_boot_both_profiles_unavailable_preserves_state_and_blocks_hud(self):
+        self.switch()
+        old_state = deepcopy(self.store.state)
+        self.boot = "new-boot"
+        self.ops.running = False
+        def fail_both(name):
+            if name in ("resolve_standalone", "activate_standalone", "activate_development"):
+                raise ValueError("unavailable")
+        self.ops.hook = fail_both
+        with self.assertRaises(ValueError):
+            self.tx.recover_boot()
+        self.assertEqual(self.store.state, old_state)
+        self.assertFalse(self.ops.running)
+        self.assertEqual(self.ops.env, ENV)
+
+    def test_boot_missing_guard_refuses_ap(self):
+        self.ops.running = False
+        self.ops.fail = "restore_guard"
+        with self.assertRaises(ValueError):
+            self.tx.recover_boot()
+        self.assertNotIn("activate_standalone", self.ops.actions)
+        self.assertFalse(self.ops.running)
+
+    def test_failed_runtime_rollback_uses_recovery_ap_without_confirming_it(self):
+        self.switch()
+        self.now = 130
+        self.ops.fail = "activate_development"
+        self.assertTrue(self.tx.rollback())
+        self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
+        self.assertEqual(self.store.state["recovery"], net.identity(ENDPOINTS["standalone"]))
+        self.assertIsNone(self.store.state["pending"])
+        self.assertEqual(self.ops.current, "standalone")
+
+    def test_switch_from_recovery_rollback_preserves_confirmed_preference(self):
+        self.store.state = net.stable_state(net.identity(ENDPOINTS["development"]),
+                                            net.identity(ENDPOINTS["standalone"]))
+        self.ops.current = "standalone"
+        self.ops.env = net.env_update(ENV, ENDPOINTS["standalone"])
+        result = self.tx.switch("development")
+        self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
+        self.assertEqual(result["target"]["profile"], "development")
+        self.now = 130
+        self.assertTrue(self.tx.rollback())
+        self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
+        self.assertEqual(self.store.state["recovery"], net.identity(ENDPOINTS["standalone"]))
+        self.assertEqual(self.ops.current, "standalone")
+
+    def test_promote_recovery_ap_requires_confirmation_without_switch(self):
+        self.store.state = net.stable_state(net.identity(ENDPOINTS["development"]),
+                                            net.identity(ENDPOINTS["standalone"]))
+        self.ops.current = "standalone"
+        self.ops.env = net.env_update(ENV, ENDPOINTS["standalone"])
+        result = self.tx.switch("standalone")
+        self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
+        self.assertNotIn("stop", self.ops.actions)
+        self.assertNotIn("activate_standalone", self.ops.actions)
+        self.tx.confirm(result["id"])
+        self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["standalone"]))
+        self.assertNotIn("recovery", self.store.state)
+
+    def test_unconfirmed_recovery_promotion_timeout_keeps_temporary_ap(self):
+        self.store.state = net.stable_state(net.identity(ENDPOINTS["development"]),
+                                            net.identity(ENDPOINTS["standalone"]))
+        self.ops.current = "standalone"
+        self.ops.env = net.env_update(ENV, ENDPOINTS["standalone"])
+        self.tx.switch("standalone")
+        self.now = 130
+        self.assertTrue(self.tx.rollback())
+        self.assertEqual(self.store.state["confirmed"], net.identity(ENDPOINTS["development"]))
+        self.assertEqual(self.store.state["recovery"], net.identity(ENDPOINTS["standalone"]))
+        self.assertNotIn("stop", self.ops.actions)
+
+    def test_status_is_redacted_and_reports_pending_deadline(self):
+        result = self.switch()
+        self.now = 20
+        visible = self.tx.status()
+        self.assertEqual(visible["pending"]["id"], result["id"])
+        self.assertEqual(visible["pending"]["remaining_seconds"], 110)
+        self.assertNotIn("previous_env", visible["pending"])
+        self.assertNotIn("YORIK_PREVIEW", repr(visible))
 
     def test_previous_confirmed_profile_must_match(self):
         self.store.state["confirmed"] = net.identity(ENDPOINTS["standalone"])
@@ -347,8 +480,8 @@ class ContractTests(unittest.TestCase):
                 self.assertEqual(store.read(), state)
                 self.assertEqual((Path(d) / "state.json").stat().st_mode & 0o777, 0o600)
 
-    def test_no_production_activation_until_c(self):
-        with patch.object(net.os, "geteuid", return_value=0), patch("sys.argv", ["network_transaction.py", "switch", "standalone"]), patch.object(net, "System") as ops:
+    def test_mutation_requires_bounded_systemd_worker(self):
+        with patch.object(net.os, "geteuid", return_value=0), patch.dict(net.os.environ, {}, clear=True), patch("sys.argv", ["network_transaction.py", "switch", "standalone"]), patch.object(net, "System") as ops:
             with self.assertRaises(ValueError):
                 net.main()
             ops.assert_not_called()
@@ -385,6 +518,30 @@ class ContractTests(unittest.TestCase):
             conn.getresponse.return_value.read.return_value = json.dumps(good).encode()
             with self.assertRaises(ValueError):
                 ops.health(ENDPOINTS["development"])
+
+    def test_switch_requires_active_and_enabled_boot_owner(self):
+        with patch.object(net.os, "geteuid", return_value=0), \
+                patch.dict(net.os.environ, {"INVOCATION_ID": "test"}, clear=True), \
+                patch("sys.argv", ["network_transaction.py", "switch", "standalone"]), \
+                patch.object(net, "systemctl", side_effect=subprocess.CalledProcessError(1, "systemctl")), \
+                patch.object(net, "System") as ops:
+            with self.assertRaises(subprocess.CalledProcessError):
+                net.main()
+            ops.assert_not_called()
+
+    def test_boot_dependency_does_not_restart_hud_or_chain_stop_guard(self):
+        units = ROOT / "deployment/systemd"
+        boot = (units / "yorik-network-boot.service").read_text()
+        dropin = (units / "50-yorik-network-boot.conf").read_text()
+        self.assertIn("Wants=NetworkManager.service yorik-operator-isolation.service", boot)
+        self.assertIn("Before=yorik-web.service", boot)
+        self.assertIn("RemainAfterExit=yes", boot)
+        self.assertNotIn("Requires=yorik-operator-isolation.service", boot)
+        self.assertIn("Requires=yorik-network-boot.service", dropin)
+        self.assertIn("After=yorik-network-boot.service", dropin)
+        installer = (ROOT / "deployment/network/install_runtime.sh").read_text()
+        self.assertLess(installer.index('systemctl start "$boot"'), installer.index('install_once "$units_dir/50-yorik-network-boot.conf"'))
+        self.assertNotIn("systemctl restart yorik-web", installer)
 
     def test_static_timer_and_units_no_user_writable_exec(self):
         units = ROOT / "deployment/systemd"

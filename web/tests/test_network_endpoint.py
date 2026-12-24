@@ -99,7 +99,9 @@ class CertificateTests(unittest.TestCase):
         subprocess.run(["openssl", "req", "-x509", "-newkey", "ec",
                         "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "365",
                         "-subj", "/CN=Disposable N04 Test CA", "-keyout", str(self.ca_key),
-                        "-out", str(self.ca), "-addext", "basicConstraints=critical,CA:TRUE"],
+                        "-out", str(self.ca), "-addext", "basicConstraints=critical,CA:TRUE",
+                        "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                        "-addext", "subjectKeyIdentifier=hash"],
                        check=True, capture_output=True)
         subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt",
                         "ec_paramgen_curve:prime256v1", "-out", str(self.key)],
@@ -140,6 +142,7 @@ class CertificateTests(unittest.TestCase):
         server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         server.load_cert_chain(leaf, self.key)
         client = ssl.create_default_context(cafile=str(self.ca))
+        client.verify_flags |= ssl.VERIFY_X509_STRICT
         for address in (HOME_IP, AP_IP):
             errors = []
             left, right = socket.socketpair()
@@ -174,6 +177,23 @@ class CertificateTests(unittest.TestCase):
             tls.prepare(self.pki, self.ca, self.ca_key, HOME_IP, install=True)
         self.assertEqual(self.server.read_bytes(), self.original)
         self.assertFalse((self.pki / "server.pre-n04.pem").exists())
+
+    def test_missing_aki_rejected_during_offline_preflight(self):
+        csr = self.pki / "missing-aki.csr"
+        leaf = self.pki / "missing-aki.pem"
+        extension = self.pki / "missing-aki.ext"
+        extension.write_text("[server]\nbasicConstraints=critical,CA:FALSE\n"
+                             "keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n"
+                             "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=none\n"
+                             "subjectAltName=IP:192.168.178.88\n")
+        tls.openssl("req", "-new", "-key", self.key, "-subj", "/CN=YORIK-A", "-out", csr)
+        tls.openssl("x509", "-req", "-in", csr, "-CA", self.ca, "-CAkey", self.ca_key,
+                    "-set_serial", "123", "-days", "5", "-sha256",
+                    "-extfile", extension, "-extensions", "server", "-out", leaf)
+        subprocess.run(["openssl", "verify", "-CAfile", str(self.ca), "-verify_ip",
+                        str(HOME_IP), str(leaf)], check=True, capture_output=True)
+        with self.assertRaises(subprocess.CalledProcessError):
+            endpoint.verify_certificate(leaf, self.ca, HOME_IP)
 
     def test_candidate_only_leaves_original_unchanged(self):
         path = tls.prepare(self.pki, self.ca, self.ca_key, HOME_IP)
