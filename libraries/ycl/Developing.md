@@ -106,3 +106,13 @@ cleanup tests (owned, failed bind, already absent, changed node) PASS
 on both executor runtimes; 13 wire + 6 framing also PASS on each, camera
 48/48/storage 74/74 PASS. Executor still cannot bind native AF_UNIX:
 target retest 38/38 each interpreter and cross-runtime check required.
+
+### Target acceptance — 25 December 2026
+
+Owner-reported retest after the normal-close correction: system Python
+38/38 PASS (1.046 s), Web Python 38/38 PASS (1.044 s),
+WEB_YCL_ROUNDTRIP_PASS and YCL_CROSS_RUNTIME_PASS. ERR-002 closed
+within clean rebind/restart-generation scope. Expected source revision
+03ed668; local HEAD not included in the output. D.1.2 target PASS;
+D.1.3 scope approval next. Abrupt stale-endpoint reconciliation,
+operational worker deployment and full Web regression remain open.

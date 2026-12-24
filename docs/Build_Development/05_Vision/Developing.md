@@ -52,3 +52,10 @@ change performed; agree exact setup before implementation.
   rebind/restart errors from native socket pathname retained after close.
   Normal owner cleanup corrected without removing pre-existing socket
   protection; target 38/38 per runtime and cross-runtime retest pending.
+
+- 25 December 2026: D.1.2 owner-reported target retest PASS after
+  correction: system 38/38 (1.046 s), Web 38/38 (1.044 s),
+  WEB_YCL_ROUNDTRIP_PASS and YCL_CROSS_RUNTIME_PASS. ERR-002 closed
+  for normal rebind; local HEAD not pasted (expected 03ed668).
+  D.1.3 Camera Worker scope approval next; abrupt endpoint recovery,
+  service integration and full Web regression still open.

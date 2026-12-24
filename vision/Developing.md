@@ -374,3 +374,10 @@ socket while still holding endpoint lock, never remove pre-existing
 or replaced socket. Four new cleanup regression tests PASS on each
 executor runtime; target full 38/38 each and cross-runtime check pending.
 Other regressions 48/48 camera and 74/74 storage PASS. See YCL handover.
+
+25 December 2026: owner-reported D.1.2 target retest PASS: system
+38/38 (1.046 s), Web 38/38 (1.044 s), WEB_YCL_ROUNDTRIP_PASS and
+YCL_CROSS_RUNTIME_PASS. Expected correction 03ed668; local HEAD not
+pasted. ERR-002 closed for normal-close/restart generation. Next D.1.3
+Camera Worker scope approval; D.1.4 abrupt restart, deployment and full
+Web regression remain open.
