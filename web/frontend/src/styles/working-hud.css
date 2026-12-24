@@ -241,4 +241,18 @@
 .observer-camera>div{display:grid;gap:8px;text-align:center;color:#cbd5e1}.observer-camera small{color:#94a3b8}
 .compact-tray .tray-role{white-space:nowrap;min-width:max-content;padding:0 6px}
 
-.menu-control-status{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;color:#94a3b8;font-size:12px}.menu-control-status button{font-size:12px;padding:8px}.tray-role small{font-size:9px;color:#94a3b8;white-space:nowrap}
+.tray-role small{font-size:9px;color:#94a3b8;white-space:nowrap}
+/* A06.1: keep the existing tray height and affordance, prioritise role/ownership. */
+.compact-tray .tray-group{gap:2px;padding:0 clamp(3px,.55vw,7px)}
+.compact-tray .tray-group>button{padding:0 2px}
+.compact-tray .tray-role{font-size:16px;font-weight:650;line-height:18px;padding:0 7px;align-content:center;gap:2px}
+.compact-tray .tray-role small{font-size:12px;line-height:14px;font-weight:700}
+[data-control-status="CONTROL"]{color:#4ade80!important}
+[data-control-status="OVERRIDDEN"]{color:#fb923c!important}
+[data-control-status="RESERVED"],[data-control-status="WARNING"]{color:#facc15!important}
+[data-control-status="LOST"],[data-control-status="BLOCKED"]{color:#f87171!important}
+[data-control-status="SYNCING"]{color:#7dd3fc!important}
+[data-control-status="STANDBY"]{color:#94a3b8!important}
+.control-notice{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:35;display:grid;grid-template-columns:1fr auto;gap:5px 16px;align-items:center;max-width:90vw;padding:12px 16px;background:#1f2937;border:1px solid #fb923c;border-radius:8px;color:#f5f7fa;box-shadow:0 4px 16px #0006}
+.control-notice span{grid-row:2;grid-column:1;color:#facc15;font-variant-numeric:tabular-nums}
+.control-notice button{grid-column:2;grid-row:1 / span 2;background:transparent;color:inherit;border:0;font-size:24px;min-width:36px;min-height:36px}

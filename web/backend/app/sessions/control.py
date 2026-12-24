@@ -84,17 +84,15 @@ class ControlConnections:
                     if not self.state.synchronized(token, p["state_stream"]):
                         break
                     peer.state_stream = p["state_stream"]
-                    view = control.snapshot()
-                    if self.power_idle() and session.is_inspector and view.state == OwnershipState.FREE:
-                        control.admit_initial_inspector(session, generation=view.generation)
+                    control.synchronized_control(session)
                 elif not self.ready(session):
                     break
                 elif kind == "control.status" and not p:
-                    pass
+                    control.synchronized_control(session)
                 elif kind == "control.heartbeat" and set(p) == {"generation", "lease_id", "sequence"}:
                     accepted = control.heartbeat(session, generation=p["generation"], lease_id=p["lease_id"], sequence=p["sequence"])
                 elif kind == "control.take" and set(p) == {"generation"} and valid_id(p["generation"]):
-                    if not self.power_idle():
+                    if not session.is_developer or not self.power_idle():
                         accepted = False
                     elif control.snapshot().state == OwnershipState.HELD:
                         accepted = control.begin_takeover(session, generation=p["generation"])
@@ -103,7 +101,7 @@ class ControlConnections:
                     else:
                         accepted = control.request_control(session, generation=p["generation"])
                 elif kind == "control.release" and set(p) == {"generation", "lease_id"}:
-                    accepted = control.release(session, generation=p["generation"], lease_id=p["lease_id"])
+                    accepted = session.is_developer and control.release(session, generation=p["generation"], lease_id=p["lease_id"])
                 else:
                     break
                 view = control.snapshot()
@@ -113,6 +111,8 @@ class ControlConnections:
                            "lease_id": view.lease_id if owned else None, "owner_role": view.owner_role.value if view.owner_role is not None else None,
                            "owned": owned, "link_warning": view.link_warning, "reason": view.reason,
                            "protection_active": view.protection_active, "accepted": accepted,
+                           "reserved_role": view.reserved_role.value if view.reserved_role is not None else None,
+                           "reservation_seconds": view.reservation_seconds,
                            "hardware_dispatch": False})
         except (WebSocketDisconnect, OSError, TimeoutError, ProtocolError):
             pass

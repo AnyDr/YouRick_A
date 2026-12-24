@@ -9,7 +9,6 @@
 .working-menu .menu-lock svg{width:18px;height:18px;stroke:#c084fc;fill:none;stroke-width:1.6}
 .developer-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .developer-actions button{min-height:56px;padding:6px;white-space:normal;font-weight:600;opacity:.65;border-color:#64748b}
-.developer-actions .developer-inhibit{border-color:#b45353;color:#fda4af;background:#3d2429}
 .developer-terminal{display:flex;align-items:center;gap:12px;min-height:60px;border-bottom:1px solid #405164;padding-bottom:8px}
 .developer-terminal svg{width:36px;height:36px;stroke:#94a3b8;fill:none;stroke-width:1.6;flex:none}
 .developer-terminal>div{flex:1;display:grid;gap:5px}
@@ -25,3 +24,12 @@
 .developer-parameters small{display:block;color:#94a3b8;font-size:11px;margin-top:3px}
 .developer-config-actions{justify-content:flex-end}
 @media(max-width:540px){.developer-actions{grid-template-columns:1fr}.developer-banner{font-size:12px}}
+.developer-actions .developer-control-button{opacity:1;font-size:16px;min-height:64px;touch-action:none}
+.developer-actions .take-control{background:#fbbf24;color:#171c23;border:2px solid #facc15}
+.developer-actions .release-control{background:#243244;color:#f5f7fa;border:1px solid #94a3b8}
+.developer-actions .developer-control-button:disabled{opacity:.42}
+.developer-actions .take-control .hold-outline rect{stroke:#172033;stroke-width:3}
+.developer-actions .release-control .hold-outline rect{stroke:#7dd3fc;stroke-width:3}
+.control-action-result{min-height:20px;font-size:13px;color:#e2e8f0}
+.developer-actions .developer-control-button::after{content:"";position:absolute;left:8px;bottom:5px;width:0;height:4px;border-radius:4px;background:currentColor;pointer-events:none}
+.developer-actions .developer-control-button.holding::after{width:calc(100% - 16px);transition:width var(--hold-time) linear}

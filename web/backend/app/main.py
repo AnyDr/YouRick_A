@@ -31,7 +31,7 @@ SESSION_PATH = "/api/v1/development/session"
 MAINTENANCE_PATH = "/api/v1/development/maintenance"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
-BACKEND_VERSION = "0.1.14-dev"
+BACKEND_VERSION = "0.1.15-dev"
 
 
 def versioned_error(code: ErrorCode, status: int) -> JSONResponse:

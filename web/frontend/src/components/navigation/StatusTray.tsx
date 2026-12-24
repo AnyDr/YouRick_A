@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type CSSProperties } from "react";
+import {controlStatus} from "../../services/controlPresentation";
 import { useDataRuntime } from "../../store/DataRuntimeProvider";
 import type { StatusTab } from "../../screens/system_status/StatusWidgets";
 import { useTestNumber } from "../indicators/TestReadout";
@@ -35,6 +36,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
   const {volume,onVolume}=useContext(AudioDraftContext);
   const {sessionState,control}=useDataRuntime();
   const role=sessionState.role;
+  const authority=controlStatus(role,control);
   const [audioOpen,setAudioOpen]=useState(false);
   const rssi=useTestNumber("network.wifi.rssi");
   function toggleAudio(open:boolean) {setAudioOpen(open);onAudioOpenChange?.(open);}
@@ -61,7 +63,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
       </div>
       <div className="tray-group tray-operator-group">
         <button type="button" className="tray-audio" onClick={()=>toggleAudio(!audioOpen)} aria-label="Audio volume preview" aria-expanded={audioOpen}><TrayIcon kind="audio"/><span>Audio</span></button>
-        {onMenu && <><span className="tray-role">{role??"TEST"}{role&&<small>{control.view?.owned?(control.view.link_warning?"LINK WARNING":"CONTROL"):control.view?.owner_role?"OVERRIDDEN":"NO CONTROL"}</small>}</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/><span>Menu</span></button></>}
+        {onMenu && <><span className="tray-role">{role??"TEST"}{role&&<small data-control-status={authority}>{authority}</small>}</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/><span>Menu</span></button></>}
       </div>
     </div>
     {audioOpen && <div className="audio-popup-overlay" onClick={()=>toggleAudio(false)} onKeyDown={e=>{if(e.key==="Escape")toggleAudio(false);}}>

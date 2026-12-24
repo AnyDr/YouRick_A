@@ -2,6 +2,7 @@ import { StrictMode, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { WebStateProvider } from "../store/WebStateProvider";
 import { WssDataRuntimeProvider, useDataRuntime } from "../store/DataRuntimeProvider";
+import {ControlNotice} from "../components/dialogs/ControlNotice";
 import { RecoveryBoundary } from "../components/dialogs/ConnectionRecovery";
 import { PowerProgressProvider } from "../components/dialogs/PowerProgressProvider";
 import { recoveryView, workEntryAction } from "../components/dialogs/recoveryPresentation";
@@ -145,12 +146,16 @@ function App() {
     }
   },[session,logoutRequested,workAllowed,revision,screen,resumeRequested,pending,sessionState.confirmedAccess,role,observer,developerPinOpen]);
 
+  const previousGeneration=useRef<string|null>(null);
   useLayoutEffect(()=>{
-    if(!controlAllowed){
+    const next=control.view?.generation??null;
+    const changed=previousGeneration.current!==null&&next!==previousGeneration.current;
+    previousGeneration.current=next;
+    if(!controlAllowed||changed){
       setMission(prev=>prev.program==="RUN"?{...prev,program:"PAUSE"}:prev);
-      if(workAllowed&&(screen==="lighting"||screen==="detail"))setScreen("main");
+      // All command surfaces now gate input without changing the current view.
     }
-  },[controlAllowed,screen,workAllowed]);
+  },[controlAllowed,control.view?.generation]);
 
   function openStartup() {
     // Navigation to startup is not logout. An explicit Login rechecks access.
@@ -283,4 +288,4 @@ function App() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
-createRoot(root).render(<StrictMode><WebStateProvider><WssDataRuntimeProvider><PowerProgressProvider><App /></PowerProgressProvider></WssDataRuntimeProvider></WebStateProvider></StrictMode>);
+createRoot(root).render(<StrictMode><WebStateProvider><WssDataRuntimeProvider><PowerProgressProvider><App /><ControlNotice/></PowerProgressProvider></WssDataRuntimeProvider></WebStateProvider></StrictMode>);

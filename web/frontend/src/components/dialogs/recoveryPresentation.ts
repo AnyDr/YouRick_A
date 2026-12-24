@@ -21,7 +21,7 @@ export function recoveryView(session:SessionSnapshot,link:LinkSnapshot,syncFailu
   const common={destination,elapsedMs,initialNotice,retryAvailable:!revoked&&session.retryAvailable,diagnostic} as const;
   if(session.logoutRequested)return {...common,heading:"LOGOUT NOT CONFIRMED",detail:"Working screens locked · Retry logout when reachable"};
   if(session.state==="AUTH_REQUIRED")return {...common,heading:"AUTHENTICATION REQUIRED",detail:"Backend reachable · Login to continue"};
-  if(session.workAllowed)return {...common,heading:"SESSION SYNCHRONIZED",detail:"Preview only · Robot state unknown · No control"};
+  if(session.workAllowed)return {...common,heading:"SESSION SYNCHRONIZED",detail:"Preview only · Robot state unknown"};
   if(session.pending&&session.state==="CHECKING"&&session.confirmedAccess)
     return {...common,heading:"CHECKING SESSION",detail:"Confirming current access…"};
   if(initialNotice)return {...common,heading:"CONNECTION FAILED",detail:"Check robot power and Wi-Fi"};

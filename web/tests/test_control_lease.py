@@ -4,7 +4,7 @@ import unittest
 
 from app.sessions.ownership import (
     CONTROL_HEARTBEAT_SECONDS, CONTROL_TIMEOUT_SECONDS, LINK_WARNING_SECONDS,
-    TRANSFER_TIMEOUT_SECONDS, ControlOwnership, OwnershipState,
+    TRANSFER_TIMEOUT_SECONDS, CONTROL_RESERVATION_SECONDS, ControlOwnership, OwnershipState,
 )
 from app.sessions.preview import Role, Session
 
@@ -47,9 +47,9 @@ class ManualClock:
 class ControlLeaseTests(unittest.TestCase):
     def setUp(self):
         self.time = ManualClock()
-        self.inspector = Session(Role.INSPECTOR,self.time.now+60)
-        self.developer = Session(Role.DEVELOPER,self.time.now+60)
-        self.observer = Session(Role.OBSERVER,self.time.now+60)
+        self.inspector = Session(Role.INSPECTOR,self.time.now+600)
+        self.developer = Session(Role.DEVELOPER,self.time.now+600)
+        self.observer = Session(Role.OBSERVER,self.time.now+600)
         self.sessions = [self.inspector,self.developer,self.observer]
         self.evidence = set()
         self.calls = []
@@ -81,6 +81,16 @@ class ControlLeaseTests(unittest.TestCase):
         self.assertFalse(self.time.pending)
         return view
 
+    def assert_reserved(self,reason):
+        view=self.control.snapshot()
+        self.assertEqual(view.state,OwnershipState.RESERVED)
+        self.assertEqual(view.reason,reason)
+        self.assertIsNone(view.owner_session_id)
+        self.assertIsNone(view.lease_id)
+        self.assertGreater(view.reservation_seconds,0)
+        self.assertEqual(len(self.time.pending),1)
+        return view
+
     def test_deadline_warning_and_active_timer_without_requests(self):
         initial=self.grant()
         self.assertEqual(initial.deadline,self.time.now+CONTROL_TIMEOUT_SECONDS)
@@ -91,7 +101,7 @@ class ControlLeaseTests(unittest.TestCase):
         self.assertTrue(self.control.snapshot().link_warning)
         self.time.advance(CONTROL_TIMEOUT_SECONDS-LINK_WARNING_SECONDS)
         self.assertIsNone(self.control._owner)
-        expired=self.assert_inhibited("CONTROL_TIMEOUT")
+        expired=self.assert_reserved("CONTROL_TIMEOUT")
         self.assertNotEqual(expired.generation,initial.generation)
         self.assertFalse(self.heartbeat(initial))
 
@@ -128,24 +138,24 @@ class ControlLeaseTests(unittest.TestCase):
         self.assertFalse(self.control.heartbeat(self.inspector,generation=view.generation,lease_id="other",sequence=4))
         self.assertEqual(renewed,self.control.snapshot())
         self.time.advance(2)
-        self.assert_inhibited("CONTROL_TIMEOUT")
+        self.assert_reserved("CONTROL_TIMEOUT")
 
     def test_deadline_is_checked_even_if_timer_cannot_run(self):
         view=self.grant()
         self.time.advance(CONTROL_TIMEOUT_SECONDS,dispatch=False)
         self.assertFalse(self.heartbeat(view))
-        self.assert_inhibited("CONTROL_TIMEOUT")
+        self.assert_reserved("CONTROL_TIMEOUT")
 
-    def test_explicit_control_link_loss_is_fenced_and_no_auto_reacquire(self):
+    def test_explicit_control_link_loss_is_fenced_and_reserved_reacquire(self):
         view=self.grant()
         self.assertFalse(self.control.control_lost(self.observer,generation=view.generation,lease_id=view.lease_id))
         self.assertTrue(self.control.control_lost(self.inspector,generation=view.generation,lease_id=view.lease_id))
-        blocked=self.assert_inhibited("CONTROL_LINK_LOST")
+        blocked=self.assert_reserved("CONTROL_LINK_LOST")
         self.assertFalse(self.heartbeat(view,1))
         self.assertFalse(self.control.admit_initial_inspector(self.inspector,generation=blocked.generation))
         self.assertFalse(self.control.request_control(self.inspector,generation=blocked.generation))
         self.evidence.add((blocked.generation,self.inspector.session_id))
-        self.assertTrue(self.control.request_control(self.inspector,generation=blocked.generation))
+        self.assertTrue(self.control.synchronized_control(self.inspector))
         new=self.control.snapshot()
         self.assertNotEqual(new.lease_id,view.lease_id)
         self.assertNotEqual(new.generation,view.generation)
@@ -225,7 +235,7 @@ class ControlLeaseTests(unittest.TestCase):
         self.assertFalse(self.heartbeat(renewed,5,new))
         self.assertTrue(self.heartbeat(elevated,1,new))
         self.time.advance(2)
-        self.assert_inhibited("CONTROL_TIMEOUT")
+        self.assert_reserved("CONTROL_TIMEOUT")
 
     def test_session_hard_expiry_bounds_lease_and_timer(self):
         self.inspector=Session(Role.INSPECTOR,self.time.now+.75)
@@ -295,6 +305,75 @@ class ControlLeaseTests(unittest.TestCase):
         self.time.advance(.5)
         self.assert_inhibited("REQUESTER_SESSION_INVALID")
         self.assertFalse(self.control.complete_takeover(self.developer,generation=pending.generation))
+
+    def test_reservation_expires_without_extending_or_replaying_lease(self):
+        old=self.grant()
+        self.assertTrue(self.control.control_lost(self.inspector,generation=old.generation,lease_id=old.lease_id))
+        reserved=self.assert_reserved("CONTROL_LINK_LOST")
+        self.assertEqual(reserved.reservation_seconds,CONTROL_RESERVATION_SECONDS)
+        self.evidence.add((reserved.generation,self.developer.session_id))
+        self.assertFalse(self.control.synchronized_control(self.developer))
+        self.assertFalse(self.control.request_control(self.developer,generation=reserved.generation))
+        self.time.advance(179)
+        self.assertEqual(self.control.snapshot().reservation_seconds,1)
+        self.assertFalse(self.heartbeat(old))
+        self.assertFalse(self.control.control_lost(self.inspector,generation=old.generation,lease_id=old.lease_id))
+        self.time.advance(1)
+        expired=self.assert_inhibited("RESERVATION_EXPIRED")
+        self.evidence.add((expired.generation,self.inspector.session_id))
+        self.assertTrue(self.control.synchronized_control(self.inspector))
+        self.assertNotEqual(self.control.snapshot().lease_id,old.lease_id)
+
+    def test_developer_release_logout_and_expired_reservation_return_to_inspector(self):
+        for end in ("release","logout","timeout"):
+            with self.subTest(end=end):
+                self.setUp()
+                old=self.grant()
+                self.assertTrue(self.control.begin_takeover(self.developer,generation=old.generation))
+                pending=self.control.snapshot()
+                self.evidence.add((pending.generation,self.developer.session_id))
+                self.assertTrue(self.control.complete_takeover(self.developer,generation=pending.generation))
+                owned=self.control.snapshot()
+                if end=="release":
+                    self.assertTrue(self.control.release(self.developer,generation=owned.generation,lease_id=owned.lease_id))
+                elif end=="logout":
+                    self.control.session_ended(self.developer)
+                else:
+                    self.assertTrue(self.control.control_lost(self.developer,generation=owned.generation,lease_id=owned.lease_id))
+                    reserved=self.assert_reserved("CONTROL_LINK_LOST")
+                    self.evidence.add((reserved.generation,self.inspector.session_id))
+                    self.assertFalse(self.control.synchronized_control(self.inspector))
+                    self.time.advance(CONTROL_RESERVATION_SECONDS)
+                free=self.control.snapshot()
+                self.evidence.add((free.generation,self.inspector.session_id))
+                self.assertTrue(self.control.synchronized_control(self.inspector))
+                self.assertNotEqual(self.control.snapshot().lease_id,old.lease_id)
+                self.assertFalse(self.control.synchronized_control(self.developer))
+
+    def test_protection_cancels_reservation_and_never_automatically_regrants(self):
+        old=self.grant()
+        self.control.control_lost(self.inspector,generation=old.generation,lease_id=old.lease_id)
+        self.control.inhibit()
+        blocked=self.assert_inhibited("PROTECTION_INHIBIT")
+        self.evidence.add((blocked.generation,self.inspector.session_id))
+        self.assertFalse(self.control.synchronized_control(self.inspector))
+        self.assertTrue(self.control.clear_protection(generation=blocked.generation))
+        self.evidence.add((self.control.snapshot().generation,self.inspector.session_id))
+        self.assertFalse(self.control.synchronized_control(self.inspector))
+
+    def test_developer_reservation_can_restore_only_same_session_fresh_lease(self):
+        old=self.grant()
+        self.control.begin_takeover(self.developer,generation=old.generation)
+        pending=self.control.snapshot()
+        self.evidence.add((pending.generation,self.developer.session_id))
+        self.assertTrue(self.control.complete_takeover(self.developer,generation=pending.generation))
+        held=self.control.snapshot()
+        self.control.control_lost(self.developer,generation=held.generation,lease_id=held.lease_id)
+        reserved=self.assert_reserved("CONTROL_LINK_LOST")
+        self.evidence.add((reserved.generation,self.developer.session_id))
+        self.assertTrue(self.control.synchronized_control(self.developer))
+        self.assertNotEqual(self.control.snapshot().lease_id,held.lease_id)
+        self.assertFalse(self.heartbeat(held,session=self.developer))
 
 
 class LoopTimerTests(unittest.IsolatedAsyncioTestCase):

@@ -423,6 +423,8 @@ Received/authorized/dispatched/accepted do not mean executed. Completion accordi
 
 Proposed envelope: schema version, request ID, operation ID if needed, authenticated source/session, boot/generation, target, type, typed params, sequence, timestamp/expiry in defined clock domain, optional correlation ID. Priority derives server-side. Specific Protobuf OPEN.
 
+A06.1: Control Reservation (180 s) is independent of the short Control Lease; it preserves only valid same-session priority, not execution permission. Safe automatic Inspector handback and new lease on fresh synchronized recovery per [CommandControl §03](../Build_Development/01_Operator_HUD/CommandControl.md). Independent protection and fresh commands remain mandatory.
+
 ### G.6. Control Lease, conflicts and locks
 
 At any moment, one owner of normal propulsion control. Candidates: STANDBY — nobody; MANUAL — authorized session; AUTO — Robot Logic; SERVICE — authorized service tool; EMERGENCY — nobody. These are not final state names. Lease has expiry, renew/revoke, generation, new command after mode/owner change. Safety requests from authorized sources do not require normal lease. Terminal loss in MANUAL means revocation of permission and verified protective reaction; AUTO policy on terminal loss OPEN, until defined do not continue mission automatically. Transfer: revoke old owner → stop/confirm safe condition → authorize new owner → fresh command. STOP priority and hardware constraints are not overridden by lease transfer.

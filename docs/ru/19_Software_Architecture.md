@@ -423,6 +423,8 @@ Received/authorized/dispatched/accepted не равны выполнено. Comp
 
 Предлагаемый envelope: schema version, request ID, operation ID при необходимости, authenticated source/session, boot/generation, target, type, typed params, sequence, timestamp/expiry в определенном clock domain, optional correlation ID. Priority derives server-side. Конкретный Protobuf OPEN.
 
+A06.1: Control Reservation (180 с) независим от короткого Control Lease, сохраняет только приоритет той же действующей сессии, не право исполнения. Автоматический безопасный возврат Inspector и новый Lease после свежей синхронизации по [CommandControl §03](../Build_Development/01_Operator_HUD/CommandControl.ru.md). Независимые защиты и новый ввод обязательны.
+
 ### G.6. Control Lease, конфликты и блокировки
 
 В каждый момент один владелец штатного управления тягой. Кандидаты: STANDBY — никто; MANUAL — авторизованная сессия; AUTO — Robot Logic; SERVICE — авторизованный service tool; EMERGENCY — никто. Это не окончательные названия состояний. Lease ограничен по времени, renew/revoke, generation, новая команда после смены режима/владельца. Safety requests от уполномоченных источников не требуют обычного lease. Потеря терминала в MANUAL — прекращение разрешения и проверенная защитная реакция; AUTO-политика при потере терминала OPEN, до определения политики не продолжать миссию автоматически. Transfer: revoke old owner → stop/confirm safe condition → authorize new owner → fresh command. Приоритет STOP и hardware constraints не отменяются передачей lease.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { PowerDialog } from "../../components/dialogs/PowerDialog";
 import { usePowerProgress } from "../../components/dialogs/PowerProgressProvider";
 import { useDataRuntime } from "../../store/DataRuntimeProvider";
@@ -46,7 +46,7 @@ function MenuIcon({page}:{page:MenuPage}) {
 }
 export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
   const [powerOpen,setPowerOpen]=useState(false);
-  const {sessionState,control,takeControl}=useDataRuntime();
+  const {sessionState,control}=useDataRuntime();
   const role=sessionState.role;
   const eligible=role==="INSPECTOR"||role==="DEVELOPER";
   const view=control.view;
@@ -65,7 +65,7 @@ export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, 
     <aside className="working-menu" aria-label="Development navigation" onClick={e=>e.stopPropagation()}>
       <header><div className="menu-brand"><strong>YORIK-A</strong><small>{role??"TEST"}</small></div>
         <button className="menu-close" onClick={onClose} type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg></button></header>
-      {eligible&&<div className="menu-control-status"><span>{view?.owned?"Control owner":view?.owner_role?"Control held by "+view.owner_role:view?"No control ownership":"Control link unavailable"}</span>{role==="INSPECTOR"&&view&&!view.owned&&!view.owner_role&&<button type="button" disabled={view.protection_active||view.state==="TRANSFER_PENDING"} onClick={takeControl}>Request Control</button>}</div>}
+
       <nav className="menu-links" aria-label="Screens">
         {entries.filter(({page})=>role==="OBSERVER"?["startup","main","status","developer"].includes(page):page!=="developer"||role!==null).map(({page,label,action})=><button key={page} className="menu-link" type="button" disabled={!action||(page==="lighting"&&eligible&&!view?.owned)} aria-current={page===current?"page":undefined} onClick={action}><MenuIcon page={page}/><span>{label}</span>{page===current&&<span className="menu-current-dot" aria-hidden="true"/>}{page==="developer"&&role!=="DEVELOPER"&&<span className="menu-lock" title="Developer authorization locked"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>}</button>)}
       </nav>
@@ -83,7 +83,10 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
   const [parameter,setParameter]=useState<Parameter|null>(null);
   const [notice,setNotice]=useState("");
   const leave=(action:()=>void)=>{setMenu(false);setObject(false);setParameter(null);action();};
-  const gesturesDisabled=menu||object||parameter!==null||audioOpen||(sessionState.state!=="LOCAL_PREVIEW"&&(!control.view?.owned||control.view.link_warning));
+  const generation=control.view?.generation;
+  const authorityAllowed=sessionState.state==="LOCAL_PREVIEW"||!!control.view?.owned&&!control.view.link_warning;
+  useLayoutEffect(()=>{setParameter(null);setObject(false);},[generation,authorityAllowed]);
+  const gesturesDisabled=menu||object||parameter!==null||audioOpen||!authorityAllowed;
   const station=useTestNumber("motion.blade_station"),speed=useTestNumber("motion.velocity.x.measured");
   const pan=useTestNumber("peripherals.ptz.pan.measured"),tilt=useTestNumber("peripherals.ptz.tilt.measured");
   if(sessionState.role==="OBSERVER")return <main className="main-hud working-screen">
@@ -97,11 +100,11 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
       <div className="camera-test-label">TEST · MECANUM LAYOUT · NO LIVE VIDEO</div>
     </div>
     <StatusTray onAudioOpenChange={open=>{setAudioOpen(open);if(open){setObject(false);setParameter(null);setMenu(false);}}} onStatus={tab=>leave(()=>onStatus(tab))} onMenu={()=>{setObject(false);setParameter(null);setMenu(true);}}/>
-    <div className={"main-program"+(parameter||audioOpen?" parameter-open":"")+(audioOpen?" audio-open":"")}><MissionBar compact mission={mission} blocked={gesturesDisabled} allowPause={parameter!==null||audioOpen} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
+    <div className={"main-program"+(parameter||audioOpen?" parameter-open":"")+(audioOpen?" audio-open":"")}><MissionBar key={generation} compact mission={mission} blocked={gesturesDisabled} allowPause={parameter!==null||audioOpen} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
     </div>
     <button className="object-id" disabled={gesturesDisabled} onClick={()=>setObject(true)} type="button"><strong>{identity?((identity.farm||"—")+" · "+(identity.number||"—")):"UNREGISTERED"}</strong><span>Blade {identity?.blade??"—"} / {identity?.chamber??"CH —"}{identity?" · TEST":""}</span></button>
     <div className="inspect-anchor">
-      <HoldButton label="INSPECT" duration={400} progress="edges" className="hud-outline-action inspect-action" disabled={gesturesDisabled} onComplete={()=>leave(onInspect)}>
+      <HoldButton key={generation} label="INSPECT" duration={400} progress="edges" className="hud-outline-action inspect-action" disabled={gesturesDisabled} onComplete={()=>leave(onInspect)}>
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="13" r="10"/><path d="m20 20 9 9M8 13h10M13 8v10"/></svg><span>INSPECT</span>
       </HoldButton>
     </div>
@@ -118,18 +121,18 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
     <div className="home-group">
         {(pan!==null||tilt!==null)&&<small className="ptz-test-label">TEST</small>}
         <div className="ptz-readout" aria-label={pan===null&&tilt===null?"Pan and tilt orientation unknown":"TEST pan and tilt orientation"}><span>PAN {pan===null?"—°":formatTestNumber("peripherals.ptz.pan.measured",pan)}</span><span>TILT {tilt===null?"—°":formatTestNumber("peripherals.ptz.tilt.measured",tilt)}</span></div>
-        <HoldButton label="HOME" duration={400} disabled={gesturesDisabled} onComplete={()=>setNotice("HOME hold completed · local test only")}/>
+        <HoldButton key={generation} label="HOME" duration={400} disabled={gesturesDisabled} onComplete={()=>setNotice("HOME hold completed · local test only")}/>
     </div>
-    <div className="motion-anchor"><GesturePad key={mission.program+mission.mode} kind="motion" disabled={gesturesDisabled||mission.mode==="AUTO"||mission.program==="PAUSE"}/></div>
-    <div className="ptz-anchor"><GesturePad kind="ptz" disabled={gesturesDisabled}/></div>
-    <div className="slide-anchor"><GesturePad key={mission.program+mission.mode} kind="slide" disabled={gesturesDisabled||mission.mode==="AUTO"||mission.program==="PAUSE"}/></div>
+    <div className="motion-anchor"><GesturePad key={(generation??"")+mission.program+mission.mode} kind="motion" disabled={gesturesDisabled||mission.mode==="AUTO"||mission.program==="PAUSE"}/></div>
+    <div className="ptz-anchor"><GesturePad key={generation} kind="ptz" disabled={gesturesDisabled}/></div>
+    <div className="slide-anchor"><GesturePad key={(generation??"")+mission.program+mission.mode} kind="slide" disabled={gesturesDisabled||mission.mode==="AUTO"||mission.program==="PAUSE"}/></div>
     <div className="main-readings">
       <button type="button" disabled={mission.program!=="IDLE"||gesturesDisabled} onClick={()=>setParameter("startOffset")} aria-label="Edit test start offset"><small>BLADE STATION{station!==null?" · TEST":""}</small><strong>{station===null?"— m":formatTestNumber("motion.blade_station",station)}</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m{mission.startOffset!==null?" · TEST":""}</small></button>
       <button type="button" disabled={gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit test max speed"><small>MAX SPEED</small><strong>{mission.maxSpeed===null?"—":mission.maxSpeed.toFixed(2)} m/s</strong><small>{mission.maxSpeed!==null?"TEST":""}</small></button>
       <div><small>ACTUAL X{speed!==null?" · TEST":""}</small><strong>{speed===null?"— m/s":formatTestNumber("motion.velocity.x.measured",speed)}</strong></div>
     </div>
     {parameter&&<ParameterPopup key={parameter} parameter={parameter} value={mission[parameter]} onClose={()=>setParameter(null)}
-      onApply={value=>{if(parameter==="maxSpeed"||mission.program==="IDLE")onChange({...mission,[parameter]:value});setParameter(null);}}/>}
+      onApply={value=>{if(authorityAllowed&&(parameter==="maxSpeed"||mission.program==="IDLE"))onChange({...mission,[parameter]:value});setParameter(null);}}/>}
     {notice&&<div className="main-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")}>×</button></div>}
     {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog" onClick={e=>e.stopPropagation()}><h2>Inspection identity</h2><p>No registered mission. Test layout only.</p><dl>{[["Wind Farm",identity?.farm],["Turbine Number",identity?.number],["Turbine Name",identity?.name],["Turbine Type",identity?.turbineType],["Blade",identity?.blade],["Blade Serial",identity?.serial],["Blade Type",identity?.bladeType],["Chamber",identity?.chamber],["Inspection Date",identity?.date],["Inspector",identity?.operator]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"—"}</dd></div>)}</dl><button onClick={()=>setObject(false)} type="button">Close</button></section></div>}
     {menu&&<WorkingMenu current="main" onDeveloper={()=>leave(onDeveloper)} onSettings={()=>leave(onSettings)} onArchive={()=>leave(onArchive)} onSetup={onSetup&&mission.program==="IDLE"?()=>leave(onSetup):undefined} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}

@@ -1,16 +1,21 @@
 // Independent Preview lease transport. No robot commands or State subscriptions.
 import {decodeControlMessage,PROTOCOL_VERSION} from "./stateProtocol";
 type Socket=Pick<WebSocket,"readyState"|"onopen"|"onmessage"|"onerror"|"onclose"|"send"|"close">;
-export type ControlView=Readonly<{state:"FREE"|"HELD"|"INHIBITED"|"TRANSFER_PENDING";generation:string;
+export type ControlView=Readonly<{state:"FREE"|"HELD"|"INHIBITED"|"TRANSFER_PENDING"|"RESERVED";generation:string;
   lease_id:string|null;owner_role:"INSPECTOR"|"DEVELOPER"|null;owned:boolean;link_warning:boolean;
-  reason:string;protection_active:boolean;accepted:boolean;hardware_dispatch:false}>;
-export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null}>;
+  reason:string;protection_active:boolean;accepted:boolean;hardware_dispatch:false;
+  reserved_role:"INSPECTOR"|"DEVELOPER"|null;reservation_seconds:number|null}>;
+export type ControlAction=Readonly<{kind:"take"|"release";phase:"pending"|"confirmed"|"denied"|"unconfirmed"}>;
+export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean}>;
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{32}$/.test(x);
 function parseView(p:Record<string,unknown>):ControlView {
-  if(!["FREE","HELD","INHIBITED","TRANSFER_PENDING"].includes(String(p.state))||!validId(p.generation)||
+  if(!["FREE","HELD","INHIBITED","TRANSFER_PENDING","RESERVED"].includes(String(p.state))||!validId(p.generation)||
     !(p.lease_id===null||validId(p.lease_id))||!(p.owner_role===null||p.owner_role==="INSPECTOR"||p.owner_role==="DEVELOPER")||
     typeof p.owned!=="boolean"||p.owned!==(p.lease_id!==null)||typeof p.link_warning!=="boolean"||
     typeof p.protection_active!=="boolean"||typeof p.accepted!=="boolean"||typeof p.reason!=="string"||
+    !(p.reserved_role===null||p.reserved_role==="INSPECTOR"||p.reserved_role==="DEVELOPER")||
+    !(p.reservation_seconds===null||(typeof p.reservation_seconds==="number"&&Number.isInteger(p.reservation_seconds)&&p.reservation_seconds>=0&&p.reservation_seconds<=180))||
+    (p.state==="RESERVED")!==(p.reserved_role!==null)||(p.state==="RESERVED")!==(p.reservation_seconds!==null)||
     p.hardware_dispatch!==false||(p.state==="HELD")!==(p.owner_role!==null)||(p.owned&&p.state!=="HELD"))
     throw Error("Invalid Control projection");
   return Object.freeze({...p}) as ControlView;
@@ -19,22 +24,23 @@ type Options={origin:string;onChange:()=>void;createSocket?:(url:string)=>Socket
   schedule?:(cb:()=>void,ms:number)=>ReturnType<typeof setTimeout>;cancel?:(id:ReturnType<typeof setTimeout>)=>void};
 export class ControlChannel{
   #options:Options;#stateStream:string|null=null;#socket:Socket|null=null;#stream:string|null=null;#seq=0;#heartbeat=0;
-  #queued:{type:"control.take"|"control.release";payload:Record<string,unknown>;generation:string}|null=null;#actionPending=false;
+  #queued:{type:"control.take"|"control.release";payload:Record<string,unknown>;generation:string}|null=null;#actionPending=false;#result:ControlAction|null=null;#lost=false;
   #timer:ReturnType<typeof setTimeout>|null=null;#timerTag:object|null=null;#view:ControlView|null=null;#busy=false;
   constructor(options:Options){this.#options=options;}
-  get snapshot():ControlSnapshot{return {view:this.#view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream};}
+  get snapshot():ControlSnapshot{return {view:this.#view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost};}
   #emit(){this.#options.onChange();}
   #cancel(){this.#timerTag=null;if(this.#timer!==null){(this.#options.cancel??clearTimeout)(this.#timer);this.#timer=null;}}
   #arm(ms:number,cb:()=>void){this.#cancel();const tag={};this.#timerTag=tag;
     this.#timer=(this.#options.schedule??setTimeout)(()=>{if(this.#timerTag!==tag)return;this.#timer=null;this.#timerTag=null;cb();},ms);}
   start(stateStream:string){if(this.#stateStream===stateStream)return;this.stop();this.#stateStream=stateStream;this.#connect();}
-  stop(){this.#stateStream=null;this.#disconnect();}
+  stop(){this.#stateStream=null;this.#disconnect();this.#result=null;this.#lost=false;}
   #disconnect(){
+    if(this.#result?.phase==="pending")this.#result={...this.#result,phase:"unconfirmed"};
     this.#cancel();const socket=this.#socket;this.#socket=null;this.#stream=null;this.#seq=0;this.#heartbeat=0;this.#view=null;this.#busy=false;this.#queued=null;this.#actionPending=false;
     if(socket){socket.onopen=null;socket.onmessage=null;socket.onerror=null;socket.onclose=null;try{socket.close();}catch{}}
     this.#emit();
   }
-  #retry(){this.#disconnect();if(this.#stateStream!==null)this.#arm(1000,()=>this.#connect());}
+  #retry(){this.#lost=true;this.#disconnect();if(this.#stateStream!==null)this.#arm(1000,()=>this.#connect());}
   #connect(){
     if(!this.#stateStream||this.#socket)return;
     try{
@@ -51,9 +57,15 @@ export class ControlChannel{
           }
           if(m.type!=="control.snapshot"||m.stream_id!==this.#stream||m.seq!==this.#seq+1||!this.#busy)throw Error("Invalid Control stream");
           const v=parseView(m.payload);if(v.generation!==this.#view?.generation)this.#heartbeat=0;
-          this.#seq=m.seq;this.#view=v;this.#busy=false;this.#actionPending=false;this.#emit();
+          if(this.#actionPending&&this.#result){
+            const confirmed=v.accepted&&(this.#result.kind==="take"?v.owned:!v.owned);
+            this.#result={...this.#result,phase:confirmed?"confirmed":"denied"};
+          }
+          this.#seq=m.seq;this.#view=v;this.#busy=false;this.#actionPending=false;this.#lost=false;
           const queued=this.#queued;this.#queued=null;
           if(queued&&queued.generation===v.generation&&this.#send(queued.type,queued.payload))return;
+          if(queued&&this.#result?.phase==="pending")this.#result={...this.#result,phase:"denied"};
+          this.#emit();
           this.#arm(500,()=>this.#tick());
         }catch{this.#retry();}
       };
@@ -73,9 +85,12 @@ export class ControlChannel{
   }
   #action(type:"control.take"|"control.release",payload:Record<string,unknown>,generation:string):boolean{
     if(this.#queued||this.#actionPending)return false;
-    if(this.#busy){this.#queued={type,payload,generation};return true;}
-    return this.#send(type,payload);
+    this.#result={kind:type==="control.take"?"take":"release",phase:"pending"};
+    if(this.#busy){this.#queued={type,payload,generation};this.#emit();return true;}
+    if(this.#send(type,payload))return true;
+    if(this.#result.phase==="pending")this.#result={...this.#result,phase:"unconfirmed"};
+    this.#emit();return false;
   }
-  take():boolean{const v=this.#view;return !!v&&!v.owned&&!v.protection_active&&this.#action("control.take",{generation:v.generation},v.generation);}
+  take():boolean{const v=this.#view;return !!v&&!v.owned&&!v.protection_active&&v.state!=="RESERVED"&&v.state!=="TRANSFER_PENDING"&&this.#action("control.take",{generation:v.generation},v.generation);}
   release():boolean{const v=this.#view;return !!v&&v.owned&&!!v.lease_id&&this.#action("control.release",{generation:v.generation,lease_id:v.lease_id},v.generation);}
 }

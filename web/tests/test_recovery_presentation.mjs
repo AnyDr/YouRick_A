@@ -73,7 +73,7 @@ test("gesture owners cancel holds, slider and media pointer state when blocked (
   assert.match(controls,/useLayoutEffect\(\(\) => \{ if \(unavailable\) release\(true\)/);
   assert.match(controls,/useLayoutEffect\(\(\) => \{ cancel\(\); \}, \[label, unavailable, duration\]/);
   assert.match(controls,/holdToken.current!==token/);assert.match(controls,/holdToken.current = null/);
-  assert.match(light,/if\(blocked\)end\(\)/);assert.match(light,/disabled=\{disabled\|\|blocked\}/);
+  assert.match(light,/useLayoutEffect\(\(\)=>\{end\(\);\},\[blocked,control.view\?\.generation\]\)/);assert.match(light,/disabled=\{disabled\|\|blocked\}/);
   assert.match(media,/pointers.current.clear\(\);gesture.current=null;lastTap.current=null;setDrawing\(null\)/);
   assert.match(media,/releasePointerCapture\(id\)/);assert.match(media,/video.current\?\.pause\(\)/);
 });

@@ -80,8 +80,8 @@ export function GesturePad({ kind, disabled = false }: { kind: "motion" | "ptz" 
   </div>;
 }
 
-export function HoldButton({ label, duration, onComplete, disabled, tone = "", children, className = "", progress = "svg" }: {
-  label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string; children?:ReactNode; className?:string; progress?:"svg"|"edges";
+export function HoldButton({ label, duration, onComplete, disabled, tone = "", children, className = "", progress = "svg", hint }: {
+  label: string; duration: number; onComplete: () => void; disabled?: boolean; tone?: string; children?:ReactNode; className?:string; progress?:"svg"|"edges"; hint?:string;
 }) {
   const blocked = useContext(WorkInputBlocked);
   const unavailable = !!disabled || blocked;
@@ -122,7 +122,7 @@ export function HoldButton({ label, duration, onComplete, disabled, tone = "", c
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) cancel();
   }
   function up(e: PointerEvent<HTMLButtonElement>) { if (owner.current === e.pointerId) cancel(); }
-  return <button ref={ref} type="button" disabled={unavailable} title={"Hold "+duration+" ms · local UI test"}
+  return <button ref={ref} type="button" disabled={unavailable} title={hint??("Hold "+duration+" ms · local UI test")}
     aria-label={label} className={"hold-control "+tone+(holding?" holding":"")+(className?" "+className:"")} style={{"--hold-time":duration+"ms"} as CSSProperties}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
     {children??label}

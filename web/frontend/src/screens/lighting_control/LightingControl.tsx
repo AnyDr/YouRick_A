@@ -1,3 +1,4 @@
+import {useDataRuntime} from "../../store/DataRuntimeProvider";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type CSSProperties } from "react";
 import { WorkInputBlocked } from "../../components/controls/WorkInputContext";
 import { StatusTray } from "../../components/navigation/StatusTray";
@@ -46,13 +47,13 @@ export function LightingSchematic({draft,adjusting,onToggle}: {draft?:LightingDr
   </div>;
 }
 
-export function LightRange({ title,value,min,max,step,unit,onChange,disabled,onStart,onEnd,gradient }: {
+export function LightRange({ title,value,min,max,step,unit,onChange,disabled,onStart,onEnd,gradient,resetKey }: {
   title:string; value:number|null|undefined; min:number; max:number; step:number; unit:string;
-  onChange:(v:number)=>void; disabled?:boolean; onStart?:()=>void; onEnd?:()=>void; gradient?:boolean;
+  onChange:(v:number)=>void; disabled?:boolean; onStart?:()=>void; onEnd?:()=>void; gradient?:boolean; resetKey?:string;
 }) {
   const blocked=useContext(WorkInputBlocked);
   return <label className="light-range"><span><strong>{title}</strong><b>{value===null?"MIXED":value===undefined?"—":value+unit}</b></span>
-    <input type="range" min={min} max={max} step={step} disabled={disabled||blocked} value={value??min}
+    <input key={resetKey} type="range" min={min} max={max} step={step} disabled={disabled||blocked} value={value??min}
       className={(value==null?"mixed ":"")+(gradient?"cct":"")}
       onPointerDown={onStart} onPointerUp={onEnd} onPointerCancel={onEnd} onLostPointerCapture={onEnd}
       onChange={e=>{if(!blocked)onChange(Number(e.currentTarget.value));}}/>
@@ -62,7 +63,9 @@ export function LightRange({ title,value,min,max,step,unit,onChange,disabled,onS
 type Props = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:TestMission;
   onSetup?:()=>void; onBack:()=>void; onMain:()=>void; onStatus:(t:StatusTab)=>void; onStartup:()=>void; onLogout?:()=>void };
 export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onStatus,onStartup,onLogout,onArchive,onSettings,onDeveloper}:Props) {
-  const blocked=useContext(WorkInputBlocked);
+  const recoveryBlocked=useContext(WorkInputBlocked);
+  const {sessionState,control}=useDataRuntime();
+  const blocked=recoveryBlocked||(sessionState.state!=="LOCAL_PREVIEW"&&(!control.view?.owned||control.view.link_warning));
   const [menu,setMenu]=useState(false);
   const frozen=useRef<number[]|null>(null);
   const [adjusting,setAdjusting]=useState(false);
@@ -81,14 +84,14 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onS
     window.addEventListener("pointerup",stop);window.addEventListener("pointercancel",stop);window.addEventListener("blur",stop);document.addEventListener("visibilitychange",stop);
     return ()=>{window.removeEventListener("pointerup",stop);window.removeEventListener("pointercancel",stop);window.removeEventListener("blur",stop);document.removeEventListener("visibilitychange",stop);};
   },[]);
-  useLayoutEffect(()=>{if(blocked)end();},[blocked]);
+  useLayoutEffect(()=>{end();},[blocked,control.view?.generation]);
   useEffect(()=>{if(mission.mode==="AUTO")end();},[mission.mode]);
   function update(field:keyof Light,v:number) {
     if (blocked||mission.mode==="AUTO") return;
     const ids=frozen.current??selected;
     onDraft(prev=>({...prev,zones:prev.zones.map((zone,z)=>ids.includes(z)?{...zone,[field]:v}:zone)}));
   }
-  function search(key:"mid"|"far",value:Partial<Search>) { onDraft(prev=>({...prev,[key]:{...prev[key],...value}})); }
+  function search(key:"mid"|"far",value:Partial<Search>) { if(blocked)return;onDraft(prev=>({...prev,[key]:{...prev[key],...value}})); }
   return <main className="working-screen lighting-screen">
     <StatusTray onStatus={onStatus} onMenu={()=>setMenu(true)}/>
     <header className="system-top lighting-top"><h1>Lighting Control</h1><button className="lighting-back" type="button" onClick={onBack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span>Back</span></button></header>
@@ -100,8 +103,8 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onS
       </section>
       <section className="system-card inspection-settings"><h2>Inspection Lighting</h2>
         <div className="inspection-ranges">
-          <LightRange title="Brightness" value={common("brightness")} min={0} max={100} step={5} unit="%" disabled={!selected.length||mission.mode==="AUTO"} onStart={begin} onEnd={end} onChange={v=>update("brightness",v)}/>
-          <LightRange title="Color temperature" value={common("cct")} min={2700} max={6500} step={100} unit=" K" gradient disabled={!selected.length||mission.mode==="AUTO"} onStart={begin} onEnd={end} onChange={v=>update("cct",v)}/>
+          <LightRange title="Brightness" value={common("brightness")} min={0} max={100} step={5} unit="%" disabled={blocked||!selected.length||mission.mode==="AUTO"} resetKey={control.view?.generation} onStart={begin} onEnd={end} onChange={v=>update("brightness",v)}/>
+          <LightRange title="Color temperature" value={common("cct")} min={2700} max={6500} step={100} unit=" K" gradient disabled={blocked||!selected.length||mission.mode==="AUTO"} resetKey={control.view?.generation} onStart={begin} onEnd={end} onChange={v=>update("cct",v)}/>
           {mission.mode==="AUTO"&&<p className="muted">AUTO layout · inspection lighting read-only</p>}
         </div>
       </section>
@@ -112,8 +115,8 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onS
         </div>)}
       </section>
       <section className="system-card search-settings"><h2>Search Lighting</h2>
-          {(["mid","far"] as const).map(key=><div className="search-control" key={key}><div className="search-toggle"><strong>{key.toUpperCase()}</strong><button type="button" aria-pressed={draft[key].on} className={draft[key].on?"search-on":""} onClick={()=>search(key,{on:!draft[key].on})}>{draft[key].on?"ON":"OFF"}</button></div>
-            <LightRange title="Stored brightness" value={draft[key].brightness} min={0} max={100} step={5} unit="%" onChange={brightness=>search(key,{brightness})}/>
+          {(["mid","far"] as const).map(key=><div className="search-control" key={key}><div className="search-toggle"><strong>{key.toUpperCase()}</strong><button type="button" aria-pressed={draft[key].on} disabled={blocked} className={draft[key].on?"search-on":""} onClick={()=>search(key,{on:!draft[key].on})}>{draft[key].on?"ON":"OFF"}</button></div>
+            <LightRange title="Stored brightness" disabled={blocked} resetKey={control.view?.generation} value={draft[key].brightness} min={0} max={100} step={5} unit="%" onChange={brightness=>search(key,{brightness})}/>
           </div>)}
       </section>
       <p className="muted compact lighting-note">TEST values are local drafts from the reference layout. No applied or measured light output.</p>

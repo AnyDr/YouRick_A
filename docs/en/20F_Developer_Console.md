@@ -8,6 +8,8 @@ Developer-only compact Control, Services, Configuration, System view. [Detailed 
 
 
 
+A06.1 implementation: role authorization, logical lease/reservation and two held Console actions only; server-confirmed results. See [CommandControl](../Build_Development/01_Operator_HUD/CommandControl.md). No physical device dispatch; screenshots below predate this integration.
+
 ## Current visual reference
 
 > **Implemented visual reference · 0.1.11-dev · 21 December 2026.** Owner-provided iPad screenshots. TEST fixtures are not real robot measurements or operational permission. OS values, where marked LIVE · OS, were observed at capture time. Screenshots do not qualify hardware, control, transport, persistence or safety. Earlier SVG drawings below are historical design references, not current screenshots.
@@ -24,6 +26,6 @@ Developer-only compact Control, Services, Configuration, System view. [Detailed 
 
 ![System](../assets/HUD/Screenshots/IMG_2295.png)
 
-**Implementation boundary:** Read-only TEST entry; separate Developer authorization unavailable, no role or lease granted. Privileged actions, registry, recovery, PIN and service control disabled; OS reachability not service health.
+**Historical screenshot boundary:** At 0.1.11-dev, read-only TEST entry; separate Developer authorization unavailable, no role or lease granted. Privileged actions, registry, recovery, PIN and service control disabled; OS reachability not service health.
 
 Detailed approved design and outstanding contracts: [DeveloperConsole](../Build_Development/01_Operator_HUD/DeveloperConsole.md).

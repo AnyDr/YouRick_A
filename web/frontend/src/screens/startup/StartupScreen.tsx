@@ -1,3 +1,4 @@
+import {controlStatus} from "../../services/controlPresentation";
 import type { ReactNode } from "react";
 import { PinDialog } from "./PinDialog";
 import type { SessionState } from "../../services/previewSession";
@@ -44,7 +45,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
   onLogin:()=>void; onObserve:()=>void; onPin:(pin:string)=>void; onCancelPin:()=>void; onLogout?:()=>void; recovery?:RecoveryView; onRetry?:()=>void;
 }) {
   const authorized=workAllowed;
-  const {sessionState,link}=useDataRuntime();
+  const {sessionState,link,control}=useDataRuntime();
   // Observe admitted baseline records during synchronization. The hook cannot
   // acquire periodic demand until the Runtime permits it. No independent gate.
   const visibleData=sessionState.confirmedAccess&&!logoutRequested&&
@@ -71,11 +72,12 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
     <section className="connection" aria-live="polite">
       <div className={authorized?"link available":session==="AUTH_REQUIRED"?"link awaiting":"link searching"} aria-hidden="true">{authorized?"✓":session==="AUTH_REQUIRED"?"?":"·"}</div>
       <h3>{recovery?.heading??(logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND")}</h3>
-      <p>{recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown · No control":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…")}</p>
+      <p>{recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…")}</p>
+      {authorized&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER")&&<p data-control-status={controlStatus(sessionState.role,control)}>{controlStatus(sessionState.role,control)}</p>}
       <p className="subsystem-legend">Green ✓ · Confirmed Preview function, not full subsystem readiness</p>
       {recovery?.diagnostic&&!authorized&&session!=="AUTH_REQUIRED"&&<p className="recovery-diagnostic">{recovery.diagnostic}</p>}
     </section>
-    <footer><span>HUD-00 · 0.1.14-dev</span><div className="startup-actions">
+    <footer><span>HUD-00 · 0.1.15-dev</span><div className="startup-actions">
       <button type="button" disabled={!recovery?.retryAvailable||!onRetry||pending} onClick={onRetry}>Retry Connection</button>
       <button type="button" disabled={(!authorized&&session!=="AUTH_REQUIRED")||pending||logoutRequested} onClick={onLogin}>{pending&&session==="CHECKING"&&!logoutRequested?"Checking…":"Login"}</button>
       <button type="button" disabled={session!=="AUTH_REQUIRED"||pending||logoutRequested} onClick={onObserve}>Observe</button>

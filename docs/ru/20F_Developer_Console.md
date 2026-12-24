@@ -8,6 +8,8 @@
 
 
 
+Реализация A06.1: авторизация ролей, логические Lease/Reservation и только две кнопки удержания Console с результатом Backend. См. [CommandControl](../Build_Development/01_Operator_HUD/CommandControl.ru.md). Физических команд нет; снимки ниже предшествуют интеграции.
+
 ## Актуальный визуальный референс
 
 > **Визуальная реализация · 0.1.11-dev · 21.12.2026.** Скриншоты iPad предоставлены владельцем. TEST fixtures не являются измерениями робота или разрешением управления. Значения LIVE · OS относятся к моменту снимка. Скриншоты не подтверждают работоспособность оборудования, управления, транспорта, хранения или safety. Прежние SVG ниже — исторические проектные референсы, не актуальные скриншоты.
@@ -24,6 +26,6 @@
 
 ![System](../assets/HUD/Screenshots/IMG_2295.png)
 
-**Граница реализации:** Read-only TEST entry; отдельная Developer authorization недоступна, роли/lease не выдаются. Privileged actions, registry, recovery, PIN и service control выключены; достижимость OS endpoint не равна здоровью сервиса.
+**Граница исторических снимков:** Read-only TEST entry; отдельная Developer authorization недоступна, роли/lease не выдаются. Privileged actions, registry, recovery, PIN и service control выключены; достижимость OS endpoint не равна здоровью сервиса.
 
 Детальные согласованные требования и открытые контракты: [DeveloperConsole](../Build_Development/01_Operator_HUD/DeveloperConsole.ru.md).
