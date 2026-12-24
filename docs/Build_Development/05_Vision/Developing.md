@@ -38,6 +38,7 @@ L05 provisional diffuse-light JPEG reference; L06 retains useful RAW headroom, b
 |---|---:|---:|---:|---|---:|---:|---:|---:|
 | L07 | 3500 | 313.4 | 4513 | 1.864 / 1.860 | 2865 | 0.0291 | 0.0192 | 0.00156 |
 | L05 | 4000 | 349.1 | 5224 | 2.016 / 1.692 | 3357 | 0.0745 | 0.0403 | 0.00340 |
+| L08C | 4500 | 373.0 | 6213 | 2.241 / 1.546 | 3793 | 4.7552 | 0.1576 | 0.00492 |
 | L08B | 5500 | 417.6 | 7776 | 2.554 / 1.406 | 4576 | 14.070 | 6.3633 | 0.00861 |
 | L08 | 6500 | 441.9 | 7853 | 2.572 / 1.400 | 5168 | 20.097 | 8.4116 | 0.01336 |
 
@@ -45,7 +46,20 @@ JPEG saturation predominantly blue (6.232%/8.249% at 255 for 5500/6500 K). Ident
 
 **Evidence:** owner archives CAM01_L04_Comparison.zip, CAM01_Exposure_Comparison.zip and CAM01_CCT_Comparison.zip; originals remain outside Git. JPEG metrics are means of three images, DNG metrics one middle frame per series. Preserving RAW and evaluating ISP/AWB separately is necessary: JPEG channel clipping can be extensive even with little RAW saturation. Estimated Lux and FoM alone are insufficient for Adaptive Lighting Manager; consider per-channel highlight statistics, ROI luminance, exposure/gain, and independently assessed focus/detail. These are bench findings, not new production thresholds.
 
-**Next exact action (proposed, awaiting owner confirmation):** retain L05 4000 K / 50 ms as provisional standard JPEG reference; test 4500 K at same exposure and gain to narrow the transition before selecting a lamp setpoint, then evaluate manual WB, ISP sharpness/noise reduction and classical RAW development (including cold-light RAW headroom), multi-frame processing and local contrast. Preserve originals, record derivative settings, verify fine-detail retention / artefacts. Do not equate sharpened edges with new information or use generative reconstruction. Compare repeated frames; assess calibrated detail/representative composite targets before setting a production quality threshold.
+**Manual WB (L09):** same 4500 K nominal illumination and capture settings as L08C, `--awbgains 2.30,1.35`. Experimental gains derived from the black-subtracted Bayer signal ratios on the door ROI, not calibrated colorimetry. All three metadata reports matched gains, AF Focused, exposure and analogue/digital gain unchanged. CCM and reported CCT changed (6875 K, not measured lamp CCT). Estimated lx 365.8 vs 373.0; FocusFoM 3711 vs 3793. 
+
+| Measurement | L08C AWB | L09 manual WB |
+|---|---:|---:|
+| JPEG any channel ≥250 (%) | 4.7552 | 0.1806 |
+| JPEG any channel =255 (%) | 0.1576 | 0.0774 |
+| JPEG blue channel =255 (%) | 0.1011 | 0.0241 |
+| ROI mean JPEG RGB | 230/223/248 | 232/228/229 |
+| DNG samples =65535 (%) | 0.00492 | 0.00460 |
+| ROI black-subtracted DNG G mean | 42837 | 42542 |
+
+Near-saturation fell 96.2%, with approximately unchanged RAW green signal (−0.7%); compared native text crop retained readability and reduced magenta cast, no demonstrated new resolvable detail. JPEG metrics three-frame means, DNG one middle sample each. Relative G high-pass residual 1.183% vs 0.982%; WB is downstream of RAW and cannot be credited with this change (focus/texture/capture variation not isolated). Evidence: CAM01_L08C_Comparison.zip and CAM01_L09_Comparison.zip. L09 (4500 K, 50 ms, actual gain 1.123×, manual R/B 2.30/1.35) becomes provisional JPEG reference for current bench; L05 retained as automatic reference. 
+
+**Next exact action (proposed, awaiting owner confirmation):** test maximum-output 6500 K with manual WB R/B 2.72/1.10 (derived from L08 DNG door ROI, same light/exposure as L08 control) to assess whether additional G/B signal can be retained without JPEG clipping; then evaluate ISP sharpness/noise reduction and classical RAW development, multi-frame processing and local contrast. Preserve originals, record derivative settings, verify fine-detail retention / artefacts. Do not equate sharpened edges with new information or use generative reconstruction. Compare repeated frames; assess calibrated detail/representative composite targets before setting a production quality threshold.
 
 **Decision gate:** V04.G — ACCEPT / OPTIMIZE / REPLACE based on measured inspection quality; currently OPTIMIZE, no replacement decision. V05 storage qualification, V06 camera service/live preview, V07 registry, V08 acceptance remain open. No operational media service, actuator control, full Vision hardware qualification or code implementation claimed.
 
