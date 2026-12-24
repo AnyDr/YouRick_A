@@ -67,6 +67,9 @@ def offline_profile(kind, ssid, password, profile):
         raise ValueError("Unknown profile")
     if not 1 <= len(ssid.encode("utf-8")) <= 32 or any(ord(ch) < 32 or ord(ch) == 127 for ch in ssid):
         raise ValueError("SSID must have 1–32 UTF-8 bytes and no control characters")
+    if kind == "standalone" and (not 12 <= len(password) <= 63
+                                 or any(not 32 <= ord(ch) <= 126 for ch in password)):
+        raise ValueError("Use 12–63 printable ASCII characters")
     args = [
         "--offline", "connection", "add",
         "type", "wifi", "ifname", DEVICE, "con-name", NAMES[kind],
@@ -78,7 +81,8 @@ def offline_profile(kind, ssid, password, profile):
     ]
     if kind == "standalone":
         args += ["wifi.mode", "ap", "wifi.band", "bg", "wifi.channel", "6",
-                 "wifi.channel-width", "20", "ipv4.method", "shared",
+                 "wifi.channel-width", "20", "wifi-sec.wps-method", "disabled",
+                 "ipv4.method", "shared",
                  "ipv4.addresses", AP_ADDRESS, "ipv4.never-default", "yes"]
     else:
         args += ["wifi.mode", "infrastructure", "ipv4.method", "auto"]
@@ -88,12 +92,20 @@ def offline_profile(kind, ssid, password, profile):
     if (config["connection"].get("autoconnect") != "false"
             or config["connection"].get("uuid") != profile
             or config["wifi-security"].get("psk") != PLACEHOLDER
-            or keyfile.splitlines().count("psk=" + PLACEHOLDER) != 1):
+            or keyfile.splitlines().count("psk=" + PLACEHOLDER) != 1
+            or (kind == "standalone" and config["wifi-security"].get("wps-method") != "1")):
         raise ValueError("Unexpected offline keyfile; not installing anything")
-    # WPA2 derives the raw 256-bit PSK from the passphrase and SSID. This avoids
-    # exposing the passphrase via argv or keyfile escaping; the PSK is also secret.
-    psk = hashlib.pbkdf2_hmac("sha1", password.encode("ascii"), ssid.encode("utf-8"), 4096, 32).hex()
-    return keyfile.replace("psk=" + PLACEHOLDER, "psk=" + psk) + "\n"
+    if kind == "standalone":
+        # NM may offer SAE with wpa-psk; a raw WPA2 PSK cannot supply its passphrase.
+        # Preserve the actual password in the private GLib keyfile, not in argv.
+        # Printable ASCII is enforced above; escape backslashes before spaces.
+        psk = password.replace("\\", "\\\\").replace(" ", "\\s")
+    else:
+        # Preserve the existing Office WPA2 station provisioning contract.
+        psk = hashlib.pbkdf2_hmac("sha1", password.encode("ascii"), ssid.encode("utf-8"), 4096, 32).hex()
+    lines = keyfile.splitlines()
+    lines[lines.index("psk=" + PLACEHOLDER)] = "psk=" + psk
+    return "\n".join(lines) + "\n"
 
 
 def atomic_write(path, contents, *, replace=False):

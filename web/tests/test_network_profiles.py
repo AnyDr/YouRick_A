@@ -20,7 +20,8 @@ PASSWORD = "example-test-passphrase"
 def fake_offline(*args):
     # Represent the relevant output of nmcli --offline, not a live NM parser.
     return ("[connection]\nuuid=" + args[args.index("connection.uuid") + 1]
-            + "\nautoconnect=false\n[wifi-security]\npsk=" + profiles.PLACEHOLDER)
+            + "\nautoconnect=false\n[wifi-security]\npsk=" + profiles.PLACEHOLDER
+            + ("\nwps-method=1" if "wifi-sec.wps-method" in args else ""))
 
 
 class NetworkProfilesTests(unittest.TestCase):
@@ -34,16 +35,40 @@ class NetworkProfilesTests(unittest.TestCase):
             "wifi.band": "bg", "wifi.channel": "6", "wifi.channel-width": "20",
             "wifi-sec.key-mgmt": "wpa-psk", "wifi-sec.proto": "rsn",
             "wifi-sec.pairwise": "ccmp", "wifi-sec.group": "ccmp",
+            "wifi-sec.wps-method": "disabled",
             "ipv4.method": "shared", "ipv4.addresses": "192.168.10.1/24",
             "ipv4.never-default": "yes", "ipv6.method": "disabled",
         }.items():
             self.assertEqual(args[args.index(key) + 1], value)
         self.assertNotIn(PASSWORD, args)
-        self.assertNotIn(PASSWORD, keyfile)
         self.assertNotIn(profiles.PLACEHOLDER, keyfile)
         config = configparser.ConfigParser()
         config.read_string(keyfile)
-        self.assertRegex(config["wifi-security"]["psk"], r"^[0-9a-f]{64}$")
+        self.assertEqual(config["wifi-security"]["psk"], PASSWORD)
+        self.assertEqual(config["wifi-security"]["wps-method"], "1")
+        self.assertNotIn("wifi-sec.pmf", args)
+
+    def test_standalone_keyfile_escaping(self):
+        password = r' test\pass;#=%[]" '
+        with patch.object(profiles, "nmcli", side_effect=fake_offline) as nm:
+            keyfile = profiles.offline_profile("standalone", profiles.AP_SSID, password, NEW)
+        self.assertNotIn(password, nm.call_args.args)
+        self.assertIn(r'psk=\stest\\pass;#=%[]"\s', keyfile.splitlines())
+
+    def test_standalone_invalid_passphrase_rejected_before_nmcli(self):
+        for password in ("short", "x" * 64, "x" * 12 + "\n", "x" * 12 + "é"):
+            with self.subTest(password=password), patch.object(profiles, "nmcli") as nm:
+                with self.assertRaises(ValueError):
+                    profiles.offline_profile("standalone", profiles.AP_SSID, password, NEW)
+                nm.assert_not_called()
+
+    def test_standalone_requires_serialized_wps_disable(self):
+        for wps in ("", "\nwps-method=0"):
+            value = ("[connection]\nuuid=" + NEW + "\nautoconnect=false\n[wifi-security]\npsk="
+                     + profiles.PLACEHOLDER + wps)
+            with patch.object(profiles, "nmcli", return_value=value):
+                with self.assertRaises(ValueError):
+                    profiles.offline_profile("standalone", profiles.AP_SSID, PASSWORD, NEW)
 
     def test_office_is_inactive_dhcp_station(self):
         with patch.object(profiles, "nmcli", side_effect=fake_offline) as nm:
@@ -52,6 +77,7 @@ class NetworkProfilesTests(unittest.TestCase):
         self.assertEqual(args[args.index("wifi.mode") + 1], "infrastructure")
         self.assertEqual(args[args.index("ipv4.method") + 1], "auto")
         self.assertEqual(args[args.index("connection.autoconnect") + 1], "no")
+        self.assertNotIn("wifi-sec.wps-method", args)
         self.assertNotIn("wifi.channel", args)
         self.assertNotIn("ipv4.addresses", args)
 

@@ -10,8 +10,10 @@ The current Development connection and Web HUD stay running.
 | Standalone | yorik-standalone / YORIK-A | AP, 2.4 GHz, channel 6, 20 MHz | 192.168.10.1/24, DHCP | Inactive, autoconnect off |
 | Office | yorik-office / locally supplied SSID | STA, private WPA2-Personal | DHCP | Unconfigured until provisioned; inactive |
 
-Channel 6 is an initial choice, not a radio survey result. WPA2/RSN with CCMP
-is used for the two new profiles. NetworkManager 1.52 on Debian 13 supports
+Channel 6 is an initial choice, not a radio survey result. Both new profiles use
+wpa-psk, RSN and CCMP. Standalone permits NetworkManager's default PMF and
+WPA2/WPA3 transition behavior; WPS is explicitly disabled. Office is unchanged.
+NetworkManager 1.52 on Debian 13 supports
 the offline keyfile generation used here. Confirm regulatory domain and
 non-overlapping subnets before activation. In particular,
 `ipv4.method=shared` starts DHCP/DNS and **also enables forwarding/NAT**;
@@ -31,16 +33,18 @@ systemctl is-active yorik-web.service
 
 Choose and repeat a strong local Wi-Fi passphrase (12–63 printable ASCII
 characters) for YORIK-A when prompted. The passphrase is not a shell argument
-and is not echoed; a derived WPA2 PSK is stored in the root-only NetworkManager
-keyfile. It is an equivalent credential and must not be shared. No PIN
+and is not echoed; the original Standalone passphrase is stored in the root-only
+NetworkManager keyfile (0600), escaped for the GLib parser. It is never passed
+as a command argument or printed. Office retains its derived WPA2 PSK. Both
+are secrets and must not be shared. No PIN
 changes, package installation, service restart, or Frontend build involved.
 
 The script uses nmcli offline validation, writes only the new profile with
 autoconnect disabled, loads only that file, checks unchanged Development UUID,
 and creates the root-only local manifest
 `/etc/yorik-web/network-profiles.json` (interface and profile UUIDs, no credentials).
-It refuses to overwrite an existing profile or manifest. Nothing reads this
-manifest at runtime yet. Development stays under its existing configuration.
+It refuses to overwrite an existing profile or manifest. The N05 runtime uses
+this manifest to resolve fixed profile UUIDs. Development stays under its existing configuration.
 
 Expected: original Development connection remains on wlan0, Standalone has
 DEVICE `--` and AUTOCONNECT `no`, systemd service remains active, existing
@@ -347,5 +351,29 @@ Development profile and exact HTTPS HUD environment after the 120-second
 window plus restoration time. Verify SSH/HUD and redacted journal after
 return. Subsequent separate tests cover explicit confirmation, cold boot,
 interrupted transaction and Recovery AP. No Developer API or UI control
-until N06/N07. Actual target switch, rollback, cold boot and packet isolation
-are pending.
+until N06/N07. Live Standalone switch and unconfirmed rollback were verified
+in N05.D. Confirmed switch, cold boot, Recovery AP and packet-level isolation
+remain pending.
+
+## N05.D.1 — Standalone provisioning compatibility
+
+The owner reported successful Windows and iPad direct Wi-Fi after disabling
+WPS and changing the password through nmtui. The original password matched
+its derived PSK; the cause was not isolated because the password and storage
+representation changed together. Target read-only check verified wpa-psk,
+RSN, CCMP, default PMF, WPS disabled, Development HTTPS and no pending/recovery.
+
+New Standalone provisioning now explicitly disables WPS and stores the original
+12–63 printable ASCII passphrase, escaped as a GLib keyfile string, in the
+private system profile. NetworkManager can use it for SAE as well as PSK;
+PMF, channel, addressing, isolation and Office provisioning remain unchanged.
+See [GLib key files](https://docs.gtk.org/glib/struct.KeyFile.html). The private
+file is atomically installed without overwriting existing profiles. No actual
+credential is passed in command arguments or recorded in logs or Git.
+
+Existing working profiles must NOT be recreated. Synchronizing this commit
+alone is sufficient; do not rerun prepare_profiles or install_runtime, restart
+NetworkManager/HUD or modify the root-installed runtime. Existing runtime imports
+only unchanged profile lookup helpers. First live target acceptance of a newly
+provisioned Standalone profile is not yet performed; 79 network tests and 100
+actual GLib string round-trips passed in the executor (no native nmcli available).
