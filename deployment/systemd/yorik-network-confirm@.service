@@ -1,0 +1,13 @@
+[Unit]
+Description=YORIK-A confirm operator network transaction %i
+After=NetworkManager.service yorik-operator-isolation.service
+
+[Service]
+Type=oneshot
+User=root
+StateDirectory=yorik-network
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -E -B /usr/local/libexec/yorik-network/network_transaction.py confirm %i
+TimeoutStartSec=30s
+TimeoutStopSec=5s

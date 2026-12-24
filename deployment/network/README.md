@@ -211,3 +211,71 @@ test and actual cold boot remain pending; live rules inspection is not proof of
 traffic performance. Do not activate Standalone before N05.B/C rollback and
 boot recovery gates. References: [Debian nftables](https://manpages.debian.org/trixie/nftables/nft.8.en.html),
 [atomic replacement](https://wiki.nftables.org/wiki-nftables/index.php/Atomic_rule_replacement).
+
+## N05.B — Transaction and independent rollback (prepared, activation blocked)
+
+Owner target output verified the N05.A live table, both drop rules, zero
+counters, active guard/HUD services and enabled guard. This proves loaded
+policy, not packet-level isolation or cold boot.
+
+The root-local transaction kernel is separate from Web Backend. It accepts
+only the provisioned profile UUIDs, checks the live nft guard, profile
+properties, no operator bridge/overlapping IPv4 addresses/routes or flowtables,
+and resolves the exact N04 HTTPS endpoint. It reads the public Preview
+`/api/v1/info` over verified TLS (no proxy, same Boot ID, DEVELOPMENT,
+hardware_dispatch false). This is a local service check, not terminal
+authentication, operational readiness or control authority.
+
+One exclusive file lock serializes mutation. Private atomic durable state in
+`/var/lib/yorik-network/state.json` contains last confirmed profile and one
+pending transaction (ID, boot ID, monotonic deadline, source/target UUIDs,
+previous complete EnvironmentFile, phase). State directory 0700, files 0600;
+never dump the journal, which may contain local settings. Verify existing
+`preview.env` matches current endpoint before switching, preserve all other
+settings/line endings, refuse duplicate keys or ambiguous/unsupported quoted
+or multiline env syntax. Save journal before arming watchdog; no link/HUD
+mutation if timer fails to arm. Stop old HUD, activate fixed NM UUID on wlan0,
+resolve/verify target, atomically update only HOST/ORIGIN/NETWORK, start HUD,
+verify local health and recheck target/environment. New profile remains
+unconfirmed until matching transaction ID is confirmed before deadline.
+
+The prepared systemd units are root-only fixed workers (switch 100 s,
+confirm 30 s, rollback 180 s) using root-installed code under
+`/usr/local/libexec/yorik-network`, not the editable Git working tree.
+The dedicated one-shot timer starts before link change, independently of
+Backend/SSH, deadline 120 s; date/time changes do not renew it.
+Worker failure requests immediate rollback; if scheduling fails or worker is
+killed, the already-armed timer remains. Watchdog waits for the bounded worker
+lock; stale/early timer delivery is a no-op. Rollback restores the previous UUID
+and saved environment with revalidated IPv4/Origin/subnet, then restarts and
+checks HUD. If guard disappeared, it attempts reloading the existing guard;
+if that cannot be restored, disconnect known Standalone AP rather than allow
+unisolated forwarding. If rollback cannot complete, retain rollback_failed
+journal; N05.C must handle Recovery AP/boot recovery, including interrupted
+transactions, without evicting last confirmed profile. Deadline is time to
+start rollback, not a guarantee of reconnect in exactly 120 seconds.
+One systemd watchdog owns the complete rollback; no competing NM checkpoint
+timer. No arbitrary commands, new dependencies or web privilege grant.
+
+### N05.B target read-only check only
+
+The production mutation entrypoint is deliberately gated until N05.C.
+Do NOT install/start switch or timer units, set activation gate, call
+`nmcli up`, change autoconnect or test a live switch at N05.B.
+
+```bash
+cd "$HOME/YouRick_A"
+sudo python3 -B deployment/network/network_transaction.py check
+systemctl is-active yorik-web.service yorik-operator-isolation.service
+nmcli -f NAME,TYPE,DEVICE,AUTOCONNECT connection show
+```
+
+Expected: exact Development endpoint JSON, both services active, Development
+still connected, Standalone inactive. No journal written or network/HUD change.
+If the check fails, stop and inspect the specific constraint, not the secrets.
+N05.C integrates and installs boot recovery plus root-owned units before first
+real rollback test. N06/N07 will authorize transaction actions via Developer;
+N05.B does not expose a Web endpoint or grant privileges to yorik-web.
+
+Reference: [systemd timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html),
+[NetworkManager 1.52 nmcli](https://networkmanager.dev/docs/api/1.52.0/nmcli.html).

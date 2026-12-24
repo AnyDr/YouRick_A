@@ -1,0 +1,8 @@
+[Unit]
+Description=YORIK-A unconfirmed operator network rollback deadline
+
+[Timer]
+OnActiveSec=120s
+AccuracySec=1us
+Unit=yorik-network-rollback.service
+RemainAfterElapse=no
