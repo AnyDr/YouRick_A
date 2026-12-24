@@ -1,6 +1,6 @@
 # SubS05 — Vision implementation plan
 
-Date: 2026-12-24 · Status: V05.A approved, implementation pending; **each block requires owner approval before code changes**. Source audit: [56142e9](https://github.com/AnyDr/YouRick_A/commit/56142e90d8bc71ba7a2e30b6853baf3dae92cdf9), main. This is a working plan, not a new authoritative runtime contract.
+Date: 2026-12-24 · Status: V05.A approved; V05.B.1 implemented, executor verification complete and target verification pending; **each block requires owner approval before code changes**. Source audit: [56142e9](https://github.com/AnyDr/YouRick_A/commit/56142e90d8bc71ba7a2e30b6853baf3dae92cdf9), main. This is a working plan, not a new authoritative runtime contract.
 
 ## 1. Baseline and audit
 
@@ -64,7 +64,7 @@ Acceptance: actual CAM01 seen in Vision tab, unplug/loss or safe test equivalent
 After V08: reassess isolated power exception, one Pi Zero 2 W and same IMX708; implement persistent bounded local spool with original ID/hash and durable Pi ACK, replay same file on transfer interruption, authenticated internal USB Gadget transport, reconnection/clock validity and actual resource timing. Reuse the same provider contract, Pi 5 catalogue, diagnostics and HUD. Second native CSI and additional remote node only after staged acceptance; CAM05 independent scope. Production four-camera parallel capacity, field lighting, sensor/mission/motion, archive/manifest/export/server sync and operational recording are later work, not implied by CAM01 success.
 
 ## 4. Per-block change control and handover
-Before each block: recheck actual main HEAD and changed files; read source + contracts; identify inputs, outputs, ownership, failure/bounds, regression tests and target instructions; explicitly obtain owner approval. After: self-review, atomic English commit on main, verify remote HEAD/diff, available automated tests, ask owner to run target build/physical checks and confirm results. Record PASS only with evidence, update handover; no force push, no credentials or operational images in Git. Keep existing accepted Preview behavior and explicitly label new media functionality. Next: V05.B.1 after approval of the concrete code scope.
+Before each block: recheck actual main HEAD and changed files; read source + contracts; identify inputs, outputs, ownership, failure/bounds, regression tests and target instructions; explicitly obtain owner approval. After: self-review, atomic English commit on main, verify remote HEAD/diff, available automated tests, ask owner to run target build/physical checks and confirm results. Record PASS only with evidence, update handover; no force push, no credentials or operational images in Git. Keep existing accepted Preview behavior and explicitly label new media functionality. Next: B.1 target verification, then concrete V05.B.2 scope approval.
 
 ## 5. V05.A decisions · 24 December 2026
 
@@ -78,9 +78,11 @@ These decisions supersede prior design assumptions for Vision. Source remains au
 - A.06: one active operation per camera, zero queued captures, latest preview only, one on-demand processing worker with bounded persisted jobs. Prioritize acquired writes, inspection capture, controlling live feed, recording, secondary previews, thumbnails, processing then bulk export. Pause background work for inspection. Bounded shutdown drains acquired writes, finalizes segments, checkpoints jobs and releases devices. Restart reconciles, never replays. Use existing local ZeroMQ/Protobuf design when crossing processes, bulk bytes separate.
 - A.07: §08/21. Timestamped sector predictions and local readings separate, never substitute zero. Associate optical ROI, highlights/shadows and channel clipping with exposure, gain, WB, AF, lens position and light state. Approx. 640×360 at 2–5 Hz trial. Missing data permits only qualified degraded plans. FIXED default, Developer-enabled ADAPTIVE only in AUTO with validated CCT/WB pairs. No lighting hardware here.
 
-## 6. V05.B execution plan (proposed code scope)
+## 6. V05.B execution plan
 
-1. B.1 — storage/catalogue.py and tests/test_storage_catalogue.py. Explicit isolated root, schema v1, single writer, operation deduplication, frame/media links, metadata revisions and reservation admission. Test clean initialization/reopen, schema rejection, foreign keys, duplicate/conflict, capacity boundaries and rollback. No service installation.
+1. B.1 — **implemented; executor tests 20/20 PASS, target verification pending.** storage/catalogue.py and tests/test_storage_catalogue.py. Explicit isolated root, schema v1, single writer, operation deduplication, frame/media links, metadata revisions and reservation admission. Test clean initialization/reopen, schema rejection, foreign keys, duplicate/conflict, capacity boundaries and rollback. No service installation.
 2. B.2 — storage/publication.py and tests/test_storage_publication.py. Same-filesystem staging, controlled relative paths, size/hash, no-clobber publication, sync files/directories, commit complete set before ACK. Test partial sets, collisions, traversal and I/O failures.
 3. B.3 — storage/recovery.py and tests/test_storage_recovery.py. Reconcile pending work, orphans, missing/corrupt items, bounded startup and diagnostics. Inject interruption at every persistence boundary. No deletion of sole copies.
 4. B.4 — disposable Pi NVMe verification, measure commit latency, space and restart behavior. No camera, HUD, service activation, real mission, cleanup or transfer engine. Approve exact files, limits and tests before each code block.
+
+B.1 implementation details, test command and boundaries: [Storage handover](../../../storage/Developing.md). Pending rows and logical reservations are not durable media publication. B.2–B.4 remain proposed until individually approved and verified.
