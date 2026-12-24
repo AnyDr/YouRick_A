@@ -120,6 +120,8 @@ The calculation assumes a flat surface perpendicular to the optical axis and ide
 
 ## 6. Inspection capture cycle
 
+For Distance-aware Adaptive Lighting & Capture ([08 §6.1](08_Inspection_Lighting.md)), use the front LiDAR look-ahead geometry projected into each camera sector and validated by the planned near-zone distance sensors at the camera row. Camera Manager provides optical feedback and prepares the per-sector capture plan within qualified limits before arrival where possible. At standstill, verify actual geometry/coverage, applied illumination, focus and capture quality. Associate the estimated/measured range, source/time/validity and actual camera/light settings with the point/frame where supported; exact metadata fields and preset bounds remain open. No change to AF-per-frame, expected originals or motion release is implied by preplanning.
+
 ```mermaid
 flowchart TD
     STOP["STOP: stop and confirm stationary state"] --> LIGHT["LIGHTING: set and stabilize illumination"]

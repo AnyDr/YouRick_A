@@ -121,7 +121,8 @@ The baseline expected set for a normal point is CAM01–CAM04, four full-resolut
 
 | Stage | Transition condition / action |
 |---|---|
-| Point due | Create or select Capture Point ID; check context, distance, expected set and NVMe capacity |
+| Approach (preparation only) | Navigation look-ahead geometry and local range feedback when available; prepare per-sector capture/light plan under chapter 08 ownership, without authorizing motion or exposure |
+| Point due | Create or select Capture Point ID; check context, distance, sector geometry/validity, expected set and NVMe capacity |
 | STOPPING | Request zero motion via SCH; inhibit old manual and automatic setpoints |
 | STATIONARY | Confirm standstill from qualified feedback and allow required settling; do not capture when uncertain |
 | LIGHTING / PREPARE | Apply and confirm permitted light; allow stabilization, prepare independent exposure and white balance for each camera |

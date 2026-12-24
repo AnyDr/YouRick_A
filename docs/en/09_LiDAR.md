@@ -136,7 +136,7 @@ Functions: mapping, estimation of robot position and orientation, assessment of 
 
 Ranging accuracy is not equivalent to global localization accuracy. In a long uniform cavity, geometric degeneracy is possible: longitudinal displacement is weakly observable in point clouds. Wheel odometry helps compensate for this effect but itself depends on wheel type, slip and calibration. Accuracy requirements are confirmed by tests on a known trajectory, including return travel.
 
-Additional ToF sensors remain an optional means of near-zone monitoring via Pi 5, not a part of LiDAR or replacement for hardware safety measures. Fusion details: [IMU and Odometry](10_IMU_and_Odometry.md).
+The front LiDAR also provides look-ahead geometry for future camera positions: associate observed blade areas with estimated pose/time and the camera row extrinsics in the common coordinate system, and supply per-sector predicted distance, orientation/shape, coverage and confidence to [Adaptive Inspection Lighting §6.1](08_Inspection_Lighting.md). Planned near-zone range sensors at the camera row (ToF is a candidate) locally validate/refine those estimates when the row reaches the point. Sensor quantity/model, coverage, accuracy and integration remain open; no new LiDAR guarantee, independent navigation system or replacement for hardware safety. Fusion details: [IMU and Odometry](10_IMU_and_Odometry.md).
 
 ## 8. Data storage
 

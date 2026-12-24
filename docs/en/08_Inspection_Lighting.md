@@ -142,7 +142,7 @@ GPIO budget reference: official ESP32-S3-DevKitC-1 v1.1 N16R8, 36 exposed GPIOs.
 | Available with two / four Search PWM | 2 / 0 |
 | Total | 24 |
 
-YBMS UART is bidirectional via ESP32-S3, GPIO47/48 candidates; Pi CAN1 remains reserved. UART2 on Pi: GPIO4 TX / GPIO5 RX, 3.3 V, common AUX ground. ESP map: [13_Peripheral_Controller.md](13_Peripheral_Controller.md). No additional lighting MCU or external PWM generators are required in the baseline. External temperature sensors are not mandatory; an optional heatsink sensor and ToF connect to Pi 5 rather than occupying ESP32 GPIO. Hardware reset of Pi and peripheral power switching are not assigned to ESP32. Independent hardware electrical protections are retained.
+YBMS UART is bidirectional via ESP32-S3, GPIO47/48 candidates; Pi CAN1 remains reserved. UART2 on Pi: GPIO4 TX / GPIO5 RX, 3.3 V, common AUX ground. ESP map: [13_Peripheral_Controller.md](13_Peripheral_Controller.md). No additional lighting MCU or external PWM generators are required in the baseline. External temperature sensors are not mandatory; the planned near-zone range sensors and an optional heatsink sensor connect to Pi 5 rather than occupying ESP32 GPIO. Hardware reset of Pi and peripheral power switching are not assigned to ESP32. Independent hardware electrical protections are retained.
 
 ## 6. Adaptive Inspection Lighting
 
@@ -151,6 +151,8 @@ The cameras form a closed optical control loop. During movement each camera eval
 ```mermaid
 flowchart TD
     HMI["Operator Web HMI"] <-->|Mode / brightness / CCT| PI["Pi 5 / Adaptive Lighting Manager"]
+    NAV["Navigation: look-ahead sector geometry"] -->|Predicted range / confidence| PI
+    NEAR["Camera-row range sensors"] -->|Local range / validity| PI
     C1["2 native CSI IMX708"] -->|Preview statistics / metadata| PI
     C2["2 Pi Zero 2 W / IMX708"] -->|USB Ethernet / statistics| PI
     PI -->|Exposure / AF / capture| C1
@@ -175,6 +177,16 @@ Implementation in Linux userspace: libcamera/Picamera2, Python, NumPy, OpenCV if
 Controller: compare ROI brightness and fractions of overexposed/underexposed pixels with known exposure parameters; adjust pair brightness smoothly with step limits, hysteresis/deadband and filtering. Initially regulate both zones of a pair together while retaining independently configurable zones for MAN. Separate automatic adjustment of two zones for one camera requires additional measurements/calibration because a single frame cannot uniquely identify the contribution of each source. Account for illumination from adjacent zones. Do not rely solely on average frame brightness with AE active: exposure time and gain compensate for illumination changes. For auxiliary measurements, fix or account for exposure, gain and processing; select exposure separately for the final frame. Color temperature is determined by the operator or inspection profile, while the controller adjusts brightness while preserving the calibrated WW/CW ratio.
 
 The camera does not send commands directly to ESP32: Pi 5 is the sole coordinator. Setpoints and responses must have a change/state identifier to associate measurements with the applied light. Do not adjust light based on a stale frame. The final UART protocol and timeouts are agreed during software development.
+
+### 6.1 Distance-aware Adaptive Lighting & Capture — approved design (24 December 2026)
+
+The front-mounted LiDAR observes upcoming blade cross-sections as YORIK-A moves; the transverse inspection camera row reaches those sections later. Navigation associates the observations with the predicted inspection point and camera extrinsics, providing independent surface range, local shape/orientation, coverage, timestamp and confidence for each camera sector. Existing navigation/pose estimation and a bounded rolling geometry window are used; no duplicate mapping stack is required. This is a look-ahead prediction, not a guarantee of surface visibility, precision or absence of blind zones.
+
+Near-zone distance sensors at the camera row are planned to verify/refine sector ranges at capture position. Exact quantity, sensing technology/model, mounting, interfaces, coverage and accuracy remain to be qualified. Fuse valid local and predicted estimates in the common coordinate/time frame; account for odometry/pose uncertainty, occlusion and changing geometry. Conflicting, missing or stale data are invalid/degraded, not zero distance or free space.
+
+In AUTO, use range/geometry as feed-forward to preselect a bounded brightness and capture plan per sector during approach; use recent camera ROI luminance, per-channel clipping, exposure/gain and focus feedback to refine it. Close surfaces normally need less light; distant sectors may use qualified ambient illumination, longer exposure or another qualified capture plan. Never infer actual illumination from range alone. Final local verification, lighting stability, focus and image quality checks occur at the point. Incomplete/insufficient quality is explicitly reported under chapter 21; optical-only fallback is allowed only within a qualified operating envelope, without bypassing navigation or safety interlocks. Brightness, CCT ownership, MAN/AUTO behavior, motion permissions and the independent detailed camera/Search Lighting retain their existing contracts.
+
+Operator selects inspection intent, not individual distance-based camera/light parameters. Specific capture presets, frame count, AF lock for a burst, numerical range/flux thresholds and controller implementation remain separate acceptance items. See [05](05_Inspection_Cameras.md), [09](09_LiDAR.md), [21](21_Robot_Logic.md), [bench report](../Build_Development/05_Vision/CAM01_Bench_Test_Report.md).
 
 ## 7. PWM and photography synchronization
 

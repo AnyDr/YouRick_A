@@ -8,7 +8,7 @@ Date: 24 December 2026. Scope: Raspberry Pi Camera Module 3 Standard / Sony IMX7
 - V01.C: owner explicitly retained the temporary isolated Pi Restart/Shutdown exception for the single CSI-powered camera bench only. Pi remains isolated from all other robot hardware; no power request during capture/write. Shut down and physically disconnect supply before CSI handling. Reassess/disable exception before other robot hardware integration; not operational robot shutdown.
 - V02 PASS: IMX708 registered by libcamera/Picamera2, stable device path `/base/axi/pcie@1000120000/rp1/i2c@80000/imx708@1a`, index 0; 4608×2592 10-bit sensor mode available. Two unhandled control notices observed during probe; no observed registration failure. Web service active, CPU 36.7 °C, throttled=0x0.
 - V03.A PASS (capture only): full-resolution JPEG, 3.3 MiB; camera estimated 16.86 lx, 66.645 ms exposure, 11.253× analogue gain, AF Idle / AE Searching on the saved frame. Mode-switch CLI capture lacked temporal denoise; focus/exposure confirmation not established.
-- V03.B PASS for bench lighting comparison: three independent CLI captures per condition, `rpicam-still` 1.15.0, 4608×2592 JPEG quality 100, ZSL, AF auto + autofocus-on-capture, automatic AE/AWB. All nine JPEGs and associated JSON checked in supplied archive `CAM01_Lighting_20261224_171904.zip` (originals held by owner; no binary files in Git). All nine AfState=2, AeState=2. DNG requested, not supplied or inspected. Individual AF duration not measured.
+- V03.B PASS for bench lighting comparison: three independent CLI captures per condition, `rpicam-still` 1.15.0, 4608×2592 JPEG quality 100, ZSL, AF auto + autofocus-on-capture, automatic AE/AWB. All nine JPEGs and associated JSON checked in supplied archive `CAM01_Lighting_20261224_171904.zip` (originals held by owner outside Git). All nine AfState=2, AeState=2. DNG requested, not supplied or inspected. Individual AF duration not measured.
 
 | Series | Camera estimated lx | Exposure ms | Analogue gain | Digital gain | AWB CCT K | FocusFoM |
 |---|---:|---:|---:|---:|---:|---:|
@@ -132,13 +132,27 @@ Source L13_01 original JPEG and 4-frame mean of L13_01–04 DNG (L12 recipe). Y-
 
 Mild 0.15 derivative is candidate; stronger settings magnify existing edges and residual, no calibrated extra resolvable features. PiSP and RAW tone/white balance/lens shading differ, so clipping is not an increase in sensor dynamic range. Original PiSP JPEG and DNG remain authoritative evidence; derivative annotated separately. Full lossless TIFF plus native 16-bit PNG crop pairs and original camera JPEGs: CAM01_Inspection_Before_After.zip, CAM01_Before_After_1to1.png; archive manifest and SHA256 checks included. Original L13 DNGs retained in burst archive; files held privately outside Git. SHA-256 of CAM01_Inspection_Before_After.zip: `62ec6c7e8247a418518f4b38961201cc3cb1c2a3d92b32ec773b9236c3a851ae`. SHA-256 of CAM01_Before_After_1to1.png: `e7a9f8329dd42f516b6b3f103ee15d415991a3a6c6631f6bbb3192238957c235`. L14 archive CAM01_L14_Comparison.zip. 
 
+### Selected photographic evidence — before and after
+
+![L01 ambient versus L03 diffuse light](evidence/L01_L03_lighting_overview.png)
+
+**Figure 1 — lighting:** left L01_02 (ambient), right L03_02 (diffuse). Separate original JPEG exposures, not a same-frame software edit; object/paper arrangement may differ. Overview resized to 800×450 per panel, lossless PNG presentation.
+
+![L13 original JPEG versus L14 four-frame RAW derivative](evidence/L13_L14_processing_overview.png)
+
+**Figure 2 — full scene:** left original L13_01 ISP JPEG, right mean of L13_01–04 RAW frames developed with AHD/chroma filtering/USM and mild L14 local contrast (0.15). Overview resized to 800×450 per panel, 8-bit PNG for display; full-resolution 16-bit TIFF and original JPEG remain in the comparison archive. Different tone/lens shading is not new spatial information.
+
+![Native pixel crop of L13 JPEG versus L14 RAW4 derivative](evidence/L13_L14_text_1to1.png)
+
+**Figure 3 — native 1:1:** same pair, 350×140 pixels from x=2910, y=1215 in each original image, left JPEG and right processed RAW4, 16-bit lossless RGB PNG, no resampling. Demonstrates the local contrast/texture trade-off, not qualified defect resolution.
+
 ### Representative field material and decision
 
 Owner supplied 10 field inspection photographs of curved glass-fibre composite with uneven illumination, specular highlights, dark regions, markings, fine lines, visible weave and pale irregular patches. Observations identify imaging requirements, not diagnosed damage type or severity. Image files are private references, not published in the repository. No physical composite coupon available; no detection-resolution curve, calibrated color or glare qualification. Owner accepts IMX708 Camera Module 3 Standard for development. Dedicated course/detail camera and its separate lighting retained.
 
-### Distance-aware adaptive lighting — proposal, not accepted implementation
+### Distance-aware adaptive lighting — approved architecture, not implemented
 
-Use existing Navigation / clearance estimates and camera extrinsics to obtain independent per-sector surface distance and confidence; optional near ToF where installed/qualified. LiDAR blind zone, vertical FOV, occlusion, reflectivity and timestamps mean a global robot-to-wall minimum is insufficient; no new sensors are assumed. Use distance as feed-forward, camera ROI exposure/gain/per-channel clipping/brightness and focus as closed-loop feedback. Preserve optical and motion safety ownership, MAN/AUTO policy, CCT rule of chapter 08 until separately approved. Inspector selects inspection intent, not per-distance manual parameters. Automatic per-camera capture plan within acceptable optical coverage and validated preset bounds, bounded retry; insufficient coverage, stale data or uncorrectable lighting become explicit quality/validity results, not success. Independent detailed inspection camera/light stays available. Initial candidates: single original Survey; 4-frame Inspection HQ; optional two-directional capture only as qualified exception; final selection pending. Existing chapter 05/21 require AF per actual photograph; burst lens locking per series would be a scoped change requiring agreement and testing.
+Owner approved the architecture on 24 December 2026, including front LiDAR look-ahead geometry, per-camera sector prediction in a common pose/time frame, planned local range sensors in the camera row to verify/refine distance at the point, and camera optical feedback to refine illumination/capture settings. See [canonical §08.6.1](../../en/08_Inspection_Lighting.md) with coordinated §§05, 09 and 21. Geometry predictions are not guarantees of accuracy or complete surface coverage. Existing MAN/AUTO, CCT, motion, and separate detailed camera/light ownership remain unchanged. Exact presets/frame count, sensor quantity/model/placement, AF-per-burst policy, thresholds and code remain open. 
 
 ### Preliminary flux sizing (not a calibrated minimum)
 
@@ -160,4 +174,4 @@ At 6500 K candidate CW 842 lm/m ×0.48=404 lm/pair; warm channel 650 lm/m ×0.48
 - Bench test complete; no representative physical coupon, calibrated optical resolution, photometry, or full field qualification.
 - V05 original storage integrity, bounded buffering and durable write; V06 live preview; V07 Data Registry; V08 acceptance open.
 - Stop-to-resume critical path: verified standstill/settling, lighting stabilization, camera preparation/AF, capture, safe original ownership and verified storage per current contract. Warm L13 independent AF+capture: ~1.405/1.613/1.893 s for 1/4/8 frames if serial; these exclude all other terms. 4.167 s save for 8 measured only; no measured 4-frame durable write, multi-camera concurrency or safe motion restart. Deferred processing proposal must preserve bounded resources/backpressure and motion/control ownership. No motion tests, no hardware dispatch.
-- Proposed preset/lighting policy to be agreed before code or architecture change. No further camera module or Pi Zero integration until current gate/next block explicitly agreed.
+- Distance-aware architecture approved, implementation and preset bounds/AF policy/photometry remain open. No further camera module or Pi Zero integration until next block explicitly agreed.
