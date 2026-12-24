@@ -116,3 +116,15 @@ within clean rebind/restart-generation scope. Expected source revision
 03ed668; local HEAD not included in the output. D.1.2 target PASS;
 D.1.3 scope approval next. Abrupt stale-endpoint reconciliation,
 operational worker deployment and full Web regression remain open.
+
+## D.1.3 — service-specific reuse, 25 December 2026
+
+Vision status uses the same YCL header and health envelope. Reusable
+bounded parse and request/reply header helpers extracted in protocol.py;
+no socket framing, transport options, liveness contract or authorization
+change. The separate Vision schema imports the common proto; generate
+both modules with protoc before starting the isolated worker. See
+[Vision handover](../../vision/Developing.md) for precise commands.
+Executor YCL available subset 26/26 on both runtimes after extraction;
+full native 38/38 target retest pending. No new generic command registry,
+service-specific logic or automatic stale endpoint cleanup in YCL.

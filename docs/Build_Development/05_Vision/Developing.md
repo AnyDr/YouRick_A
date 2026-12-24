@@ -59,3 +59,14 @@ change performed; agree exact setup before implementation.
   for normal rebind; local HEAD not pasted (expected 03ed668).
   D.1.3 Camera Worker scope approval next; abrupt endpoint recovery,
   service integration and full Web regression still open.
+
+- 25 December 2026: D.1.3 owner-approved isolated Camera Worker
+  implemented: independent IPC and Camera/Storage owner threads,
+  typed read-only status, original health compatibility, existing
+  storage recovery and clean shutdown. No acquisition and default-deny
+  capture authority; unresolved commits preserved and reported as error.
+  Executor 23/23 new tests and available 26/26 YCL tests per runtime,
+  camera 48/48 and storage 74/74 PASS; actual Unix bind refused EPERM
+  before catalogue open. Pi two-cycle worker acceptance and full target
+  regression pending. See [Vision handover](../../../vision/Developing.md).
+  Next D.1.4 scope approval after target evidence.

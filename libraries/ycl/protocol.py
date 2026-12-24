@@ -29,7 +29,7 @@ def _valid_id(value):
         return False
 
 
-def _parse(cls, data):
+def parse_message(cls, data):
     if type(data) is not bytes or not 0 < len(data) <= MAX_MESSAGE_BYTES:
         raise ProtocolError("INVALID_SIZE")
     try:
@@ -62,25 +62,38 @@ def validate_request_header(header, generation, now_ns):
     return wire.OK
 
 
-def make_health_request(source_instance_id, timeout_ms, *, expected_generation=None):
+def make_request_header(source_instance_id, timeout_ms, *, expected_generation=None):
     if (not _valid_id(source_instance_id) or type(timeout_ms) is not int
             or not 1 <= timeout_ms <= MAX_TIMEOUT_MS
             or expected_generation is not None and not _valid_id(expected_generation)):
-        raise ValueError("invalid health request")
-    request = wire.Request()
-    h = request.header
+        raise ValueError("invalid request header")
+    h = wire.RequestHeader()
     h.protocol_version = VERSION
     h.correlation_id = str(uuid4())
     h.source_instance_id = source_instance_id
     h.deadline_monotonic_ns = time.monotonic_ns() + timeout_ms * 1000000
     if expected_generation is not None:
         h.expected_worker_generation = expected_generation
+    return h
+
+
+def make_health_request(source_instance_id, timeout_ms, *, expected_generation=None):
+    request = wire.Request()
+    request.header.CopyFrom(make_request_header(source_instance_id, timeout_ms,
+                                               expected_generation=expected_generation))
     request.health.SetInParent()
     return request
 
 
+def make_reply_header(request_header, generation, result):
+    return wire.ReplyHeader(protocol_version=VERSION,
+                            correlation_id=request_header.correlation_id,
+                            source_instance_id=request_header.source_instance_id,
+                            worker_generation=generation, result=result)
+
+
 def respond_health(data, generation):
-    request = _parse(wire.Request, data)
+    request = parse_message(wire.Request, data)
     if not request.HasField("header"):
         raise ProtocolError("MISSING_HEADER")
     h = request.header
@@ -88,21 +101,13 @@ def respond_health(data, generation):
     if result == wire.OK and request.WhichOneof("payload") != "health":
         result = wire.INVALID_REQUEST
     reply = wire.Reply()
-    reply.header.protocol_version = VERSION
-    reply.header.correlation_id = h.correlation_id
-    reply.header.source_instance_id = h.source_instance_id
-    reply.header.worker_generation = generation
-    reply.header.result = result
+    reply.header.CopyFrom(make_reply_header(h, generation, result))
     if result == wire.OK:
         reply.health.SetInParent()
     return reply.SerializeToString()
 
 
-def validate_health_reply(data, request):
-    reply = _parse(wire.Reply, data)
-    if not reply.HasField("header"):
-        raise ProtocolError("MISSING_HEADER")
-    h, sent = reply.header, request.header
+def validate_reply_header(h, sent):
     if h.protocol_version != VERSION:
         raise ProtocolError("UNSUPPORTED_VERSION")
     if (h.correlation_id != sent.correlation_id
@@ -115,12 +120,18 @@ def validate_health_reply(data, request):
                         wire.DEADLINE_EXPIRED, wire.STALE_GENERATION):
         raise ProtocolError("UNKNOWN_RESULT")
     if h.result == wire.OK:
-        if reply.WhichOneof("payload") != "health":
-            raise ProtocolError("INVALID_PAYLOAD")
         if (sent.HasField("expected_worker_generation")
                 and h.worker_generation != sent.expected_worker_generation):
             raise ProtocolError("STALE_GENERATION")
-    elif reply.WhichOneof("payload") is not None:
+
+
+def validate_health_reply(data, request):
+    reply = parse_message(wire.Reply, data)
+    if not reply.HasField("header"):
+        raise ProtocolError("MISSING_HEADER")
+    validate_reply_header(reply.header, request.header)
+    expected = "health" if reply.header.result == wire.OK else None
+    if reply.WhichOneof("payload") != expected:
         raise ProtocolError("INVALID_PAYLOAD")
     return reply
 

@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package yorik.vision.v1;
+import "ycl_transport_v1.proto";
+
+// Compatible health envelope; status is service-specific. No capture command.
+message VisionRequest {
+  yorik.ycl.v1.RequestHeader header = 1;
+  oneof payload {
+    yorik.ycl.v1.HealthRequest health = 2;
+    StatusRequest status = 3;
+  }
+}
+message VisionReply {
+  yorik.ycl.v1.ReplyHeader header = 1;
+  oneof payload {
+    yorik.ycl.v1.HealthReply health = 2;
+    WorkerStatus status = 3;
+  }
+}
+message StatusRequest {}
+
+enum WorkerState {
+  WORKER_UNSPECIFIED = 0;
+  STARTING = 1;
+  READY = 2;
+  ERROR = 3;
+  STOPPING = 4;
+  STOPPED = 5;
+}
+enum StorageState {
+  STORAGE_UNSPECIFIED = 0;
+  NOT_OPEN = 1;
+  RECOVERING = 2;
+  STORAGE_READY = 3;
+  STORAGE_ERROR = 4;
+  CLOSED = 5;
+}
+enum CameraState {
+  CAMERA_UNSPECIFIED = 0;
+  CAMERA_UNAVAILABLE = 1;
+  CAMERA_INITIALIZING = 2;
+  CAMERA_READY = 3;
+  CAMERA_BUSY = 4;
+  CAMERA_ERROR = 5;
+  CAMERA_STOPPING = 6;
+}
+message WorkerStatus {
+  WorkerState state = 1;
+  uint64 observed_monotonic_ns = 2;
+  string camera_id = 3;
+  string provider_id = 4;
+  CameraState camera_state = 5;
+  optional bool owns_device = 6;
+  optional bool capture_ready = 7;
+  optional uint64 camera_observed_realtime_ns = 8;
+  StorageState storage_state = 9;
+  optional string recovery_mode = 10;
+  optional bool clean_shutdown = 11;
+  optional string error_code = 12;
+  // Readiness of the executor, not permission to capture or control.
+}

@@ -381,3 +381,77 @@ YCL_CROSS_RUNTIME_PASS. Expected correction 03ed668; local HEAD not
 pasted. ERR-002 closed for normal-close/restart generation. Next D.1.3
 Camera Worker scope approval; D.1.4 abrupt restart, deployment and full
 Web regression remain open.
+
+## V05.D.1.3 — isolated Camera Worker — 25 Dec 2026
+
+Owner approved the read-only worker integration. `vision/worker.py` is
+an isolated CLI composition root on system Python. One IPC-owning thread
+uses existing LocalRouter; one owner thread constructs Catalogue,
+runs existing targeted Recovery, constructs the selected Camera Provider
+and CameraManager, and releases/cleans them in order. Native camera
+acquisition/discovery is not called, even for status; the manager authority
+callback denies every capture and no capture payload exists. Adapter
+selection is confined to the CLI composition root; the worker lifecycle
+accepts a provider factory.
+
+- Worker states STARTING/READY/ERROR/STOPPING/STOPPED; independent
+  storage and camera states, immutable snapshots with host monotonic
+  timestamp and camera observation realtime timestamp. Unknown fields
+  absent; READY is executor readiness, not camera availability, physical
+  readiness or authority. Status is the latest lifecycle observation,
+  not a fresh native query or periodic hardware heartbeat.
+- Reuse the catalogue writer lock, YCL endpoint lock and existing
+  recovery/clean-shutdown implementation. Recovery completes before READY;
+  unresolved ADMITTED/SEALED operation or unsettled commit is preserved
+  and reports STORAGE_RECONCILIATION_REQUIRED, not READY. No full audit
+  or new storage algorithms. No automatic replay.
+- Typed [Vision contract](../contracts/vision/v1/vision_worker_v1.proto)
+  imports common YCL header/health types; existing HealthClient wire
+  envelope is compatible. New VisionClient only requests status.
+  Shared YCL header construction/validation factored without a new
+  transport. No command, role, lease, arbitration or media API here.
+- Isolated private ~/yorik-vision-* root, worker.sock in root, storage
+  in private subdirectory; no production catalogue/socket or service.
+  SIGINT/SIGTERM request cooperative owner shutdown; keep IPC responsive
+  while owner drains, no forced close from another thread. At 10 s report
+  shutdown pending and continue waiting (no hardware/I/O hard-deadline
+  claim). Faulted owner remains diagnostically visible until local stop.
+  Normal exit 0 only for STOPPED and confirmed clean catalogue. Abrupt
+  stale endpoint remains fenced and is D.1.4 scope.
+- Executor verification: generated both proto schemas with test-only
+  protoc 3.21.11; 23/23 worker tests on each runtime (Python 3.13.5
+  PyZMQ 27.3.0/Protobuf 7.37.1 and Python 3.12.16 PyZMQ 26.4.0/Protobuf
+  4.21.12), both 26/26 available YCL tests (wire/framing/cleanup and three
+  safe transport tests), 48/48 camera and 74/74 storage regression PASS.
+  Real isolated SQLite and fake/native-lazy provider tests; actual
+  executor worker bind refused EPERM before catalogue open, exit 1.
+  Actual system/Web worker IPC and remaining 12 YCL native tests per
+  runtime require target. No camera exposure, service restart or field
+  claim. Target acceptance harness retains two cycle logs outside root.
+
+Target Pi, ordinary user, repository root, no service restart:
+```sh
+set -e
+GEN=$(mktemp -d "$HOME/yorik-vision-gen-XXXXXX")
+protoc -I contracts/ycl/v1 -I contracts/vision/v1 --python_out="$GEN" \
+  contracts/ycl/v1/ycl_transport_v1.proto contracts/vision/v1/vision_worker_v1.proto
+export PYTHONPATH="$PWD:$GEN"
+WEBPY="$HOME/.local/venvs/yorik-web/bin/python"
+DEVICE='/base/axi/pcie@1000120000/rp1/i2c@80000/imx708@1a'
+"$WEBPY" -m pip check
+/usr/bin/python3 -B -m unittest discover -s tests -p test_vision_worker.py -q
+"$WEBPY" -B -m unittest discover -s tests -p test_vision_worker.py -q
+/usr/bin/python3 -B -m unittest discover -s tests -p test_ycl_transport.py -q
+"$WEBPY" -B -m unittest discover -s tests -p test_ycl_transport.py -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
+/usr/bin/python3 -B tests/accept_vision_worker.py --web-python "$WEBPY" --device-id "$DEVICE"
+systemctl is-active yorik-web.service
+```
+
+Expect 23 worker tests per runtime, 38 YCL per runtime, 48 camera and 74
+storage, VISION_WORKER_TARGET_PASS (two clean shutdowns, STARTUP then
+SKIPPED_CLEAN, new generation and stale generation rejected, health
+compatible, no camera ownership/acquisition, zero catalogue operations
+and media), Web service active at final sample. No Web functional load
+or service activation. D.1.4 scope approval after target verification.
