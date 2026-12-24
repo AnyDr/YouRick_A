@@ -1,4 +1,4 @@
-# Network Profiles — N03
+# Network Profiles — N03/N04
 
 Owner-approved preparation only. Do not activate either new profile until N04
 (TLS/addressing) and N05 (rollback, boot recovery and network isolation) are ready.
@@ -18,7 +18,7 @@ non-overlapping subnets before activation. In particular,
 N05 must enforce isolation from LiDAR, camera links and any uplink before the
 AP is activated. `never-default` does not provide that isolation.
 
-## Initial provisioning on the Pi
+## N03 — initial provisioning on the Pi
 
 From the existing Development SSH connection, with the robot in Preview IDLE:
 
@@ -71,3 +71,71 @@ activation as a troubleshooting step. No secret/keyfile dumps in chat or Git.
 References: [nmcli 1.52](https://networkmanager.dev/docs/api/1.52.0/nmcli.html),
 [Wi-Fi settings 1.52](https://networkmanager.dev/docs/api/1.52.0/settings-802-11-wireless.html),
 [IPv4 settings 1.52](https://networkmanager.dev/docs/api/1.52.0/settings-ipv4.html).
+
+
+## N04 — TLS and exact endpoint resolution
+
+N03 owner target output confirmed the original Development profile active and
+`yorik-standalone` loaded, inactive, autoconnect off. The existing CA and server
+key remain authoritative. Extend only the server leaf to the actual Development
+IPv4 and 192.168.10.1 (Standalone). Office is not yet provisioned/qualified;
+its actual address must be covered by the same trusted CA before activation.
+
+From the Development SSH session, with Preview IDLE, as the normal PKI owner
+(not sudo):
+
+```bash
+cd "$HOME/YouRick_A"
+python3 deployment/network/prepare_tls.py --development-ip 192.168.178.88 --install
+openssl x509 -in "$HOME/.local/share/yorik-pki/server.pem" -noout -ext subjectAltName
+sudo python3 deployment/network/resolve_endpoint.py \
+  --certificate "$HOME/.local/share/yorik-pki/server.pem" \
+  --ca "$HOME/.local/share/yorik-pki/ca.pem"
+```
+
+The TLS helper requires the existing CA PEM/private key (default PKI/ca.pem and
+PKI/ca.key; use `--ca` / `--ca-key` for their actual existing paths). If the CA
+private key is not available on the Pi, stop and use the CA's existing signing
+host; do not generate a replacement CA or copy/disclose a private key merely
+to satisfy this script. The old leaf must validate for the active Development
+IP and existing key. It issues a 180-day leaf with serverAuth and both IP SANs,
+checks both against the existing CA, checks the server key, and retains the
+original as `server.pre-n04.pem` before atomic replacement. No CA or server key
+changes, no network commands altering link state. Do not rerun with an existing
+candidate/backup. Without `--install` the utility only creates a verified
+`server-n04.pem` candidate; the normal target procedure above uses install directly.
+
+The resolver reads the local mapped active UUID and actual single non-ambiguous
+RFC1918 IPv4/prefix on wlan0, verifies TLS for that IP, and rechecks the link.
+It emits the exact existing Preview host/origin/network triplet for use by
+N05. It does not write preview.env, restart the service, choose a profile or
+bind an arbitrary interface; unknown UUID, unknown Office, unexpected AP
+address, invalid certificate, ambiguous addresses and link changes fail closed.
+Keep the current systemd unit and environment. The N05 transaction must apply
+the resolved triplet together with rollback; no runtime automatic switching yet.
+
+For target acceptance, the Development resolution must match the existing
+settings:
+
+```bash
+sudo grep -E '^YORIK_PREVIEW_(HOST|ORIGIN|NETWORK)=' /etc/yorik-web/preview.env
+sudo systemctl restart yorik-web.service
+systemctl is-active yorik-web.service
+```
+
+Restart only if the SANs and resolver match and Preview is IDLE; a fresh login
+may be required. Confirm current iPad HTTPS and both State/Control WSS without
+TLS warnings. No Frontend build needed. If the certificate change causes a
+problem, restore just the old leaf as the PKI owner during Preview IDLE, then
+restart the service:
+
+```bash
+PKI="$HOME/.local/share/yorik-pki"
+install -m 600 "$PKI/server.pre-n04.pem" "$PKI/server.restore.pem" && \
+  mv -f "$PKI/server.restore.pem" "$PKI/server.pem" && \
+  sudo systemctl restart yorik-web.service
+```
+
+No Wi-Fi switch in N04. Actual Standalone/Office HTTPS and network isolation
+require N05 and target testing. References: [OpenSSL x509](https://docs.openssl.org/master/man1/openssl-x509/),
+[OpenSSL verify](https://docs.openssl.org/master/man1/openssl-verify/).
