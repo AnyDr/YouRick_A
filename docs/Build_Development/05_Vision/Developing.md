@@ -16,3 +16,17 @@ All test conditions, L01–L14 data, methodology, evidence references, full-reso
 [§03](../../en/03_Storage.md) · [§05](../../en/05_Inspection_Cameras.md) · [§06](../../en/06_Course_and_Zoom_Camera.md) · [§08](../../en/08_Inspection_Lighting.md) · [§19](../../en/19_Software_Architecture.md) · [Video & Media](../01_Operator_HUD/VideoMedia.md)
 
 Owner inventory at Pi 526e2e8 vs main f873e13 (documentation/resources only). No tracked edits reported, untracked deployment/network/__pycache__/. yorik-web active as yorick, 30 s stop timeout, isolated power opt-in true. System Python 3.13.5 imports Picamera2 0.3.39 and libcamera 0.8.0, Web venv lacks both. SQLite available in both. NVMe ext4 rw,noatime, 869 GiB available, RAM 6.8 GiB available, 46.6 °C, throttled=0x0. PipeWire/WirePlumber hold descriptors. No proven acquisition conflict, leave unchanged and verify exclusive capture at C. Developer-selectable adaptive CCT approved per §08, unimplemented.
+
+## Next system development priority — owner decision
+
+After current CAM01 integrated acceptance (V08), prioritize **System Command
+Hub (SCH) and its command/authority layer** per chapters 19 and 21, before
+additional camera-provider/robot subsystem integration. V09 remains separately
+gated. Keep interim V05.D capture control development-only and narrow:
+reuse current authorization, expose the existing executor contract and do
+not invent a replacement SCH, command registry or arbitration layer.
+If avoiding duplication requires deferral, agree that before implementation.
+
+D.1 dependency audit (owner output): system Python and Web venv both lack
+zmq and google.protobuf; protoc not on PATH. No installation or service
+change performed; agree exact setup before implementation.

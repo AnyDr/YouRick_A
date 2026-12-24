@@ -295,3 +295,29 @@ preview/inspection measurement. No operational worker service, API,
 live preview, field photometric qualification or robot integration yet.
 Next V05.D: agree worker IPC and narrow authorization/lease contract, read
 media by ID, fence power/network changes before capture, no SCH replacement.
+
+## Owner decision — next subsystem priority, 24 December 2026
+
+After the current CAM01 software slice and V08 integrated acceptance, the
+next development priority is **System Command Hub (SCH) and the associated
+command/authority layer** defined in chapters 19 and 21. Do not start V09
+or extend camera-specific command dispatch into other subsystems first;
+V09 still requires separate owner approval. Implement the existing
+architecture, not a series of temporary competing command systems.
+
+For V05.D, reuse the existing session/role/Control Lease and agreed
+model-independent executor boundary. Any interim bench entry point must
+be narrowly scoped, explicitly development-only and replaceable by SCH
+without changing Camera Manager, Provider, Storage or media contracts.
+Do not implement a general command registry, priority/arbitration,
+safety/recovery policy or alternative authority in the camera layer.
+Minimize interim code; if a proposed integration requires duplicating
+the future SCH's responsibility, pause and agree whether to defer it.
+The detailed D.1–D.4 implementation order and transport setup remain
+subject to approval; the owner decision is about next development priority.
+
+Owner target dependency audit: both /usr/bin/python3 and the yorik-web
+venv report zmq and google.protobuf unavailable; protoc not found on PATH
+(no version output). No packages installed, no service config changed.
+The intended local ZeroMQ/Protobuf contract remains unchanged; verify
+package/runtime compatibility and agree installation before D.1.
