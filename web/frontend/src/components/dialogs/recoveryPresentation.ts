@@ -5,7 +5,7 @@ type SyncFailure = Readonly<{stage:string;kind:string}>;
 export type RecoveryView = Readonly<{
   destination:"STARTUP"|"WORK"|"RECOVERY";
   heading:string; detail:string; retryAvailable:boolean; initialNotice:boolean;
-  elapsedMs:number; diagnostic:string|null;
+  elapsedMs:number; diagnostic:string|null; authorizing:boolean;
 }>;
 
 // Presentation only. Retry eligibility and exhaustion are authoritative owner
@@ -18,12 +18,17 @@ export function recoveryView(session:SessionSnapshot,link:LinkSnapshot,syncFailu
     (link.mode==="INITIAL"&&link.status==="RETRY_REQUIRED"));
   const diagnostic=syncFailure?syncFailure.stage+" · "+syncFailure.kind:
     link.failure?"STATE · "+link.failure:session.state==="UNAVAILABLE"?"HTTPS · SESSION UNAVAILABLE":null;
-  const common={destination,elapsedMs,initialNotice,retryAvailable:!revoked&&session.retryAvailable,diagnostic} as const;
+  const common={destination,elapsedMs,initialNotice,retryAvailable:!revoked&&session.retryAvailable,diagnostic,authorizing:false} as const;
   if(session.logoutRequested)return {...common,heading:"LOGOUT NOT CONFIRMED",detail:"Working screens locked · Retry logout when reachable"};
   if(session.state==="AUTH_REQUIRED")return {...common,heading:"AUTHENTICATION REQUIRED",detail:"Backend reachable · Login to continue"};
   if(session.workAllowed)return {...common,heading:"SESSION SYNCHRONIZED",detail:"Preview only · Robot state unknown"};
   if(session.pending&&session.state==="CHECKING"&&session.confirmedAccess)
     return {...common,heading:"CHECKING SESSION",detail:"Confirming current access…"};
+  // Only a confirmed elevation with no observed transport/sync failure is planned.
+  // The destination stays RECOVERY: all existing work and control locks remain.
+  if(session.roleSynchronizing&&session.role==="DEVELOPER"&&session.state==="AUTHENTICATED"&&
+      session.confirmedAccess&&!syncFailure&&!link.failure&&!session.retryAvailable&&link.status!=="RETRY_REQUIRED")
+    return {...common,authorizing:true,heading:"AUTHORIZING DEVELOPER",detail:"Synchronizing session…"};
   if(initialNotice)return {...common,heading:"CONNECTION FAILED",detail:"Check robot power and Wi-Fi"};
   if(!session.confirmedAccess&&(session.state==="AUTHENTICATED"||session.state==="LOCAL_PREVIEW"))
     return {...common,heading:"DATA ACCESS DENIED",detail:"Retry connection or logout"};

@@ -25,7 +25,7 @@ class DataRegistryTests(unittest.TestCase):
             "system.cpu.cores", "system.cpu.temperature", "system.cpu.load_average",
             "system.cooling.fan_speed", "system.memory.total", "system.memory.available",
             "system.memory.swap.total", "system.memory.swap.free", "system.storage.total",
-            "system.storage.free", "system.storage.used", "network.interfaces",
+            "system.storage.free", "system.storage.used", "network.interfaces", "network.profile",
         }
         self.assertTrue(expected.issubset(self.registry.entries))
         self.assertEqual(self.registry.revision, self.document["registry_revision"])

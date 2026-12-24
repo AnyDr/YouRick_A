@@ -200,7 +200,7 @@ async def run(origin, ca, pin, pid, *, baseline=5, single=10, endurance=60, slow
         current = decode_message(text, allowed_types=REST_TYPES)["payload"]
         if registry is None:
             registry = current
-            check(len(registry["assignments"]) == 39, "Registry mismatch")
+            check(len(registry["assignments"]) == 40, "Registry mismatch")
         else:
             check(current == registry, "Registry changed across clients")
         return connect, cookie

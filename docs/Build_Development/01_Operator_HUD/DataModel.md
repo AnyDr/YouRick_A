@@ -53,3 +53,5 @@ No app code, runtime or hardware result yet. G1: registry, LIVE/TEST isolation, 
 ## Current approved follow-up
 
 [Inspection Setup](../../en/20A_Inspection_Setup.md#approved-follow-up--offline-turbine-catalogue). See the new requirement; previous contracts remain valid unless explicitly superseded. No implementation.
+
+Registry revision 4 adds one read-only LIVE object `network.profile` (active/confirmed profile and phase), owner network.management, 1000 ms interval / 3000 ms freshness. Root-verified status only, unknown if absent/invalid; no transaction identifiers or credentials. Existing Network group and role projections reused; total 40 IDs (16 LIVE, 24 TEST).

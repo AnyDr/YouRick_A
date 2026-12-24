@@ -68,3 +68,5 @@ footer button{font-size:14px}
 .connection-recovery button:disabled{opacity:.42;cursor:default}
 .recovery-diagnostic{font-size:13px;overflow-wrap:anywhere}
 @media(max-width:440px){.startup footer{flex-wrap:wrap}.startup-actions{margin-left:auto}}
+.authorization-spinner{width:36px;height:36px;margin:0 auto 12px;border:3px solid #465a70;border-top-color:#7dd3fc;border-radius:50%;animation:subsystem-spin 1s linear infinite}
+@media(prefers-reduced-motion:reduce){.authorization-spinner{animation:none}}

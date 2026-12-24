@@ -29,6 +29,8 @@ Reuse HUD-09 scheme for read-only ESP32, PTZ, YAS and lighting diagnostics. Fron
 ## 09 · Network
 Shared link indicator, SSID, RSSI, band/channel, negotiated PHY versus measured throughput; actual packet loss where available. Separate RTT, video and command latency; heartbeat/telemetry age, reconnect and lease. Capacity: 1 Operator, 3 Observers, 1 Developer; identifiers in Developer UI. Terminal capability and battery where exposed. Internet not required. Read-only.
 
+Network Profile is a read-only LIVE row in External · Wi-Fi for Observer, Inspector and Developer. Verified active Development/Office are blue, Standalone green, pending transition/recovery yellow, unavailable or stale gray. Use the existing Network State group; change profiles only in Developer Console. No credentials or transaction identifiers in shared telemetry.
+
 ## 10 · Events
 Newest first. All/Critical/Warning/Notice, Active Only, source, time and text/ID filters. SYS opens Active Only without overwriting ordinary filters. Preserve scroll and show new event count. Group repeated same cause with first/last time and count; do not hide unrelated critical events. Active/resolved and ACK independent. Authorized ACK/Copy/Export; no bulk critical/emergency ACK, no Clear Log; Observer read-only without ACK/export. Application events only, not Linux stdout.
 

@@ -7,7 +7,7 @@ export const COMPUTING_IDS = [
   "system.memory.total","system.memory.available","system.memory.swap.total","system.memory.swap.free"
 ] as const;
 export const STORAGE_IDS = ["system.storage.total","system.storage.free","system.storage.used"] as const;
-export const NETWORK_IDS = ["network.interfaces"] as const;
+export const NETWORK_IDS = ["network.interfaces","network.profile"] as const;
 
 export type FieldQuality = Validity;
 export function quality(r: DataRecord|null|undefined): FieldQuality {
@@ -65,4 +65,19 @@ export function interfaces(r:DataRecord|null|undefined):InterfaceInfo[] {
   if(!Array.isArray(v))return [];
   return v.filter((i):i is InterfaceInfo=>i!==null&&typeof i==="object"&&typeof i.name==="string"&&
     typeof i.wireless==="boolean"&&(i.state===null||typeof i.state==="string")&&(i.ipv4===null||typeof i.ipv4==="string"));
+}
+
+export function networkProfile(r:DataRecord|null|undefined):{label:string;tone:"blue"|"green"|"yellow"|"gray"} {
+  const unknown={label:"Unavailable",tone:"gray"} as const;
+  if(quality(r)!=="VALID")return unknown;
+  const v=liveObject(r);
+  const names={development:"Development",standalone:"Standalone",office:"Office"} as const;
+  const profile=(value:unknown):value is keyof typeof names=>typeof value==="string"&&Object.prototype.hasOwnProperty.call(names,value);
+  if(!v||!profile(v.active)||(v.confirmed!==null&&!profile(v.confirmed)))return unknown;
+  const label=names[v.active];
+  if(v.phase==="PENDING")return {label:label+" · Pending confirmation",tone:"yellow"};
+  if(v.phase==="TRANSITION")return {label:label+" · Transition",tone:"yellow"};
+  if(v.phase==="RECOVERY")return {label:label+" · Recovery",tone:"yellow"};
+  if(v.phase!=="STABLE"||v.active!==v.confirmed)return unknown;
+  return {label,tone:v.active==="standalone"?"green":"blue"};
 }

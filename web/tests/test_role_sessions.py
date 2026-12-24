@@ -139,11 +139,11 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             status, registry = await call(main.REGISTRY_PATH)
             self.assertEqual(status,200)
             view = registry["payload"]
-            self.assertEqual(len(view["registry"]["parameters"]),15)
+            self.assertEqual(len(view["registry"]["parameters"]),16)
             self.assertEqual(set(view["assignments"].values()),{"LIVE"})
             self.assertEqual({g["id"] for g in view["groups"]},{"computing","storage","network"})
             self.assertEqual((await call("/api/v1/development/data/registry")),(200,view))
-            for group,count in (("computing",11),("storage",3),("network",1)):
+            for group,count in (("computing",11),("storage",3),("network",2)):
                 status, snapshot = await call("/api/v1/development/data/snapshot/"+group)
                 self.assertEqual(status,200)
                 self.assertEqual(snapshot["preview_generation"],view["preview_generation"])
@@ -153,7 +153,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await call(path))[0],403)
             status, full = await call(main.REGISTRY_PATH,inspector)
             self.assertEqual(status,200)
-            self.assertEqual(len(full["payload"]["registry"]["parameters"]),39)
+            self.assertEqual(len(full["payload"]["registry"]["parameters"]),40)
             self.assertNotEqual(view["preview_generation"],full["payload"]["preview_generation"])
         self.assertEqual((await self.maintenance.power(self.request({"action":"reboot"},token=token),self.access)).status_code,403)
 

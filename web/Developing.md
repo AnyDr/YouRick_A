@@ -430,6 +430,13 @@ Owner request, 21 December 2026: find an appropriate location for the normal sys
 
 - Owner could not locate confirmation after Standalone reconnection. Keep Apply and Confirm permanently visible in the same Configuration panel, prominent enabled Confirm and server-derived MM:SS rollback clock refreshed each second; show unavailable/authorization/idle status explicitly, never synthesize a pending transaction. Root transaction and 300 s deadline unchanged; target journal diagnosis and actual UI acceptance pending.
 
+### N06/N07 acceptance and read-only diagnostics follow-up (24 December 2026)
+
+- Owner confirmed profile switching, confirmation and rollback countdown now work as intended at `dc9049c`. Network functional UI acceptance recorded within reported scope; cold boot/recovery AP and G1–G3 full qualification remain deferred.
+- Approved two focused follow-ups: registry revision 4, new LIVE object `network.profile` in existing one-second Network State group, active/confirmed/phase from verified root status only and read-only to all three roles. 40 IDs (16 LIVE, 24 TEST). No extra polling/API, management credentials, physical dispatch or role changes.
+- Confirmed Developer elevation retains cookie rotation, State resync and work lock; neutral authorization progress replaces false connection loss during the intentional transition only, actual transport/HTTPS/sync errors use existing recovery. No change to lease, retry timing or root network runtime.
+- Verification: 179 Node tests PASS (including actual loopback WSS with 40 IDs); Python full regression 262/263 initially passed; remaining Delta assertion expected the former one-record Network group, corrected to two records and rerun PASS. No remaining observed failures; full suite not repeated after assertion-only correction. Target build and UI acceptance of these two follow-ups pending. Next: Camera Module 3.
+
 ## Update rule
 
 Keep this handover current; record historical evidence in Git and Engineering History, screen-specific requirements in chapter 20. Build and target verification by owner. Blocks 02–06 were unmounted; block 07.A adds read-only preview API endpoints without replacing legacy routes.

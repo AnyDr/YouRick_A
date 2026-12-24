@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { LightingSchematic } from "../lighting_control/LightingControl";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { TestReadout } from "../../components/indicators/TestReadout";
-import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces } from "./livePresentation";
+import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile } from "./livePresentation";
 import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
 
 const diagnosticIcons:Record<string,string>={
@@ -176,12 +176,13 @@ export function NetworkPanel() {
   },[]);
   const record=view.records["network.interfaces"];
   const observed=interfaces(record);
+  const profile=networkProfile(view.records["network.profile"]);
   const wifi=observed.find(i=>i.wireless);
   const browser=navigator.platform || "Unknown";
   return <>
     <Source name="Linux network interfaces · State stream" view={view}/>
     <div className={"system-grid"+(groupLabel(view)!=="LIVE · OS"?" stale-grid":"")}>
-      <Card title="External · Wi-Fi"><Metrics rows={[["Adapter",wifi?.name],["OS link state",wifi?.state?.toUpperCase()],["IPv4",wifi?.ipv4],"SSID / band",["RSSI (dBm)",<TestReadout id="network.wifi.rssi" showUnit={false}/>],"Link quality","PHY link rate (Mbps)"]}/></Card>
+      <Card title="External · Wi-Fi"><Metrics rows={[["Network Profile",<strong className={"network-mode network-mode-"+profile.tone}>{profile.label}</strong>],["Adapter",wifi?.name],["OS link state",wifi?.state?.toUpperCase()],["IPv4",wifi?.ipv4],"SSID / band",["RSSI (dBm)",<TestReadout id="network.wifi.rssi" showUnit={false}/>],"Link quality","PHY link rate (Mbps)"]}/></Card>
       <Card title="External · Application transport"><Metrics rows={[["Transport",window.location.protocol==="https:"?"WSS":"WS · loopback"],["State link",link.status],["State synchronization",status],["Session",sessionState.state],["State link attempts",link.attempts],["Link failure",link.failure??dash],["Telemetry request time","N/A · pushed State"],"Video / command latency",["Control lease",control.view?.state??"Unavailable"],["Control owner",control.view?.owner_role??"None / unavailable"],["Reserved role",control.view?.reserved_role??dash],["Reservation remaining",control.view?.reservation_seconds!=null?control.view.reservation_seconds+" s":dash]]}/></Card>
       <Card title="Internal · Robot interfaces"><Metrics rows={["DJI CAN","ESP32 UART","PTZ UART","Pi Zero 01 / 02","LiDAR Ethernet","YBMS"]}/>
         {observed.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}

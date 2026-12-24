@@ -209,6 +209,8 @@ The read-only diagram follows HUD-09: front Z1–4, rear Z5–8, paired Z1/Z5 th
 
 Show connected roles against limits (1 Operator, 3 Observers, 1 Developer); session identifiers in Developer UI. The quality percentage and color in Status Tray use one indicator from a confirmed source with a validated RSSI/quality conversion; do not interpret 100% as a guarantee of reliable communication. Internet access is not required. Wi-Fi AP and service export do not join isolated networks without an agreed decision.
 
+Network Profile is a read-only LIVE row in External · Wi-Fi for Observer, Inspector and Developer. Verified active Development/Office are blue, Standalone green, pending transition/recovery yellow, unavailable or stale gray. Use the existing Network State group; change profiles only in Developer Console. No credentials or transaction identifiers in shared telemetry.
+
 ### 20B.11. Events
 
 [SVG · Events](../assets/20B_HUD_assets/20B_09_Events.svg)

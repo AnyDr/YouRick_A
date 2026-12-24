@@ -213,6 +213,8 @@ Read-only схема повторяет HUD-09: перед Z1–4, зад Z5–8
 
 Лимиты подключений: 1 Operator, 3 Observer, 1 Developer; идентификаторы сессий в UI Developer.
 
+Network Profile — read-only LIVE строка в External · Wi-Fi для Observer, Inspector и Developer. Подтверждённые Development/Office синие, Standalone зелёный, ожидающий подтверждения переход/recovery жёлтый, недоступное или устаревшее значение серое. Использовать текущую группу Network State; менять профиль только в Developer Console. Без учётных данных и идентификаторов транзакций в общей телеметрии.
+
 ### 20B.11. Events
 
 [SVG · Events](../assets/20B_HUD_assets/20B_09_Events.svg)

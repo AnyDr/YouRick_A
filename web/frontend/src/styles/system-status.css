@@ -90,3 +90,8 @@
 @media(max-width:440px){.system-screen .overview-grid{grid-template-columns:1fr}}
 
 .system-screen .clearance-front::after{content:"↑";display:block;color:#64748b}.system-screen .clearance-left::after{content:"←";display:block;color:#64748b}.system-screen .clearance-right::before{content:"→";display:block;color:#64748b}.system-screen .clearance-rear::before{content:"↓";display:block;color:#64748b}
+.network-mode{font-weight:700}
+.network-mode-blue{color:#7dd3fc}
+.network-mode-green{color:#4ade80}
+.network-mode-yellow{color:#fbbf24}
+.network-mode-gray{color:#94a3b8}

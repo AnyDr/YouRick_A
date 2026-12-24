@@ -16,7 +16,7 @@ type Result = {ok:boolean;state?:string;role?:unknown;retryAfter?:number;storage
 type Runtime = Pick<WssStateRuntime,"status"|"retryAvailable"|"start"|"stop"|"retry">;
 type Operation = "check" | "/login" | "/observe" | "/developer" | "/logout";
 export type SessionSnapshot = Readonly<{
-  state:SessionState; role:SessionRole|null; pending:boolean; logoutRequested:boolean; confirmedAccess:boolean; canLogout:boolean;
+  state:SessionState; role:SessionRole|null; roleSynchronizing:boolean; pending:boolean; logoutRequested:boolean; confirmedAccess:boolean; canLogout:boolean;
   workAllowed:boolean; retryAvailable:boolean; initialExhausted:boolean;
   outageMs:number; message:string; storageAvailable:boolean|null;
 }>;
@@ -32,6 +32,7 @@ export class PreviewSession {
   readonly #timers: TimerDriver;
   #state:SessionState="CHECKING";
   #role:SessionRole|null=null;
+  #roleSynchronizing=false;
   #running=false;
   #confirmedAccess=false;
   #lastAuth:"AUTHENTICATED"|"LOCAL_PREVIEW"|null=null;
@@ -55,7 +56,7 @@ export class PreviewSession {
   get snapshot():SessionSnapshot {
     const pending=this.#returnCheck||(this.#request!==null&&this.#request.operation!=="check");
     const confirmedAccess=this.#confirmedAccess&&!this.#logoutRequested&&!this.#accessRejected;
-    return Object.freeze({state:this.#state,role:this.#logoutRequested?null:this.#role,pending,logoutRequested:this.#logoutRequested,confirmedAccess,
+    return Object.freeze({state:this.#state,role:this.#logoutRequested?null:this.#role,roleSynchronizing:this.#roleSynchronizing,pending,logoutRequested:this.#logoutRequested,confirmedAccess,
       canLogout:this.#running&&!pending&&(this.#logoutRequested||this.#lastAuth==="AUTHENTICATED"),
       workAllowed:confirmedAccess&&authorized(this.#state)&&this.#runtime.status==="READY",
       retryAvailable:this.#running&&!pending&&!this.#logoutRequested&&
@@ -86,7 +87,7 @@ export class PreviewSession {
     this.#initialExhausted=false;this.#message="";this.#emit();this.#check();
   }
   stop():void {
-    this.#running=false;this.#role=null;this.#storageAvailable=null;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
+    this.#running=false;this.#role=null;this.#roleSynchronizing=false;this.#storageAvailable=null;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
     this.#returnCheck=false;this.#lastAuth=null;this.#accessRejected=false;this.#allowReconfirm=false;this.#initialExhausted=false;
     this.#outageSince=null;this.#message="";this.#state="CHECKING";this.#runtime.stop();this.#emit();
   }
@@ -95,6 +96,7 @@ export class PreviewSession {
   // socket errors. A positive GET alone cannot loop on repeatedly denied data.
   onRuntimeStatus(status:RuntimeStatus):void {
     if(!this.#running)return;
+    if(status==="READY"||status==="AUTH_REQUIRED"||status==="RECOVERING"||status==="RETRY_REQUIRED")this.#roleSynchronizing=false;
     if(status==="AUTH_REQUIRED"&&!this.#logoutRequested){
       this.#confirmedAccess=false;this.#accessRejected=true;this.#allowReconfirm=false;
       this.#message="Data access denied. Retry connection or logout.";
@@ -127,7 +129,7 @@ export class PreviewSession {
   logout():boolean {
     if(!this.#running||this.snapshot.pending||
         (!this.#logoutRequested&&this.#lastAuth!=="AUTHENTICATED"&&this.#state!=="AUTHENTICATED"))return false;
-    this.#cancelRequest();this.#storageAvailable=null;this.#logoutRequested=true;this.#confirmedAccess=false;
+    this.#cancelRequest();this.#storageAvailable=null;this.#logoutRequested=true;this.#confirmedAccess=false;this.#roleSynchronizing=false;
     this.#allowReconfirm=false;this.#initialExhausted=false;this.#message="";
     this.#state="CHECKING";this.#runtime.stop();this.#requestOperation("/logout");return true;
   }
@@ -186,7 +188,7 @@ export class PreviewSession {
     const op=request.operation;
     if(result.ok&&result.state==="AUTHENTICATED"&&!validRole(result.role)){
       // An authenticated response without a recognized role is not authority.
-      this.#role=null;this.#confirmedAccess=false;this.#lastAuth=null;
+      this.#role=null;this.#roleSynchronizing=false;this.#confirmedAccess=false;this.#lastAuth=null;
       this.#runtime.stop();this.#state="UNAVAILABLE";this.#message="Session role not confirmed.";
       this.#failedResult(op,request.started);return;
     }
@@ -219,7 +221,7 @@ export class PreviewSession {
     this.#state=state;this.#outageSince=null;this.#initialExhausted=false;
     if(state==="AUTH_REQUIRED"){
       if(this.#accessRejected||this.#logoutRequested)this.#message="";
-      this.#role=null;this.#confirmedAccess=false;this.#lastAuth=null;this.#logoutRequested=false;this.#accessRejected=false;
+      this.#role=null;this.#roleSynchronizing=false;this.#confirmedAccess=false;this.#lastAuth=null;this.#logoutRequested=false;this.#accessRejected=false;
       this.#allowReconfirm=false;
       if(this.#runtime.status!=="STOPPED")this.#runtime.stop();return;
     }
@@ -229,6 +231,7 @@ export class PreviewSession {
     this.#lastAuth=state;
     // Cookie rotation/role change retires the old transport and its admitted records.
     if(changed){
+      this.#roleSynchronizing=role==="DEVELOPER";
       this.#confirmedAccess=false;this.#accessRejected=false;this.#allowReconfirm=false;
       this.#runtime.stop();
     }
@@ -243,7 +246,7 @@ export class PreviewSession {
   #failedResult(operation:Operation,started:number):void {
     this.#storageAvailable=null;
     if(operation==="check"){
-      this.#state="UNAVAILABLE";
+      this.#roleSynchronizing=false;this.#state="UNAVAILABLE";
       if(this.#outageSince===null)this.#outageSince=started;
       // Preserve last confirmed access and the running WSS context. Only an
       // authoritative AUTH_REQUIRED or explicit logout clears it.

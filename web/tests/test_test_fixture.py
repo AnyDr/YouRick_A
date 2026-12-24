@@ -15,7 +15,7 @@ OS_LIVE_IDS = frozenset({
     "system.cpu.cores", "system.cpu.temperature", "system.cpu.load_average",
     "system.cooling.fan_speed", "system.memory.total", "system.memory.available",
     "system.memory.swap.total", "system.memory.swap.free", "system.storage.total",
-    "system.storage.free", "system.storage.used", "network.interfaces",
+    "system.storage.free", "system.storage.used", "network.interfaces", "network.profile",
 })
 APPROVED_VALUES = {
     "power.battery.a.voltage": 19.4,

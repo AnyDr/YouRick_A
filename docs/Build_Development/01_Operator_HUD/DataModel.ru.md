@@ -53,3 +53,5 @@ HUD: актуальное достоверное значение, послед�
 ## Актуальные согласованные дополнения
 
 [Inspection Setup](../../ru/20A_Inspection_Setup.md#согласованное-развитие--offline-turbine-catalogue). См. новое требование; прежние контракты действуют, если явно не заменены. Не реализовано.
+
+Registry revision 4 добавляет read-only LIVE object `network.profile` (активный/подтверждённый профиль и фаза), владелец network.management, 1000 мс / freshness 3000 мс. Только root-verified status, при отсутствии/ошибке — UNKNOWN; без идентификаторов транзакций и учётных данных. Существующая группа Network и проекции ролей; всего 40 IDs (16 LIVE, 24 TEST).

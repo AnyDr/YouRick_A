@@ -205,8 +205,8 @@ test("callback failure leaves inspectable demand and releases cleanly", () => {
 test("registry uses approved visual rates and provisional 3:1 freshness", () => {
   const registry = JSON.parse(readFileSync(new URL("../../contracts/data_registry.json", import.meta.url), "utf8"));
   const entries = new Map(registry.parameters.map(e=>[e.id,e]));
-  assert.equal(registry.registry_revision,3);
-  assert.equal(entries.size,39);
+  assert.equal(registry.registry_revision,4);
+  assert.equal(entries.size,40);
   for (const [interval, ids] of [
     [100,["motion.velocity.x.measured","motion.velocity.y.measured","motion.yaw_rate.measured",
       "navigation.attitude.roll","navigation.attitude.pitch","navigation.attitude.yaw",
@@ -215,7 +215,7 @@ test("registry uses approved visual rates and provisional 3:1 freshness", () => 
       "navigation.clearance.front","navigation.clearance.rear","navigation.clearance.left","navigation.clearance.right"]],
     [500,["power.battery.a.voltage","power.battery.b.voltage","network.wifi.rssi"]],
     [1000,["system.cpu.temperature","system.cpu.utilization","system.memory.available",
-      "power.battery.a.soc","power.battery.a.temperature","network.interfaces"]],
+      "power.battery.a.soc","power.battery.a.temperature","network.interfaces","network.profile"]],
     [5000,["system.storage.total","system.storage.free","system.storage.used"]]
   ]) for (const id of ids) {
     assert.equal(entries.get(id).update_interval_ms,interval,id);

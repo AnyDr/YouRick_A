@@ -177,6 +177,18 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
             self.worker.assert_awaited_once_with("yorik-network-switch@standalone.service")
             self.assertEqual((await call("POST",path+"/arbitrary",role,{}))["status"],403)
 
+    def test_read_only_profile_projection_has_no_management_metadata(self):
+        from app.api.network import profile_status
+        with patch.dict(os.environ, {"YORIK_PREVIEW_NETWORK_MANAGEMENT":"1","YORIK_PREVIEW_ORIGIN":ORIGIN}):
+            self.write(projection(pending=waiting()))
+            self.assertEqual(profile_status(), {"active":"standalone","confirmed":"development","phase":"PENDING"})
+            self.write(projection(confirmed="standalone"))
+            self.assertEqual(profile_status(), {"active":"standalone","confirmed":"standalone","phase":"STABLE"})
+            self.write({**projection(), "boot_id":"old"})
+            self.assertIsNone(profile_status())
+        with patch.dict(os.environ, {"YORIK_PREVIEW_NETWORK_MANAGEMENT":"0"}):
+            self.assertIsNone(profile_status())
+
     def test_projection_preserves_known_endpoint_and_filter(self):
         old=projection()
         old["origins"]["office"]="https://evil.invalid:8000"

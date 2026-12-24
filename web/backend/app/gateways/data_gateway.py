@@ -22,7 +22,7 @@ LIVE_GROUPS = MappingProxyType({
         "system.memory.swap.total", "system.memory.swap.free",
     ),
     "storage": ("system.storage.total", "system.storage.free", "system.storage.used"),
-    "network": ("network.interfaces",),
+    "network": ("network.interfaces", "network.profile"),
 })
 LIVE_IDS = frozenset(data_id for ids in LIVE_GROUPS.values() for data_id in ids)
 
@@ -87,6 +87,19 @@ def normalize_network(value):
             raise ValueError("Invalid network interface")
         names.add(item["name"])
     return {"interfaces": value}
+
+
+def normalize_profile(value):
+    if value is None:
+        return None
+    profiles = ("development", "standalone", "office")
+    if (not isinstance(value, dict) or set(value) != {"active", "confirmed", "phase"}
+            or value["active"] not in profiles
+            or value["confirmed"] not in (*profiles, None)
+            or value["phase"] not in ("STABLE", "PENDING", "TRANSITION", "RECOVERY")
+            or (value["phase"] == "STABLE" and value["active"] != value["confirmed"])):
+        raise ValueError("Invalid network profile")
+    return value
 
 
 def cpu_counters(raw):
@@ -279,7 +292,9 @@ class DataGateway:
         if not isinstance(raw, dict):
             raise DataUnavailable("Invalid network source snapshot")
         return (self._normalized("network.interfaces", raw.get("interfaces"), Provenance.REPORTED,
-                                 "linux.network", ns, received, normalize_network),)
+                                 "linux.network", ns, received, normalize_network),
+                self._normalized("network.profile", raw.get("profile"), Provenance.REPORTED,
+                                 "network.management", ns, received, normalize_profile))
 
     def _live_snapshot(self, group):
         cache = self._groups[group]

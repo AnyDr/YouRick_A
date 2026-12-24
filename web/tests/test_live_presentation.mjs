@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, liveString, liveObject,
-  quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, serviceLabel, interfaces } from "../frontend/src/screens/system_status/livePresentation.ts";
+  quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, serviceLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
 const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
 const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
 
-test("HUD mappings cover exactly 15 LIVE IDs in canonical registry",()=>{
+test("HUD mappings cover exactly 16 LIVE IDs in canonical registry",()=>{
   const registry=JSON.parse(readFileSync(new URL("../../contracts/data_registry.json",import.meta.url),"utf8"));
   const fixture=JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json",import.meta.url),"utf8"));
   const ids=[...COMPUTING_IDS,...STORAGE_IDS,...NETWORK_IDS];
-  assert.equal(new Set(ids).size,15);
+  assert.equal(new Set(ids).size,16);
   assert.deepEqual(ids.slice().sort(),registry.parameters.filter(e=>!Object.hasOwn(fixture.values,e.id)).map(e=>e.id).sort());
 });
 test("zero and null differ; never read TEST as LIVE",()=>{
@@ -79,4 +79,12 @@ test("sync diagnostic remains visible during bounded retry and never claims live
   for(const status of ["SYNCING","UNAVAILABLE"])
     assert.equal(groupLabel({...view(),status,syncFailure:failure}),"UNAVAILABLE · REGISTRY_STORE (TypeError)");
   assert.equal(groupLabel({...view(),status:"AUTH_REQUIRED",syncFailure:failure}),"AUTH REQUIRED");
+});
+
+test("network profile uses verified LIVE only and distinguishes pending/recovery",()=>{
+  for(const [active,label,tone] of [["development","Development","blue"],["standalone","Standalone","green"],["office","Office","blue"]])
+    assert.deepEqual(networkProfile(record({active,confirmed:active,phase:"STABLE"})),{label,tone});
+  assert.deepEqual(networkProfile(record({active:"standalone",confirmed:"development",phase:"PENDING"})),{label:"Standalone · Pending confirmation",tone:"yellow"});
+  for(const r of [record({active:"standalone",confirmed:"development",phase:"STABLE"}),record({active:"standalone",confirmed:"standalone",phase:"STABLE"},"STALE"),record({active:"standalone",confirmed:"standalone",phase:"STABLE"},"VALID","TEST")])
+    assert.deepEqual(networkProfile(r),{label:"Unavailable",tone:"gray"});
 });

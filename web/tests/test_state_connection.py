@@ -142,7 +142,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((hello["version"], hello["type"], hello["seq"]), ("1.0", "state.hello", 1))
         payload = hello["payload"]
         self.assertEqual(payload["preview_generation"], self.gateway.generation)
-        self.assertEqual(payload["registry_revision"], 3)
+        self.assertEqual(payload["registry_revision"], 4)
         self.assertIsNone(payload["robot_id"])
         self.assertFalse(payload["hardware_dispatch"])
         self.assertEqual(payload["mode"], "DEVELOPMENT")
@@ -282,7 +282,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         stream = (await peer.hello())["stream_id"]
         ids = set()
         for group, interval, count in (("computing", 100, 11), ("storage", 100, 3),
-                                       ("network", 100, 1), ("test", None, 24)):
+                                       ("network", 100, 2), ("test", None, 24)):
             ack = await peer.reply(encode_message("state.subscribe", {"group": group, "interval_ms": interval},
                                                   stream_id=stream))
             self.assertEqual(ack["type"], "state.subscription")
@@ -292,12 +292,12 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["group"], group)
             self.assertEqual(len(payload["records"]), count)
             self.assertEqual(payload["preview_generation"], self.gateway.generation)
-            self.assertEqual(payload["registry_revision"], 3)
+            self.assertEqual(payload["registry_revision"], 4)
             self.assertTrue(all(r["source"] == ("TEST" if group == "test" else "LIVE") for r in payload["records"]))
             ids.update(r["id"] for r in payload["records"])
             ack = await peer.reply(encode_message("state.unsubscribe", {"group": group}, stream_id=stream))
             self.assertEqual((ack["type"], ack["payload"]["active"]), ("state.subscription", False))
-        self.assertEqual(len(ids), 39)
+        self.assertEqual(len(ids), 40)
         await peer.disconnect()
 
     async def test_static_once_duplicate_subscribe_and_unsubscribe(self):
@@ -334,7 +334,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(initial["type"], "state.snapshot")
             self.assertEqual(delta["type"], "state.delta")
             self.assertGreater(delta["payload"]["sample_sequence"], initial["payload"]["sample_sequence"])
-            self.assertEqual(len(delta["payload"]["records"]), 1)
+            self.assertEqual(len(delta["payload"]["records"]), 2)
             self.assertGreaterEqual(calls, 3)
         await peer.disconnect()
 

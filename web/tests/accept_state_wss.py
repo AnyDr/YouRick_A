@@ -100,9 +100,9 @@ async def run(origin, ca, pin):
         groups = {g["id"]: g for g in registry["groups"]}
         assignments = registry["assignments"]
         check(set(groups) == {"computing", "storage", "network", "test"}, "Unexpected groups")
-        check(len(assignments) == 39 and list(assignments.values()).count("LIVE") == 15
+        check(len(assignments) == 40 and list(assignments.values()).count("LIVE") == 16
               and list(assignments.values()).count("TEST") == 24, "Registry assignments")
-        print("PASS PIN login and 39 registered IDs")
+        print("PASS PIN login and 40 registered IDs")
         await denied("WSS with wrong Origin", ws_origin="https://invalid.example", cookie=cookie)
 
         async with connect(cookie=cookie) as ws:
@@ -159,7 +159,7 @@ async def run(origin, ca, pin):
                       and ack["payload"]["active"] is True and ack["payload"]["interval_ms"] == interval,
                       "Subscription ACK")
                 initial[group] = snapshot(await receive(), group)
-            print("PASS coherent snapshots, 39 IDs")
+            print("PASS coherent snapshots, 40 IDs")
 
             await send("state.resync", {"request_id": "accept-01"})
             resynced = {}

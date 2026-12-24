@@ -196,8 +196,10 @@ test("Developer elevation uses separate PIN and re-synchronizes only after admit
   const post=s.calls.at(-1);assert.equal(post.path,"/api/v1/development/session/developer");
   assert.equal(JSON.parse(post.init.body).pin,"222222");
   assert.equal(s.session.snapshot.role,"DEVELOPER");assert.equal(s.runtime.starts,2);
+  assert.equal(s.session.snapshot.roleSynchronizing,true);
   assert.equal(s.runtime.stops,1);assert.equal(s.session.snapshot.workAllowed,false);
   s.ready();assert.equal(s.session.snapshot.workAllowed,true);
+  assert.equal(s.session.snapshot.roleSynchronizing,false);
   assert.equal(s.session.elevateDeveloper("222222"),false);s.stop();
 });
 

@@ -101,3 +101,16 @@ test("network diagnostics name State transport and do not invent latency; Vite p
   const config=readFileSync(new URL("../frontend/vite.config.ts",import.meta.url),"utf8");
   assert.match(config,/"\/api\/v1"/);assert.match(config,/"\/ws\/v1\/state".*ws: true, changeOrigin: false/);
 });
+
+test("confirmed role rotation shows neutral synchronization while retaining work lock; real losses take priority",()=>{
+  const rotating=auth({role:"DEVELOPER",roleSynchronizing:true});
+  for(const status of ["STOPPED","CONNECTING","RECONNECTING","CONNECTED"]){
+    const view=recoveryView(rotating,link({status}),null,true);
+    assert.equal(view.heading,"AUTHORIZING DEVELOPER");
+    assert.equal(view.destination,"RECOVERY");assert.equal(view.authorizing,true);
+  }
+  assert.equal(recoveryView(rotating,link({status:"RECONNECTING",failure:"CLOSED"}),null,true).heading,"CONNECTION LOST");
+  assert.equal(recoveryView({...rotating,state:"UNAVAILABLE"},connected,null,true).heading,"CONNECTION LOST");
+  assert.equal(recoveryView({...rotating,confirmedAccess:false},connected,null,true).heading,"DATA ACCESS DENIED");
+  assert.equal(recoveryView({...rotating,workAllowed:true},operational,null,true).destination,"WORK");
+});

@@ -183,7 +183,7 @@ test("reset purges registry and telemetry but mounted subscribers remain", () =>
 test("bounded current cache over repeated updates; no previous records kept", () => {
   const store = ready();
   for (let i = 0; i < 500; i++) store.applyBatch([record(CPU, i), record(BAT, 82)]);
-  assert.deepEqual(store.getStats(), {registered: 39, records: 2, subscriptions: 0});
+  assert.deepEqual(store.getStats(), {registered: 40, records: 2, subscriptions: 0});
   assert.equal(store.getData(CPU).value, 499);
 });
 

@@ -29,14 +29,15 @@ function RecoveryOverlay({view,onRetry,onLogout}:{view:RecoveryView;onRetry:()=>
   const seconds=Math.floor(Math.max(view.elapsedMs,performance.now()-since)/1000);
   return <div className="overlay connection-recovery">
     <section ref={panel} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="connection-recovery-title">
+      {view.authorizing&&<div className="authorization-spinner" aria-hidden="true"/>}
       <h2 id="connection-recovery-title">{view.heading}</h2>
       <p>{view.detail}</p>
-      <p>Recovery elapsed: {seconds} s · Work locked</p>
+      {!view.authorizing&&<p>Recovery elapsed: {seconds} s · Work locked</p>}
       {view.diagnostic&&<p className="recovery-diagnostic">{view.diagnostic}</p>}
-      <div className="actions">
+      {!view.authorizing&&<div className="actions">
         <button type="button" disabled={!view.retryAvailable} onClick={onRetry}>Retry Connection</button>
         {onLogout&&<button type="button" onClick={onLogout}>Logout</button>}
-      </div>
+      </div>}
     </section>
   </div>;
 }
