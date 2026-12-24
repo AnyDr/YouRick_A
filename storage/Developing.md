@@ -3,7 +3,8 @@
 ## 24 December 2026 · V05.B.1
 
 Catalogue and admission code implemented; executor tests 20/20 PASS (Python
-3.13.5, SQLite 3.46.1). Target Pi verification pending. No runtime service,
+3.13.5, SQLite 3.46.1). Owner-reported Pi verification 20/20 PASS (0.120 s, prescribed test command;
+local HEAD output not supplied). No runtime service,
 media publication, camera access or motion dispatch.
 
 - [Catalogue](catalogue.py): one local writer on its owning thread, advisory
@@ -38,7 +39,7 @@ Run the isolated tests from repository root:
 ```
 
 [Vision implementation plan](../docs/Build_Development/05_Vision/ImplementationPlan.md)
-governs subsequent work. Next: owner target verification and approval of
+governs subsequent work. Next: owner approval of
 B.2 publication scope (staging, checksums, fsync, no-clobber publication,
 durable capture-set ACK and reservation accounting). B.3 reconciliation,
 B.4 NVMe acceptance, production configuration and service integration remain
