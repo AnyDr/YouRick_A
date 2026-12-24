@@ -6,6 +6,7 @@ import {useLiveGroup,useDataRuntime} from "../../store/DataRuntimeProvider";
 import {useRegistry} from "../../store/WebStateProvider";
 import {COMPUTING_IDS,serviceLabel} from "../system_status/livePresentation";
 import {Metric,Source,Unknown,type StatusTab} from "../system_status/StatusWidgets";
+import {NetworkProfilePanel} from "./NetworkProfilePanel";
 import {ServiceMonitor} from "../system_status/ComputingScreen";
 const tabs=["Control","Services","Configuration","System"] as const;
 export type DeveloperTab=typeof tabs[number];
@@ -78,6 +79,7 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
         </Panel>
       </div>}
       {tab==="Configuration"&&<div className="settings-stack">
+        <NetworkProfilePanel/>
         <Panel title="Configuration Registry">
           <Metric label="Registry / Actual revision">Unavailable</Metric><Metric label="Apply class">Not registered</Metric>
           <div className="developer-parameter-wrap"><table className="developer-parameters"><thead><tr><th>Parameter</th><th>Scope</th><th>Actual</th><th>Reference draft</th><th>Unit / range</th></tr></thead><tbody>

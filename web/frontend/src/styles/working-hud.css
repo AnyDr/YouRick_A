@@ -271,3 +271,15 @@
 .control-notice{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:35;width:min(520px,calc(100% - 28px))}
 @media(max-width:440px){.status-panel{grid-template-columns:40px minmax(0,1fr) 44px;gap:10px;padding:15px 10px 15px 14px}.status-panel-icon{width:40px;height:40px;font-size:23px;border-radius:9px}.status-panel .status-panel-detail{font-size:14px}.status-panel-countdown{font-size:28px}}
 @media(prefers-reduced-motion:reduce){.status-panel-spinner::after{animation:none}}
+
+/* Network maintenance reuses the Developer Console configuration panel. */
+.network-profile-status{display:flex;gap:2rem;flex-wrap:wrap}
+.network-profile-status>div,.network-profile-option>span{display:flex;flex-direction:column;gap:.3rem}
+.network-profile-status small,.network-profile-option small{opacity:.72;font-size:.85em}
+.network-profile-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.5rem;margin:.7rem 0}
+.network-profile-option{display:flex;align-items:center;gap:.6rem;min-height:3.3rem;padding:.65rem;border:1px solid #435268;border-radius:.5rem;cursor:pointer}
+.network-profile-option.selected{border-color:#6caddc;background:rgba(95,164,218,.12)}
+.network-profile-option:has(input:disabled){opacity:.6;cursor:default}
+.network-profile-option input{accent-color:#6caddc;flex-shrink:0}
+.network-profile-pending{display:flex;flex-direction:column;gap:.6rem;padding:.75rem;border:1px solid #c5964a;border-radius:.5rem}
+.network-profile-address{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

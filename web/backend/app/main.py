@@ -13,6 +13,7 @@ from app.api.network import snapshot as network_snapshot
 from app.sessions.preview import PreviewAccess, Role
 from app.sessions.permissions import observer_rest_allowed, registry_view, snapshot_view
 from app.sessions.maintenance import DeveloperMaintenance
+from app.sessions.network_management import NetworkManagement
 from app.sessions.state import StateConnections
 from app.sessions.control import ControlConnections
 from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
@@ -24,11 +25,13 @@ DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 state_connections = StateConnections()
 maintenance = DeveloperMaintenance()
+network_management = NetworkManagement()
 control_connections = ControlConnections(state_connections, lambda: maintenance.power_state is None)
 access = PreviewAccess(recovery_ready=control_connections.recovery_ready)
 maintenance.control_ready = control_connections.ready
 SESSION_PATH = "/api/v1/development/session"
 MAINTENANCE_PATH = "/api/v1/development/maintenance"
+NETWORK_MANAGEMENT_PATH = "/api/v1/development/network-management"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
 BACKEND_VERSION = "0.1.15-dev"
@@ -55,7 +58,7 @@ async def preview_guard(request: Request, call_next):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     public = (request.method == "GET" and path in (SESSION_PATH, INFO_PATH)
               or request.method == "POST" and path in (SESSION_PATH + "/login", SESSION_PATH + "/logout", SESSION_PATH + "/observe"))
-    maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power", SESSION_PATH + "/developer")
+    maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power", SESSION_PATH + "/developer", NETWORK_MANAGEMENT_PATH + "/switch", NETWORK_MANAGEMENT_PATH + "/confirm")
     if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public and not maintenance_post):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     protected = bool(access.origin and path.startswith("/api/") and not public)
@@ -122,6 +125,21 @@ async def maintenance_authorize(request: Request):
 @app.post(MAINTENANCE_PATH + "/power")
 async def maintenance_power(request: Request):
     return await maintenance.power(request, access)
+
+
+@app.get(NETWORK_MANAGEMENT_PATH)
+async def network_management_status(request: Request):
+    return network_management.status(request, access)
+
+
+@app.post(NETWORK_MANAGEMENT_PATH + "/switch")
+async def network_management_switch(request: Request):
+    return await network_management.action(request, access, "switch", power_pending=maintenance.power_state is not None)
+
+
+@app.post(NETWORK_MANAGEMENT_PATH + "/confirm")
+async def network_management_confirm(request: Request):
+    return await network_management.action(request, access, "confirm", power_pending=maintenance.power_state is not None)
 
 
 @app.get("/api/v1/development/status")

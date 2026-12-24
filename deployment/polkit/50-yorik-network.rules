@@ -1,0 +1,13 @@
+// Only the installed isolated Preview service may start these fixed workers.
+polkit.addRule(function(action, subject) {
+    if (subject.user !== "yorick" ||
+        subject.system_unit !== "yorik-web.service" ||
+        !subject.no_new_privileges ||
+        action.id !== "org.freedesktop.systemd1.manage-units" ||
+        action.lookup("verb") !== "start")
+        return;
+    var unit = action.lookup("unit") || "";
+    if (/^yorik-network-switch@(development|standalone|office)\.service$/.test(unit) ||
+        /^yorik-network-confirm@[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.service$/.test(unit))
+        return polkit.Result.YES;
+});

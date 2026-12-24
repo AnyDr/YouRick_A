@@ -20,6 +20,8 @@
 
 ![Services](../assets/HUD/Screenshots/IMG_2292.png)
 
+В Configuration доступна только Developer панель Network Profile Management (Development, Standalone, Office). Ненастроенные профили недоступны. Apply запускает существующую защищённую сетевую транзакцию; терминал вручную подключается к выбранной Wi-Fi, открывает HTTPS HUD и авторизуется как Developer для подтверждения за 120 секунд. Без подтверждения независимый root-owned rollback восстанавливает прежний профиль; интерфейс различает активный и подтверждённый профили. Редактирование произвольных сетей, учётные данные и Linux-администрирование недоступны. Hardware dispatch выключен в Preview. Приёмка UI на устройстве ожидается; скриншоты сделаны до добавления панели.
+
 ![Configuration](../assets/HUD/Screenshots/IMG_2293.png)
 
 ![Configuration — TEST data](../assets/HUD/Screenshots/IMG_2294.png)

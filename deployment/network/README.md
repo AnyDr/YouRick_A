@@ -377,3 +377,38 @@ NetworkManager/HUD or modify the root-installed runtime. Existing runtime import
 only unchanged profile lookup helpers. First live target acceptance of a newly
 provisioned Standalone profile is not yet performed; 79 network tests and 100
 actual GLib string round-trips passed in the executor (no native nmcli available).
+
+## N06/N07 — Developer Console network profiles
+
+On the existing working Development installation only, from the Pi shell:
+
+```bash
+cd ~/YouRick_A &&
+git pull --ff-only origin main &&
+(cd web/frontend && npm run build) &&
+sudo bash deployment/network/install_ui.sh &&
+sudo systemctl restart yorik-web.service
+```
+
+The UI installer preflights the existing confirmed profile, installs only the
+status publisher, systemd drop-ins and exact polkit unit-start policy. It does
+not rerun provisioning, install_runtime, or change the current connection.
+The existing independent timer and durable journal remain authoritative.
+Do not install while a transaction or temporary recovery is active.
+
+Open Developer Console → Configuration → Network Profile. Verify Development
+is active and confirmed; Office is unavailable until configured. Select
+Standalone, Apply, manually join YORIK-A Wi-Fi, open
+https://192.168.10.1:8000, authenticate as Developer and confirm from the same
+panel before the 120 s deadline. Verify Standalone is active and confirmed.
+Return to Development using the same workflow and the existing development
+Wi-Fi and HUD address. Windows may stay on its internet-connected development
+network while the tablet tests the robot AP. A lost HTTP response is not a
+successful switch or confirmation; follow the transaction status, never
+automatically repeat the request. Without timely confirmation, the existing
+independent rollback restores the previous profile.
+
+Owner consolidated the remaining confirmed-switch test into this UI acceptance.
+Existing verified rollback and client association are not a separate gate.
+Cold boot, recovery AP qualification and full routed packet isolation remain
+deferred. Physical control remains disabled.

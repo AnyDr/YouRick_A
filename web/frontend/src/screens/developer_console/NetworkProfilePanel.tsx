@@ -1,0 +1,122 @@
+import {useEffect,useRef,useState} from "react";
+
+const PATH="/api/v1/development/network-management";
+const PROFILES=["development","standalone","office"] as const;
+type Profile=typeof PROFILES[number];
+const LABEL:Record<Profile,string>={development:"Development",standalone:"Standalone",office:"Office"};
+type Pending={id:string;target:Profile;phase:string;remaining_seconds:number};
+type Status={state:"READY";hardware_dispatch:false;profiles:Record<Profile,boolean>;origins:Partial<Record<Profile,string>>;
+  current:Profile;confirmed:Profile|null;recovery:Profile|null;pending:Pending|null};
+function profile(value:unknown):value is Profile{return typeof value==="string"&&PROFILES.some(p=>p===value);}
+function origin(value:unknown):value is string{
+  if(typeof value!=="string"||!/^https:\/\/\d{1,3}(\.\d{1,3}){3}:8000$/.test(value))return false;
+  try{return new URL(value).origin===value;}catch{return false;}
+}
+function parseStatus(raw:unknown):Status{
+  const v=raw as Status;
+  if(!v||v.state!=="READY"||v.hardware_dispatch!==false||!profile(v.current)||
+    (v.confirmed!==null&&!profile(v.confirmed))||(v.recovery!==null&&!profile(v.recovery))||
+    !v.profiles||!PROFILES.every(p=>typeof v.profiles[p]==="boolean")||
+    !v.origins||!origin(v.origins[v.current])||
+    !Object.values(v.origins).every(origin))throw Error("Invalid network status");
+  const p=v.pending;
+  if(p!==null&&(!p||!profile(p.target)||!/^([0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12})$/.test(p.id)||
+    !["switching","awaiting_confirmation","rollback_requested","rolling_back","rollback_failed"].includes(p.phase)||
+    !Number.isInteger(p.remaining_seconds)||p.remaining_seconds<0||p.remaining_seconds>120))throw Error("Invalid transaction");
+  return v;
+}
+
+export function NetworkProfilePanel(){
+  const [status,setStatus]=useState<Status|null>(null);
+  const [selected,setSelected]=useState<Profile|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [sending,setSending]=useState(false);
+  const [waiting,setWaiting]=useState<{kind:"switch"|"confirm";target:Profile;until:number}|null>(null);
+  const [message,setMessage]=useState("");
+  const requestInFlight=useRef(false);
+  useEffect(()=>{
+    let stopped=false;let timer:ReturnType<typeof setTimeout>|undefined;let active:AbortController|undefined;
+    async function poll(){
+      active=new AbortController();const timeout=setTimeout(()=>active?.abort(),4000);
+      try{
+        const res=await fetch(PATH,{credentials:"same-origin",cache:"no-store",signal:active.signal});
+        if(!res.ok)throw Error("Network status unavailable");
+        const next=parseStatus(await res.json());
+        if(!stopped){
+          setStatus(next);
+        }
+      }catch{if(!stopped)setStatus(null);}
+      finally{clearTimeout(timeout);if(!stopped){setLoading(false);timer=setTimeout(poll,1500);}}
+    }
+    void poll();
+    return()=>{stopped=true;if(timer)clearTimeout(timer);active?.abort();};
+  },[]);
+  const target=selected??status?.current??null;
+  const pending=status?.pending??null;
+  const canApply=!!status&&!!target&&status.profiles[target]&&!pending&&!sending&&!waiting&&
+    (target!==status.current||status.recovery===target);
+  const canConfirm=!!status&&!!pending&&pending.phase==="awaiting_confirmation"&&pending.target===status.current&&
+    pending.remaining_seconds>0&&!sending&&!waiting;
+  async function send(kind:"switch"|"confirm"){
+    if(requestInFlight.current||!status||(kind==="switch"?!canApply:!canConfirm))return;
+    const destination=kind==="switch"?target!:pending!.target;
+    const address=status.origins[destination];
+    requestInFlight.current=true;setSending(true);
+    setWaiting({kind,target:destination,until:Date.now()+(kind==="switch"?125000:35000)});
+    setMessage(kind==="switch"?
+      "Requesting switch. Join "+LABEL[destination]+" Wi-Fi, then open "+(address??"the configured HUD address")+". Log in as Developer and confirm within 120 s.":
+      "Confirmation requested. Waiting for verified status.");
+    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),7000);
+    try{
+      const res=await fetch(PATH+"/"+kind,{method:"POST",credentials:"same-origin",cache:"no-store",signal:controller.signal,
+        headers:{"Content-Type":"application/json"},body:JSON.stringify(kind==="switch"?{profile:destination}:{id:pending!.id})});
+      const result=await res.json() as {state:string;hardware_dispatch?:boolean};
+      if(res.status===202&&result.state==="NETWORK_ACCEPTED"&&result.hardware_dispatch===false){
+        if(kind==="switch")setMessage("Request accepted. Join "+LABEL[destination]+" Wi-Fi and open "+(address??"the configured HUD address")+". Log in as Developer to confirm within 120 s.");
+        return;
+      }
+      if([400,401,403,409].includes(res.status)){
+        setWaiting(null);setMessage("Request rejected. Check current status before trying again.");
+      }else setMessage("Request outcome unconfirmed. "+(kind==="switch"?"Check the target network or wait for rollback.":"Check the current profile status.")+" Do not repeat automatically.");
+    }catch{setMessage(kind==="switch"?"Connection interrupted. Join "+LABEL[destination]+" Wi-Fi and open "+(address??"the configured HUD address")+". Log in as Developer to confirm.":"Confirmation outcome unconfirmed. Check the current profile status.");}
+    finally{clearTimeout(timeout);requestInFlight.current=false;setSending(false);}
+  }
+  useEffect(()=>{
+    if(!status||!waiting)return;
+    if(waiting.kind==="confirm"&&!status.pending){
+      setMessage(status.current===waiting.target&&status.confirmed===waiting.target?
+        "Confirmed: "+LABEL[waiting.target]+".":"Confirmation not completed; current profile: "+LABEL[status.current]+".");
+      setSelected(null);setWaiting(null);
+    }else if(waiting.kind==="switch"&&status.pending){
+      setWaiting(null);setMessage("");
+    }else if(Date.now()>=waiting.until){
+      setWaiting(null);setMessage("Check the active and confirmed profile before retrying.");
+    }
+  },[status,waiting]);
+  return <section className="system-card settings-panel network-profile-panel">
+    <h2>Network Profile</h2>
+    <div className="network-profile-status">
+      <div><small>Active profile</small><strong>{status?LABEL[status.current]:loading?"Checking…":"Unavailable"}</strong></div>
+      <div><small>Confirmed</small><strong>{status?.confirmed?LABEL[status.confirmed]:"—"}</strong></div>
+    </div>
+    {status?.recovery&&<p className="settings-note">Temporary recovery connection. Select and confirm a profile to retain it.</p>}
+    <div className="network-profile-options" role="radiogroup" aria-label="Network profile">
+      {PROFILES.map(p=><label key={p} className={"network-profile-option"+(target===p?" selected":"")}>
+        <input type="radio" name="yorik-network-profile" checked={target===p} disabled={!status||!status.profiles[p]||!!pending||sending||!!waiting}
+          onChange={()=>{setSelected(p);setMessage("");}}/>
+        <span><strong>{LABEL[p]}</strong><small>{p==="development"?"Existing development Wi-Fi":p==="standalone"?"YORIK-A · Direct terminal connection":status?.profiles.office?"Configured office Wi-Fi":"Not configured"}</small></span>
+      </label>)}
+    </div>
+    {pending?<div className="network-profile-pending" role="status">
+      <strong>{pending.phase==="awaiting_confirmation"?"Confirm "+LABEL[pending.target]:pending.phase==="rollback_failed"?"Recovery incomplete":"Network change in progress"}</strong>
+      <span>{pending.remaining_seconds>0?pending.remaining_seconds+" s remaining":"Confirmation window expired"}</span>
+      <button type="button" disabled={!canConfirm} onClick={()=>void send("confirm")}>Confirm Network Profile</button>
+    </div>:<>
+      <p className="settings-note">After applying, select the target Wi-Fi in terminal settings and reopen the HUD. Without confirmation, the previous profile is restored after 120 seconds.</p>
+      {target&&status?.origins[target]&&<p className="network-profile-address">{status.origins[target]}</p>}
+      <button type="button" disabled={!canApply} onClick={()=>void send("switch")}>Apply Network Profile</button>
+    </>}
+    {message&&<p className="settings-note" role="status">{message}</p>}
+    {!status&&!loading&&<p className="settings-note" role="status">Network management unavailable. Controls disabled.</p>}
+  </section>;
+}
