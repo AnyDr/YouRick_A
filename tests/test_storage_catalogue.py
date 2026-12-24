@@ -1,3 +1,4 @@
+from contextlib import closing
 import os
 from pathlib import Path
 import shutil
@@ -42,7 +43,7 @@ class CatalogueTests(unittest.TestCase):
 
     def test_creation_settings(self):
         d = self.cat.diagnostics()
-        self.assertEqual(d["schema_version"], 1)
+        self.assertEqual(d["schema_version"], 2)
         self.assertEqual(d["journal_mode"], "wal")
         self.assertEqual(d["synchronous"], 2)
         self.assertTrue(d["foreign_keys"])
@@ -55,7 +56,7 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaises(WriterBusy):
             Catalogue(self.root)
         self.reopen()
-        self.assertEqual(self.cat.diagnostics()["schema_version"], 1)
+        self.assertEqual(self.cat.diagnostics()["schema_version"], 2)
 
     def test_persistence_and_duplicate_after_restart(self):
         op = self.admit(parameters={"a": 1, "b": 2})
@@ -203,23 +204,23 @@ os._exit(17)
 
     def test_unknown_schema_fails_without_migration(self):
         self.cat.close()
-        with sqlite3.connect(self.root / "catalogue.sqlite3") as db:
+        with closing(sqlite3.connect(self.root / "catalogue.sqlite3")) as db, db:
             db.execute("PRAGMA user_version=9")
         with self.assertRaises(InvalidCatalogue):
             Catalogue(self.root)
-        with sqlite3.connect(self.root / "catalogue.sqlite3") as db:
+        with closing(sqlite3.connect(self.root / "catalogue.sqlite3")) as db, db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 9)
 
     def test_modified_schema_with_matching_version_rejected(self):
         self.cat.close()
-        with sqlite3.connect(self.root / "catalogue.sqlite3") as db:
+        with closing(sqlite3.connect(self.root / "catalogue.sqlite3")) as db, db:
             db.execute("DROP INDEX frames_operation")
         with self.assertRaises(InvalidCatalogue):
             Catalogue(self.root)
 
     def test_unrelated_database_rejected(self):
         with tempfile.TemporaryDirectory() as root:
-            with sqlite3.connect(Path(root) / "catalogue.sqlite3") as db:
+            with closing(sqlite3.connect(Path(root) / "catalogue.sqlite3")) as db, db:
                 db.execute("CREATE TABLE unrelated(a)")
             with self.assertRaises(InvalidCatalogue):
                 Catalogue(root)

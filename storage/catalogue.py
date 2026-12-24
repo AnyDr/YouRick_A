@@ -1,4 +1,4 @@
-"""V05.B.1: local catalogue and logical capacity admission (no file commit)."""
+"""Local catalogue, logical capacity admission and durable set accounting."""
 
 from contextlib import contextmanager
 import fcntl
@@ -11,13 +11,14 @@ import sqlite3
 import time
 from uuid import UUID, uuid4
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+DEFAULT_MAX_MEDIA = 64
 APPLICATION_ID = 0x594F524B  # YORK
 DEFAULT_RESERVE = 30 * 1024**3
 MAX_SQL_INT = 2**63 - 1
 MAX_JSON_BYTES = 1024**2
 
-_SCHEMA = (
+_SCHEMA_V1 = (
     """CREATE TABLE operations (
         id TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE,
         authority_scope TEXT NOT NULL, parameters TEXT NOT NULL,
@@ -48,6 +49,18 @@ _SCHEMA = (
         PRIMARY KEY(media_id, revision))""",
     "CREATE INDEX frames_operation ON frames(operation_id)",
     "CREATE INDEX media_operation ON media(operation_id)",
+)
+
+
+# Preserve the exact old schema for explicit migration and fail-closed validation.
+_SCHEMA = tuple(statement.replace(
+    "('ADMITTED', 'CANCELLED')", "('ADMITTED', 'SEALED', 'COMMITTED', 'CANCELLED')")
+    .replace("CHECK(state = 'PENDING')", "CHECK(state IN ('PENDING','COMMITTED'))")
+    for statement in _SCHEMA_V1) + (
+    """CREATE TABLE publication_sets (
+        operation_id TEXT PRIMARY KEY REFERENCES operations(id),
+        members TEXT NOT NULL, sealed_ns INTEGER NOT NULL,
+        committed_ns INTEGER)""",
 )
 
 
@@ -107,14 +120,16 @@ class Catalogue:
 
     Root is explicit, must already exist, and must be private to the service.
     Reservations are persisted logical estimates, not filesystem allocation.
-    Only B.2 will publish files or issue durable media acknowledgements.
+    Publication owns filesystem verification and the durable set ACK.
     """
 
-    def __init__(self, root, *, reserve_bytes=DEFAULT_RESERVE):
+    def __init__(self, root, *, reserve_bytes=DEFAULT_RESERVE,
+                 max_media_per_operation=DEFAULT_MAX_MEDIA, migrate_v1=False):
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("storage root must be a directory")
         self.reserve_bytes = _size(reserve_bytes, zero=True)
+        self.max_media_per_operation = _size(max_media_per_operation)
         self._lock = None
         self._db = None
         try:
@@ -140,9 +155,10 @@ class Catalogue:
                 "SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
             ).fetchall()
             empty = version == application == 0 and not objects
-            if not empty and (version != SCHEMA_VERSION or application != APPLICATION_ID):
+            upgrade = (version == 1 and application == APPLICATION_ID and migrate_v1 is True)
+            if not empty and not upgrade and (version != SCHEMA_VERSION or application != APPLICATION_ID):
                 raise InvalidCatalogue("unsupported catalogue identity or schema version")
-            if not empty and {row[0] for row in objects} != set(_SCHEMA):
+            if not empty and {row[0] for row in objects} != set(_SCHEMA_V1 if upgrade else _SCHEMA):
                 raise InvalidCatalogue("unexpected catalogue schema")
             if self._db.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
                 raise InvalidCatalogue("WAL unavailable")
@@ -154,9 +170,33 @@ class Catalogue:
                         self._db.execute(statement)
                     self._db.execute(f"PRAGMA application_id={APPLICATION_ID}")
                     self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            elif upgrade:
+                self._migrate_v1()
         except BaseException:
             self.close()
             raise
+
+    def _migrate_v1(self):
+        """Explicit transactional upgrade; retain IDs, metadata and reservations.
+
+        Rename the old FK graph, rebuild the canonical graph, copy in dependency
+        order, then drop the old graph in reverse order. No FK disabling.
+        """
+        tables = ("operations", "reservations", "frames", "media", "media_sources", "metadata")
+        with self._transaction():
+            for table in tables:
+                self._db.execute(f"ALTER TABLE {table} RENAME TO old_{table}")
+            for index in ("frames_operation", "media_operation"):
+                self._db.execute(f"DROP INDEX {index}")
+            for statement in _SCHEMA:
+                self._db.execute(statement)
+            for table in tables:
+                self._db.execute(f"INSERT INTO {table} SELECT * FROM old_{table}")
+            for table in reversed(tables):
+                self._db.execute(f"DROP TABLE old_{table}")
+            if self._db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise InvalidCatalogue("migration foreign key failure")
+            self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
     def close(self):
         try:
@@ -259,7 +299,7 @@ class Catalogue:
         frame_id = str(uuid4()) if frame_id is None else _uuid(frame_id)
         camera_id, context = _identifier(camera_id), _json(capture_context)
         with self._transaction():
-            self._active(operation_id)
+            _uuid(operation_id)
             known = self._one("SELECT * FROM frames WHERE id=?", (frame_id,))
             if known:
                 if (known["operation_id"], known["camera_id"], known["capture_context"]) != (
@@ -267,6 +307,7 @@ class Catalogue:
                 ):
                     raise Conflict("frame conflict")
             else:
+                self._active(operation_id)
                 self._db.execute("INSERT INTO frames VALUES (?,?,?,?)",
                                  (frame_id, operation_id, camera_id, context))
             return frame_id
@@ -290,15 +331,19 @@ class Catalogue:
         path = f"{kind.lower()}/{media_id}.{extension}"
         args = (media_id, operation_id, frame_id, kind, path, expected_bytes, sha256, "PENDING")
         with self._transaction():
-            op = self._active(operation_id)
-            known = self._one("SELECT * FROM media WHERE id=?", (media_id,))
+            _uuid(operation_id)
+            known = self.media(media_id)
             if known:
                 existing_sources = tuple(r[0] for r in self._db.execute(
                     "SELECT source_id FROM media_sources WHERE media_id=? ORDER BY source_id",
                     (media_id,)))
-                if tuple(known.values()) != args or sources != existing_sources:
+                if tuple(known.values())[:-1] != args[:-1] or sources != existing_sources:
                     raise Conflict("media identity conflict")
                 return known
+            op = self._active(operation_id)
+            if self._db.execute("SELECT COUNT(*) FROM media WHERE operation_id=?",
+                                (operation_id,)).fetchone()[0] >= self.max_media_per_operation:
+                raise Conflict("media count limit exceeded")
             registered = self._db.execute(
                 "SELECT COALESCE(SUM(expected_bytes),0) FROM media WHERE operation_id=?",
                 (operation_id,)).fetchone()[0]
@@ -308,6 +353,84 @@ class Catalogue:
             self._db.executemany("INSERT INTO media_sources VALUES (?,?)",
                                  ((media_id, source) for source in sources))
             return self._one("SELECT * FROM media WHERE id=?", (media_id,))
+
+    def media(self, media_id):
+        return self._one("SELECT * FROM media WHERE id=?", (_uuid(media_id),))
+
+    def check_write_capacity(self, media_id):
+        """Protect the floor and other reservations, without counting this write twice."""
+        row = self.media(media_id)
+        if row is None:
+            raise Conflict("unknown media")
+        reservation = self._one("SELECT bytes FROM reservations WHERE operation_id=?",
+                                (row["operation_id"],))
+        if reservation is None or row["state"] != "PENDING":
+            raise Conflict("no active reservation")
+        capacity = self.capacity()
+        other = capacity["reserved_bytes"] - reservation["bytes"]
+        if row["expected_bytes"] > capacity["free_bytes"] - other - self.reserve_bytes:
+            raise InsufficientSpace("write would exceed available capacity")
+
+    def seal_set(self, operation_id, media_ids):
+        """Freeze the caller-declared complete set and its metadata revisions.
+
+        The coordinator, not storage, determines intended exposure completeness.
+        Every registered frame must have at least one member and every member a
+        metadata revision. A seal is not a storage ACK.
+        """
+        _uuid(operation_id)
+        if not isinstance(media_ids, (list, tuple)) or not media_ids:
+            raise ValueError("nonempty explicit media list required")
+        ids = sorted(_uuid(value) for value in media_ids)
+        if len(set(ids)) != len(ids):
+            raise Conflict("duplicate media identity")
+        with self._transaction():
+            known = self._one("SELECT * FROM publication_sets WHERE operation_id=?", (operation_id,))
+            if known is not None:
+                if ids != sorted(json.loads(known["members"])):
+                    raise Conflict("sealed set mismatch")
+                return dict(known)
+            self._active(operation_id)
+            if len(ids) > self.max_media_per_operation:
+                raise Conflict("media count limit exceeded")
+            rows = self._db.execute(
+                """SELECT m.id, m.frame_id, COALESCE(MAX(md.revision),0) AS revision
+                FROM media m LEFT JOIN metadata md ON md.media_id=m.id
+                WHERE m.operation_id=? GROUP BY m.id ORDER BY m.id""", (operation_id,)).fetchall()
+            if ids != [row["id"] for row in rows] or any(not row["revision"] for row in rows):
+                raise Conflict("set membership or metadata incomplete")
+            frames = {row[0] for row in self._db.execute(
+                "SELECT id FROM frames WHERE operation_id=?", (operation_id,))}
+            if not frames.issubset({row["frame_id"] for row in rows}):
+                raise Conflict("registered frame without media")
+            members = _json({row["id"]: row["revision"] for row in rows})
+            self._db.execute("INSERT INTO publication_sets VALUES (?,?,?,NULL)",
+                             (operation_id, members, time.time_ns()))
+            self._db.execute("UPDATE operations SET state='SEALED' WHERE id=?", (operation_id,))
+            return self._one("SELECT * FROM publication_sets WHERE operation_id=?", (operation_id,))
+
+    def _commit_verified_set(self, operation_id, seal):
+        """Internal publication boundary: caller has verified and synced every file."""
+        with self._transaction():
+            known = self._one("SELECT * FROM publication_sets WHERE operation_id=?", (operation_id,))
+            if known is None or known != seal:
+                raise Conflict("publication seal changed")
+            if known["committed_ns"] is None:
+                row = self.operation(operation_id)
+                if row["state"] != "SEALED":
+                    raise Conflict("operation not sealed")
+                self._db.execute("UPDATE media SET state='COMMITTED' WHERE operation_id=?",
+                                 (operation_id,))
+                self._db.execute("UPDATE operations SET state='COMMITTED' WHERE id=?", (operation_id,))
+                self._db.execute("UPDATE publication_sets SET committed_ns=? WHERE operation_id=?",
+                                 (time.time_ns(), operation_id))
+                if self._db.execute("DELETE FROM reservations WHERE operation_id=?",
+                                    (operation_id,)).rowcount != 1:
+                    raise Conflict("reservation missing")
+                known = self._one("SELECT * FROM publication_sets WHERE operation_id=?", (operation_id,))
+            return {"operation_id": operation_id,
+                    "members": json.loads(known["members"]),
+                    "committed_ns": known["committed_ns"]}
 
     def append_metadata(self, media_id, payload, *, expected_revision):
         """Append a revision with a compare-and-set fence; revisions are immutable."""
@@ -334,7 +457,7 @@ class Catalogue:
                 "journal_mode": self._db.execute("PRAGMA journal_mode").fetchone()[0],
                 "synchronous": self._db.execute("PRAGMA synchronous").fetchone()[0],
                 "foreign_keys": bool(self._db.execute("PRAGMA foreign_keys").fetchone()[0]),
-                "pending_media": self._db.execute("SELECT COUNT(*) FROM media").fetchone()[0]}
+                "pending_media": self._db.execute("SELECT COUNT(*) FROM media WHERE state='PENDING'").fetchone()[0]}
 
     def checkpoint(self):
         """Nonblocking WAL checkpoint; returned counters expose incomplete work."""
