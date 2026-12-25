@@ -586,3 +586,22 @@ No physical power loss/camera capture, sustained load, operational service
 or full Web functional acceptance; 3 s idle and 50 serial local status
 requests are short samples, not performance guarantees. Next V05.D.2
 Authorized Media API scope approval.
+
+## V05.D.2.1 — Storage Read Interface — 25 Dec 2026
+
+Owner approved the storage-only Media ID interface. Implemented
+[MediaReader](../storage/reader.py); see [Storage handover](../storage/Developing.md)
+for contract, tests and Pi commands. Direct short read-only SQLite access
+to existing durable records (no new database, writer lock or schema change),
+bounded positional reads of pinned verified media; settled seal/receipt,
+latest metadata and immutable capture context separate. Recorded SHA and
+availability historical; no rehash of all media or implicit audit.
+Executor 30/30 new reader per Python 3.13.5/3.12.16, 104/104 storage total
+and 48/48 camera PASS; simulated-camera acceptance harness smoke PASS,
+actual existing CAM01 C.3 DNG/JSON read via Web venv pending. No new
+exposure, Worker, Web endpoints, roles, authorization or UI changed.
+Future D.2.2 Media Gateway must authorize the exact record before bytes
+and revalidate session during transfer. Observer current Mission only
+(approved), no bench access; server current Mission source not yet
+implemented, remain deny-by-default rather than trust local HUD state.
+D.2.2 scope approval after D.2.1 target acceptance.

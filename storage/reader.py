@@ -1,0 +1,321 @@
+"""Read-only Media ID access to the existing durable catalogue and files.
+
+No writer lock, state mutation, recovery, authorization or image processing.
+The trusted local caller selects a private service root; HTTP never supplies
+a filesystem path. A recorded verification is historical, not a fresh hash.
+"""
+
+from contextlib import ExitStack, closing, contextmanager
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+
+from storage.catalogue import (APPLICATION_ID, MAX_JSON_BYTES, SCHEMA_VERSION,
+                               _SCHEMA, _json, _size, _uuid)
+from storage.publication import CHUNK_BYTES, IntegrityError, _directory, _identity, _names
+
+
+class MediaReadError(RuntimeError):
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class MediaRecord:
+    media_id: str
+    operation_id: str
+    frame_id: str | None
+    camera_id: str | None
+    kind: str
+    extension: str
+    expected_bytes: int
+    expected_sha256: str
+    committed_ns: int
+    sealed_metadata_revision: int
+    metadata_revision: int
+    metadata: dict
+    capture_context: dict | None
+    availability: str
+    availability_checked_ns: int | None
+
+
+def _object(value):
+    # The writer stores bounded canonical JSON. A malformed record is not
+    # authority or evidence, and must not be silently repaired by a reader.
+    if not isinstance(value, str) or len(value.encode("utf-8")) > MAX_JSON_BYTES:
+        raise ValueError("invalid JSON")
+    result = json.loads(value)
+    if _json(result) != value:
+        raise ValueError("noncanonical JSON")
+    return result
+
+
+def _node(info):
+    return info.st_dev, info.st_ino
+
+
+def _private_directory(info):
+    return (stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+            and stat.S_IMODE(info.st_mode) == 0o700)
+
+
+class MediaReader:
+    """Short independent WAL read transactions; no SQLite connection in a stream.
+
+    Same service UID and cooperative immutable files are the trust boundary.
+    A root replacement requires explicit construction of a different reader.
+    """
+
+    def __init__(self, root):
+        self.root = Path(root).expanduser().absolute()
+        try:
+            info = self.root.lstat()
+            if self.root.resolve(strict=True) != self.root or not _private_directory(info):
+                raise MediaReadError("CATALOGUE_INVALID")
+            self._root_node = _node(info)
+        except OSError as exc:
+            raise MediaReadError("CATALOGUE_UNAVAILABLE") from exc
+
+    def _check_root(self, fd):
+        info = os.fstat(fd)
+        current = self.root.lstat()
+        if (not _private_directory(info) or not _private_directory(current)
+                or _node(info) != self._root_node or _node(current) != self._root_node):
+            raise MediaReadError("CATALOGUE_INVALID")
+
+    @contextmanager
+    def _open_root(self):
+        try:
+            fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except OSError as exc:
+            raise MediaReadError("CATALOGUE_UNAVAILABLE") from exc
+        try:
+            try:
+                self._check_root(fd)
+            except OSError as exc:
+                raise MediaReadError("CATALOGUE_UNAVAILABLE") from exc
+            yield fd
+        finally:
+            os.close(fd)
+
+    @staticmethod
+    def _check_database_files(root_fd):
+        root_info = os.fstat(root_fd)
+        identity = None
+        for name in ("catalogue.sqlite3", "catalogue.sqlite3-wal", "catalogue.sqlite3-shm"):
+            try:
+                info = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                if name == "catalogue.sqlite3":
+                    raise MediaReadError("CATALOGUE_UNAVAILABLE")
+                continue
+            if (not stat.S_ISREG(info.st_mode) or info.st_dev != root_info.st_dev
+                    or info.st_uid != os.getuid()):
+                raise MediaReadError("CATALOGUE_INVALID")
+            if name == "catalogue.sqlite3":
+                identity = _node(info)
+        return identity
+
+    def _record(self, root_fd, media_id):
+        try:
+            _uuid(media_id)
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise MediaReadError("INVALID_MEDIA_ID") from exc
+        try:
+            self._check_root(root_fd)
+            identity = self._check_database_files(root_fd)
+            uri = (self.root / "catalogue.sqlite3").as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True, timeout=1.0, isolation_level=None)) as db:
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA query_only=ON")
+                db.execute("PRAGMA trusted_schema=OFF")
+                db.execute("BEGIN")
+                # Same schema identity as the sole writer; no migration or DDL.
+                version = db.execute("PRAGMA user_version").fetchone()[0]
+                application = db.execute("PRAGMA application_id").fetchone()[0]
+                objects = db.execute(
+                    "SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT ?",
+                    (len(_SCHEMA) + 1,)).fetchall()
+                if (version != SCHEMA_VERSION or application != APPLICATION_ID
+                        or len(objects) != len(_SCHEMA)
+                        or {row[0] for row in objects} != set(_SCHEMA)
+                        or db.execute("PRAGMA journal_mode").fetchone()[0] != "wal"):
+                    raise MediaReadError("CATALOGUE_INVALID")
+                row = db.execute("""
+                    SELECT m.*, o.state AS operation_state, s.committed_ns,
+                           CASE WHEN length(CAST(s.members AS BLOB)) <= ? THEN s.members END AS members,
+                           u.operation_id AS unsettled, r.operation_id AS reserved,
+                           a.status AS availability, a.checked_ns AS checked_ns,
+                           f.camera_id, f.operation_id AS frame_operation,
+                           CASE WHEN length(CAST(f.capture_context AS BLOB)) <= ?
+                                THEN f.capture_context END AS capture_context
+                    FROM media m
+                    LEFT JOIN operations o ON o.id=m.operation_id
+                    LEFT JOIN publication_sets s ON s.operation_id=m.operation_id
+                    LEFT JOIN unsettled_commits u ON u.operation_id=m.operation_id
+                    LEFT JOIN reservations r ON r.operation_id=m.operation_id
+                    LEFT JOIN media_availability a ON a.media_id=m.id
+                    LEFT JOIN frames f ON f.id=m.frame_id
+                    WHERE m.id=?""", (MAX_JSON_BYTES, MAX_JSON_BYTES, media_id)).fetchone()
+                if row is None:
+                    raise MediaReadError("NOT_FOUND")
+                if (row["state"] != "COMMITTED" or row["operation_state"] != "COMMITTED"
+                        or row["unsettled"] is not None or row["reserved"] is not None):
+                    raise MediaReadError("NOT_COMMITTED")
+                md = db.execute("""
+                    SELECT revision, CASE WHEN length(CAST(payload AS BLOB)) <= ?
+                                          THEN payload END AS payload
+                    FROM metadata WHERE media_id=? ORDER BY revision DESC LIMIT 1""",
+                    (MAX_JSON_BYTES, media_id)).fetchone()
+                record = self._project(db, row, md)
+                # Same read snapshot; release it before any streaming or user wait.
+                db.execute("ROLLBACK")
+                self._check_root(root_fd)
+                if self._check_database_files(root_fd) != identity:
+                    raise MediaReadError("CATALOGUE_INVALID")
+                return record
+        except MediaReadError:
+            raise
+        except (ValueError, TypeError, AttributeError, KeyError, IntegrityError, RecursionError, OverflowError) as exc:
+            raise MediaReadError("CATALOGUE_INVALID") from exc
+        except (OSError, sqlite3.Error) as exc:
+            raise MediaReadError("CATALOGUE_UNAVAILABLE") from exc
+
+    @staticmethod
+    def _project(db, row, md):
+        media_id = _uuid(row["id"])
+        operation = _uuid(row["operation_id"])
+        _, name = _names(row)
+        expected_bytes = _size(row["expected_bytes"])
+        digest = row["expected_sha256"]
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError("invalid expected hash")
+        committed = _size(row["committed_ns"])
+        members = _object(row["members"])
+        for key, revision in members.items():
+            _uuid(key)
+            _size(revision)
+        sealed_revision = _size(members[media_id])
+        if (md is None or _size(md["revision"]) < sealed_revision
+                or db.execute("SELECT 1 FROM metadata WHERE media_id=? AND revision=?",
+                              (media_id, sealed_revision)).fetchone() is None):
+            raise ValueError("missing sealed metadata")
+        context = None
+        frame_id = row["frame_id"]
+        if frame_id is not None:
+            _uuid(frame_id)
+            if row["frame_operation"] != operation or not row["camera_id"]:
+                raise ValueError("invalid frame association")
+            context = _object(row["capture_context"])
+        availability = row["availability"] or "UNVERIFIED"
+        if availability not in ("VERIFIED", "MISSING", "CORRUPT", "IO_ERROR", "UNVERIFIED"):
+            raise ValueError("invalid availability")
+        checked_ns = row["checked_ns"]
+        if availability != "UNVERIFIED":
+            _size(checked_ns)
+        elif checked_ns is not None:
+            raise ValueError("invalid availability timestamp")
+        return MediaRecord(media_id, operation, frame_id, row["camera_id"], row["kind"],
+                           name.rsplit(".", 1)[1], expected_bytes, digest, committed,
+                           sealed_revision, md["revision"], _object(md["payload"]), context,
+                           availability, checked_ns)
+
+    def get_media(self, media_id):
+        """Return committed index and latest metadata, even if a file is absent.
+
+        Availability/checked_ns are recorded observations, never a new probe.
+        """
+        with self._open_root() as root_fd:
+            return self._record(root_fd, media_id)
+
+    @contextmanager
+    def open_media(self, media_id):
+        """Open only a settled and previously verified Media ID, read-only.
+
+        Caller owns the context lifetime. No file path or caller-supplied
+        metadata is accepted. A later API must authorize the returned record
+        before sending any bytes, and must close on cancellation/revocation.
+        """
+        with self._open_root() as root_fd:
+            record = self._record(root_fd, media_id)
+            if record.availability != "VERIFIED":
+                raise MediaReadError("MEDIA_UNAVAILABLE")
+            directory = record.kind.lower()
+            name = record.media_id + "." + record.extension
+            # Map only our own open/read failures, not exceptions from the caller.
+            with self._open_file(root_fd, directory, name, record) as opened:
+                yield opened
+
+    @contextmanager
+    def _open_file(self, root_fd, directory, name, record):
+        with ExitStack() as stack:
+            try:
+                self._check_root(root_fd)
+                directory_fd = stack.enter_context(_directory(root_fd, directory))
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                             dir_fd=directory_fd)
+                stack.callback(os.close, fd)
+                info = os.fstat(fd)
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                        or info.st_dev != os.fstat(directory_fd).st_dev
+                        or info.st_size != record.expected_bytes):
+                    raise MediaReadError("MEDIA_INVALID")
+                opened = OpenedMedia(record, self, root_fd, directory_fd, directory, name, fd, info)
+                opened._check()
+            except FileNotFoundError as exc:
+                raise MediaReadError("MEDIA_MISSING") from exc
+            except IntegrityError as exc:
+                raise MediaReadError("MEDIA_INVALID") from exc
+            except OSError as exc:
+                raise MediaReadError("MEDIA_IO_ERROR") from exc
+            try:
+                yield opened
+            finally:
+                opened._fd = None
+
+
+class OpenedMedia:
+    """Bounded positional reads from one pinned regular-file descriptor."""
+
+    def __init__(self, record, reader, root_fd, directory_fd, directory, name, fd, info):
+        self.record = record
+        self._reader, self._root_fd, self._directory_fd = reader, root_fd, directory_fd
+        self._directory, self._name, self._fd = directory, name, fd
+        self._identity = _identity(info)
+
+    def _check(self):
+        if self._fd is None:
+            raise MediaReadError("MEDIA_CLOSED")
+        try:
+            self._reader._check_root(self._root_fd)
+            current_directory = os.stat(self._directory, dir_fd=self._root_fd, follow_symlinks=False)
+            current_file = os.stat(self._name, dir_fd=self._directory_fd, follow_symlinks=False)
+            if (not stat.S_ISDIR(current_directory.st_mode)
+                    or _node(current_directory) != _node(os.fstat(self._directory_fd))
+                    or not stat.S_ISREG(current_file.st_mode)
+                    or _identity(current_file) != self._identity
+                    or _identity(os.fstat(self._fd)) != self._identity):
+                raise MediaReadError("MEDIA_CHANGED")
+        except OSError as exc:
+            raise MediaReadError("MEDIA_CHANGED") from exc
+
+    def read_at(self, offset, count=CHUNK_BYTES):
+        if (type(offset) is not int or type(count) is not int
+                or not 0 <= offset <= self.record.expected_bytes
+                or not 1 <= count <= CHUNK_BYTES):
+            raise ValueError("invalid bounded read range")
+        self._check()
+        length = min(count, self.record.expected_bytes - offset)
+        try:
+            data = os.pread(self._fd, length, offset)
+        except OSError as exc:
+            raise MediaReadError("MEDIA_IO_ERROR") from exc
+        self._check()
+        if len(data) != length:
+            raise MediaReadError("MEDIA_CHANGED")
+        return data

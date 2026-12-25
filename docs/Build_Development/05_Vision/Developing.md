@@ -102,3 +102,14 @@ change performed; agree exact setup before implementation.
   no receipt, ACTIVE/reservation preserved. Web active at both samples.
   Full evidence/limits in [Vision handover](../../../vision/Developing.md).
   V05.D.1 complete; D.2 scope approval next.
+
+- 25 December 2026: D.2.1 owner-approved Storage Read Interface
+  implemented in existing storage package, short read-only SQLite WAL
+  snapshots by Media ID, committed/settled receipt and latest metadata,
+  historical availability/expected SHA, safe bounded file reads without
+  writer lock or mutation. Executor 30/30 reader on both available Python
+  versions, 104/104 storage total and 48/48 camera PASS; synthetic
+  acceptance harness smoke PASS. Actual pre-existing CAM01 bench DNG/JSON
+  read via target Web venv pending; no routes/roles/camera/service changes.
+  [Storage handover](../../../storage/Developing.md). D.2.2 scope approval
+  after target evidence.

@@ -194,3 +194,74 @@ Production configuration and service integration remain pending. Isolated
 tests simulate I/O/ENOSPC, directory sync, late collision, SQLite faults and
 12 separate process exits from admission to final receipt. No real disk exhaustion or sudden power-loss qualification; synthetic
 single-owner NVMe latency measured below.
+
+## 25 December 2026 · V05.D.2.1 Storage Read Interface
+
+Owner approved the storage-only read boundary before Web Media Gateway.
+[MediaReader](reader.py) accepts a configured existing canonical same-UID
+private (0700) root and canonical UUID4 Media ID. No HTTP, device, role,
+lease, command or path-routing contract in Storage. No writer API changes,
+schema migration, additional database, full archive enumeration or copy.
+
+- Open one short SQLite `mode=ro` transaction per record, `query_only=ON`,
+  no `immutable=1` (must observe WAL), check existing application/schema
+  identity, same-filesystem regular DB/WAL/SHM and pinned root. No catalogue
+  writer flock, DDL, state/availability update, recovery, checkpoint or
+  persistent read connection. SQLite may maintain its own WAL/SHM coordination
+  files; logical catalogue state is unchanged, not a guarantee of zero
+  filesystem writes by SQLite. Close the read transaction before streaming.
+- Return only COMMITTED media and operation with persisted seal/receipt,
+  selected member's sealed metadata revision, no reservation or unsettled
+  commit. Latest metadata revision and immutable frame context are separate;
+  bounded canonical JSON, expected size/hash, IDs, kind/extension and
+  recorded availability/timestamp. Index remains readable if media absent;
+  availability is a historical observation, not current local proof.
+  Frame context is stored evidence, not current Mission authority.
+- Context-managed `open_media(MediaId)` independently returns the exact
+  authorized-to-be-projected record and pinned file descriptor, only for
+  recorded VERIFIED. Reuse managed path grammar and directory checks;
+  no caller path, no symlinks, no non-regular file or cross-filesystem
+  file, validate ownership/length and descriptor/path identity before
+  and after each bounded positional read (max existing 1 MiB chunk).
+  Detect changed inode/size/mtime/ctime or directory during open/read;
+  close on caller failure/cancellation. No reader mutation even on error.
+  Cooperative private same-UID storage, not a defence against a racing
+  non-cooperating actor. Pre-open same-size corruption is not detected by
+  size/identity checks: expected SHA-256 is historical, not freshly
+  recomputed on every read. Receiver or explicit audit/qualification
+  verifies current bytes; no server-sync receipt implied.
+- Tests: real SQLite, live writer lock and uncommitted revision isolation,
+  clean marker preserved, pending/unsettled rejection, bound reads and
+  file/directory replacement, invalid paths/IDs, metadata/seals, wrong
+  schema, no database creation and historical hash distinction.
+  Executor Python 3.13.5: 104/104 storage (74 regression + 30 new),
+  48/48 camera; Python 3.12.16: 30/30 new reader PASS. Synthetic acceptance
+  harness smoke using fake-camera DNG/JSON via existing CameraManager
+  and actual Catalogue/Publication PASS (one operation/frame, two files,
+  no reservations/unsettled). Not an actual CAM01 read. YCL/Worker/Web
+  regressions not rerun (not changed); target real file verification pending.
+  No packages or service changes.
+
+Target Pi from repo root (existing C.3 bench files; no capture):
+```sh
+set -e
+export PYTHONPATH="$PWD"
+WEBPY="$HOME/.local/venvs/yorik-web/bin/python"
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
+"$WEBPY" -B -m unittest discover -s tests -p test_storage_reader.py -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
+"$WEBPY" -B tests/accept_storage_read.py \
+  --root "$HOME/yorik-cam01-JY9LkB" \
+  --original-id 09fb9afe-fa31-466c-a223-b4b59f550840 \
+  --metadata-id 0dfccc95-ebd2-4e9b-aafa-4d8044e333f2 \
+  --original-sha256 6f9ec00fef860ec6d8e58d28db673d3004708f6b0a51b27ac8b438aa27c1b6c1 \
+  --metadata-sha256 d5980d68b59a0c17b3958245cb5ae07d1ebe587a173a2fb47c80cf78d08f8e67
+systemctl is-active yorik-web.service
+```
+
+Expect 104 storage, 30 Web-runtime reader, 48 camera PASS, then
+STORAGE_READ_TARGET_PASS, original 23,888,608 B and sidecar 2236 B
+independently hashed against known C.3 values, matching metadata/context,
+unchanged logical catalogue and CLEAN_SHUTDOWN, Web active at sample.
+No physical photo, LibRaw re-decode, network streaming or Web authorization
+test. D.2.2 scope approval after target verification.
