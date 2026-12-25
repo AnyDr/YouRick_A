@@ -67,6 +67,32 @@ class FixtureTests(unittest.TestCase):
     def test_partial_fixture_preserved(self):
         self.assertEqual(self.verify_cycle(True)["operation_state"], "SEALED")
 
+    def test_worker_cli_explicit_bench_profile_only(self):
+        from types import SimpleNamespace
+        from vision.bench_capture import L09
+        from vision.worker import main
+
+        argv = ["vision.worker", "--root", str(self.root), "--device-id", BINDING.device_id]
+        with patch("vision.worker.CameraWorker") as worker, \
+                patch("vision.worker.serve", return_value=SimpleNamespace(state="STOPPED", clean_shutdown=True)), \
+                patch("vision.worker.signal.signal"):
+            with patch.object(sys, "argv", argv):
+                self.assertEqual(main(), 0)
+                self.assertIsNone(worker.call_args.kwargs["capture_profile"])
+            with patch.object(sys, "argv", argv + ["--bench-capture"]):
+                self.assertEqual(main(), 0)
+                self.assertEqual(worker.call_args.kwargs["capture_profile"], L09)
+
+    def test_reconcile_rejects_bench_capture_flag(self):
+        from vision.worker import main
+
+        with patch.object(sys, "argv", ["vision.worker", "--root", str(self.root),
+                                       "--reconcile-endpoint", "--bench-capture"]):
+            with self.assertRaises(SystemExit) as exc:
+                main()
+            self.assertEqual(exc.exception.code, 2)
+        self.assertEqual(list(self.root.iterdir()), [])
+
     def test_reconcile_cli_absent_does_not_initialize_storage(self):
         run = subprocess.run([sys.executable, "-B", "-m", "vision.worker",
                               "--root", str(self.root), "--reconcile-endpoint"],

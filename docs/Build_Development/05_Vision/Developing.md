@@ -213,3 +213,13 @@ change performed; agree exact setup before implementation.
   Capture Gateway or physical power/network action qualified. D.3.3
   software/isolated target verification complete. D.3.4 scope approval
   next. [Vision handover](../../../vision/Developing.md).
+
+- 25 December 2026: D.3.4 owner-approved explicit isolated L09 BENCH CLI
+  opt-in and actual HTTPS/WSS acceptance client implemented. Default worker
+  remains deny-all; existing authority and one owner preserved. Executor
+  14 focused Web (13 PASS/1 native skip), camera 48, storage 104, authority
+  18, owner execution 21 PASS; two CLI tests written, target required.
+  Physical capture, configured service and clean shutdown verification
+  pending. Owner reminder: existing HUD camera placeholder remains open
+  until actual V06/V07 status/preview integration, not forced READY. See
+  [Vision handover](../../../vision/Developing.md).

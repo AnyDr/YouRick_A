@@ -39,7 +39,7 @@ class CameraWorker:
         self.catalogue_factory = catalogue_factory
         self.recovery_factory = recovery_factory
         self._lock = Lock()
-        # D.3.2: injected profile only. The existing hardware CLI remains deny-all.
+        # No profile means deny-all. D.3.4 explicitly resolves the isolated BENCH profile.
         self.capture_execution = (CaptureExecution(binding, capture_profile, stop)
                                   if capture_profile is not None else None)
         self._snapshot = WorkerSnapshot(binding, "STARTING", time.monotonic_ns(), "NOT_OPEN",
@@ -227,13 +227,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True)
     parser.add_argument("--device-id")
+    parser.add_argument("--bench-capture", action="store_true",
+                        help="explicit isolated L09_BENCH capture; existing typed authority required")
     parser.add_argument("--reconcile-endpoint", action="store_true",
                         help="explicit offline stale IPC recovery; no storage or camera access")
     args = parser.parse_args()
     if not args.reconcile_endpoint and not args.device_id:
         parser.error("--device-id is required to start the worker")
-    if args.reconcile_endpoint and args.device_id is not None:
-        parser.error("--reconcile-endpoint does not accept a device ID")
+    if args.reconcile_endpoint and (args.device_id is not None or args.bench_capture):
+        parser.error("--reconcile-endpoint does not accept a device ID or capture opt-in")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     stop = Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
@@ -249,7 +251,12 @@ def main():
 
         root = isolated_root(args.root)
         binding = CameraBinding("CAM01", PROVIDER_ID, args.device_id)
-        worker = CameraWorker(root / "storage", binding, stop, provider_factory=Picamera2Provider)
+        profile = None
+        if args.bench_capture:
+            from vision.bench_capture import L09
+            profile = L09
+        worker = CameraWorker(root / "storage", binding, stop, provider_factory=Picamera2Provider,
+                              capture_profile=profile)
         result = serve(root / "worker.sock", worker)
         if result.state == "STOPPED" and result.clean_shutdown is True:
             print("VISION_WORKER_CLEAN_STOP", flush=True)

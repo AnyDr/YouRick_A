@@ -699,3 +699,25 @@ This proves one idle observation on the target, not physical network
 transaction or power dispatch, real CAM01 acquisition, or a deployed
 Capture Gateway. D.3.3 software/isolated target complete; D.3.4 requires
 separate approval. Existing deployed HUD config not changed by this block.
+
+## V05.D.3.4 — Actual capture acceptance client — 25 Dec 2026
+
+Owner approved isolated real CAM01 over deployed existing HTTPS/WSS, no
+second Backend. `web/tests/accept_capture_wss.py` uses current CA/session,
+State baseline and Control Lease/heartbeat; one explicit capture UUID,
+status-only polling, exact replay only after durable completion; independent
+local and HTTPS hashes, receipt membership/context, anonymous/Observer BENCH
+status denial, resource/identity samples. No production UI or new dependency.
+Executor four new client tests PASS, existing native gateway test remains
+skipped here; actual Pi target pending. Worker activation and temporary
+existing service configuration only at bench idle; restore original config
+and confirm Worker clean shutdown after acceptance. No automatic retry on
+unknown result. See [Vision handover](../vision/Developing.md).
+
+Owner reminder: current HUD camera indicator is still a placeholder; do not
+mark camera physically absent from this placeholder or force green merely
+because CAM01 is connected. Existing real State/Data Registry integration
+and actual MainHUD/Vision presentation at V06/V07; distinguish detected/
+bound, provider ownership, capture readiness, state/validity and source age.
+First authenticated sync immediately obtains supported status. No UI change
+in D.3.4, no fabricated LIVE data; other cameras remain unavailable.

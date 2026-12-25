@@ -1010,3 +1010,60 @@ observation is one idle sample, not qualification of real switching,
 recovery, camera capture, sustained load, or a deployed Capture Gateway.
 D.3.3 verification complete in isolated software scope; D.3.4 detailed
 approval next. VISION-DEBT-01..07 remain open.
+
+## V05.D.3.4 — Isolated physical CAM01 composition — 25 Dec 2026
+
+Owner approved actual single-shot capture through existing State/Control WSS,
+Capture Gateway, typed YCL, Camera Worker/Manager/Provider and Storage on
+NVMe; explicit test only. Owner reminded that the HUD still reports no
+camera. This is a known open integration item, not absence of hardware:
+V06/V07 must replace the placeholder using actual Worker discovery, binding,
+owner, readiness, activity and validity through existing State/Data Registry.
+Worker READY is not camera-ready or a fresh exposure permit; unavailable
+provider before opening is not proof of disconnected hardware. No fake READY,
+new registry, or parallel diagnostics. No HUD code altered in this block.
+
+`vision/worker.py:main()` adds explicit `--bench-capture`, resolves existing
+`L09_BENCH` only at the CLI composition root, never grants authority; the
+original CLI remains deny-all by default and reconciliation rejects the flag.
+No alternate hardware path, new dependency or service. Existing native
+owner and both authority checkpoints remain mandatory.
+
+`web/tests/accept_capture_wss.py` is an interactive Pi self-client using the
+existing CA-verified HTTPS and State/Control WSS, real Inspector PIN/session,
+synchronized baseline, exclusive lease and ongoing heartbeat. No credential
+logging, no new route, no direct capture/permit IPC, no power/network action.
+Requires explicit request UUID and new private active empty Worker storage,
+matching deployed Web media root and socket, and actual Picamera2 Worker
+READY/IDLE. Send exactly one capture; poll bounded status; only after
+COMPLETED replay the exact request with same authority. Independently verify
+receipt IDs/revisions, hashes, local DNG+JSON, required observed metadata,
+1 operation/frame and 2 media, zero reservations/unsettled, HTTPS full file
+reads and anonymous/Observer BENCH denial. Capture status polling measures
+observed completion including polling overhead; not sensor exposure-only.
+Record Web/Worker PID/start identity, CPU ticks, RAM/HWM, temperature and
+throttle, provider ownership before/after. One capture is not sustained load,
+image quality, tablet Wi-Fi, or format/postprocessing qualification.
+
+Target workflow: compile Protobuf outside repository, run test suites, start
+one isolated opt-in Worker under system Python in a new private root; verify
+Worker READY/IDLE before setting the existing Web EnvironmentFile's socket,
+media root and temporary generated-module PYTHONPATH. Save original config;
+only coordinated service restart at idle, existing network observation TRUE;
+no modification to approved power/network policies. Use existing HTTPS/WSS
+service and isolated terminal; no concurrent HUD control session. After
+successful receipt/replay and idle proof, restore original Web config at idle,
+reopen normal HUD, then gracefully stop Worker and independently confirm
+CLEAN_SHUTDOWN and preserved settled pair. On uncertain/unsettled failure,
+stop admission, retain original root and request ID, do not automatically
+restart/kill or retry with new ID. No physical commands beyond CAM01 capture.
+
+Executor Python 3.12.16: 14 focused Web capture tests (13 PASS, 1 native
+IPC skip); 4 new acceptance-client checks include scripted WSS sequence,
+receipt match with real fake-provider catalogue and no replay after uncertain
+outcome. Camera 48, storage 104, pure authority 18 and owner execution 21
+PASS. Two new Worker CLI tests written and syntax checked; native wire
+modules unavailable here, target required. Pi expected 305 Web, 94 Vision
+and 57 YCL per runtime, camera 48/storage 104. Physical acceptance pending;
+no installed configuration, service restart, or physical acquisition done
+by executor. VISION-DEBT-01..07 remain open; SCH prioritized after V08.
