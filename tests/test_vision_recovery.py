@@ -70,6 +70,7 @@ class FixtureTests(unittest.TestCase):
     def test_worker_cli_explicit_bench_profile_only(self):
         from types import SimpleNamespace
         from vision.bench_capture import L09
+        from vision.capture_profiles import L09B
         from vision.worker import main
 
         argv = ["vision.worker", "--root", str(self.root), "--device-id", BINDING.device_id]
@@ -82,6 +83,22 @@ class FixtureTests(unittest.TestCase):
             with patch.object(sys, "argv", argv + ["--bench-capture"]):
                 self.assertEqual(main(), 0)
                 self.assertEqual(worker.call_args.kwargs["capture_profile"], L09)
+            with patch.object(sys, "argv", argv + ["--bench-capture", "--bench-profile", "L09B_BENCH@1"]):
+                self.assertEqual(main(), 0)
+                self.assertEqual(worker.call_args.kwargs["capture_profile"], L09B)
+
+    def test_worker_cli_invalid_profile_does_not_initialize_storage(self):
+        from vision.worker import main
+
+        argv = ["vision.worker", "--root", str(self.root)]
+        for extra in (["--device-id", BINDING.device_id, "--bench-profile", "L09B_BENCH@1"],
+                      ["--device-id", BINDING.device_id, "--bench-capture", "--bench-profile", "L09B_BENCH@2"],
+                      ["--reconcile-endpoint", "--bench-profile", "L09B_BENCH@1"]):
+            with self.subTest(extra=extra), patch.object(sys, "argv", argv + extra):
+                with self.assertRaises(SystemExit) as exc:
+                    main()
+                self.assertEqual(exc.exception.code, 2)
+        self.assertEqual(list(self.root.iterdir()), [])
 
     def test_reconcile_rejects_bench_capture_flag(self):
         from vision.worker import main

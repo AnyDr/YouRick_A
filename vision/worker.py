@@ -17,6 +17,7 @@ from storage.catalogue import Catalogue
 from storage.recovery import Recovery
 from vision.manager import CameraManager
 from vision.capture_execution import CaptureExecution
+from vision.capture_profiles import select_bench_profile
 from vision.provider import CameraBinding
 from vision.worker_protocol import WorkerSnapshot, respond_vision
 
@@ -228,14 +229,21 @@ def main():
     parser.add_argument("--root", required=True)
     parser.add_argument("--device-id")
     parser.add_argument("--bench-capture", action="store_true",
-                        help="explicit isolated L09_BENCH capture; existing typed authority required")
+                        help="explicit isolated BENCH capture; existing typed authority required")
+    parser.add_argument("--bench-profile", metavar="ID@REVISION",
+                        help="explicit BENCH profile (default L09_BENCH@1)")
     parser.add_argument("--reconcile-endpoint", action="store_true",
                         help="explicit offline stale IPC recovery; no storage or camera access")
     args = parser.parse_args()
     if not args.reconcile_endpoint and not args.device_id:
         parser.error("--device-id is required to start the worker")
-    if args.reconcile_endpoint and (args.device_id is not None or args.bench_capture):
+    if args.reconcile_endpoint and (args.device_id is not None or args.bench_capture
+                                    or args.bench_profile is not None):
         parser.error("--reconcile-endpoint does not accept a device ID or capture opt-in")
+    try:
+        profile = select_bench_profile(args.bench_capture, args.bench_profile)
+    except ValueError as exc:
+        parser.error(str(exc))
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     stop = Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
@@ -251,10 +259,6 @@ def main():
 
         root = isolated_root(args.root)
         binding = CameraBinding("CAM01", PROVIDER_ID, args.device_id)
-        profile = None
-        if args.bench_capture:
-            from vision.bench_capture import L09
-            profile = L09
         worker = CameraWorker(root / "storage", binding, stop, provider_factory=Picamera2Provider,
                               capture_profile=profile)
         result = serve(root / "worker.sock", worker)

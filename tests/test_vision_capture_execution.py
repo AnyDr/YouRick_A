@@ -14,6 +14,7 @@ from storage.catalogue import Catalogue
 from storage.publication import Publication
 from storage.recovery import Recovery
 from vision.bench_capture import L09
+from vision.capture_profiles import L09B
 from vision.capture_authority import CaptureIdentity, Checkpoint
 from vision.capture_execution import CaptureExecution, Intent
 from vision.manager import CameraManager
@@ -84,10 +85,10 @@ class FakeProvider:
 
 class Harness:
     """Owner constructed in its own thread; catalogue/driver never escape to IPC."""
-    def __init__(self, root):
+    def __init__(self, root, profile=L09):
         self.root = root
         self.stop = Event()
-        self.executor = CaptureExecution(BINDING, L09, self.stop)
+        self.executor = CaptureExecution(BINDING, profile, self.stop)
         self.generation, self.source = uid(), uid()
         self.provider = None
         self.clean = None
@@ -120,7 +121,7 @@ class Harness:
 
     def intent(self, rid=None, scope="BENCH_TEST"):
         return Intent(CaptureIdentity(rid or uid(), scope, self.source, self.generation),
-                      BINDING.camera_id, L09.preset_id, L09.revision)
+                      BINDING.camera_id, self.executor.profile.preset_id, self.executor.profile.revision)
 
     def wait(self, intent, state, checkpoint=None):
         return wait_until(lambda: self.executor.status(intent.request_id),
@@ -157,8 +158,8 @@ class ExecutionTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.h = self.make_harness()
 
-    def make_harness(self):
-        h = Harness(self.root)
+    def make_harness(self, profile=L09):
+        h = Harness(self.root, profile)
         self.addCleanup(h.close)
         return h
 
@@ -201,6 +202,28 @@ class ExecutionTests(unittest.TestCase):
         second.wait(new_i, "CONFLICT")
         self.assertEqual(second.provider.events, [])
         self.assertEqual(second.executor.start(replace(new_i, revision=2)).state, "CONFLICT")
+
+    def test_changed_active_profile_preserves_historical_lookup(self):
+        old = self.h.intent()
+        receipt = self.h.complete(old)
+        self.h.close()
+        second = self.make_harness(L09B)
+        current = second.intent(old.request_id)
+        self.assertEqual(second.wait(current, "COMPLETED"), receipt)
+        self.assertEqual(second.provider.events, [])
+        # Changing a settled request's profile is not a new exposure.
+        second.executor.start(current)
+        second.wait(current, "CONFLICT")
+        self.assertEqual(second.provider.events, [])
+        # A registered but inactive profile is not authorisation to expose.
+        inactive = replace(second.intent(), preset_id=L09.preset_id)
+        second.executor.start(inactive)
+        self.assertEqual(second.wait(inactive, "REJECTED").error_code, "UNSUPPORTED_CAPTURE_PROFILE")
+        self.assertEqual(second.provider.events, [])
+        new = second.intent()
+        second.complete(new)
+        self.assertEqual(second.provider.events.count("capture"), 1)
+        self.assertEqual(second.provider.events.count("autofocus"), 1)
 
     def test_historical_unknown_status_only(self):
         i = self.h.intent()

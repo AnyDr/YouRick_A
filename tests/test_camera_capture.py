@@ -14,6 +14,7 @@ from uuid import uuid4
 from storage.catalogue import Catalogue, Conflict, InsufficientSpace
 from storage.recovery import Recovery
 from vision.bench_capture import L09
+from vision.capture_profiles import L09B, select_bench_profile
 from vision.manager import CameraManager
 from vision.provider import (CameraBinding, CameraStatus, CapturedFrame, ProviderError,
                              ProviderState)
@@ -114,6 +115,27 @@ class Backend:
         return Native(self)
 
 
+class ProfileTests(unittest.TestCase):
+    def test_legacy_defaults_and_exact_selection(self):
+        self.assertIsNone(select_bench_profile(False))
+        self.assertIs(select_bench_profile(True), L09)
+        self.assertIs(select_bench_profile(True, "L09_BENCH@1"), L09)
+        self.assertEqual((L09.preset_id, L09.revision, L09.resolution, L09.exposure_us,
+                          L09.analogue_gain, L09.colour_gains, L09.autofocus_timeout_s,
+                          L09.capture_timeout_s),
+                         ("L09_BENCH", 1, (4608, 2592), 50000, 1.1228070259094238,
+                          (2.30, 1.35), 10.0, 5.0))
+        self.assertIs(select_bench_profile(True, "L09B_BENCH@1"), L09B)
+        self.assertEqual(L09B, replace(L09, preset_id="L09B_BENCH", colour_gains=(2.72, 1.10)))
+
+    def test_no_implicit_capture_or_profile_fallback(self):
+        with self.assertRaises(ValueError):
+            select_bench_profile(False, "L09B_BENCH@1")
+        for invalid in ("", "L09B_BENCH", "L09B_BENCH@2", "L09_BENCH@01", "UNKNOWN@1"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                select_bench_profile(True, invalid)
+
+
 class CaptureTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -175,6 +197,22 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(self.backend.events.count("af"), 2)
         self.assertEqual(self.backend.events.count("capture"), 2)
         self.assertIn("stop", self.backend.events)
+
+    def test_l09b_configured_and_durably_recorded(self):
+        result = self.capture(profile=select_bench_profile(True, "L09B_BENCH@1"))
+        self.assertEqual(result["state"], "COMPLETED")
+        self.assertEqual(self.backend.sent["ColourGains"], L09B.colour_gains)
+        self.assertEqual(self.backend.events.count("capture"), 1)
+        self.assertEqual(self.backend.events.count("af"), 1)
+        data = json.loads(next(self.root.glob("working/*.json")).read_text())
+        self.assertEqual(data["requested_profile"]["preset_id"], "L09B_BENCH")
+        self.assertEqual(data["requested_profile"]["revision"], 1)
+        self.assertEqual(data["requested_profile"]["colour_gains"], [2.72, 1.10])
+        self.assertEqual(data["configuration"]["controls_sent"]["ColourGains"], [2.72, 1.10])
+        # Fake native metadata deliberately remains independent of the requested gains.
+        self.assertEqual(data["actual"]["colour_gains"], [2.30, 1.35])
+        self.assertEqual(self.capture(profile=L09B)["receipt"], result["receipt"])
+        self.assertEqual(self.backend.events.count("capture"), 1)
 
     def test_duplicate_after_restart_without_camera(self):
         first = self.capture()

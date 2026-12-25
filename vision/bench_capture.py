@@ -11,12 +11,10 @@ import time
 from storage.catalogue import Catalogue
 from storage.recovery import Recovery
 from vision.manager import CameraManager
-from vision.provider import CameraBinding, CaptureProfile
+from vision.capture_profiles import L09
+from vision.provider import CameraBinding
 from vision.providers.picamera2 import PROVIDER_ID, Picamera2Provider
 
-# Provisional L09 bench reference only. Lighting remains manually controlled.
-L09 = CaptureProfile("L09_BENCH", 1, (4608, 2592), 50000,
-                     1.1228070259094238, (2.30, 1.35))
 BENCH_SCOPE = "LOCAL_CAM01_BENCH"
 
 
