@@ -605,3 +605,11 @@ and revalidate session during transfer. Observer current Mission only
 (approved), no bench access; server current Mission source not yet
 implemented, remain deny-by-default rather than trust local HUD state.
 D.2.2 scope approval after D.2.1 target acceptance.
+
+25 Dec target follow-up: D.2.1 PASS at 635ed98 (owner-reported 182 test
+executions, STORAGE_READ_TARGET_PASS). Existing CAM01 DNG/JSON independently
+hashed, capture context matches, logical catalogue and CLEAN_SHUTDOWN
+unchanged, Web active before/after. Local single-file elapsed through hash
+23.622287/2.909522 ms respectively. No camera, HTTP, authorization, cold-cache
+or concurrent-load qualification. Full evidence in [Storage handover](../storage/Developing.md).
+Next V05.D.2.2 Media Gateway scope approval.

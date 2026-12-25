@@ -113,3 +113,11 @@ change performed; agree exact setup before implementation.
   read via target Web venv pending; no routes/roles/camera/service changes.
   [Storage handover](../../../storage/Developing.md). D.2.2 scope approval
   after target evidence.
+
+- 25 December 2026: D.2.1 target at 635ed98 PASS (182 test executions,
+  STORAGE_READ_TARGET_PASS). Existing CAM01 DNG 23,888,608 B and JSON
+  2236 B independently verified, 23.622287/2.909522 ms local read through
+  hash, context and logical catalogue unchanged, CLEAN_SHUTDOWN retained,
+  Web active at both samples. No new media/camera access, HTTP or
+  authorization qualification. [Storage handover](../../../storage/Developing.md).
+  D.2.2 scope approval next.

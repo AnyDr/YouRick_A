@@ -265,3 +265,20 @@ independently hashed against known C.3 values, matching metadata/context,
 unchanged logical catalogue and CLEAN_SHUTDOWN, Web active at sample.
 No physical photo, LibRaw re-decode, network streaming or Web authorization
 test. D.2.2 scope approval after target verification.
+
+### Target acceptance — 25 Dec 2026
+
+Owner-reported Pi 5 at 635ed98: 104 storage tests (1.847 s), 30
+Web-venv reader tests (0.174 s), 48 camera tests (0.114 s), all PASS;
+STORAGE_READ_TARGET_PASS from existing C.3 CAM01 fixture. Independently
+verified DNG 23,888,608 B / 23.622287 ms through hash and JSON 2236 B /
+2.909522 ms through hash against known C.3 SHA-256 values above; metadata
+revisions sealed/current both 1, recorded availability VERIFIED. Same
+operation 5de5f26e-7239-4e46-9a7e-cb44c38a6d42 and frame
+24bce29c-917f-46c6-b4f4-5a9cf7b5b24a. Capture context matches; logical
+catalogue unchanged (1 operation, 1 frame, 2 media, 0 reservations,
+0 unsettled commits), CLEAN_SHUTDOWN retained; Web active at both samples.
+D.2.1 PASS. Timings are one local sample per existing file, not cold-cache,
+HTTP, concurrent-load or throughput qualification. No camera access,
+new media, archive scan, Web routes or authorization tested. Next D.2.2
+scope approval.
