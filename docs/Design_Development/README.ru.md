@@ -6,5 +6,6 @@
 
 - [Robot Logic](Robot_Logic/Developing.md) — Behavior Trees.
 - [Navigation](Navigation/Developing.md) — Virtual Blade Simulator.
+- [Vision](Vision/Developing.md) — Исследование ближнего ИК-диапазона (сравнение Standard и NoIR).
 
 - [HUD Editor](Operator_HUD/HUD_Editor.ru.md) — отклонённая концепция; настройка через исходный код.
