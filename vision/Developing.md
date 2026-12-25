@@ -646,3 +646,11 @@ Update this register on each affected implementation block. Record exact
 commit and acceptance evidence when closing an item; retain IDs. Stable
 Camera Provider, Storage Reader, Catalogue, YCL and session lifecycle are
 reusable infrastructure, not temporary substitutes.
+
+
+25 Dec 2026 follow-up: owner target at e7d8a8f PASS, dependency check
+clean, 24 media tests separately and 287 full Web (includes same 24),
+104 Storage and 48 Camera, 463 executions. Web active before/after.
+See [Web handover](../web/Developing.md). No live media route deployment
+or real camera/HTTPS transfer tested. D.2.2 software target accepted;
+D.2.3 scope approval next. VISION-DEBT-01..07 remain OPEN.

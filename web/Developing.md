@@ -537,3 +537,18 @@ WEBPY="$HOME/.local/venvs/yorik-web/bin/python"
 /usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
 systemctl is-active yorik-web.service
 ```
+
+
+### D.2.2 Pi target acceptance — 25 Dec 2026
+
+Owner-reported e7d8a8f: pip check "No broken requirements found";
+24 standalone media tests (0.699 s), full Web suite 287/287 (including
+the same 24, 105.656 s), Storage 104/104 (1.835 s), Camera 48/48
+(0.113 s), all PASS; 463 test executions including repeated media tests.
+Web service active at both samples. MEDIA_CHANGED is the intentional
+midstream file mutation test; WebSocket limits, role/PIN denials, mocked
+maintenance/OS dispatch and network scenarios are exercised by regression
+tests, not evidence of live power or network changes. No actual deployment
+activation, camera or real HTTP media transfer qualified by this run.
+V05.D.2.2 target software verification accepted; D.2.3 integrated isolated
+HTTPS acceptance scope approval next. No service restart requested.

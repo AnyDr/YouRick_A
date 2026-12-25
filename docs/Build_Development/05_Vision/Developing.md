@@ -132,3 +132,11 @@ change performed; agree exact setup before implementation.
   Owner requested exact temporary-integration register: [VISION-DEBT-01..07](../../../vision/Developing.md#temporary-integration-register-owner-request).
   Next D.2.3 isolated real CAM01 HTTPS acceptance after target tests and
   scope approval.
+
+- 25 December 2026: D.2.2 target e7d8a8f PASS (pip check clean,
+  24 media tests standalone, 287 Web including same 24, 104 Storage,
+  48 Camera; 463 executions; Web active at both samples). Expected
+  fault-injection logs, not live OS operations. No actual media route
+  deployment, camera or real HTTPS file transfer tested.
+  [Web handover](../../../web/Developing.md). D.2.3 scope approval next;
+  temporary integration register remains open.
