@@ -14,8 +14,8 @@ import re
 import sqlite3
 import stat
 
-from storage.catalogue import (APPLICATION_ID, MAX_JSON_BYTES, SCHEMA_VERSION,
-                               _SCHEMA, _json, _size, _uuid)
+from storage.catalogue import (APPLICATION_ID, MAX_JSON_BYTES, _READABLE_SCHEMAS,
+                               _json, _size, _uuid)
 from storage.publication import CHUNK_BYTES, IntegrityError, _directory, _identity, _names
 
 
@@ -138,12 +138,15 @@ class MediaReader:
                 # Same schema identity as the sole writer; no migration or DDL.
                 version = db.execute("PRAGMA user_version").fetchone()[0]
                 application = db.execute("PRAGMA application_id").fetchone()[0]
+                schema = _READABLE_SCHEMAS.get(version)
+                if schema is None:
+                    raise MediaReadError("CATALOGUE_INVALID")
                 objects = db.execute(
                     "SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT ?",
-                    (len(_SCHEMA) + 1,)).fetchall()
-                if (version != SCHEMA_VERSION or application != APPLICATION_ID
-                        or len(objects) != len(_SCHEMA)
-                        or {row[0] for row in objects} != set(_SCHEMA)
+                    (len(schema) + 1,)).fetchall()
+                if (application != APPLICATION_ID
+                        or len(objects) != len(schema)
+                        or {row[0] for row in objects} != set(schema)
                         or db.execute("PRAGMA journal_mode").fetchone()[0] != "wal"):
                     raise MediaReadError("CATALOGUE_INVALID")
                 row = db.execute("""

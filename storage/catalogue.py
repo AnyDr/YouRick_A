@@ -11,7 +11,8 @@ import sqlite3
 import time
 from uuid import UUID, uuid4
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 3  # existing capture/storage baseline
+PROCESSING_SCHEMA_VERSION = 4
 DEFAULT_MAX_MEDIA = 64
 APPLICATION_ID = 0x594F524B  # YORK
 DEFAULT_RESERVE = 30 * 1024**3
@@ -85,6 +86,30 @@ _RECOVERY_SCHEMA = (
 )
 _SCHEMA = _SCHEMA_V2 + _RECOVERY_SCHEMA
 
+# Explicit opt-in additive migration for the isolated offline processing queue.
+_PROCESSING_SCHEMA = (
+    """CREATE TABLE processing_control (
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+        mode TEXT NOT NULL CHECK(mode IN ('PAUSED','RUNNING')))""",
+    """CREATE TABLE processing_jobs (
+        sequence INTEGER PRIMARY KEY,
+        request_id TEXT NOT NULL UNIQUE,
+        original_id TEXT NOT NULL REFERENCES media(id),
+        metadata_id TEXT NOT NULL REFERENCES media(id),
+        parameters TEXT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('QUEUED','PROCESSING','COMPLETED','FAILED')),
+        operation_id TEXT REFERENCES operations(id),
+        attempts INTEGER NOT NULL CHECK(attempts >= 0),
+        updated_ns INTEGER NOT NULL,
+        error TEXT NOT NULL CHECK(length(error) <= 1024),
+        CHECK(original_id <> metadata_id),
+        CHECK((state='COMPLETED') = (operation_id IS NOT NULL)))""",
+    "CREATE INDEX processing_state_sequence ON processing_jobs(state,sequence)",
+    "CREATE UNIQUE INDEX processing_one_active ON processing_jobs(state) WHERE state='PROCESSING'",
+)
+_SCHEMA_V4 = _SCHEMA + _PROCESSING_SCHEMA
+_READABLE_SCHEMAS = {SCHEMA_VERSION: _SCHEMA, PROCESSING_SCHEMA_VERSION: _SCHEMA_V4}
+
 
 class CatalogueError(RuntimeError):
     """Storage contract rejected an operation."""
@@ -146,7 +171,8 @@ class Catalogue:
     """
 
     def __init__(self, root, *, reserve_bytes=DEFAULT_RESERVE,
-                 max_media_per_operation=DEFAULT_MAX_MEDIA, migrate_v1=False, migrate_v2=False):
+                 max_media_per_operation=DEFAULT_MAX_MEDIA, migrate_v1=False, migrate_v2=False,
+                 migrate_v3=False):
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("storage root must be a directory")
@@ -179,10 +205,12 @@ class Catalogue:
             empty = version == application == 0 and not objects
             upgrade_v1 = version == 1 and application == APPLICATION_ID and migrate_v1 is True
             upgrade_v2 = version == 2 and application == APPLICATION_ID and migrate_v2 is True
+            upgrade_v3 = version == SCHEMA_VERSION and application == APPLICATION_ID and migrate_v3 is True
             if not empty and not (upgrade_v1 or upgrade_v2) and (
-                    version != SCHEMA_VERSION or application != APPLICATION_ID):
+                    version not in _READABLE_SCHEMAS or application != APPLICATION_ID):
                 raise InvalidCatalogue("unsupported catalogue identity or schema version")
-            expected_schema = _SCHEMA_V1 if upgrade_v1 else _SCHEMA_V2 if upgrade_v2 else _SCHEMA
+            expected_schema = (_SCHEMA_V1 if upgrade_v1 else _SCHEMA_V2 if upgrade_v2
+                               else _READABLE_SCHEMAS.get(version, _SCHEMA))
             if not empty and {row[0] for row in objects} != set(expected_schema):
                 raise InvalidCatalogue("unexpected catalogue schema")
             if self._db.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
@@ -204,6 +232,15 @@ class Catalogue:
                     if self._db.execute("PRAGMA foreign_key_check").fetchone() is not None:
                         raise InvalidCatalogue("migration foreign key failure")
                     self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            elif upgrade_v3:
+                with self._transaction():
+                    for statement in _PROCESSING_SCHEMA:
+                        self._db.execute(statement)
+                    self._db.execute("INSERT INTO processing_control VALUES (1,'PAUSED')")
+                    if self._db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                        raise InvalidCatalogue("migration foreign key failure")
+                    self._db.execute(f"PRAGMA user_version={PROCESSING_SCHEMA_VERSION}")
+            self.schema_version = self._db.execute("PRAGMA user_version").fetchone()[0]
             prior = self._one("SELECT state FROM storage_session WHERE singleton=1")
             self.previous_shutdown = prior["state"] if prior else "UNKNOWN"
             self._startup_recovered = (self.previous_shutdown == "CLEAN_SHUTDOWN"
@@ -267,6 +304,10 @@ class Catalogue:
             if (self.needs_startup_recovery
                     or self._one("SELECT id FROM operations WHERE state IN ('ADMITTED','SEALED') LIMIT 1")
                     or self._one("SELECT operation_id FROM unsettled_commits LIMIT 1")):
+                return False
+            if self.schema_version == PROCESSING_SCHEMA_VERSION and (
+                    self._one("SELECT mode FROM processing_control WHERE singleton=1") != {"mode": "PAUSED"}
+                    or self._one("SELECT sequence FROM processing_jobs WHERE state='PROCESSING' LIMIT 1")):
                 return False
             checkpoint = self.checkpoint()
             if checkpoint[0] or checkpoint[1] != checkpoint[2]:
@@ -615,7 +656,7 @@ class Catalogue:
             (_uuid(media_id),))]
 
     def diagnostics(self):
-        return {"schema_version": SCHEMA_VERSION, "capacity": self.capacity(),
+        return {"schema_version": self.schema_version, "capacity": self.capacity(),
                 "previous_shutdown": self.previous_shutdown,
                 "startup_recovery_required": self.needs_startup_recovery,
                 "unsettled_commits": self._db.execute("SELECT COUNT(*) FROM unsettled_commits").fetchone()[0],

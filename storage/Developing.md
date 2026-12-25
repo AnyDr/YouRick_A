@@ -298,3 +298,7 @@ for D.4 historical retrieval; no new capture required. Full IDs/hashes and
 capture/resource measurements in [Vision handover](../vision/Developing.md).
 Storage qualification here is one shot and controlled close, not power-loss
 recovery or real mission/sustained load.
+
+## 25 December 2026 · V05.E.3 — Optional offline processing queue schema
+
+Explicit additive schema 3 → 4 migration via BENCH scheduler init under existing Catalogue writer lock; default new/unchanged roots stay schema 3, previous migrations unchanged. Schema 4 adds processing_control (PAUSED/RUNNING), processing_jobs with source/media and settled-operation FKs, FIFO/state index and unique one-PROCESSING index. MediaReader accepts only either exact schema, no migration or write capability. Queue writes use same owner SQLite FULL transactions. Clean shutdown refuses unpaused/active queue, while paused queued work persists. 1024 outstanding (including FAILED), 4096 retained records, no auto-deletion. Existing storage reservations/publication/recovery continue as sole durable evidence. Executor storage 104/104 each Python runtime, scheduler migration/recovery/strict v4 tests PASS; target pending. See [Vision handover](../vision/Developing.md).

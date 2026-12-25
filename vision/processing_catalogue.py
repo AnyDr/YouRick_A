@@ -100,6 +100,10 @@ def _parameters(a, b):
             "recipe": engine.RECIPE}
 
 
+def request_id(params):
+    return "bench-processing:" + hashlib.sha256(_encoded(params)).hexdigest()
+
+
 def _workspace(root, params):
     path = root / WORKSPACE
     if os.path.lexists(path):
@@ -220,7 +224,7 @@ def process_catalogue(cat, original_id, metadata_id):
     reader = MediaReader(cat.root)
     a, b = _sources(reader, original_id, metadata_id)
     params = _parameters(a, b)
-    request = "bench-processing:" + hashlib.sha256(_encoded(params)).hexdigest()
+    request = request_id(params)
     known = cat.operation_by_request(request)
     if known and (known["authority_scope"] != SCOPE or json.loads(known["parameters"]) != params):
         raise Conflict("processing request conflict")
