@@ -2,6 +2,7 @@
 from pathlib import Path
 from threading import Lock
 import logging
+import os
 import asyncio
 
 from fastapi import FastAPI, Request, WebSocket
@@ -18,6 +19,7 @@ from app.sessions.state import StateConnections
 from app.sessions.control import ControlConnections
 from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
+from app.gateways.media_gateway import MEDIA_PREFIX, MediaGateway
 
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None, openapi_url=None)
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -34,7 +36,8 @@ MAINTENANCE_PATH = "/api/v1/development/maintenance"
 NETWORK_MANAGEMENT_PATH = "/api/v1/development/network-management"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
-BACKEND_VERSION = "0.1.15-dev"
+BACKEND_VERSION = "0.1.16-dev"
+media_gateway = MediaGateway(os.environ.get("YORIK_MEDIA_ROOT"))
 
 
 def versioned_error(code: ErrorCode, status: int) -> JSONResponse:
@@ -53,7 +56,8 @@ def denied(versioned: bool, code: ErrorCode, status: int) -> JSONResponse:
 @app.middleware("http")
 async def preview_guard(request: Request, call_next):
     path = request.url.path
-    versioned = path in (INFO_PATH, REGISTRY_PATH)
+    media_path = path == MEDIA_PREFIX or path.startswith(MEDIA_PREFIX + "/")
+    versioned = media_path or path in (INFO_PATH, REGISTRY_PATH)
     if not access.allows_transport(request):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     public = (request.method == "GET" and path in (SESSION_PATH, INFO_PATH)
@@ -61,7 +65,7 @@ async def preview_guard(request: Request, call_next):
     maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power", SESSION_PATH + "/developer", NETWORK_MANAGEMENT_PATH + "/switch", NETWORK_MANAGEMENT_PATH + "/confirm")
     if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public and not maintenance_post):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
-    protected = bool(access.origin and path.startswith("/api/") and not public)
+    protected = media_path or bool(access.origin and path.startswith("/api/") and not public)
     if protected and not access.valid_session(request):
         return denied(versioned, ErrorCode.AUTH_REQUIRED, 401)
     role = access.role(request) if protected else None
@@ -277,6 +281,27 @@ def development_data_snapshot(group: str, request: Request):
         return JSONResponse({"error": {"code": "UNKNOWN_DATA_GROUP"}}, status_code=404)
     except DataUnavailable:
         return JSONResponse({"error": {"code": "DATA_UNAVAILABLE"}}, status_code=503)
+
+# Fixed actions only; no generic path or file-name lookup.
+@app.get(MEDIA_PREFIX + "/{media_id}/metadata")
+async def media_metadata(media_id: str, request: Request):
+    return media_gateway.response(request, access, media_id, "metadata")
+
+
+@app.get(MEDIA_PREFIX + "/{media_id}/original")
+async def media_original(media_id: str, request: Request):
+    return media_gateway.response(request, access, media_id, "original")
+
+
+@app.get(MEDIA_PREFIX + "/{media_id}/thumbnail")
+async def media_thumbnail(media_id: str, request: Request):
+    return media_gateway.response(request, access, media_id, "thumbnail")
+
+
+@app.get(MEDIA_PREFIX + "/{media_id}/playback")
+async def media_playback(media_id: str, request: Request):
+    return media_gateway.response(request, access, media_id, "playback")
+
 
 if DIST.is_dir():
     app.mount("/", StaticFiles(directory=DIST, html=True), name="frontend")

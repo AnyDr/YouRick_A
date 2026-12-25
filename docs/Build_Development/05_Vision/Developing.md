@@ -121,3 +121,14 @@ change performed; agree exact setup before implementation.
   Web active at both samples. No new media/camera access, HTTP or
   authorization qualification. [Storage handover](../../../storage/Developing.md).
   D.2.2 scope approval next.
+
+- 25 December 2026: D.2.2 owner-approved Media Gateway implemented in
+  existing Web Backend, authenticated fixed Media ID API, single Range,
+  bounded reads, exact session revocation fence, no extra archive or
+  authority. Observer deny until authoritative current Mission; no
+  thumbnail/playback association yet. Executor available Web 156/156 PASS (24 new), 104
+  storage and 48 camera PASS, target Web regression pending. No service
+  activation or camera access. [Web handover](../../../web/Developing.md).
+  Owner requested exact temporary-integration register: [VISION-DEBT-01..07](../../../vision/Developing.md#temporary-integration-register-owner-request).
+  Next D.2.3 isolated real CAM01 HTTPS acceptance after target tests and
+  scope approval.

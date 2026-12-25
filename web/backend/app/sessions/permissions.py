@@ -47,3 +47,12 @@ def snapshot_view(payload: dict, role: Role | None) -> dict:
             or not all(record["source"] == "LIVE" for record in payload["records"])):
         raise DataUnavailable("Observer LIVE group unavailable")
     return {**payload, "preview_generation": scoped_generation(payload["preview_generation"], role)}
+
+
+def media_record_allowed(role: Role | None, action: str, record=None) -> bool:
+    # VISION-DEBT-01: no authoritative current Mission exists in Preview.
+    # This is an explicit deny, not a substitute Mission/authority registry.
+    # Replace the Observer deny with the server Mission scope at this point,
+    # and keep original download forbidden. Never trust a browser Mission ID.
+    return (role in (Role.INSPECTOR, Role.DEVELOPER)
+            and action in ("metadata", "original", "thumbnail", "playback"))

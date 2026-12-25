@@ -613,3 +613,36 @@ unchanged, Web active before/after. Local single-file elapsed through hash
 23.622287/2.909522 ms respectively. No camera, HTTP, authorization, cold-cache
 or concurrent-load qualification. Full evidence in [Storage handover](../storage/Developing.md).
 Next V05.D.2.2 Media Gateway scope approval.
+
+
+## V05.D.2.2 — Authorized Media Gateway — 25 Dec 2026
+
+Owner-approved read-only API implemented in the existing Web Backend.
+See [Web handover](../web/Developing.md) for wire contract and tests.
+No camera acquisition, mutation, command authority, new service, packages,
+UI or shared storage configuration change. D.2.3 integrated read acceptance
+remains separate. Existing bench files are not implicitly exposed.
+
+### Temporary integration register (owner request)
+
+Keep these stable IDs OPEN until the named replacement and regression tests
+are accepted. Do not remove fail-closed checks just to enable a feature.
+The register identifies the actual source boundaries, not speculative
+parallel services. SCH and Command/Authority layer are next after V08;
+before V09 or broader hardware integration. Some entries are earlier
+bench-only restrictions, not defects in the durable storage or YCL design.
+
+| ID | Exact location / present temporary behavior | Replacement / closure gate |
+|---|---|---|
+| VISION-DEBT-01 | `web/backend/app/sessions/permissions.py`: `observer_rest_allowed()` excludes Media API; `media_record_allowed()` denies Observer; `web/backend/app/main.py`: `preview_guard()`; `web/backend/app/gateways/media_gateway.py`: `MediaGateway.deliver()` checks exact session/record. No server-owned current Mission exists. | Authoritative Mission Lifecycle current ID + record scope, including past captures of the same Mission; Observer metadata/authorized display only, no BENCH/other Mission/original downloads. Revalidate at transfer; tests for Mission transition and session revocation. Keep authorization in existing session permission boundary, not SCH duplicate or UI-provided Mission ID. |
+| VISION-DEBT-02 | `web/backend/app/main.py`: `media_gateway = MediaGateway(os.environ.get("YORIK_MEDIA_ROOT"))`; `web/backend/app/gateways/media_gateway.py`: `MediaGateway.__init__()`, `_get_reader()`. Explicit optional private local root, no default/bench auto-discovery. | Shared deployment Storage Service root configuration and readiness/ownership contract; same MediaReader/catalogue, not copied archive or extra service. Remove/migrate interim environment binding if superseded. No production activation until agreed. |
+| VISION-DEBT-03 | `web/backend/app/gateways/media_gateway.py`: `MediaGateway.deliver()` returns DATA_UNAVAILABLE/404 for thumbnail/playback (and CACHE as original). No authoritative derivative/recording link yet. | V05.E/V06 and recording design: explicit catalogue association, verified compatible output, same access checks, no on-read processing or filename guesses. Tests for missing/available derivative and playback seek. |
+| VISION-DEBT-04 | `vision/bench_capture.py`: `BENCH_SCOPE`, `L09`, `bench_root()`, `run()` injects bench-only lambda scope equality. | Retain only as explicitly isolated diagnostic tool (not production capture authority); operational entry via SCH/approved executor and real profile/mission scope. Verify bench root never serves operational authority. |
+| VISION-DEBT-05 | `vision/worker.py`: `CameraWorker.run()` constructs CameraManager with `authority_check=lambda _: False`, read-only Worker. `vision/manager.py`: `CameraManager._authority()` existing fence. | D.3 isolated approved narrow executor, then SCH authoritative command/authority integration; no independent lease, arbitration or command registry. Revalidate before capture and replay; never change deny-all to unconditional allow. |
+| VISION-DEBT-06 | `vision/manager.py`: `CameraManager.capture()` admission parameters use BENCH; `_save()` hardcodes BENCH, mission_id null and pose/distance/lighting UNAVAILABLE. | Capture scope/context from authoritative Mission/telemetry at acquisition, validity/timestamps preserved; BENCH stays explicitly separate. No fake live data or rewriting existing evidence. |
+| VISION-DEBT-07 | `web/backend/app/sessions/maintenance.py`: `DeveloperMaintenance.__init__()`, `enabled()`, `authorized()`, `power()` isolated opt-in `YORIK_PREVIEW_ISOLATED_POWER`; [scoped policy](../deployment/polkit/49-yorik-isolated-power.rules). | Existing owner exception only isolated Pi + single CSI CAM01. Before further hardware integration disable local opt-in, remove installed scoped policy and restart HUD as agreed; replace with full SCH/SSM shutdown coordination, capture/write/lease/recovery fencing. No power during capture/write. Not modified by D.2.2. |
+
+Update this register on each affected implementation block. Record exact
+commit and acceptance evidence when closing an item; retain IDs. Stable
+Camera Provider, Storage Reader, Catalogue, YCL and session lifecycle are
+reusable infrastructure, not temporary substitutes.

@@ -467,3 +467,73 @@ local IPC system ROUTER ↔ Web DEALER generated-schema roundtrip and optional
 presence PASS. Web service active at test end, no restart or new Web routes.
 Owner did not paste pip check/full Web regression output; confirm before
 new API integration. See [Vision handover](../vision/Developing.md).
+
+
+## 25 December 2026 — V05.D.2.2 Authorized Media Gateway
+
+Owner-approved GET /api/v1/media/{id}/{metadata,original,thumbnail,playback}
+in [main](backend/app/main.py), Backend 0.1.16-dev, fixed actions by canonical
+UUID4 only. Existing transport/PreviewAccess session and role; require
+an authenticated session even on local Preview, and configured HTTPS for
+actual delivery. Inspector/Developer read; Observer denied before catalogue
+lookup until authoritative current Mission exists. No Control Lease for
+read; no new session/authority system. Exact Session object rechecked
+after catalogue/read waits and before each body block; revocation/change
+after start aborts the response rather than falsely completing. Already
+buffered/in-flight bytes cannot be recalled.
+
+[Media Gateway](backend/app/gateways/media_gateway.py) uses existing
+MediaReader; explicit trusted absolute YORIK_MEDIA_ROOT (unset/relative or
+invalid root -> unavailable), not a request value and no auto-discovery.
+Do not set operational service environment or restart deployed service in
+D.2.2. D.2.3 isolated HTTPS acceptance to be agreed. Two concurrent active
+reads including metadata, 256 KiB chunks, no queue (429 Retry-After 1);
+10 s per ASGI send, offloaded bounded read/SQLite queries, pinned file
+closed on disconnect/error/cancel. Not a guarantee that a blocked kernel
+I/O or downstream socket is instantly cancellable. Single-worker bound;
+middleware/server may have a bounded in-flight block. No per-session
+parallel policy or stream scheduler. Existing Web and camera writers
+untouched, no ZeroMQ bulk bytes.
+
+Metadata response JSON {"version":"1.0","media":{...MediaRecord fields...}};
+separate from the 512 KiB State envelope, bounded by existing Storage
+JSON limits (metadata and capture_context); top-level committed_ns and
+availability_checked_ns decimal strings/null, nested capture context
+unchanged. Expected hash/recorded availability are historical, no repeat
+hash or audit. Original is attachment / application/octet-stream, length,
+single HTTP byte range 206/416 (including suffix/open-end; duplicate or
+multi-range rejected), If-Range without a validator returns full 200.
+No implicit CACHE-as-original; thumbnail/playback unavailable (404) until
+authoritative derivative association. Errors reuse ErrorCode/HTTP status:
+invalid ID 400, unauthenticated 401, forbidden 403, missing/uncommitted
+or derivative absent 404, overload 429, unsound/unavailable storage 503.
+No redirect, arbitrary path, caching or format conversion. Gateway errors
+and logs omit credentials and filesystem paths; existing HTTP access logs
+may contain opaque Media IDs. Media responses no-store/nosniff/DENY/same-origin.
+
+[Media tests](tests/test_media_gateway.py): 24/24 real SQLite and full ASGI
+middleware tests PASS on executor Python 3.12.16/FastAPI 0.141.1; synthetic
+original/metadata and roles, denied queries before disk, real range
+bytes, session revoke/same-role replacement, disconnect/send failure and
+file-change abort/FD slot cleanup, two-transfer limit, unchanged catalogue.
+First available Web regression discovery had one missing scratch dependency
+(network_transaction; not an application failure): 122 existing tests
+passed, then 10 network tests PASS with verified source dependencies present.
+Repeated all available Web tests with dependencies present: 156/156 PASS
+(83.249 s; 24 new + 132 existing, including native local HTTP/WSS).
+Storage 104/104 and camera 48/48 on executor Python 3.13.5. Complete Pi Web
+suite and isolated real CAM01 HTTPS read pending; no deployment/physical
+test or UI change. See [temporary integration register](../vision/Developing.md#temporary-integration-register-owner-request)
+for VISION-DEBT-01..07 and closure criteria.
+
+Target from repository root (no service restart/config changes):
+```sh
+export PYTHONPATH="$PWD/web/backend:$PWD"
+WEBPY="$HOME/.local/venvs/yorik-web/bin/python"
+"$WEBPY" -m pip check
+"$WEBPY" -B -m unittest discover -s web/tests -p 'test_media_gateway.py' -q
+"$WEBPY" -B -m unittest discover -s web/tests -p 'test_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
+systemctl is-active yorik-web.service
+```
