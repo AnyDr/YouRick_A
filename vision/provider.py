@@ -170,3 +170,52 @@ class CaptureProvider(CameraProvider, Protocol):
     def autofocus(self, timeout_s: float) -> None: ...
 
     def capture(self, timeout_s: float, max_bytes: int) -> CapturedFrame: ...
+
+
+# Isolated V06.A.1 BENCH settings, not the production video profile.
+PREVIEW_SIZE = (640, 360)
+PREVIEW_FPS = 10
+PREVIEW_MAX_BYTES = 512 * 1024
+PREVIEW_WAIT_S = 2.0
+
+
+class PreviewState(StrEnum):
+    STOPPED = "STOPPED"
+    STARTING = "STARTING"
+    STREAMING = "STREAMING"
+    STOPPING = "STOPPING"
+    ERROR = "ERROR"
+
+
+@dataclass(frozen=True)
+class PreviewFrame:
+    generation: str
+    sequence: int
+    resolution: tuple[int, int]
+    jpeg: bytes
+    acquired_monotonic_ns: int
+    published_monotonic_ns: int
+    sensor_timestamp_ns: int | None
+
+
+@dataclass(frozen=True)
+class PreviewSnapshot:
+    state: PreviewState = PreviewState.STOPPED
+    generation: str | None = None
+    frame: PreviewFrame | None = None
+    frames_published: int = 0
+    frames_replaced: int = 0
+    error_code: str | None = None
+    detail: str | None = None
+
+
+class PreviewProvider(CameraProvider, Protocol):
+    """Owner-only native operations; readers may sample the immutable slot."""
+
+    def start_preview(self) -> None: ...
+
+    def poll_preview(self) -> PreviewFrame: ...
+
+    def stop_preview(self) -> None: ...
+
+    def preview_snapshot(self) -> PreviewSnapshot: ...

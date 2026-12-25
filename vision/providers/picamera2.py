@@ -6,10 +6,12 @@ import math
 from collections.abc import Mapping
 from threading import Lock, current_thread
 import time
+from uuid import uuid4
 
 from vision.provider import (CameraBinding, CameraCapabilities, CameraStatus,
                              CapturedFrame, ControlCapability, DeviceInfo, ProviderError,
-                             ProviderState, SensorMode)
+                             ProviderState, SensorMode, PreviewFrame, PreviewSnapshot, PreviewState,
+                             PREVIEW_SIZE, PREVIEW_FPS, PREVIEW_MAX_BYTES, PREVIEW_WAIT_S)
 
 PROVIDER_ID = "picamera2"
 # Generic semantic keys and units; native names remain adapter metadata.
@@ -30,21 +32,22 @@ _CONTROL_MAP = (
 )
 
 
-class _BoundedDng(io.BytesIO):
+class _BoundedOutput(io.BytesIO):
     """Bound the returned encoded bytes; native codec scratch is separate."""
 
-    def __init__(self, limit):
+    def __init__(self, limit, *, description="encoded original exceeds reservation"):
         super().__init__()
         self.limit = limit
+        self.description = description
 
     def write(self, data):
         if self.tell() + len(data) > self.limit:
-            raise ValueError("encoded original exceeds reservation")
+            raise ValueError(self.description)
         return super().write(data)
 
     def truncate(self, size=None):
         if (self.tell() if size is None else size) > self.limit:
-            raise ValueError("encoded original exceeds reservation")
+            raise ValueError(self.description)
         return super().truncate(size)
 
 
@@ -189,6 +192,8 @@ class Picamera2Provider:
         self._stream_started = False
         self._configured = None
         self._focused = False
+        self._preview_lock = Lock()
+        self._preview = PreviewSnapshot()
         self._status = CameraStatus(binding, ProviderState.UNAVAILABLE, False, False, time.time_ns())
 
     @classmethod
@@ -277,6 +282,8 @@ class Picamera2Provider:
 
     def release(self):
         self._owner_thread()
+        self._set_preview(PreviewSnapshot(PreviewState.STOPPING if self._camera is not None
+                                          else PreviewState.STOPPED))
         self._caps = None
         self._configured = None
         self._focused = False
@@ -290,6 +297,7 @@ class Picamera2Provider:
         except BaseException as exc:
             error = ProviderError("RELEASE_FAILED", _error_detail(exc))
             self._set_status(ProviderState.ERROR, None, error)
+            self._set_preview(PreviewSnapshot(PreviewState.ERROR, error_code=error.code, detail=error.detail))
             if not isinstance(exc, Exception):
                 raise
             raise error from exc
@@ -297,6 +305,7 @@ class Picamera2Provider:
         self._stream_started = False
         self._unclaim()
         self._set_status(ProviderState.UNAVAILABLE, False)
+        self._set_preview(PreviewSnapshot())
 
     def _capture_error(self, code, exc):
         error = ProviderError(code, _error_detail(exc))
@@ -306,6 +315,8 @@ class Picamera2Provider:
 
     def configure(self, profile):
         self._owner_thread()
+        if self.preview_snapshot().state in (PreviewState.STARTING, PreviewState.STREAMING):
+            raise ProviderError("PREVIEW_ACTIVE", "stop preview explicitly before still configuration")
         caps = self.capabilities()
         self._focused = False
         self._configured = None
@@ -409,7 +420,7 @@ class Picamera2Provider:
             metadata["validity"] = {key: ("OBSERVED" if value is not None else "UNAVAILABLE")
                                     for key, value in metadata.items() if key != "sensor_clock"}
             start = time.perf_counter_ns()
-            with _BoundedDng(max_bytes) as output:
+            with _BoundedOutput(max_bytes) as output:
                 request.save_dng(output)
                 if not 0 < output.getbuffer().nbytes <= max_bytes:
                     raise ValueError("encoded original empty or above reservation")
@@ -432,3 +443,120 @@ class Picamera2Provider:
         if self._status.state != ProviderState.ERROR:
             self._set_status(ProviderState.READY, True)
         return frame
+
+    def preview_snapshot(self):
+        with self._preview_lock:
+            return self._preview
+
+    def _set_preview(self, snapshot):
+        with self._preview_lock:
+            self._preview = snapshot
+
+    def _preview_error(self, code, exc):
+        prior = self.preview_snapshot()
+        error = self._capture_error(code, exc)
+        self._set_preview(PreviewSnapshot(PreviewState.ERROR, prior.generation,
+                                          frames_published=prior.frames_published,
+                                          frames_replaced=prior.frames_replaced,
+                                          error_code=error.code, detail=error.detail))
+        return error
+
+    def start_preview(self):
+        self._owner_thread()
+        self.capabilities()
+        if self._stream_started or self._configured is not None:
+            raise ProviderError("STREAM_ACTIVE", "release still stream or stop preview first")
+        generation = str(uuid4())
+        self._set_preview(PreviewSnapshot(PreviewState.STARTING, generation))
+        self._set_status(ProviderState.BUSY, True)
+        try:
+            duration = 1_000_000 // PREVIEW_FPS
+            controls = {"AeEnable": True, "AwbEnable": True, "AfMode": 2,
+                        "FrameDurationLimits": (duration, duration)}
+            config = self._camera.create_video_configuration(
+                main={"size": PREVIEW_SIZE, "format": "BGR888"}, raw=None,
+                buffer_count=3, queue=False, display=None, encode=None,
+                controls=controls)
+            self._camera.configure(config)
+            actual = self._camera.camera_configuration()
+            main = actual.get("main") or {}
+            if (_size(main.get("size")) != PREVIEW_SIZE or main.get("format") != "BGR888"
+                    or actual.get("raw") is not None or actual.get("lores") is not None
+                    or actual.get("queue") is not False or actual.get("buffer_count") != 3):
+                raise ValueError("negotiated preview configuration differs from intent")
+            limits = self._camera.camera_controls
+            for name, value in controls.items():
+                lo, hi, _ = limits[name]
+                values = value if isinstance(value, tuple) else (value,)
+                if not all(lo <= v <= hi for v in values):
+                    raise ValueError(f"{name} outside configured control range")
+            self._camera.set_controls(controls)
+            self._camera.start()
+            self._stream_started = True
+        except BaseException as exc:
+            error = self._preview_error("PREVIEW_START_FAILED", exc)
+            if not isinstance(exc, Exception):
+                raise
+            raise error from exc
+        self._set_status(ProviderState.READY, True)
+        self._set_preview(PreviewSnapshot(PreviewState.STREAMING, generation))
+
+    def poll_preview(self):
+        self._owner_thread()
+        prior = self.preview_snapshot()
+        if prior.state != PreviewState.STREAMING or self._status.state != ProviderState.READY:
+            raise ProviderError("PREVIEW_NOT_ACTIVE", "start preview explicitly")
+        self._set_status(ProviderState.BUSY, True)
+        code = "PREVIEW_FRAME_FAILED"
+        try:
+            # queue=False: await current/new request, not a cached backlog.
+            job = self._camera.capture_request(wait=False, flush=False)
+            request = self._camera.wait(job, timeout=PREVIEW_WAIT_S)
+            try:
+                acquired = time.monotonic_ns()
+                sensor_ns = _positive_int(request.get_metadata().get("SensorTimestamp"))
+                with _BoundedOutput(PREVIEW_MAX_BYTES, description="preview JPEG exceeds limit") as output:
+                    request.save("main", output, format="jpeg")
+                    payload = output.getvalue()
+                if not payload.startswith(b"\xff\xd8") or not payload.endswith(b"\xff\xd9"):
+                    raise ValueError("native encoder did not return JPEG")
+            finally:
+                try:
+                    request.release()
+                except BaseException:
+                    code = "PREVIEW_REQUEST_RELEASE_FAILED"
+                    raise
+        except BaseException as exc:
+            error = self._preview_error(code, exc)
+            if not isinstance(exc, Exception):
+                raise
+            raise error from exc
+        frame = PreviewFrame(prior.generation, prior.frames_published + 1, PREVIEW_SIZE,
+                             payload, acquired, time.monotonic_ns(), sensor_ns)
+        self._set_preview(PreviewSnapshot(PreviewState.STREAMING, prior.generation, frame,
+                                          frame.sequence, prior.frames_replaced + int(prior.frame is not None)))
+        self._set_status(ProviderState.READY, True)
+        return frame
+
+    def stop_preview(self):
+        self._owner_thread()
+        prior = self.preview_snapshot()
+        if prior.state == PreviewState.STOPPED:
+            return
+        if prior.state != PreviewState.STREAMING or self._status.state != ProviderState.READY:
+            raise ProviderError("PREVIEW_STOP_UNSAFE", "release owner explicitly")
+        # Invalidate the slot before potentially blocking native stop.
+        self._set_preview(PreviewSnapshot(PreviewState.STOPPING, prior.generation,
+                                          frames_published=prior.frames_published,
+                                          frames_replaced=prior.frames_replaced))
+        self._set_status(ProviderState.STOPPING, True)
+        try:
+            self._camera.stop()
+            self._stream_started = False
+        except BaseException as exc:
+            error = self._preview_error("PREVIEW_STOP_FAILED", exc)
+            if not isinstance(exc, Exception):
+                raise
+            raise error from exc
+        self._set_status(ProviderState.READY, True)
+        self._set_preview(PreviewSnapshot())
