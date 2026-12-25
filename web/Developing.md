@@ -622,3 +622,30 @@ preserve evidence, do not retry failed PINs or enable a different root.
 To deactivate media if required, remove only the explicit bench
 YORIK_MEDIA_ROOT entry via sudoedit and restart Web at IDLE; leave prior
 network/TLS/session/power config and files unchanged.
+
+
+### D.2.3 actual Pi HTTPS acceptance — 25 Dec 2026
+
+Owner-reported target at 69255bb: all six stage PASS and
+MEDIA_HTTPS_TARGET_PASS on existing service :8000, no second Backend.
+Actual configured HTTPS self-client, Inspector and Developer full
+23,888,608 B DNG, Inspector 2236 B JSON; known C.3 SHA-256 values match.
+DNG through hash: Inspector 74.113 ms / 307.397 MiB/s; Developer 72.909 ms /
+312.472 MiB/s; after three client aborts 74.322 ms / 306.529 MiB/s.
+JSON 11.504 ms; 39-byte exact Range 11.697 ms, 416 and unavailable
+derivatives correctly rejected. Anonymous, Observer BENCH, rotated
+Observer and logged-out credentials correctly denied. Existing catalogue
+logical state and capture context unchanged; CLEAN_SHUTDOWN, 1 operation,
+1 frame, 2 media, zero reservations/unsettled. Web PID 10714 and start
+identity 3118212 unchanged, active both samples; RSS/HWM 52048 -> 55168
+KiB, threads 1 -> 3; 830 ms service CPU over 0.926 s (89.591% one core,
+aggregate includes authentication, not dedicated sustained transfer load).
+Local/tiny samples, no cache control or tablet Wi-Fi result; client abort
+and recovery not evidence of exact in-flight revocation timing. No camera
+access, capture, archive scan or physical command.
+
+D.2.3 HTTPS acceptance PASS. Existing HUD manual re-login/display check
+not explicitly reported; retain as pending UI smoke check rather than
+claiming it. Existing bench root setting reviewed at D.3/deployment,
+VISION-DEBT-02 remains OPEN; all seven temporary integration IDs remain
+open. D.3 scope agreement next, no new capture authority yet.

@@ -669,3 +669,15 @@ Actual Pi existing service configuration/restart, C.3 HTTPS transfer and
 HUD regression pending. Existing isolated power exception only, no power
 or network action, no other cameras or hardware dispatch. D.3 remains
 gated on D.2.3 acceptance and separate scope approval.
+
+
+25 Dec 2026 target follow-up: D.2.3 MEDIA_HTTPS_TARGET_PASS on existing
+port 8000, all six stages, actual C.3 DNG/JSON independent hashes and
+39-byte Range, role/stale-cookie/repeated abort and re-read checks,
+unchanged catalogue/context/CLEAN_SHUTDOWN. DNG elapsed 72.909–74.322 ms
+(306.529–312.472 MiB/s local HTTPS), RSS +3120 KiB, service CPU 830 ms
+in 0.926 s including auth, same active PID. No camera/physical command,
+no Wi-Fi or sustained-load qualification. Detailed evidence in
+[Web handover](../web/Developing.md). Manual HUD smoke not explicitly
+reported. Authorized media read backend V05.D.2 accepted; D.3 scope
+agreement next, all VISION-DEBT-01..07 remain OPEN.

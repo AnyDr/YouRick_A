@@ -148,3 +148,12 @@ change performed; agree exact setup before implementation.
   tests PASS. Target one controlled Web restart and explicit existing
   EnvironmentFile bench root, actual HTTPS/HUD verification pending.
   [Web handover](../../../web/Developing.md). VISION-DEBT-02 stays open.
+
+- 25 December 2026: D.2.3 owner-reported actual existing port 8000
+  MEDIA_HTTPS_TARGET_PASS, all six stages. CAM01 C.3 DNG/JSON hashes,
+  exact Range, role/old cookie and post-abort full read verified;
+  unchanged catalogue/context/CLEAN_SHUTDOWN. DNG 72.909–74.322 ms
+  local through hash, same active PID, RSS +3120 KiB, 830 ms CPU in
+  0.926 s including auth. No physical capture or Wi-Fi qualification;
+  manual HUD smoke not explicitly reported. [Web handover](../../../web/Developing.md).
+  V05.D.2 backend accepted; D.3 scope approval next.
