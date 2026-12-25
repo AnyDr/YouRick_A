@@ -191,5 +191,14 @@ change performed; agree exact setup before implementation.
   Vision 92 and YCL 57 per runtime, camera 48, storage 104 (450 executions);
   includes actual private IPC with fake provider in both runtimes. Web active.
   Deliberate fault-injection logs; no physical CAM01, live Web capture command
-  or power/network action qualification. D.3.2 complete; D.3.3 detailed scope
-  approval next. [Vision handover](../../../vision/Developing.md).
+  or power/network action qualification. D.3.2 complete; D.3.3 subsequently approved and implemented below. [Vision handover](../../../vision/Developing.md).
+
+- 25 December 2026: D.3.3 implemented after approval: existing Control WSS,
+  lease/session and YCL handoff, two fresh authority checkpoints, BENCH
+  GET status and targeted existing Power/Network admission gates. No new
+  registry/transport or service, default disabled. Web regression 300
+  (299 pass, one native IPC skip), final focused checks and 48 camera/104
+  storage PASS. Pi final 301 Web and native fake-provider IPC, read-only
+  network observation pending; no deployment/physical acquisition.
+  Exact VISION-DEBT-02/05/07 hooks updated in [Vision handover](../../../vision/Developing.md).
+  D.3.4 requires separate approval after target acceptance.

@@ -67,6 +67,7 @@ class DeveloperMaintenance:
         self.power_state: str | None = None
         self.task: asyncio.Task | None = None
         self.control_ready = lambda session: False
+        self.capture_gate = None
 
     def enabled(self, access: PreviewAccess) -> bool:
         return bool(access.origin and self.isolated_enabled and access.developer_pin.verifier is not None)
@@ -110,6 +111,15 @@ class DeveloperMaintenance:
             return access.response("FORBIDDEN", 403)
         if self.power_state is not None:
             return access.response(self.power_state, 409)
+        if self.capture_gate is not None:
+            if not await self.capture_gate.conflict_probe():
+                return access.response("CAPTURE_CONFLICT", 409)
+            if not self.post_allowed(request, access) or not self.authorized(request, access, generation=data["generation"], lease_id=data["lease_id"]):
+                return access.response("FORBIDDEN", 403)
+            if self.power_state is not None:
+                return access.response(self.power_state, 409)
+            if not self.capture_gate.conflict_current():
+                return access.response("CAPTURE_CONFLICT", 409)
         # Admission is atomic in the single event loop. Never replay a possibly
         # executed power request after a timeout, disconnect or failed response.
         self.power_state = "POWER_PENDING"
@@ -119,6 +129,9 @@ class DeveloperMaintenance:
 
     async def _execute(self, action: str, request: Request, access: PreviewAccess, generation: str, lease_id: str) -> None:
         if not self.post_allowed(request, access) or not self.authorized(request, access, generation=generation, lease_id=lease_id):
+            self.power_state = "POWER_UNCONFIRMED"
+            return
+        if self.capture_gate is not None and not self.capture_gate.conflict_current():
             self.power_state = "POWER_UNCONFIRMED"
             return
         LOG.warning("Isolated Pi power request admitted: %s", action)

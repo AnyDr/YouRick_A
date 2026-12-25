@@ -1,4 +1,4 @@
-"""Bounded Preview Control Lease transport; no motion or command messages."""
+"""Bounded Preview Control Lease transport; isolated capture only, no motion."""
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -7,6 +7,8 @@ from uuid import uuid4
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.protocol import CONTROL_CLIENT_TYPES, ProtocolError, decode_message, encode_message, valid_id
+from app.gateways.capture_gateway import CaptureView, intent_from
+from vision.capture_authority import uuid4_id
 from app.sessions.ownership import OwnershipState
 from app.sessions.preview import COOKIE, PreviewAccess, Session
 from app.sessions.state import StateConnections, StateRequestWindow, IO_TIMEOUT_SECONDS
@@ -20,9 +22,13 @@ class ControlPeer:
 
 
 class ControlConnections:
-    def __init__(self, state: StateConnections, power_idle: Callable[[], bool]) -> None:
+    def __init__(self, state: StateConnections, power_idle: Callable[[], bool], *,
+                 capture=None, network_local_idle=None, network_probe=None) -> None:
         self.state = state
         self.power_idle = power_idle
+        self.capture = capture
+        self.network_local_idle = network_local_idle
+        self.network_probe = network_probe
         self._active: dict[str, ControlPeer] = {}
 
     def ready(self, session: Session) -> bool:
@@ -100,6 +106,35 @@ class ControlConnections:
                             accepted = control.complete_takeover(session, generation=control.snapshot().generation)
                     else:
                         accepted = control.request_control(session, generation=p["generation"])
+                elif kind == "control.request":
+                    rid = p.get("request_id")
+                    if not uuid4_id(rid):
+                        break
+                    generation, lease_id = p.get("generation"), p.get("lease_id")
+                    def authorized(generation=generation, lease_id=lease_id):
+                        # Bind the original request epoch, not mutable loop locals.
+                        return (current() and self._active.get(token) is peer and self.ready(session)
+                                and not control.snapshot().link_warning
+                                and not control.snapshot().protection_active
+                                and control.owns(session, generation=generation, lease_id=lease_id))
+                    if not valid_id(generation) or not valid_id(lease_id):
+                        result = CaptureView(rid, "REJECTED", error_code="INVALID_REQUEST")
+                    elif not authorized():
+                        result = CaptureView(rid, "REJECTED", error_code="AUTHORITY_DENIED")
+                    else:
+                        # Existing noncredential identities, never client-supplied scope/cookie.
+                        scope = f"PREVIEW:{session.session_id}:{generation}:{lease_id}"
+                        intent = intent_from(p, scope)
+                        if intent is None:
+                            result = CaptureView(rid, "REJECTED", error_code="INVALID_REQUEST")
+                        elif self.capture is None:
+                            result = CaptureView(rid, "REJECTED", error_code="CAPTURE_UNAVAILABLE")
+                        else:
+                            result = self.capture.submit(intent, authorized, self.power_idle,
+                                                         self.network_local_idle,
+                                                         lambda: self.network_probe(access.origin))
+                    await send("control.receipt", result.public())
+                    continue
                 elif kind == "control.release" and set(p) == {"generation", "lease_id"}:
                     accepted = session.is_developer and control.release(session, generation=p["generation"], lease_id=p["lease_id"])
                 else:

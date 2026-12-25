@@ -39,7 +39,9 @@ class ProtocolTests(unittest.TestCase):
         for kind in STATE_SERVER_TYPES:
             text = encode_message(kind, {}, stream_id="s", seq=1)
             self.rejected(ErrorCode.UNSUPPORTED_TYPE, decode_message, text, allowed_types=STATE_CLIENT_TYPES)
-        self.rejected(ErrorCode.UNSUPPORTED_TYPE, encode_message, "control.request", {})
+        self.rejected(ErrorCode.INVALID_MESSAGE, encode_message, "control.request", {})
+        command = encode_message("control.request", {}, stream_id="control-only")
+        self.rejected(ErrorCode.UNSUPPORTED_TYPE, decode_message, command, allowed_types=STATE_CLIENT_TYPES)
         self.rejected(ErrorCode.UNSUPPORTED_TYPE, encode_message, "state.future", {})
 
     def test_version_compatibility(self):

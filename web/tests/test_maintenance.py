@@ -6,7 +6,7 @@ import os
 import secrets
 import time
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import Request
 from app.sessions.preview import COOKIE, PreviewAccess, Role, Session
@@ -73,6 +73,17 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
 
     async def power(self, token=None, **kwargs):
         return await self.maintenance.power(self.request(self.power_data(),token=token or self.token,**kwargs),self.access)
+
+    async def test_capture_conflicts_before_power_admission(self):
+        self.assertEqual((await self.authorize()).status_code, 200)
+        gate = Mock(conflict_probe=AsyncMock(return_value=False), conflict_current=Mock(return_value=True))
+        self.maintenance.capture_gate = gate
+        self.assertEqual((await self.power()).status_code, 409)
+        gate.conflict_probe.return_value = True
+        gate.conflict_current.return_value = False
+        self.assertEqual((await self.power()).status_code, 409)
+        self.os_request.assert_not_awaited()
+        self.assertIsNone(self.maintenance.power_state)
 
     async def test_default_off_and_loopback(self):
         self.access.developer_pin.verifier = None

@@ -76,6 +76,43 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         await self.hello(peer)
         return state,peer,await self.send(peer,"control.bind",{"state_stream":stream})
 
+    async def test_capture_receipt_nonblocking_and_original_authority_epoch(self):
+        from app.gateways.capture_gateway import CaptureGateway
+        from test_capture_gateway import Bridge, uid, until
+        from pathlib import Path
+        bridge = Bridge()
+        path = Path.home().resolve() / "yorik-vision-control-test" / "worker.sock"
+        gateway = CaptureGateway(path, media_root=path.parent / "storage", bridge_factory=lambda _: bridge)
+        self.addAsyncCleanup(gateway.close)
+        blocked = asyncio.Event()
+        async def probe(origin):
+            return await blocked.wait()
+        self.controls.capture = gateway
+        self.controls.network_local_idle = lambda: True
+        self.controls.network_probe = probe
+        token = self.token(Role.INSPECTOR)
+        state, peer, held = await self.bind(token, Role.INSPECTOR)
+        payload = {"command_id": "camera.capture", "request_id": uid(),
+                   "generation": held["generation"], "lease_id": held["lease_id"],
+                   "camera_id": "CAM01", "preset_id": "L09_BENCH", "preset_revision": 1}
+        async def request(data):
+            await peer.incoming.put({"type": "websocket.receive", "text": encode_message(
+                "control.request", data, stream_id=peer.stream)})
+            reply = await self.message(peer)
+            self.assertEqual(reply["type"], "control.receipt")
+            return reply["payload"]
+        self.assertEqual((await request(payload))["state"], "RECEIVED")
+        self.assertTrue((await self.send(peer, "control.heartbeat",
+                       {"generation": held["generation"], "lease_id": held["lease_id"], "sequence": 1}))["accepted"])
+        self.assertEqual((await request({**payload, "request_id": uid(), "lease_id": uid().replace("-", "")}))
+                         ["error_code"], "AUTHORITY_DENIED")
+        blocked.set()
+        await until(lambda: not gateway._active())
+        self.assertEqual((await gateway.query(payload["request_id"])).state, "COMPLETED")
+        self.assertEqual(bridge.calls.count("start"), 1)
+        await peer.disconnect()
+        await state.disconnect()
+
     async def test_unbound_observer_wrong_origin_and_forged_stream_denied(self):
         observer=self.control(self.token(Role.OBSERVER))
         self.assertEqual(await observer.closed(),1008)

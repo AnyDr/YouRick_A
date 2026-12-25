@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import Request
 from app.sessions.preview import COOKIE, PreviewAccess, Role, Session
@@ -80,6 +80,37 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
             return {"type": "http.request", "body": json.dumps(data).encode(), "more_body": False}
         return Request({"type":"http","method":"POST","scheme":"https","path":"/","headers":headers,
                         "client":("192.168.10.11",123),"server":("192.168.10.1",8000)}, receive)
+
+    async def test_capture_conflicts_switch_not_confirmation(self):
+        gate = Mock(conflict_probe=AsyncMock(return_value=False), conflict_current=Mock(return_value=True))
+        self.adapter.capture_gate = gate
+        req = self.request({"profile": "standalone"})
+        self.assertEqual((await self.adapter.action(req, self.access, "switch")).status_code, 409)
+        gate.conflict_probe.return_value = True
+        gate.conflict_current.return_value = False
+        self.assertEqual((await self.adapter.action(self.request({"profile": "standalone"}), self.access, "switch")).status_code, 409)
+        self.worker.assert_not_awaited()
+        self.write(projection(pending=waiting()))
+        self.assertEqual((await self.adapter.action(self.request({"id": ID}), self.access, "confirm")).status_code, 202)
+        self.worker.assert_awaited_once_with(f"yorik-network-confirm@{ID}.service")
+
+    async def test_capture_probe_requires_stable_root_projection_and_units(self):
+        def output(active="inactive", job="0"):
+            return "\n\n".join(f"Id={unit}\nLoadState=loaded\nActiveState={active}\nJob={job}\nExecMainStartTimestampMonotonic=0"
+                               for unit in api.CAPTURE_NETWORK_UNITS)
+        with patch.object(api.subprocess, "run", return_value=Mock(stdout=output())) as systemctl:
+            self.assertTrue(await self.adapter.capture_probe(ORIGIN))
+            self.adapter._switch_handoff_ns = time.time_ns()
+            self.assertFalse(await self.adapter.capture_probe(ORIGIN))
+            self.write(projection())
+            self.assertTrue(await self.adapter.capture_probe(ORIGIN))
+            systemctl.return_value.stdout = output(active="activating")
+            self.assertFalse(await self.adapter.capture_probe(ORIGIN))
+            systemctl.return_value.stdout = output(job="123")
+            self.assertFalse(await self.adapter.capture_probe(ORIGIN))
+            systemctl.return_value.stdout = output()
+            self.write(projection(pending=waiting()))
+            self.assertFalse(await self.adapter.capture_probe(ORIGIN))
 
     async def test_roles_and_origin(self):
         for role in (None, Role.INSPECTOR, Role.OBSERVER):

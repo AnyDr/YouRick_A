@@ -653,3 +653,38 @@ open. D.3 scope agreement next, no new capture authority yet.
 Owner follow-up, 25 Dec 2026: HUD works normally after D.2.3 acceptance,
 owner confirmed. Manual HUD smoke accepted as reported; no separate
 screen-by-screen or physical control qualification. V05.D.2 complete.
+
+## V05.D.3.3 — Isolated Capture Gateway — 25 Dec 2026
+
+Owner-approved implementation on the existing Control WSS and HTTPS service.
+Backend 0.1.17-dev. No frontend or new transport connection added: only
+`control.request` (`command_id: camera.capture`, UUID4 request ID, exact
+current generation/lease, camera and preset ID/revision) and
+`control.receipt` (Web acceptance is not exposure/commit). Existing
+synchronized State and Control Lease, exact current session, Inspector/
+Developer only; two Worker checkpoints revalidate authority. Status-only
+GET `/api/v1/development/capture/{request_id}`, BENCH role boundary,
+no-store, session rechecked after await, no challenge or source identity.
+No automatic retransmission. One pending capture, one bounded native
+exchange on its owner thread; Heartbeat is not blocked by Worker IPC.
+
+Exact temporary hooks: `app/gateways/capture_gateway.py`
+(`VisionBridge`, `CaptureGateway.submit/_run/query/conflict_probe/
+conflict_current/close`), `app/sessions/control.py` (`serve`),
+`app/main.py` (composition, `capture_status`),
+`app/sessions/maintenance.py` (`power/_execute`),
+`app/sessions/network_management.py` (`action/capture_probe/
+capture_local_idle/capture_network_observation`, switch-handoff marker).
+All under VISION-DEBT-02/05/07 in [Vision handover](../vision/Developing.md);
+replace the temporary authority/conflict layer at SCH/SSM, not add another
+one. Explicit socket opt-in defaults OFF. Existing Power/Network policy
+unchanged when disabled; enabled gates block only conflicting new
+admission or missing/ambiguous idle evidence. Network confirm/rollback
+are not capture-gated. No installed configuration, service restart,
+hardware capture or physical command in this block.
+Pi read-only network unit/projection check and actual fake-provider IPC
+test pending before activation. Executor Web regression 300 tests (299
+passed, 1 native IPC skip), final focused capture 10 (9 passed, 1 skip),
+Control WSS 4, network 12 and power 11 PASS; one new status-route
+test added after full run. Full Pi run expected 301 Web tests. No
+deployed HTTPS/WSS capture acceptance yet.

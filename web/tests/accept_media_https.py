@@ -191,7 +191,7 @@ def run(origin, ca, root, inspector_pin, developer_pin, fixture=C3):
     results = {}
     check(anonymous.json("/api/v1/info")["payload"]["hardware_dispatch"] is False,
           "Unexpected enabled hardware dispatch")
-    check(anonymous.json("/api/v1/info")["payload"]["backend_version"] == "0.1.16-dev",
+    check(anonymous.json("/api/v1/info")["payload"]["backend_version"] == "0.1.17-dev",
           "Expected deployed Media Gateway version")
     denied(anonymous, op + "/metadata", 401, "AUTH_REQUIRED")
     denied(anonymous, op + "/original", 401, "AUTH_REQUIRED")

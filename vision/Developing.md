@@ -635,12 +635,12 @@ bench-only restrictions, not defects in the durable storage or YCL design.
 | ID | Exact location / present temporary behavior | Replacement / closure gate |
 |---|---|---|
 | VISION-DEBT-01 | `web/backend/app/sessions/permissions.py`: `observer_rest_allowed()` excludes Media API; `media_record_allowed()` denies Observer; `web/backend/app/main.py`: `preview_guard()`; `web/backend/app/gateways/media_gateway.py`: `MediaGateway.deliver()` checks exact session/record. No server-owned current Mission exists. | Authoritative Mission Lifecycle current ID + record scope, including past captures of the same Mission; Observer metadata/authorized display only, no BENCH/other Mission/original downloads. Revalidate at transfer; tests for Mission transition and session revocation. Keep authorization in existing session permission boundary, not SCH duplicate or UI-provided Mission ID. |
-| VISION-DEBT-02 | `web/backend/app/main.py`: `media_gateway = MediaGateway(os.environ.get("YORIK_MEDIA_ROOT"))`; `web/backend/app/gateways/media_gateway.py`: `MediaGateway.__init__()`, `_get_reader()`. Explicit optional private local root, no default/bench auto-discovery. | Shared deployment Storage Service root configuration and readiness/ownership contract; same MediaReader/catalogue, not copied archive or extra service. Remove/migrate interim environment binding if superseded. No production activation until agreed. |
+| VISION-DEBT-02 | `web/backend/app/main.py`: `media_gateway = MediaGateway(os.environ.get("YORIK_MEDIA_ROOT"))`; `web/backend/app/gateways/media_gateway.py`: `MediaGateway.__init__()`, `_get_reader()`. `main.py`: `capture_gateway = CaptureGateway(..., media_root=...)`; `web/backend/app/gateways/capture_gateway.py`: `CaptureGateway.__init__()` requires the isolated worker socket and same sibling `storage`. Explicit optional private local root, no default/bench auto-discovery. | Shared deployment Storage Service root configuration and readiness/ownership contract; same MediaReader/catalogue, not copied archive or extra service. Remove/migrate interim environment binding if superseded. No production activation until agreed. |
 | VISION-DEBT-03 | `web/backend/app/gateways/media_gateway.py`: `MediaGateway.deliver()` returns DATA_UNAVAILABLE/404 for thumbnail/playback (and CACHE as original). No authoritative derivative/recording link yet. | V05.E/V06 and recording design: explicit catalogue association, verified compatible output, same access checks, no on-read processing or filename guesses. Tests for missing/available derivative and playback seek. |
 | VISION-DEBT-04 | `vision/bench_capture.py`: `BENCH_SCOPE`, `L09`, `bench_root()`, `run()` injects bench-only lambda scope equality. | Retain only as explicitly isolated diagnostic tool (not production capture authority); operational entry via SCH/approved executor and real profile/mission scope. Verify bench root never serves operational authority. |
-| VISION-DEBT-05 | `vision/worker.py`: `CameraWorker.__init__(capture_profile=None)`, `run()` diagnostic deny-all branch and isolated injected-profile branch; `vision/capture_execution.py`: `CaptureExecution.start()/checkpoint()/decide()/run()` and `vision/worker_protocol.py`: `respond_vision()` / `VisionClient.capture()` trusted local handoff. `vision/manager.py`: `_authority()` explicit checkpoints. | D.3 isolated approved narrow executor, then SCH authoritative command/authority integration; no independent lease, arbitration or command registry. Revalidate at both execution checkpoints; historical receipt observation does not replay publication or authorize capture. D.3.3 existing Backend authority and D.3.4 isolated hardware composition, then SCH. Never change deny-all to unconditional allow. |
+| VISION-DEBT-05 | `vision/worker.py`: `CameraWorker.__init__(capture_profile=None)`, `run()` diagnostic deny-all branch and isolated injected-profile branch; `vision/capture_execution.py`: `CaptureExecution.start()/checkpoint()/decide()/run()` and `vision/worker_protocol.py`: `respond_vision()` / `VisionClient.capture()` trusted local handoff. `vision/manager.py`: `_authority()` explicit checkpoints. D.3.3: `web/backend/app/gateways/capture_gateway.py`: `VisionBridge`, `CaptureGateway.submit()`, `_run()`, `query()`, `close()`; `web/backend/app/sessions/control.py`: `ControlConnections.serve()` (`control.request`/`control.receipt`); `web/backend/app/main.py`: composition and `capture_status()`. | D.3 isolated approved narrow executor, then SCH authoritative command/authority integration; no independent lease, arbitration or command registry. Revalidate at both execution checkpoints; historical receipt observation does not replay publication or authorize capture. D.3.3 existing Backend authority implemented, target qualification pending; D.3.4 isolated hardware composition; SCH prioritized after V08. Replace the exact Preview admission/revalidation and worker handoff with SCH rather than retaining parallel authority. Never change deny-all to unconditional allow. |
 | VISION-DEBT-06 | `vision/manager.py`: `CameraManager.parameters()` admission parameters use BENCH; `_save()` hardcodes BENCH, mission_id null and pose/distance/lighting UNAVAILABLE. | Capture scope/context from authoritative Mission/telemetry at acquisition, validity/timestamps preserved; BENCH stays explicitly separate. No fake live data or rewriting existing evidence. |
-| VISION-DEBT-07 | `web/backend/app/sessions/maintenance.py`: `DeveloperMaintenance.__init__()`, `enabled()`, `authorized()`, `power()` isolated opt-in `YORIK_PREVIEW_ISOLATED_POWER`; [scoped policy](../deployment/polkit/49-yorik-isolated-power.rules). | Existing owner exception only isolated Pi + single CSI CAM01. Before further hardware integration disable local opt-in, remove installed scoped policy and restart HUD as agreed; replace with full SCH/SSM shutdown coordination, capture/write/lease/recovery fencing. No power during capture/write. Not modified by D.2.2. |
+| VISION-DEBT-07 | `web/backend/app/sessions/maintenance.py`: `DeveloperMaintenance.__init__()`, `enabled()`, `authorized()`, `power()` / `_execute()` isolated opt-in `YORIK_PREVIEW_ISOLATED_POWER`; D.3.3 `CaptureGateway.conflict_probe()`/`conflict_current()`, `web/backend/app/sessions/network_management.py`: `NetworkManagement.action()`, `capture_local_idle()`, `capture_probe()`, `capture_network_observation()` and `_switch_handoff_ns`; `main.py` optional composition and power-pending callback. [scoped policy](../deployment/polkit/49-yorik-isolated-power.rules). | Existing owner exception only isolated Pi + single CSI CAM01. Before further hardware integration disable local opt-in, remove installed scoped policy and restart HUD as agreed; replace with full SCH/SSM shutdown coordination, capture/write/lease/recovery fencing. No conflicting power or new network switch during pending/active/unsettled/unknown capture in the explicitly enabled context. Migrate these exact temporary checks to SCH/SSM; remove Preview-specific systemd observation and handoff marker once authoritative transaction state is available. Preserve normal network confirmation/rollback. Not modified by D.2.2. |
 
 Update this register on each affected implementation block. Record exact
 commit and acceptance evidence when closing an item; retain IDs. Stable
@@ -925,4 +925,74 @@ runtimes. Reported fault logs are deliberate injection (authority denial,
 cancel/disk/AF/capture/root-sync and previous Worker setup/recovery/release
 faults). No real CAM01 acquisition, deployed Capture Gateway, physical
 power/network command or sustained load qualified. D.3.2 accepted.
-D.3.3 detailed scope approval next; all VISION-DEBT-01..07 remain open.
+D.3.3 subsequently approved and implemented below; all VISION-DEBT-01..07 remain open.
+
+## V05.D.3.3 — Existing Web authority and conflict admission — 25 Dec 2026
+
+Owner-approved narrow BENCH handoff, no additional connection, port, session
+authority, registry, queue, process, or camera-model dependency. Backend
+0.1.17-dev. Existing `/ws/v1/control` admits only `camera.capture` through
+`control.request` with request UUID4, current generation/lease, camera ID,
+preset ID/revision. Exact current Inspector/Developer session, synchronized
+State and bound Control peer, no link warning/protection and HELD lease.
+The trusted scope is derived from existing noncredential identities; browser
+cannot supply authority, native controls, file paths or permits.
+`control.receipt` RECEIVED is only Web admission, not physical completion.
+Authenticated BENCH status GET `/api/v1/development/capture/{request_id}`
+returns bounded observations (no scope, challenge or IPC identity); Observer
+and anonymous denied. Durable receipt exposes media IDs/revisions and
+decimal-string nanoseconds. No automatic retry of capture or permit.
+
+One pending slot is reserved synchronously before any await. The existing
+typed VisionClient runs on one dedicated executor thread; max one 300 ms
+exchange; status polling 25 ms and 60 s observation budget. The latter is
+not a physical cancellation timeout. Initial fresh READY/IDLE observation
+(max 500 ms) and exact camera binding; both Worker challenges re-evaluate
+current authority and conflict conditions on the Web event loop.
+Permit absolute monotonic deadline at most 250 ms, never renewed on the
+executor. On loss, retire the transport and hold uncertain admission;
+subsequent explicit status lookup may reconcile a known terminal result.
+NOT_FOUND/BUSY/CONFLICT cannot resolve a previously ambiguous request.
+No new physical request after an ambiguous result. Close retires authority,
+waits for at most one bounded in-flight exchange, and closes the client on
+the owning thread; it does not stop the Worker or claim a clean storage
+shutdown.
+
+Conflict gates run only with explicit `YORIK_VISION_SOCKET`.
+New Power/Network switch admission checks fresh Worker idle, then rechecks
+existing authority and conflict state synchronously; capture reserves its
+slot before IPC admission, rejects power pending and network busy/pending/
+recovery/unknown. For the latter, read root's existing same-boot/origin
+projection and fixed existing switch/rollback systemd unit observations
+(no active/queued/failed unit, stable confirmed profile; projection newer
+than observable launch/handoff). Network confirmation and autonomous
+rollback are not inhibited by the capture gate. No change to root
+transaction, OS dispatcher, power policy, or network algorithm.
+This is cooperative isolated Preview coordination, not SCH: out-of-band
+root/same-UID actions, abrupt power loss, systemd unit history collection,
+wall-clock adjustments and restart ambiguity are not solved. Actual Pi
+systemd/projection observation must be checked before activation; fail
+closed on missing/invalid evidence. No blanket disabling of Power or
+Network Management.
+
+Configuration is deliberately OFF by default. No installed service/env
+changed; `YORIK_VISION_SOCKET` must be a canonical private
+`~/yorik-vision-*/worker.sock` endpoint with `YORIK_MEDIA_ROOT` pointing
+to that directory's `storage` sibling. Native transport still enforces
+existing directory/endpoint policy. Do not mix the existing C.3 archive
+root with a new Worker. No camera, lighting, motion, Recovery, physical
+power/network command, live HUD control, or extra camera in D.3.3.
+
+Verification: Python 3.12.16 executor full Web regression 300 tests
+(299 passed, 1 native IPC test skipped: missing generated Protobuf/PyZMQ);
+after full run, added real ASGI status authorization/revocation test and
+refined fail-closed classification/lookup and network idle condition;
+10 capture gateway tests (9 pass, 1 native skip), 12 network management,
+4 Control WSS and 11 maintenance tests checked in focused runs, camera
+48 and storage 104 PASS. Native fake-provider ROUTER/DEALER test is
+written, target Pi required. Full final target Web expected 301 tests
+(287 prior + 14 new), existing 92 Vision/57 YCL per runtime, camera
+48/storage 104. No physical target evidence yet. D.3.4 hardware
+composition and deployment only after D.3.3 target approval.
+See [Web handover](../web/Developing.md). VISION-DEBT-02/05/07 exact hooks
+updated; all seven IDs remain open. After V08 prioritize SCH before V09.

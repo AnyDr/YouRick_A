@@ -1,4 +1,5 @@
 """HUD development preview; no robot interfaces. Isolated OS maintenance opt-in."""
+from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
 import logging
@@ -20,15 +21,33 @@ from app.sessions.control import ControlConnections
 from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 from app.gateways.media_gateway import MEDIA_PREFIX, MediaGateway
+from app.gateways.capture_gateway import CAPTURE_STATUS_PREFIX, CaptureGateway
+from vision.capture_authority import uuid4_id
 
-app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app):
+    try:
+        yield
+    finally:
+        await capture_gateway.close()
+
+
+app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None,
+              openapi_url=None, lifespan=lifespan)
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 state_connections = StateConnections()
 maintenance = DeveloperMaintenance()
 network_management = NetworkManagement()
-control_connections = ControlConnections(state_connections, lambda: maintenance.power_state is None)
+capture_gateway = CaptureGateway(os.environ.get("YORIK_VISION_SOCKET"), media_root=os.environ.get("YORIK_MEDIA_ROOT"))
+# Default disabled preserves existing Power/Network behavior including tests.
+if capture_gateway.enabled:
+    maintenance.capture_gate = network_management.capture_gate = capture_gateway
+control_connections = ControlConnections(state_connections, lambda: maintenance.power_state is None,
+                                         capture=capture_gateway,
+                                         network_local_idle=network_management.capture_local_idle,
+                                         network_probe=network_management.capture_probe)
 access = PreviewAccess(recovery_ready=control_connections.recovery_ready)
 maintenance.control_ready = control_connections.ready
 SESSION_PATH = "/api/v1/development/session"
@@ -36,7 +55,7 @@ MAINTENANCE_PATH = "/api/v1/development/maintenance"
 NETWORK_MANAGEMENT_PATH = "/api/v1/development/network-management"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
-BACKEND_VERSION = "0.1.16-dev"
+BACKEND_VERSION = "0.1.17-dev"
 media_gateway = MediaGateway(os.environ.get("YORIK_MEDIA_ROOT"))
 
 
@@ -57,7 +76,8 @@ def denied(versioned: bool, code: ErrorCode, status: int) -> JSONResponse:
 async def preview_guard(request: Request, call_next):
     path = request.url.path
     media_path = path == MEDIA_PREFIX or path.startswith(MEDIA_PREFIX + "/")
-    versioned = media_path or path in (INFO_PATH, REGISTRY_PATH)
+    capture_path = path == CAPTURE_STATUS_PREFIX or path.startswith(CAPTURE_STATUS_PREFIX + "/")
+    versioned = media_path or capture_path or path in (INFO_PATH, REGISTRY_PATH)
     if not access.allows_transport(request):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     public = (request.method == "GET" and path in (SESSION_PATH, INFO_PATH)
@@ -65,7 +85,7 @@ async def preview_guard(request: Request, call_next):
     maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power", SESSION_PATH + "/developer", NETWORK_MANAGEMENT_PATH + "/switch", NETWORK_MANAGEMENT_PATH + "/confirm")
     if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public and not maintenance_post):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
-    protected = media_path or bool(access.origin and path.startswith("/api/") and not public)
+    protected = media_path or capture_path or bool(access.origin and path.startswith("/api/") and not public)
     if protected and not access.valid_session(request):
         return denied(versioned, ErrorCode.AUTH_REQUIRED, 401)
     role = access.role(request) if protected else None
@@ -138,12 +158,12 @@ async def network_management_status(request: Request):
 
 @app.post(NETWORK_MANAGEMENT_PATH + "/switch")
 async def network_management_switch(request: Request):
-    return await network_management.action(request, access, "switch", power_pending=maintenance.power_state is not None)
+    return await network_management.action(request, access, "switch", power_pending=lambda: maintenance.power_state is not None)
 
 
 @app.post(NETWORK_MANAGEMENT_PATH + "/confirm")
 async def network_management_confirm(request: Request):
-    return await network_management.action(request, access, "confirm", power_pending=maintenance.power_state is not None)
+    return await network_management.action(request, access, "confirm", power_pending=lambda: maintenance.power_state is not None)
 
 
 @app.get("/api/v1/development/status")
@@ -281,6 +301,21 @@ def development_data_snapshot(group: str, request: Request):
         return JSONResponse({"error": {"code": "UNKNOWN_DATA_GROUP"}}, status_code=404)
     except DataUnavailable:
         return JSONResponse({"error": {"code": "DATA_UNAVAILABLE"}}, status_code=503)
+
+@app.get(CAPTURE_STATUS_PREFIX + "/{request_id}")
+async def capture_status(request_id: str, request: Request):
+    session = access.session(request)
+    if not access.origin or session is None or session.role not in (Role.INSPECTOR, Role.DEVELOPER):
+        return versioned_error(ErrorCode.FORBIDDEN, 403)
+    if not uuid4_id(request_id):
+        return versioned_error(ErrorCode.INVALID_REQUEST, 400)
+    result = await capture_gateway.query(request_id)
+    if access.session(request) is not session:
+        return versioned_error(ErrorCode.AUTH_REQUIRED, 401)
+    code = (409 if result.state == "BUSY" else 404 if result.state == "NOT_FOUND" else
+            503 if result.state == "OUTCOME_UNKNOWN" or result.error_code == "CAPTURE_UNAVAILABLE" else 200)
+    return JSONResponse(result.public(), status_code=code)
+
 
 # Fixed actions only; no generic path or file-name lookup.
 @app.get(MEDIA_PREFIX + "/{media_id}/metadata")
