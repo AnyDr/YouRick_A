@@ -161,3 +161,12 @@ change performed; agree exact setup before implementation.
 - 25 December 2026: owner confirmed normal HUD operation after D.2.3;
   manual UI smoke accepted as reported. V05.D.2 complete, D.3 scope
   agreement remains open. No code change.
+
+- 25 December 2026: D.3.1 owner approved fixed Capture contract and
+  targeted conflict gates (no blanket power/network disable). Vision
+  proto additive typed start/status/decision, bounded single-use two
+  checkpoint fence, durable receipt semantics and explicit activity;
+  current Worker still deny-all, no command dispatch or power/network
+  changes. Executor pure 18/18 per Python version, 48 camera/104 storage
+  PASS; 18 wire checks written but protoc/protobuf/PyZMQ unavailable in
+  executor, target compile and both runtime tests pending. [Vision handover](../../../vision/Developing.md).

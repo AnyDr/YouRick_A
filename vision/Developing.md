@@ -685,3 +685,136 @@ agreement next, all VISION-DEBT-01..07 remain OPEN.
 25 Dec owner follow-up: HUD works normally after D.2.3, owner confirmed.
 Manual HUD smoke accepted as reported; V05.D.2 complete. D.3 scope
 agreement remains open; no new authority or power/network change.
+
+
+## V05.D.3.1 — Capture Command Contract & Authority Fence — 25 Dec 2026
+
+Owner approved D.3 Capture Control and targeted admission conflict checks
+instead of disabling existing Power/Network Management. Existing isolated
+CAM01 power exception remains unchanged; do not activate any other
+hardware or motors. No production SCH, Command Registry, new role/lease,
+priority queue, motion/lighting/recovery policy or configuration changes.
+This block implements typed contract and independent checkpoint fence only;
+current worker still uses deny-all authority and rejects all capture
+payloads. No native camera or command route enabled.
+
+### Contract
+
+[Vision V1 schema](../contracts/vision/v1/vision_worker_v1.proto) extends
+existing health/status fields without changing their numbers. All capture
+requests require the existing YCL header with explicitly observed Worker
+Generation and normal correlation/deadline limits. No bulk bytes, native
+camera settings, paths, PINs, cookies or role/lease credentials in wire.
+CaptureStart: canonical UUID4 request ID, logical camera, preset ID and
+revision, bounded opaque authority scope from the trusted producer.
+Scope correlates existing authority context (e.g. Preview session identity,
+ownership generation and lease identifiers, not a credential and not
+browser input); later SCH can supply its own authoritative scope without
+changing transport/camera models. Actual profile resolution/capability
+checks stay with Camera Manager/Provider; first qualified bench profile
+is existing L09_BENCH, no new preset algorithm in D.3.1.
+
+CaptureStatusRequest is observation/reconciliation only, never automatic
+re-exposure. CaptureDecision targets an existing request/scope, source
+instance, worker generation, exact single-use challenge ID and checkpoint.
+YCL OK for a decision means recorded in that existing fence, not exposure
+or operation completion; invalid/duplicate decisions rejected. Application
+CaptureStatus is independent of transport result: ACCEPTED is only
+bounded owner-slot admission, operation ID appears after durable admission;
+COMPLETED requires actual Storage receipt (operation/frame, distinct
+original and metadata IDs, committed realtime ns and sealed revisions).
+No fictional receipt or relative path. NOT_FOUND after loss is not proof
+of unstarted physical action; no blind retry. UNCERTAIN/PENDING_STORAGE
+preserve existing Catalogue/Manager reconciliation. Error codes bounded,
+no raw exception details. Existing media API obtains bytes by Media ID.
+
+WorkerStatus gains optional capture_activity (DISABLED/IDLE/ACTIVE/
+UNSETTLED) and capture_request_id. Absent/legacy/unknown is not confirmed
+idle; UNSETTLED may have no single known ID; ACTIVE must have ID. Activity
+is distinct from provider capture_ready and executor READY. D.3.2 must
+publish activity from actual owner state and validate new observations;
+D.3.1 does not change diagnostic Worker producer/client.
+
+### Authority checkpoint
+
+[CaptureAuthorityFence](capture_authority.py) is scoped to one immutable
+identity, no registry or independent lease. Two ordered one-shot decisions:
+ADMISSION (before preparation) and BEFORE_EXPOSURE (immediately before
+calling existing provider.capture after AF). Owner issues a bounded
+challenge, trusted Web producer re-evaluates existing exact Session,
+current synchronized Control Lease (generation/lease, no link warning)
+and conflict conditions, submits PERMIT or DENY on that challenge through
+existing YCL, owner consumes only once and before deadline. No roles or
+policy evaluated in the fence. Scope/source/worker generation/request and
+checkpoint/challenge must match; expiry/denial/retirement fail closed.
+Provisionally 1 s challenge timeout and maximum 250 ms one-shot permit
+on same Pi monotonic clock, consistent with existing freshness window;
+not new lease/heartbeat or qualified physical timing. No renewal from
+duplicate messages. Thread-safe short lock, no blocking I/O or timer
+thread; bounded wait integration belongs in D.3.2. A Permit received before
+revocation may still be consumed within its bounded validity; no claim of
+instantaneous cross-process revocation or exact physical shutter timing.
+After provider capture begins, retain and settle available acquired data;
+loss of authority prevents new exposure, not durability completion.
+Trusted same-UID local IPC as in YCL; source instance/scope are correlation
+only and not authentication against hostile same-UID processes.
+
+[Wire validation](capture_contract.py) reuses common YCL header/parser;
+validates typed requests, replies, operation receipts and activity; no
+dispatch or new ResultCode in generic transport.
+D.3.2 integrates owner thread, zero queued captures, explicit fenced
+operation/reconciliation, existing Manager authority callbacks only.
+Current diagnostic `worker_protocol.respond_vision()` still rejects all
+capture fields, `CameraWorker.run()` retains deny-all.
+
+### Power/network boundary (owner-approved)
+No blanket disabling or change to approved isolated Pi power exception.
+At D.3.3 use existing `DeveloperMaintenance.power()` / `_execute()`,
+`NetworkManagement.action()` final admission gates and existing pending
+state. Only conflicting new power/network operations denied while capture
+is admitted/active/writing/unsettled; new capture denied when power pending
+or network transaction pending. Recheck after untrusted waits and make
+final admission atomic on existing Web event loop, including pending
+capture before IPC receipt; after Web restart reconcile fresh Worker
+generation/activity before allowing any conflict. Unknown/stale/uncertain
+capture status in enabled capture context is not idle. Do not start a
+network switch then inhibit its required confirmation/rollback; existing
+higher-level recovery unchanged. No general lock/scheduler/authority
+registry. D.3.3 exact hooks to be implemented/verified separately and
+temporary Preview handoff recorded in VISION-DEBT-05/07. Uncontrolled
+external OS actions/power loss not solved by this boundary. No
+Power/Network code changed in D.3.1.
+
+### D.3.1 verification
+[Pure fence tests](../tests/test_vision_authority.py) 18/18 PASS on both
+executor Python 3.13.5 and 3.12.16: ordered checkpoints, exact identity,
+expiry boundaries, denial, invalid input, no renewal, concurrent decision,
+retirement. Existing camera 48/48 and storage 104/104 PASS on Python 3.13.5.
+[Wire tests](../tests/test_vision_capture_contract.py) 18 written; syntax
+checks PASS but protoc/protobuf/PyZMQ unavailable in executor (attempted
+isolated dependency install, index yielded no versions). No claim of
+wire compile/test here. Pi already has agreed system protoc and compatible
+Python dependencies verified D.1.1; generate into fresh temporary directory
+and execute both runtimes. No packages, deployment/configuration,
+physical capture or running service restart in D.3.1.
+
+Target from repo root:
+```sh
+set -e
+GEN="$(mktemp -d /tmp/yorik-d31-proto-XXXXXX)"
+protoc -I contracts/ycl/v1 -I contracts/vision/v1 --python_out="$GEN" \
+  contracts/ycl/v1/ycl_transport_v1.proto contracts/vision/v1/vision_worker_v1.proto
+export PYTHONPATH="$PWD:$GEN"
+WEBPY="$HOME/.local/venvs/yorik-web/bin/python"
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_vision_*.py' -q
+"$WEBPY" -B -m unittest discover -s tests -p 'test_vision_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_ycl_*.py' -q
+"$WEBPY" -B -m unittest discover -s tests -p 'test_ycl_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
+systemctl is-active yorik-web.service
+```
+Expect 62 Vision per runtime (26 existing + 18 fence + 18 wire), 57 YCL
+per runtime, 48 camera and 104 storage PASS (390 executions). Existing
+worker rejects capture even with new schema; target compile/verification
+pending. D.3.2 scope/implementation next after D.3.1 acceptance.

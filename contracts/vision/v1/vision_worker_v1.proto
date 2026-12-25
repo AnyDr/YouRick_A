@@ -3,12 +3,16 @@ syntax = "proto3";
 package yorik.vision.v1;
 import "ycl_transport_v1.proto";
 
-// Compatible health envelope; status is service-specific. No capture command.
+// Compatible health/status fields; capture additions are contract-only until
+// the isolated executor is explicitly enabled. Older workers reject them.
 message VisionRequest {
   yorik.ycl.v1.RequestHeader header = 1;
   oneof payload {
     yorik.ycl.v1.HealthRequest health = 2;
     StatusRequest status = 3;
+    CaptureStart capture_start = 4;
+    CaptureStatusRequest capture_status = 5;
+    CaptureDecision capture_decision = 6;
   }
 }
 message VisionReply {
@@ -16,6 +20,7 @@ message VisionReply {
   oneof payload {
     yorik.ycl.v1.HealthReply health = 2;
     WorkerStatus status = 3;
+    CaptureStatus capture_status = 4;
   }
 }
 message StatusRequest {}
@@ -58,5 +63,96 @@ message WorkerStatus {
   optional string recovery_mode = 10;
   optional bool clean_shutdown = 11;
   optional string error_code = 12;
+  // Missing activity means legacy/unknown, never confirmed idle.
+  optional CaptureActivity capture_activity = 13;
+  optional string capture_request_id = 14;
   // Readiness of the executor, not permission to capture or control.
+}
+
+// Every capture request requires an explicit expected_worker_generation.
+// The trusted producer derives scope from existing authority; scope and YCL
+// source instance ID are correlation, not credentials. Request status is not
+// a new acquisition or automatic retry.
+message CaptureStart {
+  string request_id = 1;
+  string camera_id = 2;
+  string preset_id = 3;
+  uint32 preset_revision = 4;
+  string authority_scope = 5;
+}
+message CaptureStatusRequest { string request_id = 1; }
+
+enum AuthorityCheckpoint {
+  CHECKPOINT_UNSPECIFIED = 0;
+  ADMISSION = 1;
+  BEFORE_EXPOSURE = 2;
+}
+enum AuthorityDecision {
+  DECISION_UNSPECIFIED = 0;
+  PERMIT = 1;
+  DENY = 2;
+}
+message AuthorityChallenge {
+  string challenge_id = 1;
+  AuthorityCheckpoint checkpoint = 2;
+  uint64 deadline_monotonic_ns = 3;
+}
+// On this exchange YCL OK means the decision was recorded in the matching
+// existing fence, not exposure/operation success. Invalid/duplicate
+// decisions return INVALID_REQUEST without a success payload.
+message CaptureDecision {
+  string request_id = 1;
+  string authority_scope = 2;
+  string challenge_id = 3;
+  AuthorityCheckpoint checkpoint = 4;
+  AuthorityDecision decision = 5;
+  // Only for PERMIT: one use, at most 250 ms, same Pi monotonic clock.
+  optional uint64 permit_deadline_monotonic_ns = 6;
+}
+
+enum CaptureActivity {
+  CAPTURE_ACTIVITY_UNSPECIFIED = 0;
+  CAPTURE_ACTIVITY_DISABLED = 1;
+  CAPTURE_ACTIVITY_IDLE = 2;
+  CAPTURE_ACTIVITY_ACTIVE = 3;
+  CAPTURE_ACTIVITY_UNSETTLED = 4;
+}
+enum CaptureState {
+  CAPTURE_UNSPECIFIED = 0;
+  CAPTURE_ACCEPTED = 1;
+  CAPTURE_WAITING_AUTHORITY = 2;
+  CAPTURE_PREPARING = 3;
+  CAPTURE_FOCUSING = 4;
+  CAPTURE_ACQUIRING = 5;
+  CAPTURE_SAVING = 6;
+  CAPTURE_COMPLETED = 7;
+  CAPTURE_REJECTED = 8;
+  CAPTURE_BUSY = 9;
+  CAPTURE_CONFLICT = 10;
+  CAPTURE_FAILED_UNSTARTED = 11;
+  CAPTURE_CANCELLED = 12;
+  CAPTURE_PENDING_STORAGE = 13;
+  CAPTURE_UNCERTAIN = 14;
+  CAPTURE_NOT_FOUND = 15;
+}
+// Current single-shot original + JSON metadata membership, from durable
+// Storage receipt only. Not a path, encoder, camera model or bulk transport.
+message CaptureReceipt {
+  string frame_id = 1;
+  string original_media_id = 2;
+  string metadata_media_id = 3;
+  uint64 original_metadata_revision = 4;
+  uint64 sidecar_metadata_revision = 5;
+  uint64 committed_realtime_ns = 6;
+}
+// NOT_FOUND is not proof that no physical action occurred after a loss.
+// ACCEPTED is a bounded in-memory admission only. COMPLETED requires a
+// durable Storage receipt; never treat an uncertain outcome as unused.
+message CaptureStatus {
+  string request_id = 1;
+  CaptureState state = 2;
+  optional string operation_id = 3;
+  AuthorityChallenge challenge = 4;
+  CaptureReceipt receipt = 5;
+  optional string error_code = 6;
 }
