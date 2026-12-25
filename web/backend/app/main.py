@@ -22,14 +22,19 @@ from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, r
 from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 from app.gateways.media_gateway import MEDIA_PREFIX, MediaGateway
 from app.gateways.capture_gateway import CAPTURE_STATUS_PREFIX, CaptureGateway
+from app.gateways.preview_gateway import PreviewGateway
 from vision.capture_authority import uuid4_id
 
 @asynccontextmanager
 async def lifespan(_app):
     try:
+        preview_gateway.start()
         yield
     finally:
-        await capture_gateway.close()
+        try:
+            await preview_gateway.close()
+        finally:
+            await capture_gateway.close()
 
 
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None,
@@ -41,6 +46,8 @@ state_connections = StateConnections()
 maintenance = DeveloperMaintenance()
 network_management = NetworkManagement()
 capture_gateway = CaptureGateway(os.environ.get("YORIK_VISION_SOCKET"), media_root=os.environ.get("YORIK_MEDIA_ROOT"))
+preview_gateway = PreviewGateway(os.environ.get("YORIK_PREVIEW_SOCKET"),
+                                 capture_socket=os.environ.get("YORIK_VISION_SOCKET"))
 # Default disabled preserves existing Power/Network behavior including tests.
 if capture_gateway.enabled:
     maintenance.capture_gate = network_management.capture_gate = capture_gateway
