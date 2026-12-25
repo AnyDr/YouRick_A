@@ -61,8 +61,8 @@ B059,14,SubS02,Branch fuses and holders,TBD,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR
 B060,14,SubS02,Power harness and mounts,XT30 and wiring TBD,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
 B061,14,SubS02,Additional 5 V PTZ converter,TBD,0,0,TBD,TBD,Conditional,TBD,TBD,EUR,TBD,,Only if needed after tests
 B062,14,SubS02,Power diagnostics sensors,TBD,0,0,TBD,TBD,Conditional,TBD,TBD,EUR,TBD,,Only if justified; do not duplicate YBMS
-B063,15,SubS02,Auxiliary battery,Makita LXT 18 V model TBD,2,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
-B064,15,SubS02,Full-contact battery dock,Makita LXT compatible,2,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B063,15,SubS02,Auxiliary battery,Makita LXT 18 V model TBD,2,0,TBD,0,Model TBD,TBD,TBD,EUR,TBD,,Owner-confirmed purchased 2 units 2026-12-25; physical stock and model not independently confirmed
+B064,15,SubS02,Full-contact battery dock,Makita LXT compatible,2,0,TBD,0,Model TBD,TBD,TBD,EUR,TBD,,Owner-confirmed purchased 2 units 2026-12-25; physical stock and model not independently confirmed
 B065,15,SubS02,Battery protection module,PN Labs Protect+ SKU 9803,2,0,TBD,TBD,Plan A candidate,TBD,TBD,EUR,TBD,,
 B066,15,SubS02,Battery V/I monitor,Matek CAN-L4-BM,2,0,TBD,TBD,Plan A candidate,TBD,TBD,EUR,TBD,,
 B067,15,SubS02,Slot fuse and holder,TBD,2,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Externally accessible
