@@ -1067,3 +1067,70 @@ modules unavailable here, target required. Pi expected 305 Web, 94 Vision
 and 57 YCL per runtime, camera 48/storage 104. Physical acceptance pending;
 no installed configuration, service restart, or physical acquisition done
 by executor. VISION-DEBT-01..07 remain open; SCH prioritized after V08.
+
+### D.3.4 target evidence — 25 Dec 2026
+
+Owner-reported Pi HEAD `08aabed`: 14 focused Web capture tests in 0.943 s,
+Vision 94 in 3.406/3.342 s per system/Web runtime, all OK (202 test
+executions, no skips). Worker PID 12634, generation
+e1127adf-c8aa-4de2-9680-863ebe3d8fa2, new root
+`/home/yorick/yorik-vision-d34-6YghrR`, startup READY/IDLE, provider
+initial CAMERA_UNAVAILABLE, owns_device=false, capture_ready=false.
+Initial direct diagnostic import failed because manual PYTHONPATH omitted
+web/tests (not a Worker fault); adding that directory corrected the probe.
+Temporary Web env manual paste concatenated PYTHONPATH with
+YORIK_PREVIEW_HOST and left isolated-power value empty; ExecStartPre
+correctly refused unset host. Restored the saved configuration, replaced
+only YORIK_MEDIA_ROOT/YORIK_VISION_SOCKET/PYTHONPATH programmatically and
+verified Web active and isolated-power opt-in retained. No code change
+needed for these procedure errors.
+
+CAM01_WSS_CAPTURE_PASS: actual CA-verified Pi self-client through existing
+State/Control WSS, Inspector lease/heartbeat, typed YCL, independent owner
+thread and NVMe. Request 32290ddd-f2a1-452b-8e54-1fd4027c09fa, operation
+e363f203-4eb2-4649-94ef-fc1993c5e3de, frame
+ead12b20-a6e8-412e-8efd-18fa7016fc15. Durable receipt committed realtime
+1798162571373717605 ns. Exact same request returned identical receipt;
+1 operation, 1 frame, 2 media, 0 reservation rows, 0 unsettled commits.
+Original DNG ID 4ba34394-b072-4df0-8d5d-0d09a8656fc4, 23,888,608 B,
+SHA-256 `0f3309901c800c0b138aef6cb1b82cba65fa7216a8c35d55f016ca15c1ff3a0a`;
+JSON ID 62d02adf-eb11-4939-9de9-e7970b2f5cde, 2234 B, SHA-256
+`53e56b249e403fcfa07b4b1f277ae52d936d96d42d84281fb9ea46494093d7b0`.
+Both sealed/current metadata revisions 1, VERIFIED; local hash 23.806/3.024
+ms and verified HTTPS full reads 79.397/11.337 ms (DNG 286.939 MiB/s,
+Pi self-client). Authorization and exact receipt/context checks PASS.
+
+Measured one shot: Web admission 1.020 ms, through observed completion
+5267.820 ms including polling; Worker capture metadata admission 15.466,
+prepare 220.412, autofocus 3971.177, capture with encoding 629.196 ms
+(encoding subset 446.083 ms). 4608x2592 configured native 10-bit,
+exposure observed 49977 us, analogue gain 1.122807, frame duration 69669 us,
+estimated lux 9.01688, FocusFoM 2, AF focused=true, metadata missing fields
+empty, colour temperature 6875 K (camera estimate). Distance/pose/lighting
+telemetry UNAVAILABLE, not measured zeros. Earlier C.3 AF about 1111 ms
+and lux 33.763/FoM 203; single different-condition samples do not establish
+cause or qualify image quality. AF dominates observed elapsed time
+(approximately 75%); feed V05.E adaptive capture/profile work, do not
+silently change the validated path or treat AF focused as quality proof.
+
+Web PID 13263/start_ticks 3503304 unchanged, active both samples,
+CPU ticks 49->154, RSS/HWM 52288->63760 KiB, threads 1->6.
+Worker PID/start_ticks 12634/3477753 unchanged, CPU ticks 36->137, RSS
+35088->112864 KiB, peak RSS 378704 KiB, threads 4->12. Worker generation
+unchanged; after capture CAMERA_READY, owns_device=true, capture_ready=false,
+activity IDLE. Pi 45.0->49.4 C, throttled=0x0 both samples. No separate
+sustained load or cold-cache qualification, no actual HUD capture or
+tablet/Wi-Fi test, no other cameras, physical power/network/motion/light
+command.
+
+Owner-reported D34_CLEAN_SHUTDOWN_PASS: independent read-only check after
+shutdown found CLEAN_SHUTDOWN, unchanged expected counts, both files
+and receipt verified, worker socket absent. This proves settled catalogue
+and endpoint cleanup; explicit VISION_WORKER_CLEAN_STOP log (which also
+fences provider release success), final Web active and backup equality
+not included in final pasted excerpt; request minimal confirmation rather
+than infer. Original fixture and report retained. D.4 proposed: after
+separate approval, reuse this settled root with new Worker/Web runtime and
+fresh Inspector read-only session; historical receipt/status and both
+hashes, no capture request or physical action, no duplicate write.
+No additional HUD fake status; V06/V07 actual source remains open.

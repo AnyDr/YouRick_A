@@ -282,3 +282,19 @@ D.2.1 PASS. Timings are one local sample per existing file, not cold-cache,
 HTTP, concurrent-load or throughput qualification. No camera access,
 new media, archive scan, Web routes or authorization tested. Next D.2.2
 scope approval.
+
+### V05.D.3.4 physical capture durable/close evidence — 25 Dec 2026
+
+Owner-reported Pi 08aabed CAM01_WSS_CAPTURE_PASS, new independent Worker
+storage `/home/yorick/yorik-vision-d34-6YghrR/storage`. One physical shot
+DNG 23,888,608 B + JSON 2234 B; exact same request returns identical
+settled receipt, 1 operation, 1 frame, 2 media, no reservations or unsettled
+commits. Local full hash 23.806/3.024 ms, verified HTTPS transfer
+79.397/11.337 ms, current/sealed metadata revisions both 1. Following
+Worker termination owner reported D34_CLEAN_SHUTDOWN_PASS: clean marker
+and counts unchanged, receipt/hash/context reverified, endpoint socket
+absent. No full archive scan or source deletion. Retain the settled pair
+for D.4 historical retrieval; no new capture required. Full IDs/hashes and
+capture/resource measurements in [Vision handover](../vision/Developing.md).
+Storage qualification here is one shot and controlled close, not power-loss
+recovery or real mission/sustained load.

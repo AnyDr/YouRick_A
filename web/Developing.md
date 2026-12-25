@@ -721,3 +721,24 @@ and actual MainHUD/Vision presentation at V06/V07; distinguish detected/
 bound, provider ownership, capture readiness, state/validity and source age.
 First authenticated sync immediately obtains supported status. No UI change
 in D.3.4, no fabricated LIVE data; other cameras remain unavailable.
+
+### D.3.4 target acceptance evidence — 25 Dec 2026
+
+Owner-reported 08aabed: 14 Web capture tests in 0.943 s, Vision 94 in
+each runtime (202 tests total, no skips). Temporary existing EnvironmentFile
+paste concatenated PYTHONPATH and YORIK_PREVIEW_HOST; ExecStartPre correctly
+failed. Restored original backup, substituted only media root/socket/Python
+path and verified Web active, original isolated-power opt-in retained.
+Successful actual CAM01_WSS_CAPTURE_PASS through original HTTPS/WSS, one
+Inspector operation, same receipt on exact replay, no duplicate write;
+DNG 23,888,608 B / 79.397 ms HTTPS, JSON 2234 B / 11.337 ms, both hashes
+match independently verified files. Web PID 13263/start identity unchanged,
+active at before/after, RSS/HWM 52288->63760 KiB, CPU ticks 49->154.
+Full capture observed completion 5267.820 ms; Worker AF 3971.177 ms.
+D34_CLEAN_SHUTDOWN_PASS storage/file/socket check supplied separately.
+Post-restore Web active/backup equality and explicit Worker clean-stop log
+not in final pasted extract; minimal confirmation pending. No physical
+power/network actions, new backend, actual HUD video/capture/status or
+tablet qualification. Current HUD remains placeholder pending V06/V07.
+D.4 proposed historical read-only retrieval across new runtime/session
+using same settled pair rather than a new exposure. See [Vision handover](../vision/Developing.md).

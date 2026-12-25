@@ -223,3 +223,15 @@ change performed; agree exact setup before implementation.
   pending. Owner reminder: existing HUD camera placeholder remains open
   until actual V06/V07 status/preview integration, not forced READY. See
   [Vision handover](../../../vision/Developing.md).
+
+- 25 December 2026: owner-reported D.3.4 at 08aabed: 202 test executions
+  PASS and actual CAM01_WSS_CAPTURE_PASS, one physical DNG+JSON, full
+  observed completion 5267.820 ms, AF 3971.177 ms at estimated 9.017 lux,
+  FocusFoM 2 (quality not qualified). Exact replay same receipt, hashes
+  locally and HTTPS, one operation/frame, two media, zero reservations/
+  unsettled. D34_CLEAN_SHUTDOWN_PASS clean marker, verified files and
+  endpoint absent. Final Web active/backup equality and actual Worker
+  clean-stop marker not separately in pasted excerpt. Configuration paste
+  failure resolved without source code change. See [Vision handover](../../../vision/Developing.md).
+  D.4 targeted historical read-only retrieval across new runtime/session
+  proposed, no new exposure. HUD remains open V06/V07.
