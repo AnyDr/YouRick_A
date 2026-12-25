@@ -654,3 +654,18 @@ clean, 24 media tests separately and 287 full Web (includes same 24),
 See [Web handover](../web/Developing.md). No live media route deployment
 or real camera/HTTPS transfer tested. D.2.2 software target accepted;
 D.2.3 scope approval next. VISION-DEBT-01..07 remain OPEN.
+
+
+## V05.D.2.3 — Existing HTTPS service integration — 25 Dec 2026
+
+Owner approved using existing port 8000 and one controlled Web restart
+instead of another Backend. Explicit bench root configuration only
+(VISION-DEBT-02 remains OPEN); no new port, process, service or cert.
+[Acceptance client and procedure](../web/Developing.md#25-december-2026--v05d23-existing-service-https-acceptance).
+Actual executor isolated synthetic TLS/SQLite fixture with real temporary
+test login/elevation/cookie revocation, Range/abort/re-read, complete SHA
+and unchanged catalogue PASS; focused Gateway 24/24 rerun PASS.
+Actual Pi existing service configuration/restart, C.3 HTTPS transfer and
+HUD regression pending. Existing isolated power exception only, no power
+or network action, no other cameras or hardware dispatch. D.3 remains
+gated on D.2.3 acceptance and separate scope approval.

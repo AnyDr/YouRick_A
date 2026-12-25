@@ -552,3 +552,73 @@ tests, not evidence of live power or network changes. No actual deployment
 activation, camera or real HTTP media transfer qualified by this run.
 V05.D.2.2 target software verification accepted; D.2.3 integrated isolated
 HTTPS acceptance scope approval next. No service restart requested.
+
+
+## 25 December 2026 — V05.D.2.3 existing-service HTTPS acceptance
+
+Owner rejected a second Pi Backend/port; use the existing yorik-web.service
+on port 8000, existing exact origin/TLS/CA, network settings and Preview
+session/role boundary. No new port, process, service, certificate or
+authorization system. D.2.2 code already tested on Pi; activate it by
+one controlled Web restart during isolated bench IDLE (no capture, write,
+network transaction or power action). Prior sessions expire on restart;
+do not re-login HUD until the acceptance client logs out its own sessions.
+This is isolated CAM01 bench acceptance, NOT operational qualification.
+
+One explicit config step: as owner, inspect the existing
+`/etc/yorik-web/preview.env` for YORIK_MEDIA_ROOT (do not duplicate or
+overwrite a different root without review); use sudoedit to set exactly
+one line `YORIK_MEDIA_ROOT=/home/yorick/yorik-cam01-JY9LkB` in the
+existing file, preserve all other entries/permissions. Keep the existing
+approved isolated power exception unchanged and do not request power or
+network operations. Restart only yorik-web.service. VISION-DEBT-02 remains
+OPEN: bench root is not the eventual operational Storage configuration;
+no automatic discovery, no second catalogue. Retain the explicit setting
+only within this isolated CAM01 development scope; review at D.3/deployment,
+do not silently carry into operational hardware integration.
+
+[Acceptance client](tests/accept_media_https.py) uses the current service
+PID and named environment fields to verify configured origin/root, existing
+ca.pem, HTTPS to the robot's own address, independent local in-memory
+cookie jars; no credentials on command line, log or disk, no redirects,
+no proxy, no login retries, only its own sessions logged out. Inspector
+and Developer real PIN prompts; Observer admitted then elevated, tests
+revoked old Observer and logged-out credentials. Verifies C.3 known
+CAM01 DNG/JSON sizes/hash, exact catalogue metadata and capture context,
+full downloads (both authorized roles), exact bytes Range 206 / invalid
+416, derivative 404, anonymous 401 and Observer BENCH 403. Three client
+aborts and subsequent verified original; no inference of amount already
+buffered or precise server-side session-revocation timing. Independent
+local verification of both originals after transfer and unchanged logical
+catalogue snapshot/CLEAN_SHUTDOWN. Same existing service PID/start identity
+before/after; sample RSS/HWM/threads/CPU ticks, aggregate CPU including auth,
+timings through hash in local HTTPS (not tablet Wi-Fi or sustained load).
+No camera access/new media/archive scan/commands. Client detects current
+backend version 0.1.16-dev, hardware_dispatch false.
+
+Executor verification: syntax/CLI help; actual isolated local Uvicorn TLS
+with synthetic 1 MiB DNG-like payload and JSON, real temporary test PIN
+verifiers/cookies, full acceptance core PASS (all six stages, 1 operation,
+1 frame, 2 media, zero reservations/unsettled). Executor test-only
+self-signed certificate and process removed at exit; not the Pi deployment
+or CAM01 file. Prior focused 24/24 Media Gateway tests rerun PASS. No code
+changes to the Gateway, service, roles, camera or catalogue. Actual Pi
+C.3 HTTPS acceptance pending.
+
+Commands after git fast-forward, during isolated IDLE and after authorized
+config edit as above:
+```sh
+sudo systemctl restart yorik-web.service
+systemctl is-active yorik-web.service
+export PYTHONPATH="$PWD/web/backend:$PWD/tests:$PWD"
+"$HOME/.local/venvs/yorik-web/bin/python" -B web/tests/accept_media_https.py
+systemctl is-active yorik-web.service
+```
+Expect MEDIA_HTTPS_TARGET_PASS and six stage PASS messages, known SHA-256
+for both originals, catalogue unchanged and same active service PID.
+After client logs out, reconnect existing HUD and verify usual authorization,
+LIVE data and read-only controls/no hardware dispatch. If any failure,
+preserve evidence, do not retry failed PINs or enable a different root.
+To deactivate media if required, remove only the explicit bench
+YORIK_MEDIA_ROOT entry via sudoedit and restart Web at IDLE; leave prior
+network/TLS/session/power config and files unchanged.

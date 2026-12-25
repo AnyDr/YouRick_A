@@ -140,3 +140,11 @@ change performed; agree exact setup before implementation.
   deployment, camera or real HTTPS file transfer tested.
   [Web handover](../../../web/Developing.md). D.2.3 scope approval next;
   temporary integration register remains open.
+
+- 25 December 2026: owner approved D.2.3 on existing 8000 HTTPS service
+  (no additional Backend/port/certificate). Test client added for known
+  C.3 DNG/JSON, real authorization, range, abort/re-read and unchanged
+  catalogue; executor synthetic TLS acceptance core PASS, 24 Gateway
+  tests PASS. Target one controlled Web restart and explicit existing
+  EnvironmentFile bench root, actual HTTPS/HUD verification pending.
+  [Web handover](../../../web/Developing.md). VISION-DEBT-02 stays open.
