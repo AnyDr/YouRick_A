@@ -23,6 +23,7 @@ from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
 from app.gateways.media_gateway import MEDIA_PREFIX, MediaGateway
 from app.gateways.capture_gateway import CAPTURE_STATUS_PREFIX, CaptureGateway
 from app.gateways.preview_gateway import PreviewGateway
+from app.gateways.preview_video import PreviewVideoMiddleware
 from vision.capture_authority import uuid4_id
 
 @asynccontextmanager
@@ -109,6 +110,10 @@ async def preview_guard(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     return response
 
+
+# Outer pure ASGI endpoint: direct bounded send, no generic middleware buffering.
+app.add_middleware(PreviewVideoMiddleware, get_access=lambda: access,
+                   get_gateway=lambda: preview_gateway)
 
 @app.get(SESSION_PATH)
 async def session_state(request: Request):
