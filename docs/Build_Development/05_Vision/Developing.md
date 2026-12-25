@@ -186,3 +186,10 @@ change performed; agree exact setup before implementation.
   48 and storage 104 PASS; 9 typed/IPC tests written and syntax checked,
   Pi dependencies/target verification pending. No physical capture or Web,
   Power/Network changes. [Vision handover](../../../vision/Developing.md).
+
+- 25 December 2026: owner-reported D.3.2 target at `6e93fad` PASS:
+  Vision 92 and YCL 57 per runtime, camera 48, storage 104 (450 executions);
+  includes actual private IPC with fake provider in both runtimes. Web active.
+  Deliberate fault-injection logs; no physical CAM01, live Web capture command
+  or power/network action qualification. D.3.2 complete; D.3.3 detailed scope
+  approval next. [Vision handover](../../../vision/Developing.md).

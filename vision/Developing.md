@@ -914,6 +914,15 @@ systemctl is-active yorik-web.service
 Expect 92 Vision per runtime (62 prior + 21 owner-slot + 9 typed/IPC),
 57 YCL per runtime, 48 camera and 104 storage (450 executions).
 Expected injected fault logs CAPTURE_EXECUTION_FAILED and previous Worker
-fault cases. D.3.2 target acceptance pending; after acceptance D.3.3 integrate
-existing Web authority and targeted conflicting power/network admission gates.
-All VISION-DEBT-01..07 remain open.
+fault cases.
+
+Owner-reported Pi target at `6e93fad` (25 Dec 2026): 92 Vision tests
+in 3.345/3.336 s, 57 YCL in 1.060/1.067 s per system/Web runtime,
+48 camera in 0.118 s and 104 storage in 1.844 s; all OK (450 executions,
+not distinct tests), Web service active at final sample. This includes
+typed Worker and actual private ROUTER/DEALER fake-provider tests in both
+runtimes. Reported fault logs are deliberate injection (authority denial,
+cancel/disk/AF/capture/root-sync and previous Worker setup/recovery/release
+faults). No real CAM01 acquisition, deployed Capture Gateway, physical
+power/network command or sustained load qualified. D.3.2 accepted.
+D.3.3 detailed scope approval next; all VISION-DEBT-01..07 remain open.
