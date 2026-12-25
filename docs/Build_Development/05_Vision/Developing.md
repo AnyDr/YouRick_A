@@ -170,3 +170,9 @@ change performed; agree exact setup before implementation.
   changes. Executor pure 18/18 per Python version, 48 camera/104 storage
   PASS; 18 wire checks written but protoc/protobuf/PyZMQ unavailable in
   executor, target compile and both runtime tests pending. [Vision handover](../../../vision/Developing.md).
+
+- 25 December 2026: owner-reported D.3.1 target at `021246d` PASS:
+  Vision 62 and YCL 57 per runtime, camera 48, storage 104 (390 test
+  executions); Web service active. Deliberate fault-injection logs;
+  no physical capture/command dispatch qualified. D.3.1 complete;
+  D.3.2 detailed scope approval next. [Vision handover](../../../vision/Developing.md).

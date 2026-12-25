@@ -816,5 +816,13 @@ systemctl is-active yorik-web.service
 ```
 Expect 62 Vision per runtime (26 existing + 18 fence + 18 wire), 57 YCL
 per runtime, 48 camera and 104 storage PASS (390 executions). Existing
-worker rejects capture even with new schema; target compile/verification
-pending. D.3.2 scope/implementation next after D.3.1 acceptance.
+worker rejects capture even with new schema.
+
+Owner-reported Pi target at `021246d` (25 Dec 2026): 62 Vision tests
+in 0.481/0.487 s and 57 YCL tests in 1.060/1.063 s across system/Web
+Python, 48 camera in 0.113 s, 104 storage in 1.844 s; all OK (390 test
+executions, not distinct tests). Web service active at final sample.
+Worker setup/recovery/release fault messages are deliberate fault-injection
+cases, not evidence of live service faults. No physical capture or live
+command dispatch qualified. D.3.1 accepted; D.3.2 detailed scope approval
+next. All VISION-DEBT-01..07 remain open.
