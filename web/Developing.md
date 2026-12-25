@@ -742,3 +742,10 @@ power/network actions, new backend, actual HUD video/capture/status or
 tablet qualification. Current HUD remains placeholder pending V06/V07.
 D.4 proposed historical read-only retrieval across new runtime/session
 using same settled pair rather than a new exposure. See [Vision handover](../vision/Developing.md).
+
+Owner follow-up, 25 Dec 2026: VISION_WORKER_CLEAN_STOP,
+WEB_CONFIG_RESTORED (exact backup comparison) and Web service active
+reported. Together with D34_CLEAN_SHUTDOWN_PASS, provider release, settled
+storage and rollback to existing Web configuration verified. D.3.4
+complete within isolated scope; no new capture, no live HUD integration.
+D.4 targeted historical read-only retrieval requires separate approval.

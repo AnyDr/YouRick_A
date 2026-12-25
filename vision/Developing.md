@@ -1134,3 +1134,10 @@ separate approval, reuse this settled root with new Worker/Web runtime and
 fresh Inspector read-only session; historical receipt/status and both
 hashes, no capture request or physical action, no duplicate write.
 No additional HUD fake status; V06/V07 actual source remains open.
+
+Owner follow-up, 25 Dec 2026: VISION_WORKER_CLEAN_STOP,
+WEB_CONFIG_RESTORED (exact backup comparison) and Web service active
+reported. Together with D34_CLEAN_SHUTDOWN_PASS, provider release, settled
+storage and rollback to existing Web configuration verified. D.3.4
+complete within isolated scope; no new capture, no live HUD integration.
+D.4 targeted historical read-only retrieval requires separate approval.

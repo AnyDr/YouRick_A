@@ -235,3 +235,10 @@ change performed; agree exact setup before implementation.
   failure resolved without source code change. See [Vision handover](../../../vision/Developing.md).
   D.4 targeted historical read-only retrieval across new runtime/session
   proposed, no new exposure. HUD remains open V06/V07.
+
+Owner follow-up, 25 Dec 2026: VISION_WORKER_CLEAN_STOP,
+WEB_CONFIG_RESTORED (exact backup comparison) and Web service active
+reported. Together with D34_CLEAN_SHUTDOWN_PASS, provider release, settled
+storage and rollback to existing Web configuration verified. D.3.4
+complete within isolated scope; no new capture, no live HUD integration.
+D.4 targeted historical read-only retrieval requires separate approval.
