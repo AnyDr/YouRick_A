@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from storage.publication import Publication
 from vision.provider import ProviderError, ProviderState
+from vision.capture_authority import Checkpoint
 
 SINGLE_FRAME_RESERVATION = 64 * 1024**2
 METADATA_BUDGET = 64 * 1024
@@ -36,23 +37,38 @@ def _boot_id():
 
 
 class CameraManager:
-    def __init__(self, provider, catalogue, *, authority_check,
+    def __init__(self, provider, catalogue, *, authority_check=None, checkpoint_check=None, progress=None,
                  reservation=SINGLE_FRAME_RESERVATION):
         if type(reservation) is not int or reservation <= METADATA_BUDGET:
             raise ValueError("invalid single-frame reservation")
         self.provider = provider
         self.catalogue = catalogue
         self.publication = Publication(catalogue)
+        if (authority_check is None) == (checkpoint_check is None):
+            raise ValueError("exactly one authority callback required")
         self.authority_check = authority_check
+        self.checkpoint_check = checkpoint_check
+        self.progress = progress
         self.reservation = reservation
         self._thread = current_thread()
         self._active = False
         self._pending = None
         self.state = "IDLE"
 
-    def _authority(self, scope):
-        if self.authority_check(scope) is not True:
+    def _authority(self, scope, checkpoint, operation_id=None):
+        accepted = (self.checkpoint_check(scope, checkpoint, operation_id)
+                    if self.checkpoint_check is not None else self.authority_check(scope))
+        if accepted is not True:
             raise ProviderError("AUTHORITY_DENIED", "capture authority not confirmed")
+
+    def parameters(self, profile):
+        return _json_object({"schema": 1, "binding": asdict(self.provider.binding),
+                             "profile": asdict(profile), "namespace": "BENCH"})
+
+    def _progress(self, state, operation_id):
+        self.state = state
+        if self.progress is not None:
+            self.progress(state, operation_id)
 
     def capture(self, request_id, scope, profile):
         if self._thread is not current_thread():
@@ -67,9 +83,8 @@ class CameraManager:
         self._active = True
         self.state = "ADMITTING"
         try:
-            self._authority(scope)
-            parameters = _json_object({"schema": 1, "binding": asdict(self.provider.binding),
-                                       "profile": asdict(profile), "namespace": "BENCH"})
+            self._authority(scope, Checkpoint.ADMISSION)
+            parameters = self.parameters(profile)
             start = time.perf_counter_ns()
             op = self.catalogue.admit(request_id, scope, parameters, self.reservation)
             operation_id = op["id"]
@@ -87,18 +102,18 @@ class CameraManager:
                         "catalogue_state": op["state"], "replay": True}
             capture_dispatched = False
             try:
-                self.state = "PREPARING"
+                self._progress("PREPARING", operation_id)
                 start = time.perf_counter_ns()
                 if self.provider.status().state == ProviderState.UNAVAILABLE:
                     self.provider.initialize()
                 configured = self.provider.configure(profile)
                 timings["prepare_ms"] = (time.perf_counter_ns() - start) / 1e6
-                self.state = "FOCUSING"
+                self._progress("FOCUSING", operation_id)
                 start = time.perf_counter_ns()
                 self.provider.autofocus(profile.autofocus_timeout_s)
                 timings["autofocus_ms"] = (time.perf_counter_ns() - start) / 1e6
-                self._authority(scope)
-                self.state = "ACQUIRING"
+                self._authority(scope, Checkpoint.BEFORE_EXPOSURE, operation_id)
+                self._progress("ACQUIRING", operation_id)
                 capture_dispatched = True
                 start = time.perf_counter_ns()
                 frame = self.provider.capture(profile.capture_timeout_s,
@@ -137,7 +152,7 @@ class CameraManager:
                 "files": members, "timings_ms": timings}
 
     def _save(self, pending, timings, *, replay=False):
-        self.state = "SAVING"
+        self._progress("SAVING", pending["operation_id"])
         try:
             frame = pending["frame"]
             op = pending["operation_id"]

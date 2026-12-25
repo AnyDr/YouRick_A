@@ -1,6 +1,6 @@
-"""Typed read-only Vision status over the existing local YCL transport."""
+"""Typed Vision status and opt-in capture over the existing local YCL transport."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import time
 from uuid import uuid4
 
@@ -11,6 +11,10 @@ from libraries.ycl.protocol import (ProtocolError, make_reply_header, make_reque
                                     parse_message, validate_reply_header, validate_request_header)
 from libraries.ycl.transport import LocalDealer
 from vision.provider import CameraBinding, CameraStatus
+from vision.capture_execution import Intent
+from vision.capture_contract import (apply_decision, identity_for, make_capture_request,
+                                     validate_capture_activity, validate_capture_reply,
+                                     validate_capture_request, validate_capture_status)
 
 
 @dataclass(frozen=True)
@@ -23,6 +27,8 @@ class WorkerSnapshot:
     recovery_mode: str | None = None
     clean_shutdown: bool | None = None
     error_code: str | None = None
+    capture_activity: str | None = None
+    capture_request_id: str | None = None
 
 
 def _status(snapshot):
@@ -42,24 +48,61 @@ def _status(snapshot):
         value = getattr(snapshot, field)
         if value is not None:
             setattr(status, field, value)
+    if snapshot.capture_activity is not None:
+        status.capture_activity = wire.CaptureActivity.Value("CAPTURE_ACTIVITY_" + snapshot.capture_activity)
+    if snapshot.capture_request_id is not None:
+        status.capture_request_id = snapshot.capture_request_id
     return status
 
 
-def respond_vision(data, generation, snapshot):
+def _capture_status(observation):
+    status = wire.CaptureStatus(request_id=observation.request_id,
+                                state=wire.CaptureState.Value("CAPTURE_" + observation.state))
+    for key in ("operation_id", "error_code"):
+        value = getattr(observation, key)
+        if value is not None:
+            setattr(status, key, value)
+    if observation.challenge is not None:
+        c = observation.challenge
+        status.challenge.CopyFrom(wire.AuthorityChallenge(
+            challenge_id=c.challenge_id, checkpoint=wire.AuthorityCheckpoint.Value(c.checkpoint.value),
+            deadline_monotonic_ns=c.deadline_ns))
+    if observation.receipt is not None:
+        status.receipt.CopyFrom(wire.CaptureReceipt(**asdict(observation.receipt)))
+    return validate_capture_status(status, observation.request_id, time.monotonic_ns())
+
+
+def respond_vision(data, generation, snapshot, *, capture=None):
     request = parse_message(wire.VisionRequest, data)
     if not request.HasField("header"):
         raise ProtocolError("MISSING_HEADER")
     result = validate_request_header(request.header, generation, time.monotonic_ns())
     payload = request.WhichOneof("payload")
+    observation = None
     if result == ycl.OK and payload not in ("health", "status"):
-        result = ycl.INVALID_REQUEST
+        result = (validate_capture_request(request, generation, time.monotonic_ns())
+                  if capture is not None else ycl.INVALID_REQUEST)
+        if result == ycl.OK:
+            if payload == "capture_start":
+                p = request.capture_start
+                observation = capture.start(Intent(identity_for(request), p.camera_id, p.preset_id,
+                                                   p.preset_revision))
+            elif payload == "capture_status":
+                observation = capture.status(request.capture_status.request_id)
+            elif payload == "capture_decision":
+                observation = capture.decide(lambda fence: apply_decision(
+                    fence, request, generation, time.monotonic_ns()))
+                if observation is None:
+                    result = ycl.INVALID_REQUEST
     reply = wire.VisionReply()
     reply.header.CopyFrom(make_reply_header(request.header, generation, result))
     if result == ycl.OK:
         if payload == "health":
             reply.health.SetInParent()
-        else:
+        elif payload == "status":
             reply.status.CopyFrom(_status(snapshot))
+        else:
+            reply.capture_status.CopyFrom(_capture_status(observation))
     return reply.SerializeToString()
 
 
@@ -81,6 +124,7 @@ def validate_status_reply(data, request):
         raise ProtocolError("INVALID_PAYLOAD")
     if expected is not None:
         s = reply.status
+        validate_capture_activity(s)
         if (s.state not in (wire.STARTING, wire.READY, wire.ERROR, wire.STOPPING, wire.STOPPED)
                 or s.storage_state not in (wire.NOT_OPEN, wire.RECOVERING, wire.STORAGE_READY,
                                            wire.STORAGE_ERROR, wire.CLOSED)
@@ -103,7 +147,7 @@ def validate_status_reply(data, request):
 
 
 class VisionClient:
-    """One outstanding diagnostic exchange, no capture or automatic retry."""
+    """One outstanding exchange; no automatic retry or authority interpretation."""
 
     def __init__(self, path):
         self.transport = LocalDealer(path)
@@ -115,6 +159,16 @@ class VisionClient:
         data = self.transport.exchange(request.SerializeToString(), timeout_ms)
         try:
             return validate_status_reply(data, request)
+        except ProtocolError:
+            self.transport.close()
+            raise
+
+    def capture(self, payload, *, expected_generation, timeout_ms=1000):
+        request = make_capture_request(self.source_instance_id, expected_generation, payload,
+                                       timeout_ms=timeout_ms)
+        data = self.transport.exchange(request.SerializeToString(), timeout_ms)
+        try:
+            return validate_capture_reply(data, request)
         except ProtocolError:
             self.transport.close()
             raise

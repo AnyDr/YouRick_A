@@ -638,8 +638,8 @@ bench-only restrictions, not defects in the durable storage or YCL design.
 | VISION-DEBT-02 | `web/backend/app/main.py`: `media_gateway = MediaGateway(os.environ.get("YORIK_MEDIA_ROOT"))`; `web/backend/app/gateways/media_gateway.py`: `MediaGateway.__init__()`, `_get_reader()`. Explicit optional private local root, no default/bench auto-discovery. | Shared deployment Storage Service root configuration and readiness/ownership contract; same MediaReader/catalogue, not copied archive or extra service. Remove/migrate interim environment binding if superseded. No production activation until agreed. |
 | VISION-DEBT-03 | `web/backend/app/gateways/media_gateway.py`: `MediaGateway.deliver()` returns DATA_UNAVAILABLE/404 for thumbnail/playback (and CACHE as original). No authoritative derivative/recording link yet. | V05.E/V06 and recording design: explicit catalogue association, verified compatible output, same access checks, no on-read processing or filename guesses. Tests for missing/available derivative and playback seek. |
 | VISION-DEBT-04 | `vision/bench_capture.py`: `BENCH_SCOPE`, `L09`, `bench_root()`, `run()` injects bench-only lambda scope equality. | Retain only as explicitly isolated diagnostic tool (not production capture authority); operational entry via SCH/approved executor and real profile/mission scope. Verify bench root never serves operational authority. |
-| VISION-DEBT-05 | `vision/worker.py`: `CameraWorker.run()` constructs CameraManager with `authority_check=lambda _: False`, read-only Worker. `vision/manager.py`: `CameraManager._authority()` existing fence. | D.3 isolated approved narrow executor, then SCH authoritative command/authority integration; no independent lease, arbitration or command registry. Revalidate before capture and replay; never change deny-all to unconditional allow. |
-| VISION-DEBT-06 | `vision/manager.py`: `CameraManager.capture()` admission parameters use BENCH; `_save()` hardcodes BENCH, mission_id null and pose/distance/lighting UNAVAILABLE. | Capture scope/context from authoritative Mission/telemetry at acquisition, validity/timestamps preserved; BENCH stays explicitly separate. No fake live data or rewriting existing evidence. |
+| VISION-DEBT-05 | `vision/worker.py`: `CameraWorker.__init__(capture_profile=None)`, `run()` diagnostic deny-all branch and isolated injected-profile branch; `vision/capture_execution.py`: `CaptureExecution.start()/checkpoint()/decide()/run()` and `vision/worker_protocol.py`: `respond_vision()` / `VisionClient.capture()` trusted local handoff. `vision/manager.py`: `_authority()` explicit checkpoints. | D.3 isolated approved narrow executor, then SCH authoritative command/authority integration; no independent lease, arbitration or command registry. Revalidate at both execution checkpoints; historical receipt observation does not replay publication or authorize capture. D.3.3 existing Backend authority and D.3.4 isolated hardware composition, then SCH. Never change deny-all to unconditional allow. |
+| VISION-DEBT-06 | `vision/manager.py`: `CameraManager.parameters()` admission parameters use BENCH; `_save()` hardcodes BENCH, mission_id null and pose/distance/lighting UNAVAILABLE. | Capture scope/context from authoritative Mission/telemetry at acquisition, validity/timestamps preserved; BENCH stays explicitly separate. No fake live data or rewriting existing evidence. |
 | VISION-DEBT-07 | `web/backend/app/sessions/maintenance.py`: `DeveloperMaintenance.__init__()`, `enabled()`, `authorized()`, `power()` isolated opt-in `YORIK_PREVIEW_ISOLATED_POWER`; [scoped policy](../deployment/polkit/49-yorik-isolated-power.rules). | Existing owner exception only isolated Pi + single CSI CAM01. Before further hardware integration disable local opt-in, remove installed scoped policy and restart HUD as agreed; replace with full SCH/SSM shutdown coordination, capture/write/lease/recovery fencing. No power during capture/write. Not modified by D.2.2. |
 
 Update this register on each affected implementation block. Record exact
@@ -826,3 +826,94 @@ Worker setup/recovery/release fault messages are deliberate fault-injection
 cases, not evidence of live service faults. No physical capture or live
 command dispatch qualified. D.3.1 accepted; D.3.2 detailed scope approval
 next. All VISION-DEBT-01..07 remain open.
+\n
+
+## V05.D.3.2 — Owner-thread Capture Execution — 25 Dec 2026
+
+Owner approved the single-slot executor. [CaptureExecution](capture_execution.py)
+is a transport-independent handoff on the existing Camera Worker owner thread;
+no new service, socket, authority policy, storage writer, scheduler or queued
+capture. `CameraWorker.__init__(capture_profile=None)` preserves the deployed
+diagnostic/deny-all default. The opt-in profile is injected by trusted composition
+only; existing hardware CLI remains deny-all. Tests use L09_BENCH revision 1
+with a fake adapter and real Catalogue/filesystem. The provider identity, profile
+and original format are not specialized in the executor.
+
+- `start()` admits one bounded in-memory slot, not a durable or physical ACK.
+  `CameraManager._authority()` now accepts explicit ADMISSION and
+  BEFORE_EXPOSURE checkpoints via the injected callback; legacy bench callback
+  remains unchanged. Existing D.3.1 one-use fence, 1 s challenge and 250 ms maximum
+  permit are retained. The final freshness check is at owner consumption before
+  selected-frame submission, not a hard-real-time shutter guarantee. Live sensor
+  frames required by configure/AF are distinct from selected-frame capture.
+- IPC validates typed requests and decisions, reads immutable observations and
+  never calls native APIs or SQLite. Owner condition wake on admission/decision,
+  50 ms maximum polling interval for the existing stop Event while waiting.
+  `CaptureExecution.activity()` is distinct from provider readiness.
+- Duplicate current IDs return the observed result; changed intent conflicts.
+  Other active requests are BUSY and not queued. The owner uses indexed
+  `Catalogue.operation_by_request()` and read-only `settled_receipt()` for
+  historical results (no schema change or full scan). Status for older IDs uses
+  at most one lookup in the same slot while idle; BUSY/LOOKUP_PENDING is not
+  execution admission, BUSY/LOOKUP_BUSY is not an admitted lookup. Only actual
+  Catalogue lookup can return NOT_FOUND. Retain one latest intent/observation
+  and one historical result, not a parallel registry. On restart only durable
+  records survive; IDs rejected before durable admission are not persisted.
+  Producer must never silently resend a capture after an uncertain response.
+- Completion derives from the existing settled Storage receipt, original and
+  JSON sidecar IDs plus sealed revisions, not current file availability or a
+  rehash. A historical receipt is not a fresh publication ACK or proof of current
+  file availability; MediaReader owns actual media access. A sealed/committed
+  but unsettled operation cannot produce COMPLETED.
+- Denial or stop before selected-frame submission cancels only confirmed
+  unused durable reservations. After submission, client/stop loss does not
+  interrupt the synchronous save. Uncertain exposure, failed cancel or pending
+  storage blocks new capture. Provider ERROR also blocks new capture. No
+  implicit retry of capture or storage publication. Owner reports unsettled
+  work; startup reconciliation and clean-marker rules remain unchanged.
+  An original which could not reach storage may exist only in
+  `vision/manager.py:CameraManager._pending` until owner exit; process loss
+  cannot preserve RAM. No explicit pending-storage retry command in D.3.2;
+  reconcile retained staged/files via existing Storage recovery, keep power
+  blocked while unsettled (D.3.3); recoverability of unsaved RAM-only bytes is
+  not claimed. Physical power loss and hostile same-UID actors are out of scope.
+- `vision/worker_protocol.py` now exposes typed client capture exchanges and
+  validates activity/status with the same YCL headers. No external Web route,
+  new endpoint, deployment, hardware activation, Power or Network changes.
+
+### D.3.2 verification
+
+Executor Python 3.13.5 / 3.12.16: new
+[owner-slot tests](../tests/test_vision_capture_execution.py) 21/21 each, existing
+pure authority 18/18 each; fake adapter, actual SQLite/files, single-owner thread,
+duplicate/history/current conflict, denied/expired permits, busy/observable AF
+and storage, clean stop, uncertain acquisition, cancellation and publication
+faults including COMMITTED but unsettled root-sync fence. Camera 48/48,
+Storage 104/104 on 3.13.5. All 230 test executions OK (not distinct tests).
+Eight typed-worker and one actual private ROUTER/DEALER fake-provider
+[wire tests](../tests/test_vision_capture_execution_wire.py) written and syntax
+checked. Executor lacks protoc/Protobuf/PyZMQ; no claim of wire or actual IPC
+test execution. No physical CAM01, service restart or live command test.
+
+Target from updated repo root (fresh generated modules, no live service changes):
+```sh
+set -e
+GEN="$(mktemp -d /tmp/yorik-d32-proto-XXXXXX)"
+protoc -I contracts/ycl/v1 -I contracts/vision/v1 --python_out="$GEN" \
+  contracts/ycl/v1/ycl_transport_v1.proto contracts/vision/v1/vision_worker_v1.proto
+export PYTHONPATH="$PWD:$GEN"
+WEBPY="$HOME/.local/venvs/yorik-web/bin/python"
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_vision_*.py' -q
+"$WEBPY" -B -m unittest discover -s tests -p 'test_vision_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_ycl_*.py' -q
+"$WEBPY" -B -m unittest discover -s tests -p 'test_ycl_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_camera_*.py' -q
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_storage_*.py' -q
+systemctl is-active yorik-web.service
+```
+Expect 92 Vision per runtime (62 prior + 21 owner-slot + 9 typed/IPC),
+57 YCL per runtime, 48 camera and 104 storage (450 executions).
+Expected injected fault logs CAPTURE_EXECUTION_FAILED and previous Worker
+fault cases. D.3.2 target acceptance pending; after acceptance D.3.3 integrate
+existing Web authority and targeted conflicting power/network admission gates.
+All VISION-DEBT-01..07 remain open.

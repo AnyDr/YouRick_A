@@ -176,3 +176,13 @@ change performed; agree exact setup before implementation.
   executions); Web service active. Deliberate fault-injection logs;
   no physical capture/command dispatch qualified. D.3.1 complete;
   D.3.2 detailed scope approval next. [Vision handover](../../../vision/Developing.md).
+
+- 25 December 2026: D.3.2 owner-approved single-slot Camera Worker
+  execution implemented on existing owner thread; default hardware CLI
+  remains deny-all, injected profile with fake provider only in tests.
+  Explicit authority checkpoints, typed activity, settled receipt and
+  bounded historical lookup; no new writer/queue/transport or schema change.
+  Executor 21 new and 18 existing pure Vision tests per runtime, camera
+  48 and storage 104 PASS; 9 typed/IPC tests written and syntax checked,
+  Pi dependencies/target verification pending. No physical capture or Web,
+  Power/Network changes. [Vision handover](../../../vision/Developing.md).

@@ -355,6 +355,24 @@ class Catalogue:
     def operation(self, operation_id):
         return self._one("SELECT * FROM operations WHERE id=?", (_uuid(operation_id),))
 
+    def operation_by_request(self, request_id):
+        """Indexed owner-thread observation; never creates or reserves an operation."""
+        return self._one("SELECT * FROM operations WHERE request_id=?", (_identifier(request_id),))
+
+    def settled_receipt(self, operation_id):
+        """Historical ACK only after the root-sync fence has settled.
+
+        Not a current file-availability check; no archive scan or write.
+        """
+        row = self._one("""SELECT s.* FROM publication_sets s JOIN operations o ON o.id=s.operation_id
+            WHERE o.id=? AND o.state='COMMITTED' AND s.committed_ns IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM unsettled_commits u WHERE u.operation_id=o.id)""",
+            (_uuid(operation_id),))
+        if row is None:
+            return None
+        return {"operation_id": operation_id, "members": json.loads(row["members"]),
+                "committed_ns": row["committed_ns"]}
+
     def _active(self, operation_id):
         row = self.operation(operation_id)
         if row is None or row["state"] != "ADMITTED":

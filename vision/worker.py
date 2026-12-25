@@ -1,4 +1,4 @@
-"""Isolated Vision worker: diagnostic IPC only; no native camera acquisition."""
+"""Isolated Vision worker; capture execution opt-in at composition only."""
 
 import argparse
 from dataclasses import replace
@@ -16,6 +16,7 @@ from libraries.ycl.transport import LocalRouter, TransportError, reconcile_stale
 from storage.catalogue import Catalogue
 from storage.recovery import Recovery
 from vision.manager import CameraManager
+from vision.capture_execution import CaptureExecution
 from vision.provider import CameraBinding
 from vision.worker_protocol import WorkerSnapshot, respond_vision
 
@@ -27,22 +28,31 @@ SHUTDOWN_WARNING_S = 10
 class CameraWorker:
     """One owner thread constructs, uses and releases all mutable resources.
 
-    IPC reads only a frozen observation under a short lock. No native handle,
-    SQLite connection or mutable command queue crosses this boundary.
+    IPC reads frozen observations, admits one slot and records fence decisions.
+    No native handle or SQLite connection crosses this boundary.
     """
 
     def __init__(self, root, binding, stop, *, provider_factory,
-                 catalogue_factory=Catalogue, recovery_factory=Recovery):
+                 catalogue_factory=Catalogue, recovery_factory=Recovery, capture_profile=None):
         self.root, self.binding, self.stop = root, binding, stop
         self.provider_factory = provider_factory
         self.catalogue_factory = catalogue_factory
         self.recovery_factory = recovery_factory
         self._lock = Lock()
-        self._snapshot = WorkerSnapshot(binding, "STARTING", time.monotonic_ns(), "NOT_OPEN")
+        # D.3.2: injected profile only. The existing hardware CLI remains deny-all.
+        self.capture_execution = (CaptureExecution(binding, capture_profile, stop)
+                                  if capture_profile is not None else None)
+        self._snapshot = WorkerSnapshot(binding, "STARTING", time.monotonic_ns(), "NOT_OPEN",
+                                        capture_activity="DISABLED")
 
     def snapshot(self):
         with self._lock:
-            return self._snapshot
+            snapshot = self._snapshot
+        if self.capture_execution is not None:
+            activity, rid = self.capture_execution.activity()
+            snapshot = replace(snapshot, capture_activity=activity, capture_request_id=rid,
+                               observed_ns=time.monotonic_ns())
+        return snapshot
 
     def _publish(self, **changes):
         with self._lock:
@@ -78,11 +88,29 @@ class CameraWorker:
                 provider = self.provider_factory(self.binding)
                 self._publish(camera=provider.status())
                 phase = "MANAGER_SETUP_FAILED"
-                # No capture can be authorized in this read-only slice.
-                manager = CameraManager(provider, catalogue, authority_check=lambda _: False)
+                executor = self.capture_execution
+                if executor is None:
+                    manager = CameraManager(provider, catalogue, authority_check=lambda _: False)
+                else:
+                    def checkpoint(scope, point, operation_id):
+                        self._publish(camera=provider.status())
+                        return executor.checkpoint(scope, point, operation_id)
+
+                    def progress(state, operation_id):
+                        executor.progress(state, operation_id)
+                        # No provider call between the final permit and capture submission.
+                        if state != "ACQUIRING":
+                            self._publish(camera=provider.status())
+
+                    manager = CameraManager(provider, catalogue, checkpoint_check=checkpoint,
+                                            progress=progress)
                 if not self.stop.is_set():
                     self._publish(state="READY")
-                    self.stop.wait()
+                    phase = "CAPTURE_EXECUTOR_FAILED"
+                    if executor is None:
+                        self.stop.wait()
+                    else:
+                        executor.run(manager, lambda camera: self._publish(camera=camera))
         except BaseException as exc:
             failure = phase
             LOG.error("%s: %s", phase, str(exc)[:512])
@@ -150,7 +178,8 @@ def serve(path, worker):
                 if request is None:
                     continue
                 try:
-                    payload = respond_vision(request.payload, generation, worker.snapshot())
+                    payload = respond_vision(request.payload, generation, worker.snapshot(),
+                                             capture=worker.capture_execution)
                 except ProtocolError:
                     continue  # invalid/uncorrelatable traffic is not an application action
                 try:

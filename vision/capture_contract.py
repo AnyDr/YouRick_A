@@ -1,7 +1,7 @@
-"""Typed capture contract validation for the future isolated executor.
+"""Typed capture contract validation for the isolated executor.
 
 No camera calls, role/lease interpretation, queue, socket owner or registry.
-The current worker deliberately returns INVALID_REQUEST for capture messages.
+The default diagnostic worker deliberately rejects capture messages.
 """
 
 import re
