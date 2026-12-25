@@ -242,3 +242,7 @@ reported. Together with D34_CLEAN_SHUTDOWN_PASS, provider release, settled
 storage and rollback to existing Web configuration verified. D.3.4
 complete within isolated scope; no new capture, no live HUD integration.
 D.4 targeted historical read-only retrieval requires separate approval.
+
+## V05.D.4 — Historical capture retrieval — 25 Dec 2026
+
+Owner approved reuse of the settled D.3.4 fixture only. `web/tests/accept_capture_recovery.py` verifies fresh Worker generation (SKIPPED_CLEAN, IDLE, camera unowned before/after), new existing Web process, fresh Inspector HTTPS session, anonymous/Observer denial, bounded historical GET lookup and exact receipt, local/HTTPS hashes, metadata and unchanged catalogue counts/rows. No WSS control or capture command, no production source change. Executor focused Web 16 tests (15 PASS, one native IPC skip); Pi target and separate clean shutdown/configuration restoration pending. This tests historical retrieval of an already settled operation, not loss of an in-flight capture response. All existing temporary integration debts remain open.

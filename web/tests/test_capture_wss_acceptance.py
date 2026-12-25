@@ -62,3 +62,40 @@ class AcceptanceTests(unittest.IsolatedAsyncioTestCase):
                     verify_pair(MediaReader(root), bad)
             finally:
                 harness.close()
+
+
+class HistoricalLookupTests(unittest.TestCase):
+    def response(self, code, payload):
+        import io
+        import json
+        from email.message import Message
+        response = io.BytesIO(json.dumps(payload).encode())
+        response.code = code
+        response.headers = Message()
+        response.headers["Content-Type"] = "application/json"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def test_pending_then_exact_receipt(self):
+        from accept_capture_recovery import historical_status
+        expected = {"request_id": "known", "namespace": "BENCH", "state": "COMPLETED", "receipt": {"id": 1}}
+        pending = {"request_id": "known", "namespace": "BENCH", "state": "BUSY", "error_code": "LOOKUP_PENDING"}
+        client = Mock(open=Mock(side_effect=[self.response(409, pending), self.response(200, expected)]))
+        result, history = historical_status(client, expected)
+        self.assertEqual(result, expected)
+        self.assertEqual([x["state"] for x in history], ["BUSY", "COMPLETED"])
+        self.assertTrue(all(call.args == ("/api/v1/development/capture/known",) and not call.kwargs
+                            for call in client.open.call_args_list))
+
+    def test_unknown_or_wrong_receipt_fails_closed(self):
+        from accept_capture_recovery import historical_status
+        expected = {"request_id": "known", "namespace": "BENCH", "state": "COMPLETED", "receipt": {"id": 1}}
+        for code, payload in ((404, expected), (503, expected),
+                              (200, {**expected, "request_id": "wrong"}),
+                              (200, {**expected, "receipt": {"id": 2}}),
+                              (409, {**expected, "state": "BUSY", "error_code": "LOOKUP_FAILED"})):
+            with self.subTest(code=code, payload=payload):
+                client = Mock(open=Mock(return_value=self.response(code, payload)))
+                with self.assertRaises(AssertionError):
+                    historical_status(client, expected)
+                self.assertEqual(client.open.call_count, 1)
