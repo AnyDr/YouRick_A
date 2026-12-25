@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 from google.protobuf.message import DecodeError
 import ycl_transport_v1_pb2 as wire
 
-from libraries.ycl.transport import MAX_MESSAGE_BYTES, MAX_TIMEOUT_MS, LocalDealer
+from libraries.ycl.transport import MAX_MESSAGE_BYTES, MAX_ENDPOINT_MESSAGE_BYTES, MAX_TIMEOUT_MS, LocalDealer
 
 VERSION = 1
 
@@ -29,8 +29,9 @@ def _valid_id(value):
         return False
 
 
-def parse_message(cls, data):
-    if type(data) is not bytes or not 0 < len(data) <= MAX_MESSAGE_BYTES:
+def parse_message(cls, data, *, max_message_bytes=MAX_MESSAGE_BYTES):
+    if (type(max_message_bytes) is not int or not 1 <= max_message_bytes <= MAX_ENDPOINT_MESSAGE_BYTES
+            or type(data) is not bytes or not 0 < len(data) <= max_message_bytes):
         raise ProtocolError("INVALID_SIZE")
     try:
         return cls.FromString(data)

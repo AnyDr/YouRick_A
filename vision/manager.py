@@ -40,7 +40,7 @@ def _boot_id():
 
 class CameraManager:
     def __init__(self, provider, catalogue, *, authority_check=None, checkpoint_check=None, progress=None,
-                 reservation=SINGLE_FRAME_RESERVATION, preview_priority=False):
+                 reservation=SINGLE_FRAME_RESERVATION, preview_priority=False, preview_resume_allowed=None):
         if type(reservation) is not int or reservation <= METADATA_BUDGET:
             raise ValueError("invalid single-frame reservation")
         self.provider = provider
@@ -55,6 +55,7 @@ class CameraManager:
         if type(preview_priority) is not bool:
             raise ValueError("preview_priority must be explicit boolean")
         self._preview_priority = preview_priority
+        self._preview_resume_allowed = preview_resume_allowed
         self._thread = current_thread()
         self._active = False
         self._pending = None
@@ -80,7 +81,9 @@ class CameraManager:
         # Restoration is permitted only with a positively known healthy owner.
         start = time.perf_counter_ns()
         status = self.provider.status()
-        if status.state != ProviderState.READY or status.owns_device is not True:
+        if self._preview_resume_allowed is not None and not self._preview_resume_allowed():
+            outcome = {"state": "BLOCKED", "error_code": "WORKER_STOPPING"}
+        elif status.state != ProviderState.READY or status.owns_device is not True:
             outcome = {"state": "BLOCKED", "error_code": status.error_code or "PREVIEW_RESUME_UNSAFE"}
         else:
             try:

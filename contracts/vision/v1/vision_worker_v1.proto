@@ -156,3 +156,39 @@ message CaptureStatus {
   CaptureReceipt receipt = 5;
   optional string error_code = 6;
 }
+
+// Read-only latest-frame exchange on a separate private preview.sock.
+// Never a capture command; expected worker generation is mandatory.
+message PreviewRequest {
+  yorik.ycl.v1.RequestHeader header = 1;
+  string camera_id = 2;
+  optional string known_generation = 3;
+  optional uint64 known_sequence = 4;
+}
+message PreviewReply {
+  yorik.ycl.v1.ReplyHeader header = 1;
+  PreviewObservation observation = 2;
+}
+enum PreviewAvailability {
+  PREVIEW_UNSPECIFIED = 0;
+  PREVIEW_STOPPED = 1;
+  PREVIEW_WAITING = 2;
+  PREVIEW_FRAME = 3;
+  PREVIEW_UNCHANGED = 4;
+  PREVIEW_STALE = 5;
+  PREVIEW_ERROR = 6;
+  PREVIEW_PAUSED = 7;
+}
+message PreviewObservation {
+  PreviewAvailability availability = 1;
+  // Metadata present only for FRAME/UNCHANGED. JPEG only for FRAME.
+  optional string generation = 2;
+  optional uint64 sequence = 3;
+  optional uint64 acquired_monotonic_ns = 4;
+  optional uint64 published_monotonic_ns = 5;
+  optional uint64 sensor_timestamp_ns = 6;
+  optional uint32 width = 7;
+  optional uint32 height = 8;
+  bytes jpeg = 9;
+  optional string error_code = 10;
+}

@@ -223,14 +223,15 @@ class CaptureExecution:
                 # submitted without the PREPARING progress observation.
                 return Observation(rid, "FAILED_UNSTARTED", error_code="STORAGE_UNAVAILABLE"), True
 
-    def run(self, manager, publish_camera):
+    def run(self, manager, publish_camera, *, idle=None):
         """Called exclusively by the existing owner; all Catalogue/native work here."""
         with self._cv:
             self._ready = True
         try:
             while True:
                 with self._cv:
-                    while self._job is None and not self.stop.is_set():
+                    while (self._job is None and not self.stop.is_set()
+                           and (idle is None or self._blocked)):
                         self._cv.wait(WAIT_S)
                     job = self._job
                     if self.stop.is_set():
@@ -238,6 +239,14 @@ class CaptureExecution:
                             self._latest = Observation(job.request_id, "REJECTED", error_code="WORKER_STOPPING")
                         self._job = None
                         return
+                if job is None:
+                    # At most one bounded preview poll between capture/lookup
+                    # admissions; never hold the command condition over native I/O.
+                    if not idle():
+                        with self._cv:
+                            if self._job is None and not self.stop.is_set():
+                                self._cv.wait(WAIT_S)
+                    continue
                 if isinstance(job, Intent):
                     observation, blocked = self._execute(manager, job)
                     # Snapshot the provider only on its owner thread.

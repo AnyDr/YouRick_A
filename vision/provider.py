@@ -183,6 +183,7 @@ class PreviewState(StrEnum):
     STOPPED = "STOPPED"
     STARTING = "STARTING"
     STREAMING = "STREAMING"
+    PAUSED = "PAUSED"  # worker observation, never a native stream state
     STOPPING = "STOPPING"
     ERROR = "ERROR"
 

@@ -85,8 +85,9 @@ class FakeProvider:
 
 class Harness:
     """Owner constructed in its own thread; catalogue/driver never escape to IPC."""
-    def __init__(self, root, profile=L09):
+    def __init__(self, root, profile=L09, *, idle=None):
         self.root = root
+        self.idle = idle
         self.stop = Event()
         self.executor = CaptureExecution(BINDING, profile, self.stop)
         self.generation, self.source = uid(), uid()
@@ -106,7 +107,7 @@ class Harness:
                 self.provider = FakeProvider(BINDING)
                 manager = CameraManager(self.provider, cat, checkpoint_check=self.executor.checkpoint,
                                         progress=self.executor.progress)
-                self.executor.run(manager, lambda _: None)
+                self.executor.run(manager, lambda _: None, idle=self.idle)
                 self.provider.release()
                 self.clean = cat.clean_shutdown()
         except BaseException as exc:
@@ -149,6 +150,39 @@ class Harness:
         self.admit(intent)
         self.expose(intent)
         return self.wait(intent, "COMPLETED")
+
+
+class IdlePriorityTests(unittest.TestCase):
+    def test_one_idle_poll_then_admitted_capture(self):
+        entered, unblock = Event(), Event()
+        calls = []
+        def idle():
+            calls.append("poll")
+            entered.set()
+            if not unblock.wait(3):
+                raise RuntimeError("idle gate expired")
+            time.sleep(.005)
+            return True
+        with tempfile.TemporaryDirectory() as root:
+            harness = Harness(Path(root), idle=idle)
+            try:
+                self.assertTrue(entered.wait(2))
+                intent = harness.intent()
+                self.assertEqual(harness.executor.start(intent).state, "ACCEPTED")
+                self.assertEqual(len(calls), 1)
+                unblock.set()
+                admission = harness.wait(intent, "WAITING_AUTHORITY", Checkpoint.ADMISSION)
+                self.assertEqual(len(calls), 1)
+                self.assertIsNotNone(harness.decision(admission))
+                exposure = harness.wait(intent, "WAITING_AUTHORITY", Checkpoint.BEFORE_EXPOSURE)
+                self.assertEqual(len(calls), 1)
+                self.assertIsNotNone(harness.decision(exposure))
+                harness.wait(intent, "COMPLETED")
+                wait_until(lambda: len(calls), lambda n: n > 1)
+                self.assertEqual(harness.provider.events.count("capture"), 1)
+            finally:
+                unblock.set()
+                harness.close()
 
 
 class ExecutionTests(unittest.TestCase):

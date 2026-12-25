@@ -205,6 +205,14 @@ class CapturePriorityTests(unittest.TestCase):
         self.assertEqual(self.p.preview_snapshot().state, PreviewState.STOPPED)
         self.assertEqual(self.p.status().state, ProviderState.ERROR)
 
+    def test_shutdown_suppresses_restore_after_commit(self):
+        self.manager._preview_resume_allowed = lambda: False
+        result = self.capture()
+        self.assertEqual(result["state"], "COMPLETED")
+        self.assertEqual(result["preview_recovery"]["error_code"], "WORKER_STOPPING")
+        self.assertEqual(self.p.preview_snapshot().state, PreviewState.STOPPED)
+        self.assertEqual(self.cat.settled_receipt(result["receipt"]["operation_id"]), result["receipt"])
+
     def test_default_manager_does_not_pause(self):
         manager = CameraManager(self.p, self.cat, authority_check=lambda _: True)
         with self.assertRaisesRegex(ProviderError, "PREVIEW_ACTIVE"):

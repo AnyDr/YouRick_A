@@ -14,6 +14,7 @@ from uuid import uuid4
 import zmq
 
 MAX_MESSAGE_BYTES = 64 * 1024
+MAX_ENDPOINT_MESSAGE_BYTES = 1024 * 1024  # explicit bounded bulk endpoint only
 MAX_TIMEOUT_MS = 5000
 HWM = 4  # per-peer message watermark, not a global memory limit
 MAX_EXTRA_PARTS = 8
@@ -37,8 +38,8 @@ def _timeout(value, *, zero=False):
     return value
 
 
-def _payload(value):
-    if type(value) is not bytes or not 0 < len(value) <= MAX_MESSAGE_BYTES:
+def _payload(value, limit=MAX_MESSAGE_BYTES):
+    if type(value) is not bytes or not 0 < len(value) <= limit:
         raise TransportError("INVALID_SIZE", "one nonempty bounded binary frame required")
     return value
 
@@ -177,7 +178,13 @@ def _remaining(deadline_ns):
 class _Socket:
     """One thread owns one socket and its private context."""
 
-    def __init__(self, path, kind):
+    _max_message_bytes = MAX_MESSAGE_BYTES
+
+    def __init__(self, path, kind, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM):
+        if (type(max_message_bytes) is not int or not 1 <= max_message_bytes <= MAX_ENDPOINT_MESSAGE_BYTES
+                or type(hwm) is not int or not 1 <= hwm <= HWM):
+            raise ValueError("invalid bounded endpoint limits")
+        self._max_message_bytes = max_message_bytes
         self.path = _path(path)
         self._thread = current_thread()
         self._context = None
@@ -186,9 +193,9 @@ class _Socket:
         try:
             self._socket = self._context.socket(kind)
             self._socket.setsockopt(zmq.LINGER, 0)
-            self._socket.setsockopt(zmq.SNDHWM, HWM)
-            self._socket.setsockopt(zmq.RCVHWM, HWM)
-            self._socket.setsockopt(zmq.MAXMSGSIZE, MAX_MESSAGE_BYTES)
+            self._socket.setsockopt(zmq.SNDHWM, hwm)
+            self._socket.setsockopt(zmq.RCVHWM, hwm)
+            self._socket.setsockopt(zmq.MAXMSGSIZE, max_message_bytes)
         except BaseException:
             self.close()
             raise
@@ -240,10 +247,10 @@ class _Socket:
 class LocalRouter(_Socket):
     """Sole bound endpoint owner. No arbitrary path unlink or replay."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM):
         self._lock = None
         self._bound_identity = None
-        super().__init__(path, zmq.ROUTER)
+        super().__init__(path, zmq.ROUTER, max_message_bytes=max_message_bytes, hwm=hwm)
         try:
             self._lock = _acquire_endpoint_lock(self.path, create=True)
             # libzmq bind can replace an existing Unix socket. Never let it
@@ -300,14 +307,14 @@ class LocalRouter(_Socket):
             route, data = self._read(2)
             if not 0 < len(route) <= 255:
                 raise TransportError("INVALID_ROUTE")
-            return RoutedMessage(route, _payload(data))
+            return RoutedMessage(route, _payload(data, self._max_message_bytes))
         except zmq.ZMQError as exc:
             self.close()
             raise TransportError("RECEIVE_FAILED", "socket retired") from exc
 
     def reply(self, request, data):
         self._check()
-        data = _payload(data)
+        data = _payload(data, self._max_message_bytes)
         if (not isinstance(request, RoutedMessage) or type(request.route) is not bytes
                 or not 0 < len(request.route) <= 255):
             raise TransportError("INVALID_ROUTE")
@@ -332,8 +339,8 @@ class LocalRouter(_Socket):
 class LocalDealer(_Socket):
     """Synchronous one-outstanding exchange; retire on uncertain delivery."""
 
-    def __init__(self, path):
-        super().__init__(path, zmq.DEALER)
+    def __init__(self, path, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM):
+        super().__init__(path, zmq.DEALER, max_message_bytes=max_message_bytes, hwm=hwm)
         try:
             self._socket.setsockopt(zmq.IMMEDIATE, 1)
             self._socket.setsockopt(zmq.ROUTING_ID, uuid4().hex.encode("ascii"))
@@ -347,7 +354,7 @@ class LocalDealer(_Socket):
 
     def exchange(self, data, timeout_ms=1000):
         self._check()
-        data = _payload(data)
+        data = _payload(data, self._max_message_bytes)
         deadline = time.monotonic_ns() + _timeout(timeout_ms) * 1000000
         try:
             if not self._socket.poll(_remaining(deadline), zmq.POLLOUT):
@@ -360,7 +367,7 @@ class LocalDealer(_Socket):
             (reply,) = self._read(1)
             if time.monotonic_ns() >= deadline:
                 raise TransportError("REPLY_TIMEOUT")
-            return _payload(reply)
+            return _payload(reply, self._max_message_bytes)
         except TransportError:
             self.close()
             raise

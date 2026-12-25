@@ -1,6 +1,7 @@
 """Isolated Vision worker; capture execution opt-in at composition only."""
 
 import argparse
+from contextlib import ExitStack
 from dataclasses import replace
 import logging
 import os
@@ -18,11 +19,13 @@ from storage.recovery import Recovery
 from vision.manager import CameraManager
 from vision.capture_execution import CaptureExecution
 from vision.capture_profiles import select_bench_profile
-from vision.provider import CameraBinding
+from vision.provider import CameraBinding, PreviewSnapshot, PreviewState, ProviderState
+from vision.preview_protocol import PREVIEW_WIRE_BYTES, PREVIEW_HWM, respond_preview
 from vision.worker_protocol import WorkerSnapshot, respond_vision
 
 LOG = logging.getLogger(__name__)
 IPC_POLL_MS = 100
+PREVIEW_CONTROL_POLL_MS = 10
 SHUTDOWN_WARNING_S = 10
 
 
@@ -34,12 +37,17 @@ class CameraWorker:
     """
 
     def __init__(self, root, binding, stop, *, provider_factory,
-                 catalogue_factory=Catalogue, recovery_factory=Recovery, capture_profile=None):
+                 catalogue_factory=Catalogue, recovery_factory=Recovery, capture_profile=None,
+                 preview_enabled=False):
         self.root, self.binding, self.stop = root, binding, stop
         self.provider_factory = provider_factory
         self.catalogue_factory = catalogue_factory
         self.recovery_factory = recovery_factory
         self._lock = Lock()
+        if type(preview_enabled) is not bool:
+            raise ValueError("preview opt-in must be boolean")
+        self.preview_enabled = preview_enabled
+        self._preview_reader = None
         # No profile means deny-all. D.3.4 explicitly resolves the isolated BENCH profile.
         self.capture_execution = (CaptureExecution(binding, capture_profile, stop)
                                   if capture_profile is not None else None)
@@ -54,6 +62,27 @@ class CameraWorker:
             snapshot = replace(snapshot, capture_activity=activity, capture_request_id=rid,
                                observed_ns=time.monotonic_ns())
         return snapshot
+
+    def preview_snapshot(self):
+        # The only cross-thread provider operation is its immutable slot getter.
+        # No native handle, request, or storage access is exposed to IPC.
+        with self._lock:
+            state = self._snapshot.state
+            if self.stop.is_set() or not self.preview_enabled:
+                return PreviewSnapshot()
+            if state == "ERROR":
+                return PreviewSnapshot(PreviewState.ERROR, error_code=self._snapshot.error_code)
+            camera = self._snapshot.camera
+            if camera is not None and camera.state == ProviderState.ERROR:
+                return PreviewSnapshot(PreviewState.ERROR, error_code=camera.error_code or "CAMERA_ERROR")
+            if state != "READY" or self._preview_reader is None:
+                return PreviewSnapshot(PreviewState.STARTING if state == "STARTING" else PreviewState.STOPPED)
+            snap = self._preview_reader()
+        if self.capture_execution is not None and snap.state != PreviewState.ERROR:
+            activity, _ = self.capture_execution.activity()
+            if activity == "UNSETTLED" or (activity == "ACTIVE" and snap.state == PreviewState.STOPPED):
+                return PreviewSnapshot(PreviewState.PAUSED)
+        return PreviewSnapshot() if self.stop.is_set() else snap
 
     def _publish(self, **changes):
         with self._lock:
@@ -88,6 +117,21 @@ class CameraWorker:
                 phase = "PROVIDER_SETUP_FAILED"
                 provider = self.provider_factory(self.binding)
                 self._publish(camera=provider.status())
+                if self.preview_enabled and not self.stop.is_set():
+                    phase = "PREVIEW_SETUP_FAILED"
+                    provider.initialize()
+                    provider.start_preview()
+                    with self._lock:
+                        self._preview_reader = provider.preview_snapshot
+                    self._publish(camera=provider.status())
+
+                def poll_preview():
+                    if self.stop.is_set() or provider.preview_snapshot().state != PreviewState.STREAMING:
+                        return False
+                    provider.poll_preview()
+                    self._publish(camera=provider.status())
+                    return True
+
                 phase = "MANAGER_SETUP_FAILED"
                 executor = self.capture_execution
                 if executor is None:
@@ -104,12 +148,21 @@ class CameraWorker:
                             self._publish(camera=provider.status())
 
                     manager = CameraManager(provider, catalogue, checkpoint_check=checkpoint,
-                                            progress=progress)
+                                            progress=progress, preview_priority=self.preview_enabled,
+                                            preview_resume_allowed=lambda: not self.stop.is_set())
                 if not self.stop.is_set():
                     self._publish(state="READY")
                     phase = "CAPTURE_EXECUTOR_FAILED"
                     if executor is None:
-                        self.stop.wait()
+                        if self.preview_enabled:
+                            phase = "PREVIEW_POLL_FAILED"
+                            while not self.stop.is_set():
+                                if not poll_preview():
+                                    self.stop.wait(.05)
+                        else:
+                            self.stop.wait()
+                    elif self.preview_enabled:
+                        executor.run(manager, lambda camera: self._publish(camera=camera), idle=poll_preview)
                     else:
                         executor.run(manager, lambda camera: self._publish(camera=camera))
         except BaseException as exc:
@@ -122,6 +175,8 @@ class CameraWorker:
         finally:
             # Drop the manager before releasing the resources it references.
             manager = None
+            with self._lock:
+                self._preview_reader = None
             if failure is None:
                 self._publish(state="STOPPING")
             if provider is not None:
@@ -154,11 +209,36 @@ class CameraWorker:
             self._publish(state="ERROR" if failure else "STOPPED", error_code=failure)
 
 
+def _serve_one(router, timeout_ms, respond):
+    try:
+        request = router.receive(timeout_ms)
+    except TransportError as exc:
+        if exc.code in ("INVALID_FRAMING", "INVALID_SIZE", "INVALID_ROUTE"):
+            return
+        raise
+    if request is None:
+        return
+    try:
+        payload = respond(request.payload)
+    except ProtocolError:
+        return  # invalid/uncorrelatable traffic is not an application action
+    try:
+        router.reply(request, payload)
+    except TransportError as exc:
+        if exc.code != "ROUTE_UNAVAILABLE":
+            raise
+
+
 def serve(path, worker):
-    """IPC owner is the calling thread. Bind before starting the storage owner."""
+    """Existing IPC thread owns both sockets; one nonblocking preview per control turn."""
     generation = str(uuid4())
     thread = Thread(target=worker.run, name="vision-owner", daemon=False)
-    with LocalRouter(path) as router:
+    with ExitStack() as stack:
+        router = stack.enter_context(LocalRouter(path))
+        preview = None
+        if worker.preview_enabled is True:
+            preview = stack.enter_context(LocalRouter(Path(path).with_name("preview.sock"),
+                                                       max_message_bytes=PREVIEW_WIRE_BYTES, hwm=PREVIEW_HWM))
         thread.start()
         try:
             stop_deadline = None
@@ -170,31 +250,27 @@ def serve(path, worker):
                     if not warned and time.monotonic() >= stop_deadline:
                         LOG.error("SHUTDOWN_PENDING: owner still active; no clean shutdown confirmed")
                         warned = True
-                try:
-                    request = router.receive(IPC_POLL_MS)
-                except TransportError as exc:
-                    if exc.code in ("INVALID_FRAMING", "INVALID_SIZE", "INVALID_ROUTE"):
-                        continue
-                    raise
-                if request is None:
-                    continue
-                try:
-                    payload = respond_vision(request.payload, generation, worker.snapshot(),
-                                             capture=worker.capture_execution)
-                except ProtocolError:
-                    continue  # invalid/uncorrelatable traffic is not an application action
-                try:
-                    router.reply(request, payload)
-                except TransportError as exc:
-                    if exc.code != "ROUTE_UNAVAILABLE":
-                        raise
+                _serve_one(router, PREVIEW_CONTROL_POLL_MS if preview is not None else IPC_POLL_MS,
+                           lambda data: respond_vision(data, generation, worker.snapshot(),
+                                                       capture=worker.capture_execution))
+                if preview is not None:
+                    try:
+                        _serve_one(preview, 0, lambda data: respond_preview(
+                            data, generation, worker.binding.camera_id, worker.preview_snapshot))
+                    except Exception as exc:
+                        # Fatal preview framing/socket fault must not retire the
+                        # command channel. No auto rebind of the bulk endpoint.
+                        LOG.error("PREVIEW_IPC_FAILED: %s", str(exc)[:512])
+                        try:
+                            preview.close()
+                        except Exception as close_exc:
+                            LOG.error("PREVIEW_IPC_CLOSE_FAILED: %s", str(close_exc)[:512])
+                        preview = None
         finally:
             worker.stop.set()
             thread.join(SHUTDOWN_WARNING_S)
             if thread.is_alive():
                 LOG.error("SHUTDOWN_PENDING: owner still active; no clean shutdown confirmed")
-                # No forced release from the IPC thread. Wait for the owner;
-                # a supervisor/operator may explicitly terminate the process.
                 thread.join()
     return worker.snapshot()
 
@@ -211,7 +287,7 @@ def isolated_root(value, *, prepare_storage=True):
     _private_directory(path)
     if path.parent != Path.home().resolve() or not path.name.startswith("yorik-vision-"):
         raise ValueError("use a dedicated private ~/yorik-vision-* directory (mktemp -d)")
-    if any(entry.name not in ("worker.sock", "worker.sock.lock", "storage")
+    if any(entry.name not in ("worker.sock", "worker.sock.lock", "preview.sock", "preview.sock.lock", "storage")
            for entry in path.iterdir()):
         raise ValueError("unexpected entry in isolated worker root")
     if not prepare_storage:
@@ -232,13 +308,19 @@ def main():
                         help="explicit isolated BENCH capture; existing typed authority required")
     parser.add_argument("--bench-profile", metavar="ID@REVISION",
                         help="explicit BENCH profile (default L09_BENCH@1)")
-    parser.add_argument("--reconcile-endpoint", action="store_true",
+    parser.add_argument("--bench-preview", action="store_true",
+                        help="explicit local BENCH preview; does not grant capture authority")
+    reconcile = parser.add_mutually_exclusive_group()
+    reconcile.add_argument("--reconcile-endpoint", action="store_true",
                         help="explicit offline stale IPC recovery; no storage or camera access")
+    reconcile.add_argument("--reconcile-preview-endpoint", action="store_true",
+                           help="explicit offline stale preview IPC recovery")
     args = parser.parse_args()
-    if not args.reconcile_endpoint and not args.device_id:
+    offline = args.reconcile_endpoint or args.reconcile_preview_endpoint
+    if not offline and not args.device_id:
         parser.error("--device-id is required to start the worker")
-    if args.reconcile_endpoint and (args.device_id is not None or args.bench_capture
-                                    or args.bench_profile is not None):
+    if offline and (args.device_id is not None or args.bench_capture or args.bench_preview
+                    or args.bench_profile is not None):
         parser.error("--reconcile-endpoint does not accept a device ID or capture opt-in")
     try:
         profile = select_bench_profile(args.bench_capture, args.bench_profile)
@@ -249,10 +331,12 @@ def main():
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, lambda *_: stop.set())
     try:
-        if args.reconcile_endpoint:
+        if offline:
             root = isolated_root(args.root, prepare_storage=False)
-            result = reconcile_stale_endpoint(root / "worker.sock")
-            print("VISION_ENDPOINT_" + result, flush=True)
+            endpoint = "preview.sock" if args.reconcile_preview_endpoint else "worker.sock"
+            result = reconcile_stale_endpoint(root / endpoint)
+            print(("VISION_PREVIEW_ENDPOINT_" if args.reconcile_preview_endpoint else "VISION_ENDPOINT_")
+                  + result, flush=True)
             return 0
         # Composition root: only this bench entry point selects the adapter.
         from vision.providers.picamera2 import PROVIDER_ID, Picamera2Provider
@@ -260,7 +344,7 @@ def main():
         root = isolated_root(args.root)
         binding = CameraBinding("CAM01", PROVIDER_ID, args.device_id)
         worker = CameraWorker(root / "storage", binding, stop, provider_factory=Picamera2Provider,
-                              capture_profile=profile)
+                              capture_profile=profile, preview_enabled=args.bench_preview)
         result = serve(root / "worker.sock", worker)
         if result.state == "STOPPED" and result.clean_shutdown is True:
             print("VISION_WORKER_CLEAN_STOP", flush=True)
