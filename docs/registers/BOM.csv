@@ -20,8 +20,8 @@ B018,04,SubS01,CAN interface,Waveshare 2-CH CAN FD HAT,1,0,1,0,Selected,TBD,TBD,
 B019,04,SubS01,CAN alternative,Compact isolated CAN HAT TBD,0,0,TBD,TBD,Plan B,TBD,TBD,EUR,TBD,,
 B020,04,SubS07,GPIO pass-through / breakout,TBD,TBD,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
 B021,04,Shared,Interconnect harnesses,CAN/UART/Ethernet/USB/FFC,TBD,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,Exclude dedicated camera cables listed separately
-B022,05,SubS05,Inspection camera,Raspberry Pi Camera Module 3 Standard,4,0,1,3,Selected,TBD,TBD,EUR,TBD,,At least one SC0872 confirmed; exact quantity not specified
-B023,05,SubS05,Remote camera node,Raspberry Pi Zero 2 W,2,0,1,1,Selected,TBD,TBD,EUR,TBD,,At least one Zero 2 WH confirmed; verify header fit
+B022,05,SubS05,Inspection camera,Raspberry Pi Camera Module 3 Standard / SKU 23943,4,0,1,3,Planned procurement,Waveshare,31.39,USD,2026-12-25,https://www.waveshare.com/raspberry-pi-camera-module-3.htm?sku=23943,1 existing camera; 3 units in owner cart; no order confirmed
+B023,05,SubS05,Remote camera node,Raspberry Pi Zero 2 WH,2,0,1,1,Planned procurement,Amazon.de,39.83,EUR,2026-12-25,,1 existing; one listed for purchase; verify header fit; no order confirmed
 B024,05,SubS05,CSI cable,22-pin to 15-pin,4,0,2,2,Length TBD,TBD,TBD,EUR,TBD,,One 500 mm and one 200 mm confirmed; final cable routing pending
 B025,05,SubS05,Gadget Ethernet cable,USB2 data cable,2,0,TBD,TBD,Length TBD,TBD,TBD,EUR,TBD,,
 B026,05,SubS05,Camera mount/protection,Custom,4,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,
@@ -30,10 +30,10 @@ B028,05,SubS05,Independent power harness,TBD,TBD,0,TBD,TBD,Model TBD,TBD,TBD,EUR
 B029,06,SubS05,Course / zoom camera,IADIY ZCM8M30M33QX10,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
 B030,06,SubS05,UVC cable,USB-A to USB-C data,1,0,TBD,TBD,Length TBD,TBD,TBD,EUR,TBD,,
 B031,06,SubS05,Camera mounting / housing,Custom,1,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,One mounting/housing assembly
-B032,07,SubS04,PTZ servo,FEETECH STS3032-C036 (ST-3032-C036),2,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://ftservo.github.io/ftservo-wiki/products/models/st-3032-c036/main/,5 V only; verify torque and current
-B033,07,SubS04,Servo adapter,Waveshare Bus Servo Adapter (A) SKU 25514,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,Validate actual protocol and 5 V servo supply
+B032,07,SubS04,PTZ servo,FEETECH STS3032-C036 (ST-3032-C036),2,0,TBD,TBD,Baseline / qualification,TBD,TBD,EUR,TBD,https://ftservo.github.io/ftservo-wiki/products/models/st-3032-c036/main/,"Original baseline retained for comparative qualification; manufacturer operating range 4.8–6 V, nominal 6 V; never connect to 7.4/12 V. Final model TBD after comparative tests."
+B033,07,SubS04,Servo adapter,Waveshare Bus Servo Adapter (A) / SKU 25514,1,1,TBD,2,Planned procurement,Waveshare,4.99,USD,2026-12-25,https://www.waveshare.com/bus-servo-adapter-a.htm,"Owner cart 2 (one operational plus one spare); earlier suggestion 4 not a mandatory need; common power rail, 5 A board limit; validate each servo protocol"
 B034,07,SubS04,PTZ platform / bearings / mount,Custom,1,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,
-B035,07,SubS04,Servo and UART harness,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Includes protected 5 V branch connection
+B035,07,SubS04,Servo and UART harness,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Dedicated protected PTZ supply separate from compute; final voltage after 6/7.4/12 V servo qualification; wiring and peak current TBD
 B036,08,SubS04,Inspection COB CCT strip,SK-LED 22987 or better equivalent,1,0,TBD,TBD,Candidate,TBD,TBD,EUR,TBD,,"5 m reel; base 1.92 m / 32 segments, 12 V, 14 W/m; segments not separate purchase"
 B037,08,SubS04,Inspection lighting driver,Electrokit EKM014 41024394,4,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://docs.electrokit.com/en/modules/EKM014/,
 B038,08,SubS04,Inspection light arc,Custom aluminum-backed,2,0,TBD,TBD,CAD TBD,TBD,TBD,EUR,TBD,,
@@ -50,26 +50,26 @@ B048,11,SubS06,External antenna,Compatible model TBD,0,0,TBD,TBD,Plan B,TBD,TBD,
 B049,11,SubS06,RF extension/mount,TBD,0,0,TBD,TBD,Plan B,TBD,TBD,EUR,TBD,,2 sets if needed
 B050,12,SubS06,Development tablet,iPad mini 5,1,0,1,0,Existing,TBD,TBD,EUR,TBD,,
 B051,12,SubS06,Production tablet,Samsung Galaxy Tab Active,1,0,TBD,TBD,Deferred,TBD,TBD,EUR,TBD,,Exact model TBD
-B052,13,SubS04,Peripheral controller,ESP32-S3-DevKitC-1 v1.1 N16R8,1,1,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,2 identical boards total
-B053,13,SubS04,Screw terminal breakout,Compatible with DevKitC-1 v1.1,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
-B054,13,SubS04,Spring terminal breakout,Compatible with DevKitC-1 v1.1,1,0,TBD,TBD,Model TBD,TBD,TBD,EUR,TBD,,
+B052,13,SubS04,Peripheral controller,Waveshare ESP32-S3-DEV-KIT-N16R8-M / SKU 28836,1,1,TBD,2,Planned procurement,Waveshare,10.59,USD,2026-12-25,,2 boards in owner cart (working and spare); verify pin mapping versus existing DevKitC-1 v1.1 baseline before adoption; no order confirmed
+B053,13,SubS04,Screw terminal breakout,OSOYOO Universal IO Breakout Board,1,0,TBD,0,Ordered / compatibility TBD,Amazon.de,24.00,EUR,2026-12-25,,"Owner reported two expansion boards ordered; screenshot shows OSOYOO and Freenove, one each assumed; verify terminal type and fit; receipt unconfirmed"
+B054,13,SubS04,Spring terminal breakout,Freenove Universal Breakout Board / B0DT48T7CB,1,0,TBD,0,Ordered / compatibility TBD,Amazon.de,15.95,EUR,2026-12-25,https://www.amazon.de/dp/B0DT48T7CB,Owner reported two expansion boards ordered; one each assumed from screenshot; verify terminal type and fit; receipt unconfirmed
 B055,13,SubS04,Controller signal harness/pullups/mount,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
 B056,14,SubS02,Pi dedicated DC/DC,Electrokit EKM002 PowerPi V 41022175,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,https://docs.electrokit.com/en/modules/EKM002/,
 B057,14,SubS02,Auxiliary DC/DC,goBILDA 30A XT30 BEC 3119-2829-0030,2,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,One 5 V and one 12 V
 B058,14,SubS02,Power distribution board,goBILDA XT30 PDB 3108-2833-0802,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
 B059,14,SubS02,Branch fuses and holders,TBD,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Includes protected hub and LiDAR branches; excludes 2 YBMS slot fuses
 B060,14,SubS02,Power harness and mounts,XT30 and wiring TBD,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
-B061,14,SubS02,Additional 5 V PTZ converter,TBD,0,0,TBD,TBD,Conditional,TBD,TBD,EUR,TBD,,Only if needed after tests
+B061,14,SubS02,Dedicated PTZ DC/DC,TBD / final output voltage after servo qualification,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,"Dedicated supply independent of compute and lighting; test at manufacturer-approved 6 V, 7.4 V or 12 V per servo; current and protection TBD"
 B062,14,SubS02,Power diagnostics sensors,TBD,0,0,TBD,TBD,Conditional,TBD,TBD,EUR,TBD,,Only if justified; do not duplicate YBMS
 B063,15,SubS02,Auxiliary battery,Makita LXT 18 V model TBD,2,0,TBD,0,Model TBD,TBD,TBD,EUR,TBD,,Owner-confirmed purchased 2 units 2026-12-25; physical stock and model not independently confirmed
 B064,15,SubS02,Full-contact battery dock,Makita LXT compatible,2,0,TBD,0,Model TBD,TBD,TBD,EUR,TBD,,Owner-confirmed purchased 2 units 2026-12-25; physical stock and model not independently confirmed
 B065,15,SubS02,Battery protection module,PN Labs Protect+ SKU 9803,2,0,TBD,TBD,Plan A candidate,TBD,TBD,EUR,TBD,,
 B066,15,SubS02,Battery V/I monitor,Matek CAN-L4-BM,2,0,TBD,TBD,Plan A candidate,TBD,TBD,EUR,TBD,,
 B067,15,SubS02,Slot fuse and holder,TBD,2,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Externally accessible
-B068,15,SubS02,Diagnostic MCU,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
-B069,15,SubS02,CAN transceiver/harness,TBD,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,Internal DroneCAN
-B070,15,SubS02,Protected Makita diagnostic interface,DATA / ENABLE,2,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
-B071,15,SubS02,Temperature sensor,TBD,0,0,TBD,TBD,Conditional,TBD,TBD,EUR,TBD,,
+B068,15,SubS02,Diagnostic MCU,Waveshare ESP32-S3-Zero-M / SKU 25517,1,1,TBD,2,Planned procurement,Waveshare,6.29,USD,2026-12-25,,"Compact YBMS MCU qualification candidate; one working + one spare; pinout, resources, boot and physical tests pending; no order confirmed"
+B069,15,SubS02,CAN transceiver/harness,Waveshare SN65HVD230 CAN Board / SKU 3945,1,0,TBD,1,Planned procurement,Waveshare,4.99,USD,2026-12-25,https://www.waveshare.com/product/sn65hvd230-can-board.htm,"One in owner cart; internal YBMS DroneCAN only; fixed 120 ohm per schematic; verify termination, grounding and backfeeding. Harness separately covered by B073; not for isolated DJI CAN."
+B070,15,SubS02,Protected Makita diagnostic interface,DATA / ENABLE,2,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,"Two independent read-only DATA/ENABLE interfaces; yellow battery connector pins 2 and 6 counted from B-; reference B-. ENABLE may supply BMS circuitry on some revisions: no direct GPIO drive until measured; verify levels, current, backfeed and protection."
+B071,15,SubS02,Temperature sensor,GXCAS GX18B20S (AniMage BOM-009 candidate),2,0,TBD,TBD,Qualification candidate,TBD,TBD,EUR,TBD,https://github.com/AnyDr/AniMage/blob/main/docs/registers/BOM.csv,"Two independent physical temperature sensing points; verify exact part, 1-Wire topology, placement and interface. Not present in cart."
 B072,15,SubS02,YBMS output connector,XT30,1,0,TBD,TBD,Selected,TBD,TBD,EUR,TBD,,
 B073,15,SubS02,Internal power harness,XT60 / cables / adapters,TBD,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
 B074,15,SubS02,5 V and UART connector,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
@@ -81,3 +81,17 @@ B079,17,SubS07,Speaker,VC-02 speaker,1,0,1,0,Existing,TBD,TBD,EUR,TBD,,Verify im
 B080,17,SubS07,Audio filter/decoupling/passives,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
 B081,17,SubS07,Audio wiring/mount,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,
 B082,17,SubS07,USB audio DAC,TBD,0,0,TBD,TBD,Plan B,TBD,TBD,EUR,TBD,,
+B083,13,Shared,Sensor development kit,Waveshare ESP32-S3-Pico-Sensor-Kit-B / SKU 24319,0,1,0,1,Bench / planned,Waveshare,45.99,USD,2026-12-25,https://www.waveshare.com/pico-sensor-kit-b.htm,"Kit includes one ESP32-S3-Pico-M; shared development stock, not installed robot hardware"
+B084,13,Shared,Compact development MCU,Waveshare ESP32-S3-Pico-M / SKU 24023,0,2,0,2,Bench / planned,Waveshare,9.59,USD,2026-12-25,,Two standalone boards in addition to kit B083; reserve/prototyping; no final assignment
+B085,05,SubS05,NoIR test camera,Raspberry Pi Camera Module 3 NoIR / SKU 24571,0,1,0,1,Qualification candidate,Waveshare,31.99,USD,2026-12-25,https://www.waveshare.com/raspberry-pi-camera-module-3.htm?sku=24571,YORIK-RND-003 comparative test; not replacement of Standard baseline
+B086,08,SubS04,Ambient light test sensor,Waveshare TSL25911 Light Sensor / SKU 17146,0,1,0,1,Qualification candidate,Waveshare,3.99,USD,2026-12-25,,I2C; evaluate for adaptive lighting
+B087,08,SubS04,Color test sensor,Waveshare TCS34725 Color Sensor / SKU 16131,0,1,0,1,Qualification candidate,Waveshare,8.99,USD,2026-12-25,,I2C; evaluate for lighting/color calibration
+B088,02,Shared,USB TTL service cable,Waveshare USB TO TTL (D) / SKU 26738,0,1,0,1,Bench / planned,Waveshare,9.49,USD,2026-12-25,,Service and serial debugging; verify voltage levels
+B089,05,SubS05,Distance sensor for qualification,Waveshare TOF Laser Range Sensor / SKU 18301,4,0,0,4,Qualification candidate,Waveshare,17.39,USD,2026-12-25,https://www.waveshare.com/product/tof-laser-range-sensor.htm,"Approved qualification quantity 4; owner cart shows 3, fourth outstanding; final operational quantity TBD; shared UART, compute supply headroom to verify"
+B090,07,SubS04,12 V PTZ comparison servo,Waveshare ST3020 / SKU 24703,0,2,0,2,Qualification candidate,Waveshare,19.59,USD,2026-12-25,https://www.waveshare.com/st3020-servo.htm,"Two test units; 2.7 A stall each, combined 5.4 A exceeds adapter 5 A limit: separate protected servo power routing for dual load"
+B091,07,SubS04,7.4 V PTZ comparison servo,Waveshare CF12-6 / SKU 36022,0,2,0,2,Qualification candidate,Waveshare,21.39,USD,2026-12-25,https://docs.waveshare.com/CF12-6_Servo,"Two test units; manufacturer documents adapter compatibility; 2 A stall each, separate regulated test supply; final servo selection pending"
+B092,15,SubS02,Battery cooling fan and control,TBD,1,0,TBD,TBD,Design TBD,TBD,TBD,EUR,TBD,,"One controlled fan output; prefer 3-wire if compatible, verify control method (typical third wire is tach, not PWM command); driver and power TBD; absent in cart"
+B093,04,Shared,Silicone wire set 22 AWG,BOJACK 5 colors x 6 m,0,1,0,1,Planned procurement,Amazon.de,17.53,EUR,2026-12-25,,Additional kit; existing 22 AWG separately available; signal wiring only as appropriate including twisted differential pairs
+B094,14,Shared,Silicone wire set 18 AWG,BOJACK 5 colors x 5 m,0,1,0,1,Planned procurement,Amazon.de,22.36,EUR,2026-12-25,,"Power harness stock; final sizing by current, length, drop, thermal conditions"
+B095,14,Shared,Silicone wire set 16 AWG,Fermerry 6 colors x 3.048 m,0,1,0,1,Planned procurement,Amazon.de,20.39,EUR,2026-12-25,,Power harness stock; final sizing by actual loads
+B096,04,Shared,Existing silicone wire stock,28 AWG / 22 AWG / 14 AWG,0,0,TBD,0,Existing,TBD,TBD,EUR,TBD,,Owner confirms all three gauges available; quantities/length not specified; not a new order
