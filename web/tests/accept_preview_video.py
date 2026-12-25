@@ -1,4 +1,4 @@
-"""A.4 isolated native HTTPS MJPEG acceptance. Existing Web service untouched."""
+"""B.1 isolated native HTTPS MJPEG five-viewer acceptance. Existing Web service untouched."""
 import argparse
 import asyncio
 from contextlib import ExitStack
@@ -136,7 +136,7 @@ def sample(client):
                 "slow_reader_next_age_ms": round((next_part["received"]-next_part["published"])/1e6, 3)}
 
 
-async def concurrent_viewers(inspector, developer, context):
+async def concurrent_viewers(inspector, developer, observers, context):
     kwargs = dict(ssl=context, origin=ORIGIN, additional_headers={"Cookie": inspector.cookie()},
                   proxy=None, open_timeout=5, close_timeout=2, max_size=512*1024, compression=None)
     wss = ORIGIN.replace("https:", "wss:")
@@ -163,7 +163,7 @@ async def concurrent_viewers(inspector, developer, context):
                     await asyncio.sleep(.2)
             pulse, state_task = asyncio.create_task(heartbeat()), asyncio.create_task(drain(state))
             async def both():
-                return await asyncio.gather(asyncio.to_thread(sample, inspector), asyncio.to_thread(sample, developer))
+                return await asyncio.gather(*(asyncio.to_thread(sample, client) for client in (inspector, developer, *observers)))
             viewers = asyncio.create_task(both())
             try:
                 done, _ = await asyncio.wait((viewers, pulse, state_task), return_when=asyncio.FIRST_COMPLETED)
@@ -171,11 +171,12 @@ async def concurrent_viewers(inspector, developer, context):
                     if task in done:
                         task.result()
                         raise RuntimeError("State/Control ended early")
-                i, d = viewers.result()
-                check(i["worker_generation"] == d["worker_generation"]
-                      and i["preview_generation"] == d["preview_generation"], "Viewers not sharing source")
+                i, d, *o = viewers.result()
+                check(all(v["worker_generation"] == i["worker_generation"]
+                          and v["preview_generation"] == i["preview_generation"] for v in (d, *o)),
+                      "Viewers not sharing source")
                 check(len(rtts) > 0, "No Control heartbeat")
-                return {"inspector": i, "developer": d, "control_heartbeats": len(rtts),
+                return {"inspector": i, "developer": d, "observers": o, "control_heartbeats": len(rtts),
                         "control_rtt_ms": stats(rtts)}
             finally:
                 for task in (pulse, state_task, viewers):
@@ -250,16 +251,19 @@ def main():
                 time.sleep(.1)
         denied(anonymous, VIDEO_PATH, 401, "AUTH_REQUIRED")
         check(developer.json(SESSION+"/observe", post={}).get("role") == "OBSERVER", "Observer login failed")
-        denied(developer, VIDEO_PATH, 403, "FORBIDDEN")
         check(developer.json(SESSION+"/developer", post={"pin": developer_pin}).get("role") == "DEVELOPER", "Developer elevation failed")
         check(inspector.json(SESSION+"/login", post={"pin": inspector_pin}).get("role") == "INSPECTOR", "Inspector login failed")
         denied(inspector, VIDEO_PATH, 403, "FORBIDDEN", headers={"Origin": "https://invalid.example"})
+        observers = [Client(ORIGIN, context) for _ in range(3)]
+        for observer in observers:
+            check(observer.json(SESSION+"/observe", post={}).get("role") == "OBSERVER", "Observer login failed")
+            denied(observer, "/api/v1/media/00000000-0000-4000-8000-000000000000/original", 403, "FORBIDDEN")
         # Warm readiness before resource measurements; no control lease required.
         with open_stream(inspector) as response:
             required_part(response)
         web_before, worker_before = process_sample(web.pid), process_sample(worker.pid)
         started = time.monotonic()
-        report.update(asyncio.run(concurrent_viewers(inspector, developer, context)))
+        report.update(asyncio.run(concurrent_viewers(inspector, developer, observers, context)))
         elapsed = time.monotonic()-started
         for name, old, process in (("web", web_before, web), ("worker", worker_before, worker)):
             new = process_sample(process.pid)
@@ -277,6 +281,8 @@ def main():
             report["worker_stop_stream_end"] = drain_end(response)
         denied(developer, VIDEO_PATH, 503, "DATA_UNAVAILABLE")
         developer.logout()
+        for observer in observers:
+            observer.logout()
         stop(web, log_web)
     check("VISION_WORKER_CLEAN_STOP" in log_worker.read_text()
           and not any((root/name).exists() for name in ("worker.sock", "preview.sock")), "Worker clean stop not proven")

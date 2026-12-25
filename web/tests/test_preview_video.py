@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from app import main
 from app.gateways.preview_gateway import FrameMetadata, PreviewFrame, PreviewView, MAX_AGE_NS
-from app.gateways.preview_video import VIDEO_PATH, BOUNDARY
+from app.gateways.preview_video import VIDEO_PATH, STATUS_PATH, BOUNDARY
 from app.sessions.preview import COOKIE, Role, Session
 
 HOST = "192.168.10.2:8000"
@@ -54,13 +54,13 @@ class PreviewVideoTests(unittest.IsolatedAsyncioTestCase):
 
     async def request(self, role=Role.INSPECTOR, *, method="GET", scheme="https", host=HOST,
                       client="192.168.10.3", headers=(), query=b"", on_send=None,
-                      events=None, disconnect=None):
+                      events=None, disconnect=None, path=VIDEO_PATH, token=None):
         raw = [(b"host", host.encode()), *headers]
         if role is not None:
-            raw.append((b"cookie", f"{COOKIE}={self.tokens[role]}".encode()))
+            raw.append((b"cookie", f"{COOKIE}={(token or self.tokens[role])}".encode()))
         scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
                  "http_version": "1.1", "method": method, "scheme": scheme,
-                 "path": VIDEO_PATH, "raw_path": VIDEO_PATH.encode(), "root_path": "",
+                 "path": path, "raw_path": path.encode(), "root_path": "",
                  "query_string": query, "headers": raw, "client": (client, 23100),
                  "server": ("192.168.10.2", 8000)}
         events = [] if events is None else events
@@ -88,9 +88,8 @@ class PreviewVideoTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(headers[b"cache-control"], b"no-store")
         self.assertEqual(json.loads(b"".join(body))["error"]["code"], code)
 
-    async def test_no_session_observer_and_wrong_transport_never_read_source(self):
+    async def test_no_session_and_wrong_transport_never_read_source(self):
         self.error(await self.request(None), 401, "AUTH_REQUIRED")
-        self.error(await self.request(Role.OBSERVER), 403, "FORBIDDEN")
         for kwargs in ({"scheme": "http"}, {"host": "evil.invalid"}, {"client": "192.168.11.3"},
                        {"headers": [(b"origin", b"https://evil.invalid")]},
                        {"headers": [(b"host", HOST.encode())]},
@@ -118,8 +117,8 @@ class PreviewVideoTests(unittest.IsolatedAsyncioTestCase):
             f.metadata, published_ns=time.monotonic_ns()-MAX_AGE_NS-1)))
         self.error(await self.request(), 503, "DATA_UNAVAILABLE")
 
-    async def test_both_roles_multipart_headers_and_pause(self):
-        for role in (Role.INSPECTOR, Role.DEVELOPER):
+    async def test_all_roles_multipart_headers_and_pause(self):
+        for role in Role:
             self.gateway.set_frame(1)
             async def send(message):
                 if message.get("more_body"):
@@ -224,6 +223,40 @@ class PreviewVideoTests(unittest.IsolatedAsyncioTestCase):
             if message.get("more_body"):
                 self.gateway.view = PreviewView("PAUSED", self.gateway.worker)
         self.assertEqual((await self.request(on_send=pause))[0], 200)
+
+    async def test_status_is_authorized_and_distinguishes_pause_and_stale(self):
+        self.error(await self.request(None, path=STATUS_PATH), 401, "AUTH_REQUIRED")
+        for role in Role:
+            code, _, body = await self.request(role, path=STATUS_PATH)
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(b"".join(body)), {"camera_id": "CAM01", "namespace": "BENCH", "state": "STREAMING"})
+        self.gateway.view = PreviewView("PAUSED", self.gateway.worker)
+        self.assertEqual(json.loads(b"".join((await self.request(Role.OBSERVER, path=STATUS_PATH))[2]))["state"], "PAUSED")
+        self.gateway.configured = False
+        self.assertEqual(json.loads(b"".join((await self.request(Role.OBSERVER, path=STATUS_PATH))[2]))["state"], "UNAVAILABLE")
+
+    async def test_five_distinct_sessions_and_sixth_limit(self):
+        tokens = [self.tokens[Role.INSPECTOR], self.tokens[Role.DEVELOPER]]
+        for _ in range(4):
+            token = secrets.token_urlsafe(32)
+            self.sessions[token] = Session(Role.OBSERVER, time.monotonic()+60)
+            tokens.append(token)
+        entered = [asyncio.Event() for _ in range(5)]
+        done = [asyncio.Event() for _ in range(5)]
+        async def hold(i):
+            async def send(message):
+                if message.get("more_body"):
+                    entered[i].set()
+                    await done[i].wait()
+            return await self.request(Role.OBSERVER, token=tokens[i], on_send=send, disconnect=done[i])
+        tasks = [asyncio.create_task(hold(i)) for i in range(5)]
+        try:
+            await asyncio.wait_for(asyncio.gather(*(e.wait() for e in entered)), 1)
+            self.error(await self.request(Role.OBSERVER, token=tokens[5]), 429, "RATE_LIMITED")
+        finally:
+            for e in done:
+                e.set()
+            await asyncio.gather(*tasks)
 
     async def test_actual_send_timeout_releases_slot(self):
         async def blocked(message):

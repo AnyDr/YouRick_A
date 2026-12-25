@@ -12,8 +12,9 @@ from app.sessions.preview import Role
 from vision.provider import PREVIEW_MAX_BYTES, PREVIEW_SIZE
 
 VIDEO_PATH = "/api/v1/development/preview/CAM01/mjpeg"
+STATUS_PATH = "/api/v1/development/preview/CAM01/status"
 BOUNDARY = "yorik-preview-frame"
-MAX_STREAMS = 2
+MAX_STREAMS = 5
 POLL_S = .025
 SEND_TIMEOUT_S = .5
 _HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
@@ -33,7 +34,7 @@ class PreviewVideoMiddleware:
         self._active = set()  # server session IDs; only the Web event loop mutates
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["path"] != VIDEO_PATH:
+        if scope["type"] != "http" or scope["path"] not in (VIDEO_PATH, STATUS_PATH):
             await self.app(scope, receive, send)
             return
         request = Request(scope, receive=receive)
@@ -62,11 +63,22 @@ class PreviewVideoMiddleware:
         if session is None:
             await reject(ErrorCode.AUTH_REQUIRED, 401)
             return
-        if session.role not in (Role.INSPECTOR, Role.DEVELOPER):
+        if session.role not in (Role.INSPECTOR, Role.DEVELOPER, Role.OBSERVER):
             await reject(ErrorCode.FORBIDDEN, 403)
             return
         if scope.get("query_string") or request.headers.getlist("range"):
             await reject(ErrorCode.INVALID_REQUEST, 400)
+            return
+        if scope["path"] == STATUS_PATH:
+            gateway = self.get_gateway()
+            view = gateway.snapshot() if gateway.configured else None
+            state = ("UNAVAILABLE" if view is None else
+                     "STALE" if view.state == "STREAMING" and not self._frame(view) else view.state)
+            if access.session(request) is not session:
+                await reject(ErrorCode.AUTH_REQUIRED, 401)
+                return
+            await JSONResponse({"camera_id": "CAM01", "namespace": "BENCH", "state": state},
+                               headers=_HEADERS)(scope, receive, bounded_send)
             return
         key = session.session_id
         if key in self._active or len(self._active) >= MAX_STREAMS:
