@@ -560,3 +560,26 @@ class Picamera2Provider:
             raise error from exc
         self._set_status(ProviderState.READY, True)
         self._set_preview(PreviewSnapshot())
+
+    def resume_preview_after_capture(self):
+        """Explicit same-owner transition after a safely settled capture/cancel."""
+        self._owner_thread()
+        if (self._status.state != ProviderState.READY or self._status.owns_device is not True
+                or self.preview_snapshot().state != PreviewState.STOPPED):
+            raise ProviderError("PREVIEW_RESUME_UNSAFE", "settled ready owner and empty slot required")
+        self._focused = False
+        self._set_status(ProviderState.BUSY, True)
+        try:
+            if self._stream_started:
+                if self._configured is None:
+                    raise ValueError("unexpected stream without still configuration")
+                self._camera.stop()
+                self._stream_started = False
+            self._configured = None
+        except BaseException as exc:
+            error = self._preview_error("PREVIEW_RESUME_STOP_FAILED", exc)
+            if not isinstance(exc, Exception):
+                raise
+            raise error from exc
+        self._set_status(ProviderState.READY, True)
+        self.start_preview()

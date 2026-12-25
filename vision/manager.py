@@ -8,17 +8,19 @@ from dataclasses import asdict
 import hashlib
 import io
 import json
+import logging
 from pathlib import Path
 from threading import current_thread
 import time
 from uuid import uuid4
 
 from storage.publication import Publication
-from vision.provider import ProviderError, ProviderState
+from vision.provider import PreviewState, ProviderError, ProviderState
 from vision.capture_authority import Checkpoint
 
 SINGLE_FRAME_RESERVATION = 64 * 1024**2
 METADATA_BUDGET = 64 * 1024
+LOG = logging.getLogger(__name__)
 
 
 def _json_object(value):
@@ -38,7 +40,7 @@ def _boot_id():
 
 class CameraManager:
     def __init__(self, provider, catalogue, *, authority_check=None, checkpoint_check=None, progress=None,
-                 reservation=SINGLE_FRAME_RESERVATION):
+                 reservation=SINGLE_FRAME_RESERVATION, preview_priority=False):
         if type(reservation) is not int or reservation <= METADATA_BUDGET:
             raise ValueError("invalid single-frame reservation")
         self.provider = provider
@@ -50,6 +52,9 @@ class CameraManager:
         self.checkpoint_check = checkpoint_check
         self.progress = progress
         self.reservation = reservation
+        if type(preview_priority) is not bool:
+            raise ValueError("preview_priority must be explicit boolean")
+        self._preview_priority = preview_priority
         self._thread = current_thread()
         self._active = False
         self._pending = None
@@ -69,6 +74,25 @@ class CameraManager:
         self.state = state
         if self.progress is not None:
             self.progress(state, operation_id)
+
+    def _restore_preview(self):
+        # A committed receipt must not be invalidated by a later video fault.
+        # Restoration is permitted only with a positively known healthy owner.
+        start = time.perf_counter_ns()
+        status = self.provider.status()
+        if status.state != ProviderState.READY or status.owns_device is not True:
+            outcome = {"state": "BLOCKED", "error_code": status.error_code or "PREVIEW_RESUME_UNSAFE"}
+        else:
+            try:
+                self.provider.resume_preview_after_capture()
+                outcome = {"state": "RESUMED"}
+            except Exception as exc:
+                outcome = {"state": "FAILED", "error_code": getattr(exc, "code", "PREVIEW_RESUME_FAILED"),
+                           "detail": str(exc)[:512]}
+        outcome["elapsed_ms"] = (time.perf_counter_ns() - start) / 1e6
+        if outcome["state"] != "RESUMED":
+            LOG.warning("PREVIEW_RESTORE_FAILED: %s", outcome)
+        return outcome
 
     def capture(self, request_id, scope, profile):
         if self._thread is not current_thread():
@@ -101,8 +125,14 @@ class CameraManager:
                 return {"state": self.state, "operation_id": operation_id,
                         "catalogue_state": op["state"], "replay": True}
             capture_dispatched = False
+            preview_paused = False
             try:
                 self._progress("PREPARING", operation_id)
+                if self._preview_priority and self.provider.preview_snapshot().state == PreviewState.STREAMING:
+                    start = time.perf_counter_ns()
+                    self.provider.stop_preview()
+                    preview_paused = True
+                    timings["preview_pause_ms"] = (time.perf_counter_ns() - start) / 1e6
                 start = time.perf_counter_ns()
                 if self.provider.status().state == ProviderState.UNAVAILABLE:
                     self.provider.initialize()
@@ -128,16 +158,23 @@ class CameraManager:
                                  "original_id": str(uuid4()), "metadata_id": str(uuid4()),
                                  "parameters": parameters, "configuration": configured,
                                  "boot_id": _boot_id(), "timings": dict(timings)}
-                return self._save(self._pending, timings)
+                result = self._save(self._pending, timings)
             except Exception:
                 if not capture_dispatched:
                     self.state = "FAILED_UNSTARTED"
                     self.catalogue.cancel_unused(operation_id, confirmed_unstarted=True)
+                    if preview_paused:
+                        self._restore_preview()
                 elif self._pending is None:
                     self.state = "UNCERTAIN"
                 else:
                     self.state = "PENDING_STORAGE"
                 raise
+            # Outside the acquisition/publication exception handler: a video
+            # fault after durable ACK must never classify the still as uncertain.
+            if preview_paused:
+                result["preview_recovery"] = self._restore_preview()
+            return result
         finally:
             self._active = False
 
