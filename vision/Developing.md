@@ -996,3 +996,17 @@ written, target Pi required. Full final target Web expected 301 tests
 composition and deployment only after D.3.3 target approval.
 See [Web handover](../web/Developing.md). VISION-DEBT-02/05/07 exact hooks
 updated; all seven IDs remain open. After V08 prioritize SCH before V09.
+
+Owner-reported Pi target at `d829f1f` (25 Dec 2026): pip check clean;
+Web 301 tests in 110.596 s; Vision 92 in 3.327/3.340 s and YCL 57 in
+1.061/1.064 s per system/Web runtime; camera 48 in 0.114 s, storage
+104 in 1.866 s. All OK, no skips (751 executions, not distinct tests).
+Native fake-provider IPC acceptance included. The separate read-only
+`capture_network_observation("https://192.168.178.88:8000", None)`
+returned NETWORK_CAPTURE_IDLE=True on the current Pi. Web active at final
+sample. Timeout/authority/storage/control/network/maintenance warnings are
+expected test paths, not evidence of physical commands. The network
+observation is one idle sample, not qualification of real switching,
+recovery, camera capture, sustained load, or a deployed Capture Gateway.
+D.3.3 verification complete in isolated software scope; D.3.4 detailed
+approval next. VISION-DEBT-01..07 remain open.

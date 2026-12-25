@@ -688,3 +688,14 @@ passed, 1 native IPC skip), final focused capture 10 (9 passed, 1 skip),
 Control WSS 4, network 12 and power 11 PASS; one new status-route
 test added after full run. Full Pi run expected 301 Web tests. No
 deployed HTTPS/WSS capture acceptance yet.
+
+Owner-reported Pi target at `d829f1f` (25 Dec 2026): pip check clean;
+301/301 Web tests in 110.596 s, no skips, including actual private IPC
+fake-provider Capture Gateway test and existing full Web regression.
+Vision 92 and YCL 57 per runtime, camera 48 and storage 104 also OK
+(751 total executions); Web active at final sample. Separate read-only
+network observation NETWORK_CAPTURE_IDLE=True on the existing endpoint.
+This proves one idle observation on the target, not physical network
+transaction or power dispatch, real CAM01 acquisition, or a deployed
+Capture Gateway. D.3.3 software/isolated target complete; D.3.4 requires
+separate approval. Existing deployed HUD config not changed by this block.

@@ -202,3 +202,14 @@ change performed; agree exact setup before implementation.
   network observation pending; no deployment/physical acquisition.
   Exact VISION-DEBT-02/05/07 hooks updated in [Vision handover](../../../vision/Developing.md).
   D.3.4 requires separate approval after target acceptance.
+
+- 25 December 2026: owner-reported D.3.3 Pi target at `d829f1f` PASS:
+  pip check clean; Web 301 (110.596 s), Vision 92 (3.327/3.340 s),
+  YCL 57 (1.061/1.064 s) per system/Web runtime, camera 48 (0.114 s),
+  storage 104 (1.866 s), all OK (751 test executions, no skips).
+  Actual private IPC fake-provider path passed; read-only existing root
+  network observation NETWORK_CAPTURE_IDLE=True, Web active at sample.
+  Expected injected fault logs; no real CAM01 acquisition, deployed
+  Capture Gateway or physical power/network action qualified. D.3.3
+  software/isolated target verification complete. D.3.4 scope approval
+  next. [Vision handover](../../../vision/Developing.md).
