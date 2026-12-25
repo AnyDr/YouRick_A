@@ -681,3 +681,7 @@ no Wi-Fi or sustained-load qualification. Detailed evidence in
 [Web handover](../web/Developing.md). Manual HUD smoke not explicitly
 reported. Authorized media read backend V05.D.2 accepted; D.3 scope
 agreement next, all VISION-DEBT-01..07 remain OPEN.
+
+25 Dec owner follow-up: HUD works normally after D.2.3, owner confirmed.
+Manual HUD smoke accepted as reported; V05.D.2 complete. D.3 scope
+agreement remains open; no new authority or power/network change.

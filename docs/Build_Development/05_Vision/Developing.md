@@ -157,3 +157,7 @@ change performed; agree exact setup before implementation.
   0.926 s including auth. No physical capture or Wi-Fi qualification;
   manual HUD smoke not explicitly reported. [Web handover](../../../web/Developing.md).
   V05.D.2 backend accepted; D.3 scope approval next.
+
+- 25 December 2026: owner confirmed normal HUD operation after D.2.3;
+  manual UI smoke accepted as reported. V05.D.2 complete, D.3 scope
+  agreement remains open. No code change.

@@ -649,3 +649,7 @@ not explicitly reported; retain as pending UI smoke check rather than
 claiming it. Existing bench root setting reviewed at D.3/deployment,
 VISION-DEBT-02 remains OPEN; all seven temporary integration IDs remain
 open. D.3 scope agreement next, no new capture authority yet.
+
+Owner follow-up, 25 Dec 2026: HUD works normally after D.2.3 acceptance,
+owner confirmed. Manual HUD smoke accepted as reported; no separate
+screen-by-screen or physical control qualification. V05.D.2 complete.
