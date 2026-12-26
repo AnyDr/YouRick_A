@@ -19,14 +19,26 @@ sudo -v
 sudo test ! -e "$DROP"
 BEFORE=$(sudo sha256sum "$CONFIG")
 BASEPID=$(systemctl show -p MainPID --value "$SERVICE")
-# Do not overwrite any prior Vision/D.4 deployment; compare only named values.
-export REPO GEN
-/usr/bin/python3 - "$BASEPID" <<'PY'
-import os,sys
+# Existing D.2.3 read-only fixture is an accepted baseline, not a live Worker.
+# Snapshot only the variables affected by this test; preserve absent vs empty.
+service_config(){
+    /usr/bin/python3 - "$1" "${2:-}" <<'PY'
+import json,os,sys
 env=dict(x.split(b"=",1) for x in open(f"/proc/{int(sys.argv[1])}/environ","rb").read().split(b"\0") if b"=" in x)
-if any(env.get(k) for k in (b"YORIK_PREVIEW_SOCKET",b"YORIK_VISION_SOCKET",b"YORIK_MEDIA_ROOT")):
-    raise SystemExit("STOP: existing Vision/Media configuration; resolve D.4 rollback first")
+names=(b"YORIK_PREVIEW_SOCKET",b"YORIK_VISION_SOCKET",b"YORIK_MEDIA_ROOT",
+       b"PYTHONPATH",b"YORIK_PREVIEW_ISOLATED_POWER",b"YORIK_PREVIEW_NETWORK_MANAGEMENT")
+if sys.argv[2]=="preflight":
+    if any(env.get(k) for k in names[:2]):
+        raise SystemExit("STOP: existing Vision/Preview endpoint; resolve prior deployment first")
+    fixture=os.fsencode(os.path.join(os.path.realpath(os.environ["HOME"]),"yorik-cam01-JY9LkB"))
+    if env.get(b"YORIK_MEDIA_ROOT") not in (None,b"",fixture):
+        raise SystemExit("STOP: unexpected Media Root; resolve prior deployment first")
+print(json.dumps({os.fsdecode(k):os.fsdecode(env[k]) if k in env else None for k in names},
+                 sort_keys=True))
 PY
+}
+export REPO GEN
+BASE_ENV=$(service_config "$BASEPID" preflight)
 ROOT=$(mktemp -d "$HOME/yorik-vision-hud-XXXXXX")
 [[ "$ROOT" =~ ^/[a-zA-Z0-9_./-]+$ ]]
 export ROOT PYTHONPATH="$REPO:$REPO/web/backend:$REPO/tests:$GEN"
@@ -56,12 +68,8 @@ cleanup(){
     systemctl is-active "$SERVICE" || bad=1
     [[ "$(sudo sha256sum "$CONFIG")" == "$BEFORE" ]] || bad=1
     sudo test ! -e "$DROP" || bad=1
-    if (( INSTALLED )) && (( ! bad )); then
-        /usr/bin/python3 - "$(systemctl show -p MainPID --value "$SERVICE")" <<'PY' || bad=1
-import sys
-env=dict(x.split(b"=",1) for x in open(f"/proc/{int(sys.argv[1])}/environ","rb").read().split(b"\0") if b"=" in x)
-assert not any(env.get(k) for k in (b"YORIK_PREVIEW_SOCKET",b"YORIK_VISION_SOCKET",b"YORIK_MEDIA_ROOT"))
-PY
+    if (( ! bad )); then
+        [[ "$(service_config "$(systemctl show -p MainPID --value "$SERVICE")")" == "$BASE_ENV" ]] || bad=1
     fi
     if (( bad )); then echo "BENCH_HUD_CLEANUP_UNCONFIRMED; inspect service and logs: $ROOT"; exit 1; fi
     echo "BENCH_HUD_CONFIG_RESTORED"
@@ -83,9 +91,9 @@ start_worker(){
 }
 start_worker
 sudo install -d -m 0755 "$(dirname "$DROP")"
-# No persistent changes. Keep power/network mutations off for the live-camera bench.
+# No persistent changes. Mask historical media and power/network mutations only during this bench.
 TEMP=$(mktemp)
-printf '[Service]\nEnvironment="PYTHONPATH=%s" "YORIK_PREVIEW_SOCKET=%s/preview.sock"\nUnsetEnvironment=YORIK_PREVIEW_ISOLATED_POWER YORIK_PREVIEW_NETWORK_MANAGEMENT\n' "$PYTHONPATH" "$ROOT" > "$TEMP"
+printf '[Service]\nEnvironment="PYTHONPATH=%s" "YORIK_PREVIEW_SOCKET=%s/preview.sock"\nUnsetEnvironment=YORIK_MEDIA_ROOT YORIK_PREVIEW_ISOLATED_POWER YORIK_PREVIEW_NETWORK_MANAGEMENT\n' "$PYTHONPATH" "$ROOT" > "$TEMP"
 # Refuse an existing file rather than replacing another test's configuration.
 sudo test ! -e "$DROP"
 sudo install -m 0644 "$TEMP" "$DROP"
@@ -99,7 +107,8 @@ import os,sys
 env=dict(x.split(b"=",1) for x in open(f"/proc/{int(sys.argv[1])}/environ","rb").read().split(b"\0") if b"=" in x)
 assert env.get(b"YORIK_PREVIEW_SOCKET")==os.fsencode(os.environ["ROOT"]+"/preview.sock")
 assert env.get(b"PYTHONPATH")==os.fsencode(os.environ["PYTHONPATH"])
-assert not any(env.get(k) for k in (b"YORIK_VISION_SOCKET",b"YORIK_MEDIA_ROOT",b"YORIK_PREVIEW_ISOLATED_POWER",b"YORIK_PREVIEW_NETWORK_MANAGEMENT"))
+assert not env.get(b"YORIK_VISION_SOCKET")
+assert all(k not in env for k in (b"YORIK_MEDIA_ROOT",b"YORIK_PREVIEW_ISOLATED_POWER",b"YORIK_PREVIEW_NETWORK_MANAGEMENT"))
 PY
 echo "ROOT=$ROOT"
 echo "Use the existing HTTPS HUD on Wi-Fi. Authenticate again after service restart."
