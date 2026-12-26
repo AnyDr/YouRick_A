@@ -1,4 +1,5 @@
 #include "monitor.hpp"
+#include "network_profile.hpp"
 #include "local_identity.hpp"
 #include "protocol.hpp"
 #include "wire_value.hpp"
@@ -80,17 +81,17 @@ std::uint64_t publish(ycl::LocalDealer& transport, const std::string& source,
 } // namespace
 
 int main(int argc, char** argv) {
-    const bool private_bench = argc == 7 && std::string(argv[1]) == "--isolated-bench";
-    const bool shared = argc == 9 && std::string(argv[1]) == "--local";
+    const bool private_bench = argc == 8 && std::string(argv[1]) == "--isolated-bench";
+    const bool shared = argc == 10 && std::string(argv[1]) == "--local";
     if (!private_bench && !shared) {
-        std::cerr << "Usage: yorik_system_monitor --isolated-bench PRIVATE_ROOT SDH_UUID COMPUTING_UUID STORAGE_UUID NETWORK_UUID\n"
-                  << "       yorik_system_monitor --local ROOT SDH_UID SYSTEM_GID SDH_UUID COMPUTING_UUID STORAGE_UUID NETWORK_UUID\n";
+        std::cerr << "Usage: yorik_system_monitor --isolated-bench PRIVATE_ROOT SDH_UUID COMPUTING_UUID STORAGE_UUID NETWORK_UUID PROFILE_UUID\n"
+                  << "       yorik_system_monitor --local ROOT SDH_UID SYSTEM_GID SDH_UUID COMPUTING_UUID STORAGE_UUID NETWORK_UUID PROFILE_UUID\n";
         return 2;
     }
     try {
         const int offset = shared ? 2 : 0;
         const std::string expected = argv[3 + offset];
-        const sm::Generations identities{argv[4 + offset],argv[5 + offset],argv[6 + offset]};
+        const sm::Generations identities{argv[4 + offset],argv[5 + offset],argv[6 + offset],argv[7 + offset]};
         std::optional<ycl::SharedAccess> access;
         if (shared) {
             access = ycl::SharedAccess{sdh::local_identity(argv[3]), sdh::local_identity(argv[4])};
@@ -107,7 +108,7 @@ int main(int argc, char** argv) {
         sm::Monitor monitor(registry);
         ycl::LocalDealer transport(std::filesystem::path(argv[2]) /
                                    (shared ? "system/receiver.sock" : "receiver.sock"), access);
-        std::array<std::uint64_t,3> due{}, sequences{}, maximum_collect_ns{}, maximum_rpc_ns{};
+        std::array<std::uint64_t,std::tuple_size<sm::Groups>::value> due{}, sequences{}, maximum_collect_ns{}, maximum_rpc_ns{};
         due.fill(ycl::monotonic_ns()); // first acquisition immediately; no await on subscribers
         std::uint64_t last_version = 0;
         bool ready = false;
@@ -115,7 +116,8 @@ int main(int argc, char** argv) {
             for (std::size_t i = 0; i < specs.size() && running; ++i) {
                 const auto started = ycl::monotonic_ns();
                 if (started < due[i]) continue;
-                auto observations = monitor.collect(specs[i].kind);
+                auto observations = specs[i].kind == sm::Group::Profile
+                    ? std::vector<sdh::Sample>{sm::read_network_profile()} : monitor.collect(specs[i].kind);
                 const auto collected = ycl::monotonic_ns();
                 maximum_collect_ns[i] = std::max(maximum_collect_ns[i],collected-started);
                 // A slow /proc/sysfs call can block the independent process;

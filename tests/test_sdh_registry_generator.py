@@ -20,10 +20,10 @@ class GeneratorTests(unittest.TestCase):
 
     def test_canonical_all_42_deterministic(self):
         output = render(self.source)
-        self.assertEqual(self.doc["registry_revision"], 7)
+        self.assertEqual(self.doc["registry_revision"], 8)
         self.assertEqual(len(self.doc["parameters"]), 42)
         self.assertEqual(output, self.render_doc(self.doc))
-        self.assertIn("revision = 7ULL", output)
+        self.assertIn("revision = 8ULL", output)
         for definition in self.doc["parameters"]:
             self.assertIn(literal(definition["id"]), output)
             self.assertIn(literal(definition["owner"]), output)

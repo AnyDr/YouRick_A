@@ -31,6 +31,8 @@ def frame(generation="old", version=1, ns=1_000_000_000, empty=False):
         records[INTERFACES].update(value={"interfaces": []}, validity="VALID", source="LIVE",
                                   provenance="REPORTED", producer=SDH_PRODUCERS[INTERFACES],
                                   received_time=BASE, received_age_ms=100)
+        records[PROFILE].update(value={"active":"development","confirmed":"development","phase":"STABLE","status_revision":"1-2-3-4-5"}, validity="VALID", source="LIVE",
+                                provenance="REPORTED", producer=SDH_PRODUCERS[PROFILE], received_time=BASE, received_age_ms=100)
     return Frame(generation, version, ns, records)
 
 
@@ -50,27 +52,17 @@ class Source:
 class ProjectionTests(unittest.TestCase):
     def setUp(self):
         self.source = Source()
-        self.profile_calls = 0
-
-        def profile():
-            self.profile_calls += 1
-            return {"active": "development", "confirmed": "development", "phase": "STABLE"}
-
-        self.gateway = DataGateway(sdh_consumer=self.source, profile_reader=profile,
+        self.gateway = DataGateway(sdh_consumer=self.source,
             clock=lambda: self.source.now, wall_clock=lambda: datetime.fromisoformat(BASE))
 
-    def test_initial_unavailable_no_fallback_profile_independent(self):
-        for group in ("computing", "storage", "program"):
+    def test_initial_unavailable_no_fallback(self):
+        for group in ("computing", "storage", "program", "network", "network_profile", "identity", "safety", "storage_capacity"):
             with self.assertRaises(DataUnavailable):
                 self.gateway.snapshot(group)
-        network = by_id(self.gateway.snapshot("network"))
-        self.assertEqual(network[PROFILE]["validity"], "VALID")
-        self.assertEqual(network[INTERFACES]["validity"], "UNINITIALIZED")
-        self.assertIsNone(network[INTERFACES]["value"])
         with self.assertRaises(UnknownGroup):
             self.gateway.snapshot("test")
 
-    def test_five_readers_preserve_times_and_one_profile_acquisition(self):
+    def test_five_readers_preserve_source_times(self):
         self.source.frame, self.source.available = frame(), True
         self.source.now += 350_000_000
         with ThreadPoolExecutor(max_workers=5) as pool:
@@ -78,7 +70,6 @@ class ProjectionTests(unittest.TestCase):
             networks = list(pool.map(lambda _: self.gateway.snapshot("network"), range(5)))
         self.assertTrue(all(b == bodies[0] for b in bodies))
         self.assertTrue(all(b == networks[0] for b in networks))
-        self.assertEqual(self.profile_calls, 1)
         record = by_id(bodies[0])[CPU]
         self.assertEqual((record["age_ms"], record["received_age_ms"]), (550, 450))
         self.assertEqual(record["received_time"], BASE)
@@ -119,7 +110,7 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(by_id(lost)[CPU]["value"], 33.5)
         network = by_id(self.gateway.snapshot("network"))
         self.assertEqual(network[INTERFACES]["validity"], "SIGNAL_LOST")
-        self.assertEqual(network[PROFILE]["validity"], "VALID")
+        self.assertEqual(by_id(self.gateway.snapshot("network_profile"))[PROFILE]["validity"], "SIGNAL_LOST")
         self.source.frame = frame("new", 0, self.source.now, empty=True)
         self.source.available = True
         initial = self.gateway.snapshot("computing")
@@ -417,6 +408,24 @@ class WireTests(unittest.TestCase):
         record.producer = "wrong.owner"
         with self.assertRaises(ValueError):
             project_snapshot(self.snapshot, self.registry, SDH_PRODUCERS, wire)
+
+    def test_network_profile_redaction_and_independent_quality(self):
+        record = next(r for r in self.snapshot.records if r.id == PROFILE)
+        record.validity, record.source, record.provenance = wire.VALID, wire.LIVE, wire.REPORTED
+        record.producer = SDH_PRODUCERS[PROFILE]
+        record.received_utc_ns = self.snapshot.publication_utc_ns
+        record.received_age_ms = 25
+        for key, value in (("confirmed","development"),("phase","TRANSITION"),("status_revision","1-2-3-4-5")):
+            record.value.object.entries.add(key=key).value.text = value
+        record.value.object.entries.add(key="active").value.null_value = True
+        result = project_snapshot(self.snapshot,self.registry,SDH_PRODUCERS,wire)
+        self.assertEqual(result.records[PROFILE]["validity"],"VALID")
+        self.assertIsNone(result.records[PROFILE]["value"]["active"])
+        record.value.object.entries.add(key="transaction_id").value.text = "private"
+        result = project_snapshot(self.snapshot,self.registry,SDH_PRODUCERS,wire)
+        self.assertEqual(result.records[PROFILE]["validity"],"INVALID")
+        self.assertIsNone(result.records[PROFILE]["value"])
+        self.assertEqual(result.records[CPU]["validity"],"UNINITIALIZED")
 
     def test_duplicate_nested_keys_rejected(self):
         record = next(r for r in self.snapshot.records if r.id == INTERFACES)

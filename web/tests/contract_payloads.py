@@ -46,19 +46,18 @@ def control_payloads():
 
 def state_payloads():
     source = Source()
-    g = DataGateway(sdh_consumer=source, profile_reader=lambda: {
-        "active":"development","confirmed":"development","phase":"STABLE"},
+    g = DataGateway(sdh_consumer=source,
         clock=lambda:source.now, wall_clock=lambda:datetime.fromisoformat(BASE))
     records = []
     for role in Role:
         source.frame,source.available = None,False
-        initial = [snapshot_view(g.snapshot("network"),role)]
+        initial = []
         source.frame, source.available = frame(empty=True),True
-        empty = [snapshot_view(g.snapshot(group),role) for group in ("computing","storage","network")]
+        empty = [snapshot_view(g.snapshot(group),role) for group in ("computing","identity","safety","storage","storage_capacity","network","network_profile")]
         source.frame = frame(version=2)
-        partial = [snapshot_view(g.snapshot(group),role) for group in ("computing","network")]
+        partial = [snapshot_view(g.snapshot(group),role) for group in ("computing","network","network_profile")]
         source.available = False
-        lost = [snapshot_view(g.snapshot(group),role) for group in ("computing","network")]
+        lost = [snapshot_view(g.snapshot(group),role) for group in ("computing","network","network_profile")]
         records.append(dict(registry=registry_view(g.registry_payload(),role),
                             snapshots=initial+empty+partial+lost))
     return records

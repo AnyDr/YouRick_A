@@ -53,3 +53,7 @@ Registry 7, installed services and Web/WSS are unchanged in this source-only sta
 ### R02.G.2.A — isolated target acceptance PASS (26 December 2026)
 
 Owner Pi output at `11d775c`: SSM/Monitor/SCH build trees CTest 2/2 each; generator 6/6; SSM isolated observation and SSM_SDH_SCH_INTEGRATION_PASS in both runtimes. Relevant Monitor grant retirement to changed SSM state 22.814 ms (system Python), 23.146 ms (Web Python); independent heartbeat, grant rotation, silence expiry, cold start and capability fences PASS. Deliberate SCH loss produced `SSM_SCH_RESTRICTION_UNCONFIRMED` as expected, not a spontaneous failure. Six existing units active. No hardware commands, physical execution, installed changes or cold-boot evidence; this closes the isolated native prerequisite only. TD-03 remains open until Registry 8 delivery and coordinated operational acceptance.
+
+### R02.G.2.C.2 — Registry 8 compatibility (staged)
+
+Safety status delivery is ON_CHANGE, null interval, unchanged 3 s freshness; SSM independent 1 s assessment/restriction/receipt heartbeat remains. New Monitor profile producer is explicitly excluded from the existing 15-ID OS observation coverage; no positive physical authority, safety thresholds or SCH command policy change. Pure native SSM coverage test includes profile loss isolation and passes locally. Real SDH/SSM/SCH and generation/freshness checks must pass on Pi in both Python runtimes before coordinated installation.

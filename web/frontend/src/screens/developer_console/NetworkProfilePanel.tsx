@@ -1,20 +1,24 @@
 import {useEffect,useRef,useState} from "react";
+import {useDataRuntime,useLiveGroup} from "../../store/DataRuntimeProvider";
+import {profileObservation} from "../system_status/livePresentation";
 
 const PATH="/api/v1/development/network-management";
+const PROFILE_IDS=["network.profile"] as const;
 const PROFILES=["development","standalone","office"] as const;
 type Profile=typeof PROFILES[number];
 const LABEL:Record<Profile,string>={development:"Development",standalone:"Standalone",office:"Office"};
 type Pending={id:string;target:Profile;phase:string;remaining_seconds:number};
-type Status={state:"READY";hardware_dispatch:false;command_enabled:boolean;profiles:Record<Profile,boolean>;origins:Partial<Record<Profile,string>>;
+type Status={state:"READY";status_revision:string;hardware_dispatch:false;command_enabled:boolean;profiles:Record<Profile,boolean>;origins:Partial<Record<Profile,string>>;
   current:Profile;confirmed:Profile|null;recovery:Profile|null;pending:Pending|null};
 function profile(value:unknown):value is Profile{return typeof value==="string"&&PROFILES.some(p=>p===value);}
 function origin(value:unknown):value is string{
   if(typeof value!=="string"||!/^https:\/\/\d{1,3}(\.\d{1,3}){3}:8000$/.test(value))return false;
   try{return new URL(value).origin===value;}catch{return false;}
 }
-function parseStatus(raw:unknown):Status{
+function parseStatus(raw:unknown,revision:string,current:Profile,confirmed:Profile|null):Status{
   const v=raw as Status;
-  if(!v||v.state!=="READY"||v.hardware_dispatch!==false||!profile(v.current)||
+  if(!v||v.state!=="READY"||v.status_revision!==revision||v.hardware_dispatch!==false||
+    v.command_enabled!==false||v.current!==current||v.confirmed!==confirmed||!profile(v.current)||
     (v.confirmed!==null&&!profile(v.confirmed))||(v.recovery!==null&&!profile(v.recovery))||
     !v.profiles||!PROFILES.every(p=>typeof v.profiles[p]==="boolean")||
     !v.origins||!origin(v.origins[v.current])||
@@ -23,52 +27,74 @@ function parseStatus(raw:unknown):Status{
   if(p!==null&&(!p||!profile(p.target)||!/^([0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12})$/.test(p.id)||
     !["switching","awaiting_confirmation","rollback_requested","rolling_back","rollback_failed"].includes(p.phase)||
     !Number.isInteger(p.remaining_seconds)||p.remaining_seconds<0||p.remaining_seconds>300))throw Error("Invalid transaction");
-  return {...v,command_enabled:v.command_enabled===true};
+  return v;
 }
 
 export function NetworkProfilePanel(){
-  const [status,setStatus]=useState<Status|null>(null);
+  const {sessionState}=useDataRuntime();
+  const authorized=sessionState.workAllowed&&sessionState.role==="DEVELOPER";
+  const evidence=useLiveGroup(PROFILE_IDS,authorized);
+  const observation=authorized&&evidence.status==="READY"?profileObservation(evidence.records["network.profile"]):null;
+  // No protected origin can be verified while the active profile is unknown.
+  const revision=observation?.active?observation.status_revision:null;
+  const current=observation?.active??null;
+  const confirmed=observation?.confirmed??null;
+  const [details,setDetails]=useState<{status:Status;deadline:number|null}|null>(null);
   const [selected,setSelected]=useState<Profile|null>(null);
-  const [loading,setLoading]=useState(true);
+  const [loading,setLoading]=useState(false);
   const [statusIssue,setStatusIssue]=useState("");
   const [sending,setSending]=useState(false);
   const [waiting,setWaiting]=useState<{kind:"switch"|"confirm";target:Profile;until:number}|null>(null);
   const [message,setMessage]=useState("");
   const requestInFlight=useRef(false);
+  // One bounded Developer-only details request per verified source revision,
+  // or a new authorized evidence context. Heartbeats never re-fetch details.
   useEffect(()=>{
-    let stopped=false;let timer:ReturnType<typeof setTimeout>|undefined;let active:AbortController|undefined;
-    async function poll(){
-      active=new AbortController();const timeout=setTimeout(()=>active?.abort(),4000);
+    setDetails(null);setStatusIssue("");setLoading(false);
+    if(!revision||!current)return;
+    const controller=new AbortController();
+    let stopped=false;
+    const started=performance.now();
+    const timeout=setTimeout(()=>controller.abort(),4000);
+    setLoading(true);
+    async function readDetails(){
       try{
-        const res=await fetch(PATH,{credentials:"same-origin",cache:"no-store",signal:active.signal});
-        if(!res.ok){
-          if(!stopped){
-            setStatus(null);
-            setStatusIssue(res.status===403?"Developer authorization required.":
-              "Robot network transaction status unavailable (HTTP "+res.status+").");
-          }
-          return;
-        }
-        const next=parseStatus(await res.json());
-        if(!stopped){
-          setStatus(next);setStatusIssue("");
-        }
-      }catch{if(!stopped){setStatus(null);setStatusIssue("Could not verify network transaction status.");}}
-      finally{clearTimeout(timeout);if(!stopped){setLoading(false);timer=setTimeout(poll,1000);}}
+        const res=await fetch(PATH,{credentials:"same-origin",cache:"no-store",signal:controller.signal});
+        if(!res.ok)throw Error(res.status===403?"Developer authorization required.":
+          "Robot network transaction status unavailable (HTTP "+res.status+").");
+        const next=parseStatus(await res.json(),revision!,current!,confirmed);
+        // Full request duration is conservatively included in the local
+        // countdown; this display is never rollback authority.
+        if(!stopped&&!controller.signal.aborted)setDetails({status:next,
+          deadline:next.pending?started+next.pending.remaining_seconds*1000:null});
+      }catch(error){if(!stopped)setStatusIssue(error instanceof Error?error.message:"Could not verify network transaction status.");}
+      finally{clearTimeout(timeout);if(!stopped)setLoading(false);}
     }
-    void poll();
-    return()=>{stopped=true;if(timer)clearTimeout(timer);active?.abort();};
-  },[]);
+    void readDetails();
+    return()=>{stopped=true;clearTimeout(timeout);controller.abort();};
+  },[revision,current,confirmed]);
+  const status=details&&details.status.status_revision===revision&&details.status.current===current&&
+    details.status.confirmed===confirmed?details.status:null;
+  const deadline=status?details?.deadline??null:null;
+  const [now,setNow]=useState(()=>performance.now());
+  useEffect(()=>{
+    if(deadline===null)return;
+    const initial=performance.now();
+    setNow(initial);
+    if(initial>=deadline)return;
+    const timer=setInterval(()=>{const t=performance.now();setNow(t);if(t>=deadline)clearInterval(timer);},1000); // local rendering only; no I/O
+    return()=>clearInterval(timer);
+  },[deadline]);
   const pending=status?.pending??null;
   const target=pending?.target??selected??status?.current??null;
   const canApply=!!status?.command_enabled&&!!target&&status.profiles[target]&&!pending&&!sending&&!waiting&&
     (target!==status.current||status.recovery===target);
+  const seconds=pending&&deadline!==null?Math.max(0,Math.ceil((deadline-now)/1000)):undefined;
   const canConfirm=!!status?.command_enabled&&!!pending&&pending.phase==="awaiting_confirmation"&&pending.target===status.current&&
-    pending.remaining_seconds>0&&!sending&&!waiting;
-  const seconds=pending?.remaining_seconds;
+    (seconds??0)>0&&!sending&&!waiting;
   const countdown=seconds===undefined?"--:--":
     String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
-  const phaseLabel=!status?(loading?"Checking network status…":"Network status unavailable"):
+  const phaseLabel=observation?.phase==="TRANSITION"?"Network transition · active unconfirmed":!status?(loading?"Checking network status…":"Network details unavailable"):
     !pending?(waiting?.kind==="switch"?"Waiting for target network…":"No pending switch"):
     pending.phase==="awaiting_confirmation"?(seconds===0?"Confirmation window expired":"Confirm "+LABEL[pending.target]):
     pending.phase==="rollback_failed"?"Recovery incomplete":
@@ -112,8 +138,8 @@ export function NetworkProfilePanel(){
   return <section className="system-card settings-panel network-profile-panel">
     <h2>Network Profile</h2>
     <div className="network-profile-status">
-      <div><small>Active profile</small><strong>{status?LABEL[status.current]:loading?"Checking…":"Unavailable"}</strong></div>
-      <div><small>Confirmed</small><strong>{status?.confirmed?LABEL[status.confirmed]:"—"}</strong></div>
+      <div><small>Active profile</small><strong>{current?LABEL[current]:observation?.phase==="TRANSITION"?"Unconfirmed":loading?"Checking…":"Unavailable"}</strong></div>
+      <div><small>Confirmed</small><strong>{confirmed?LABEL[confirmed]:"—"}</strong></div>
     </div>
     {status?.command_enabled&&status?.recovery&&<p className="settings-note">Temporary recovery connection. Select and confirm a profile to retain it.</p>}
     <div className="network-profile-options" role="radiogroup" aria-label="Network profile">

@@ -78,18 +78,34 @@ export function interfaces(r:DataRecord|null|undefined):InterfaceInfo[] {
     typeof i.wireless==="boolean"&&(i.state===null||typeof i.state==="string")&&(i.ipv4===null||typeof i.ipv4==="string"));
 }
 
+export type NetworkProfileName="development"|"standalone"|"office";
+type ProfileObservation={active:NetworkProfileName|null;confirmed:NetworkProfileName|null;
+  phase:"STABLE"|"PENDING"|"TRANSITION"|"RECOVERY";status_revision:string};
+export function profileObservation(r:DataRecord|null|undefined):ProfileObservation|null {
+  if(quality(r)!=="VALID"||r?.producer!=="network.management.profile")return null;
+  const v=liveObject(r);
+  const names=["development","standalone","office"];
+  const profile=(value:unknown):value is NetworkProfileName=>typeof value==="string"&&names.includes(value);
+  if(!v||Object.keys(v).length!==4)return null;
+  const {active,confirmed,phase,status_revision}=v;
+  if((confirmed!==null&&!profile(confirmed))||typeof status_revision!=="string"||
+     !/^[0-9a-f]{1,16}(?:-[0-9a-f]{1,16}){4}$/.test(status_revision))return null;
+  if(phase==="TRANSITION"&&active===null)return {active,confirmed,phase,status_revision};
+  if(!profile(active))return null;
+  if(phase==="PENDING"||phase==="RECOVERY"||(phase==="STABLE"&&active===confirmed))
+    return {active,confirmed,phase,status_revision};
+  return null;
+}
 export function networkProfile(r:DataRecord|null|undefined):{label:string;tone:"blue"|"green"|"yellow"|"gray"} {
   const unknown={label:"Unavailable",tone:"gray"} as const;
-  if(quality(r)!=="VALID")return unknown;
-  const v=liveObject(r);
+  const v=profileObservation(r);
+  if(!v)return unknown;
+  if(v.phase==="TRANSITION")return {label:"Transition · active unconfirmed",tone:"yellow"};
   const names={development:"Development",standalone:"Standalone",office:"Office"} as const;
-  const profile=(value:unknown):value is keyof typeof names=>typeof value==="string"&&Object.prototype.hasOwnProperty.call(names,value);
-  if(!v||!profile(v.active)||(v.confirmed!==null&&!profile(v.confirmed)))return unknown;
+  if(v.active===null)return unknown;
   const label=names[v.active];
   if(v.phase==="PENDING")return {label:label+" · Pending confirmation",tone:"yellow"};
-  if(v.phase==="TRANSITION")return {label:label+" · Transition",tone:"yellow"};
   if(v.phase==="RECOVERY")return {label:label+" · Recovery",tone:"yellow"};
-  if(v.phase!=="STABLE"||v.active!==v.confirmed)return unknown;
   return {label,tone:v.active==="standalone"?"green":"blue"};
 }
 

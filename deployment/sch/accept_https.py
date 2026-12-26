@@ -55,8 +55,8 @@ async def scenario(pins, origin, cert):
             program_events.append((time.monotonic(), message))
     async def record_state(client, snapshots):
         registry = await asyncio.to_thread(client.json, "/api/v1/registry")
-        check(registry["payload"]["registry"]["registry_revision"]==7, "Operational registry mismatch")
-        sample = next(r for snapshot in snapshots if snapshot["group"]=="computing"
+        check(registry["payload"]["registry"]["registry_revision"]==8, "Operational registry mismatch")
+        sample = next(r for snapshot in snapshots if snapshot["group"]=="safety"
                       for r in snapshot["records"] if r["id"]=="system.safety.status")
         value = sample["value"]
         check(sample["source"]=="LIVE" and sample["validity"]=="VALID"

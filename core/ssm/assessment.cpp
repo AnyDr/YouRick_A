@@ -5,8 +5,11 @@
 namespace yorik::ssm {
 std::map<std::string,std::string> observation_sources(const sdh::Registry& registry) {
     std::map<std::string,std::string> expected;
-    for (const auto& group : system_monitor::groups(registry))
+    for (const auto& group : system_monitor::groups(registry)) {
+        // Transaction profile visibility is not an OS safety observation.
+        if (group.kind == system_monitor::Group::Profile) continue;
         for (const auto& id : group.ids) expected.emplace(id,group.producer);
+    }
     return expected;
 }
 bool same_coverage(const Assessment& a, const Assessment& b) noexcept {

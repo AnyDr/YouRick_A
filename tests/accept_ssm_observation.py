@@ -52,7 +52,7 @@ def main():
             raise RuntimeError("SSM observation deadline")
         def empty(sample):
             return sample[0]=="UNKNOWN" and sample[1]["current"]=="0"
-        epochs = [str(uuid4()) for _ in range(3)]
+        epochs = [str(uuid4()) for _ in range(4)]
         sdh = spawn("sdh",*epochs)
         first = wait(empty)[1]["generation"]
         print("SSM_COLD_START_NO_AUTHORITY PASS",flush=True)
@@ -68,7 +68,7 @@ def main():
         if read() is not None:
             raise RuntimeError("SSM retained data on endpoint loss")
         print("SSM_LOSS_FAIL_CLOSED PASS",flush=True)
-        spawn("sdh",*(str(uuid4()) for _ in range(3)))
+        spawn("sdh",*(str(uuid4()) for _ in range(4)))
         wait(lambda s: empty(s) and s[1]["generation"]!=first)
         print("SSM_NEW_GENERATION_EMPTY PASS",flush=True)
     print("SSM_ISOLATED_OBSERVATION_PASS",flush=True)

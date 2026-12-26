@@ -86,8 +86,9 @@ test("sync diagnostic remains visible during bounded retry and never claims live
 
 test("network profile uses verified LIVE only and distinguishes pending/recovery",()=>{
   for(const [active,label,tone] of [["development","Development","blue"],["standalone","Standalone","green"],["office","Office","blue"]])
-    assert.deepEqual(networkProfile(record({active,confirmed:active,phase:"STABLE"})),{label,tone});
-  assert.deepEqual(networkProfile(record({active:"standalone",confirmed:"development",phase:"PENDING"})),{label:"Standalone · Pending confirmation",tone:"yellow"});
+    assert.deepEqual(networkProfile(record({active,confirmed:active,phase:"STABLE",status_revision:"1-2-3-4-5"},"VALID","LIVE",{producer:"network.management.profile"})),{label,tone});
+  assert.deepEqual(networkProfile(record({active:"standalone",confirmed:"development",phase:"PENDING",status_revision:"1-2-3-4-5"},"VALID","LIVE",{producer:"network.management.profile"})),{label:"Standalone · Pending confirmation",tone:"yellow"});
+  assert.deepEqual(networkProfile(record({active:null,confirmed:"development",phase:"TRANSITION",status_revision:"1-2-3-4-5"},"VALID","LIVE",{producer:"network.management.profile"})),{label:"Transition · active unconfirmed",tone:"yellow"});
   for(const r of [record({active:"standalone",confirmed:"development",phase:"STABLE"}),record({active:"standalone",confirmed:"standalone",phase:"STABLE"},"STALE"),record({active:"standalone",confirmed:"standalone",phase:"STABLE"},"VALID","TEST")])
     assert.deepEqual(networkProfile(r),{label:"Unavailable",tone:"gray"});
 });

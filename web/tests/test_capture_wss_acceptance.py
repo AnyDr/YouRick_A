@@ -14,7 +14,7 @@ from test_vision_capture_execution import Harness
 class AcceptanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_real_state_envelope_sync(self):
         messages = [encode_message("state.hello", {}, stream_id="test-stream", seq=1)]
-        for idx, group in enumerate(("test", "computing", "storage", "network")):
+        for idx, group in enumerate(("test","computing","identity","safety","storage","storage_capacity","network","network_profile")):
             messages += [encode_message("state.subscription", {"group": group}, stream_id="test-stream", seq=2+idx*2),
                          encode_message("state.snapshot", {"group": group}, stream_id="test-stream", seq=3+idx*2)]
         socket = AsyncMock()
@@ -22,7 +22,7 @@ class AcceptanceTests(unittest.IsolatedAsyncioTestCase):
         state = Wire(socket, STATE_SERVER_TYPES)
         await state_sync(state)
         request = [decode_message(call.args[0], allowed_types=STATE_CLIENT_TYPES) for call in socket.send.await_args_list]
-        self.assertEqual([x["payload"]["group"] for x in request], ["test", "computing", "storage", "network"])
+        self.assertEqual([x["payload"]["group"] for x in request], ["test","computing","identity","safety","storage","storage_capacity","network","network_profile"])
 
     async def test_sequence_gap_rejected(self):
         socket = AsyncMock()

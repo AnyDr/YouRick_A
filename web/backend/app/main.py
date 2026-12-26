@@ -256,7 +256,7 @@ _public_storage_task: asyncio.Task | None = None
 
 def _storage_available() -> bool | None:
     try:
-        records = get_data_gateway().snapshot("storage")["records"]
+        records = get_data_gateway().storage_observation()
         ids = ("system.storage.total", "system.storage.free", "system.storage.used")
         if tuple(r["id"] for r in records) != ids:
             return False

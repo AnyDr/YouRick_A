@@ -94,8 +94,8 @@ int main(int argc,char** argv) {
         std::signal(SIGTERM,stop); std::signal(SIGINT,stop);
         const sdh::Registry registry;
         const auto& definition=registry.at("system.safety.status");
-        if (definition.owner!="system.safety" || !definition.update_interval_ms ||
-            !definition.freshness_limit_ms || *definition.update_interval_ms!=1000 ||
+        if (definition.owner!="system.safety" || definition.update_policy!=sdh::UpdatePolicy::OnChange ||
+            definition.update_interval_ms || !definition.freshness_limit_ms ||
             *definition.freshness_limit_ms!=3000) throw sdh::Error("SSM_REGISTRY_MISMATCH");
         // The existing protected read-only endpoint carries full snapshots.
         // Subscribe first so a change between initial RPC and wait is not lost.

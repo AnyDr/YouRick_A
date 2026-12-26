@@ -25,15 +25,12 @@ VALUES = {
     "system.storage.free": 700,
     "system.storage.used": 250,
     "network.interfaces": {"interfaces": []},
+    "network.profile": {"active":"development","confirmed":"development","phase":"STABLE","status_revision":"1-2-3-4-5"},
 }
 
 
 def utc_now():
     return datetime.now(timezone.utc)
-
-
-def profile():
-    return {"active": "development", "confirmed": "development", "phase": "STABLE"}
 
 
 class FixtureSdh:
@@ -45,19 +42,24 @@ class FixtureSdh:
         self.values = deepcopy(VALUES)
         self.available = True
         self.closed = False
-        self.watchers = set()
-        self.program_receipt = None
+        self.watchers = {}
+        self.receipts = {}
 
     def watch(self, ids, notify):
-        self.watchers.add(notify)
-        return lambda: self.watchers.remove(notify)
+        self.watchers[notify] = frozenset(ids)
+        return lambda: self.watchers.pop(notify)
 
     def publish_program(self, value, *, available=True):
-        self.values["robot.program.status"] = value
+        self.publish("robot.program.status", value, available=available)
+
+    def publish(self, data_id, value, *, available=True):
+        self.values[data_id] = value
+        changed = self.available != available
         self.available = available
-        self.program_receipt = (self.clock(), utc_now().isoformat())
-        for notify in list(self.watchers):
-            notify()
+        self.receipts[data_id] = (self.clock(), utc_now().isoformat())
+        for notify, ids in list(self.watchers.items()):
+            if changed or data_id in ids:
+                notify()
 
     def start(self):
         pass
@@ -85,9 +87,8 @@ class FixtureSdh:
                 "measurement_time": None, "received_time": timestamp,
                 "publication_time": timestamp, "age_ms": None, "received_age_ms": 0,
             }
-        if self.program_receipt is not None:
-            ns, stamp = self.program_receipt
-            records["robot.program.status"].update(received_time=stamp,
+        for data_id, (ns, stamp) in self.receipts.items():
+            records[data_id].update(received_time=stamp,
                 received_age_ms=max(0, publication_ns-ns)//1_000_000)
         return Frame("isolated-sdh-fixture", tick+1, publication_ns, records), self.available and not self.closed, now
 
@@ -116,12 +117,10 @@ class FixtureDataGateway(DataGateway):
                             for r in self._fixture.values()]}
 
 
-def fixture_gateway(*, clock=monotonic_ns, wall_clock=utc_now, source=None,
-                    profile_reader=profile, **kwargs):
+def fixture_gateway(*, clock=monotonic_ns, wall_clock=utc_now, source=None, **kwargs):
     if source is None:
         source = FixtureSdh(clock=clock, wall_clock=wall_clock)
-    return FixtureDataGateway(sdh_consumer=source, clock=clock, wall_clock=wall_clock,
-                       profile_reader=profile_reader, **kwargs)
+    return FixtureDataGateway(sdh_consumer=source, clock=clock, wall_clock=wall_clock, **kwargs)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 import logging
+import re
 from pathlib import Path
 from threading import Event, Lock, Thread
 from time import monotonic_ns
@@ -69,6 +70,19 @@ class Frame:
         return record
 
 
+def valid_profile(value):
+    """Only the agreed public root-view fields may cross the State boundary."""
+    profiles = ("development", "standalone", "office")
+    return (isinstance(value, dict) and set(value) == {"active", "confirmed", "phase", "status_revision"}
+            and value["confirmed"] in (*profiles, None)
+            and isinstance(value["status_revision"], str)
+            and re.fullmatch(r"[0-9a-f]{1,16}(?:-[0-9a-f]{1,16}){4}", value["status_revision"]) is not None
+            and ((value["phase"] == "TRANSITION" and value["active"] is None)
+                 or (value["phase"] == "STABLE" and value["active"] in profiles
+                     and value["active"] == value["confirmed"])
+                 or (value["phase"] in ("PENDING", "RECOVERY") and value["active"] in profiles)))
+
+
 def project_snapshot(snapshot, registry, producers, wire):
     """SnapshotClient has fenced the generation and wire envelope; validate JSON."""
     if snapshot.store_mode != wire.LIVE or snapshot.registry_revision != registry.revision:
@@ -90,6 +104,10 @@ def project_snapshot(snapshot, registry, producers, wire):
         elif source != "LIVE" or record.producer != producers[record.id] or provenance == "FIXTURE":
             raise ValueError("Unexpected SDH producer")
         value = wire_value(record.value) if record.HasField("value") else None
+        if record.id == "network.profile" and (value is not None or validity == "VALID") and not valid_profile(value):
+            # Reject extra/private fields without poisoning unrelated OS groups.
+            # Native producer normally performs the same structural redaction.
+            value, validity = None, "INVALID"
         registry.validate_value(record.id, value)
         ages = {name: getattr(record, name) if record.HasField(name) else None
                 for name in ("age_ms", "received_age_ms")}

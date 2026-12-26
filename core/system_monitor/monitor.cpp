@@ -369,7 +369,7 @@ std::vector<Sample> Monitor::network() const {
 
 std::vector<Sample> Monitor::collect(Group kind) {
     auto found = std::find_if(groups_.begin(),groups_.end(),[&](const GroupSpec& g){return g.kind == kind;});
-    if (found == groups_.end()) throw Error("UNKNOWN_MONITOR_GROUP");
+    if (found == groups_.end() || kind == Group::Profile) throw Error("UNKNOWN_MONITOR_GROUP");
     auto result = kind == Group::Computing ? computing() : kind == Group::Storage ? storage() : network();
     if (result.size() != found->ids.size()) throw Error("INCOMPLETE_MONITOR_GROUP");
     for (std::size_t i = 0; i < result.size(); ++i) {

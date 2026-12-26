@@ -115,11 +115,12 @@ class Wire:
 async def state_sync(state, *, include_test=True, include_program=False):
     snapshots = []
     await state.hello("state.hello")
-    groups = (("computing", 60000), ("storage", 60000), ("network", 60000))
+    groups = (("computing",60000),("identity",None),("safety",None),("storage",60000),("storage_capacity",None),("network",None),("network_profile",None))
     if include_program:
         groups += (("program", None),)
     if include_test:
         groups = (("test", None),) + groups
+    subscribed = set()
     for group, interval in groups:
         await state.send("state.subscribe", {"group": group, "interval_ms": interval})
         ack = sample = False
@@ -134,7 +135,8 @@ async def state_sync(state, *, include_test=True, include_program=False):
                 sample = True
                 snapshots.append(p)
             else:
-                check(kind == "state.heartbeat", "State synchronization failed")
+                check(kind == "state.heartbeat" or (kind in ("state.delta","state.event") and p["group"] in subscribed), "State synchronization failed")
+        subscribed.add(group)
 
     return snapshots
 

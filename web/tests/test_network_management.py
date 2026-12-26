@@ -95,8 +95,6 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
         self.access.native = Mock(available=True)
         with patch.dict(os.environ, {"YORIK_SCH_REQUIRED":"1","YORIK_PREVIEW_ORIGIN":ORIGIN,
                                     "YORIK_PREVIEW_NETWORK_MANAGEMENT":"0"}):
-            from app.api.network import profile_status
-            self.assertEqual(profile_status()["active"], "development")
             response = self.adapter.status(self.request(),self.access)
             self.assertEqual(response.status_code,200)
             self.assertIs(json.loads(response.body)["command_enabled"],False)
@@ -198,18 +196,6 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await call("POST",path+"/switch",role,{"profile":"standalone"}))["status"],403)
             self.assertEqual((await call("POST",path+"/confirm",role,{"id":ID}))["status"],403)
             self.assertEqual((await call("POST",path+"/arbitrary",role,{}))["status"],403)
-
-    def test_read_only_profile_projection_has_no_management_metadata(self):
-        from app.api.network import profile_status
-        with patch.dict(os.environ, {"YORIK_SCH_REQUIRED":"1","YORIK_PREVIEW_ORIGIN":ORIGIN}):
-            self.write(projection(pending=waiting()))
-            self.assertEqual(profile_status(), {"active":"standalone","confirmed":"development","phase":"PENDING"})
-            self.write(projection(confirmed="standalone"))
-            self.assertEqual(profile_status(), {"active":"standalone","confirmed":"standalone","phase":"STABLE"})
-            self.write({**projection(), "boot_id":"old"})
-            self.assertIsNone(profile_status())
-        with patch.dict(os.environ, {"YORIK_SCH_REQUIRED":"0","YORIK_PREVIEW_NETWORK_MANAGEMENT":"1"}):
-            self.assertIsNone(profile_status())
 
     async def test_stale_opt_in_with_no_native_authority_cannot_dispatch(self):
         self.access.native = None

@@ -73,7 +73,7 @@ async def reader():
         raise AssertionError("CPU state not observed: " + validity)
 
     async def subscribe(peer, group):
-        interval = {"computing":1000, "storage":5000, "network":1000, "test":None}[group]
+        interval = {"computing":1000, "storage":5000, "network":None, "network_profile":None, "identity":None, "safety":None, "storage_capacity":None, "test":None}[group]
         await peer.incoming.put({"type":"websocket.receive", "text":encode_message(
             "state.subscribe", {"group":group, "interval_ms":interval}, stream_id=peer.stream)})
         end = time.monotonic()+8
@@ -159,7 +159,7 @@ async def reader():
         registry = gateway.registry_payload()
         check("TEST" not in registry["assignments"].values()
               and all(group["id"] != "test" for group in registry["groups"]), "runtime publishes fixture")
-        for group in ("storage","network"):
+        for group in ("storage","storage_capacity","identity","safety","network","network_profile"):
             await subscribe(peers[0], group)
         check(pool.active_count == 5 and pool.synchronized(tokens[0], peers[0].stream), "five State peers")
         control = SocketPeer(token=tokens[0])

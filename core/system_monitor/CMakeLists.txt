@@ -20,13 +20,13 @@ if(YORIK_SDH_WITH_YCL)
     add_executable(yorik_system_monitor main.cpp)
     target_link_libraries(yorik_system_monitor PRIVATE yorik_system_monitor_core yorik_sdh_wire)
     set_target_properties(yorik_system_monitor PROPERTIES CXX_EXTENSIONS OFF)
-    # Qualify the root-view adapter using the existing Protobuf dependency.
-    # No parallel production reader: it is linked into Monitor only during the
-    # coordinated Data Registry 8 binding migration.
+    # Root-owned status view, published only by the existing Monitor process.
+    # Link the same qualified parser used by the isolated parity executable.
     add_library(yorik_network_profile STATIC network_profile.cpp)
     target_link_libraries(yorik_network_profile PUBLIC yorik_sdh_wire)
     target_include_directories(yorik_network_profile PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
     set_target_properties(yorik_network_profile PROPERTIES CXX_EXTENSIONS OFF)
+    target_link_libraries(yorik_system_monitor PRIVATE yorik_network_profile)
     add_executable(network_profile_tests "${ROOT}/tests/network_profile_tests.cpp")
     target_link_libraries(network_profile_tests PRIVATE yorik_network_profile)
     set_target_properties(network_profile_tests PROPERTIES CXX_EXTENSIONS OFF)

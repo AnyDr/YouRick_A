@@ -21,14 +21,15 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(self.plan.snapshot(), before)
 
     def test_registered_rates_and_static(self):
-        for group, minimum in (("computing", 1000), ("storage", 5000), ("network", 1000)):
+        for group, minimum in (("computing", 1000), ("storage", 5000)):
             self.assertEqual(self.subscribe(group, 100, request_id="req-01"), {
                 "group": group, "active": True, "mode": "PERIODIC", "interval_ms": minimum, "request_id": "req-01"
             })
+        self.assertEqual(self.subscribe("network", None), {"group":"network","active":True,"mode":"ON_CHANGE","interval_ms":None})
         self.assertEqual(self.subscribe("test", None), {
             "group": "test", "active": True, "mode": "STATIC", "interval_ms": None
         })
-        self.assertEqual(self.plan.snapshot(), {"computing": 1000, "storage": 5000, "network": 1000, "test": None})
+        self.assertEqual(self.plan.snapshot(), {"computing": 1000, "storage": 5000, "network": None, "test": None})
 
     def test_idempotent_update_and_release(self):
         for _ in range(100):
@@ -62,11 +63,11 @@ class SubscriptionTests(unittest.TestCase):
 
     def test_static_unsubscribe_and_independent_groups(self):
         self.subscribe("test", None)
-        self.subscribe("network", 1000)
+        self.subscribe("network", None)
         self.assertEqual(self.plan.change("state.unsubscribe", {"group": "test", "request_id": "r"}), {
             "group": "test", "active": False, "mode": "STATIC", "interval_ms": None, "request_id": "r"
         })
-        self.assertEqual(self.plan.snapshot(), {"network": 1000})
+        self.assertEqual(self.plan.snapshot(), {"network": None})
 
     def test_invalid_rate_does_not_change_existing_plan(self):
         self.subscribe("storage", 7000)
@@ -78,7 +79,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(self.plan.snapshot(), {"storage": 7000})
 
     def test_unknown_group_and_bad_payload(self):
-        self.subscribe("network", 1200)
+        self.subscribe("network", None)
         for kind in ("state.subscribe", "state.unsubscribe"):
             self.rejected(ErrorCode.UNKNOWN_DATA_GROUP, kind, {"group": "unregistered", "interval_ms": 1000})
             for bad in (None, [], "", 11, "bad group"):
@@ -88,7 +89,7 @@ class SubscriptionTests(unittest.TestCase):
         self.rejected(ErrorCode.UNSUPPORTED_TYPE, "control.request", {})
 
     def test_resync_preserves_cursor_error_policy_and_scope(self):
-        self.subscribe("network", 3000)
+        self.subscribe("computing", 3000)
         self.subscribe("test", None)
         _, network = self.plan.next_due()
         network.sample_sequence = 7
@@ -98,16 +99,16 @@ class SubscriptionTests(unittest.TestCase):
         static.sample_sequence = 1
         static.attempted(10)
         self.plan.resync({"request_id": "sync"}, now=20)
-        self.assertEqual(self.plan.snapshot(), {"network": 3000, "test": None})
+        self.assertEqual(self.plan.snapshot(), {"computing": 3000, "test": None})
         for entry in (network, static):
             self.assertTrue(entry.snapshot_required)
             self.assertEqual((entry.resync_request_id, entry.due_at), ("sync", 20))
         self.assertEqual((network.sample_sequence, network.error), (7, ErrorCode.DATA_UNAVAILABLE))
         self.assertEqual(static.sample_sequence, 1)
-        self.plan.change("state.subscribe", {"group": "network", "interval_ms": 4000}, now=21)
+        self.plan.change("state.subscribe", {"group": "computing", "interval_ms": 4000}, now=21)
         self.assertEqual((network.interval_ms, network.due_at), (4000, 20))
-        self.plan.change("state.unsubscribe", {"group": "network"})
-        self.assertFalse(self.plan.is_current("network", network))
+        self.plan.change("state.unsubscribe", {"group": "computing"})
+        self.assertFalse(self.plan.is_current("computing", network))
         self.plan.change("state.unsubscribe", {"group": "test"})
         self.subscribe("storage", 5000)
         _, storage = self.plan.next_due()
@@ -119,7 +120,7 @@ class SubscriptionTests(unittest.TestCase):
         with self.assertRaises(ProtocolError) as error:
             self.plan.resync({"request_id": "valid"}, now=1)
         self.assertEqual(error.exception.code, ErrorCode.INVALID_REQUEST)
-        self.subscribe("network", 1000)
+        self.subscribe("network", None)
         _, entry = self.plan.next_due()
         for payload in ({}, {"request_id": False}, {"request_id": "bad id"},
                         {"request_id": "r", "group": "test"}, {"request_id": "r", "interval_ms": 1}):

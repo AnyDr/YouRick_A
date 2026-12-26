@@ -17,6 +17,13 @@ const {DataTransport} = await import("../frontend/src/services/dataTransport.ts"
 hooks.deregister();
 
 const registry = JSON.parse(readFileSync(new URL("../../contracts/data_registry.json", import.meta.url), "utf8"));
+// Legacy REST polling transport is intentionally tested using an explicit
+// historical periodic fixture. Runtime Registry 8 uses WSS for ON_CHANGE.
+for(const e of registry.parameters){
+  if(e.update_policy==="ON_CHANGE"&&e.id!=="robot.program.status"){
+    e.update_policy="PERIODIC"; e.update_interval_ms=e.id.startsWith("system.storage.")?5000:1000;
+  }
+}
 const fixtures = JSON.parse(readFileSync(new URL("./test_data.json", import.meta.url), "utf8")).values;
 const assignments = Object.fromEntries(registry.parameters.map(e => [e.id, e.id==="robot.program.status" ? null : Object.hasOwn(fixtures,e.id) ? "TEST" : "LIVE"]));
 const groups = [
@@ -357,12 +364,12 @@ uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", log_level="error", lifespan
       assert.ok(predicate(),"HTTP transport did not synchronize: "+errors);
     };
     transport.start();await waitFor(()=>transport.status==="READY");
-    for(const g of groups.filter(g=>g.mode==="PERIODIC"))transport.acquire(g.id,"Screen",g.interval_ms);
-    await waitFor(()=>store.getStats().records===17);
+    for(const g of groups.filter(g=>g.id==="computing"||g.id==="storage"))transport.acquire(g.id,"Screen",g.interval_ms);
+    await waitFor(()=>store.getStats().records===10);
     await waitFor(()=>store.getData("system.cpu.utilization")?.validity==="VALID");
-    assert.equal(store.getData("system.memory.total").validity,"VALID");
+    assert.equal(store.getData("system.storage.free").validity,"VALID");
     assert.equal(store.getData(TEST),null);
-    assert.equal(store.getData("network.interfaces").source,"LIVE");
+    assert.equal(store.getData("network.interfaces"),null);
   } finally {
     clearTimeout(timer);
     transport?.stop();

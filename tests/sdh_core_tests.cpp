@@ -66,7 +66,7 @@ SnapshotRecord read(StateStore& store, std::uint64_t ms, const std::string& id =
 
 void all_registry_ids() {
     Registry registry;
-    check(registry.revision() == 7 && registry.entries().size() == 42, "expected revision 7 / 42 IDs");
+    check(registry.revision() == 8 && registry.entries().size() == 42, "expected revision 8 / 42 IDs");
     const auto& program = registry.at("robot.program.status");
     check(program.update_policy == UpdatePolicy::OnChange && !program.update_interval_ms &&
           program.freshness_limit_ms == 3000, "Program ON_CHANGE, independent freshness limit");

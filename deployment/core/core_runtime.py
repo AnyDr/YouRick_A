@@ -17,7 +17,8 @@ import time
 
 INSTALL = Path("/usr/local/libexec/yorik-core")
 RUN = Path("/run/yorik-core")
-PRODUCERS = ("system.monitor.computing", "system.monitor.storage", "system.monitor.network")
+PRODUCERS = ("system.monitor.computing", "system.monitor.storage", "system.monitor.network",
+             "network.management.profile")
 SAFETY_PRODUCERS = ("system.safety.monitor",)
 LOGIC_PRODUCERS = ("robot.logic.program",)
 GROUPS = ("yorik-sdh", "yorik-sdh-read", "yorik-sdh-admin", "yorik-sdh-system",
@@ -189,12 +190,13 @@ class Runtime:
         registry = json.loads((install / "data_registry.json").read_text())
         self.revision = registry["registry_revision"]
         self.all_ids = {entry["id"] for entry in registry["parameters"]}
-        require(self.revision==7 and {"system.safety.status", "robot.program.status"} <= self.all_ids,
-                "Operational Core requires Data Registry revision 7")
+        require(self.revision==8 and {"system.safety.status", "robot.program.status"} <= self.all_ids,
+                "Operational Core requires Data Registry revision 8")
         self.producer_ids = {entry["id"]: ("system.monitor.storage" if entry["id"].startswith("system.storage.")
                              else "system.monitor.computing") for entry in registry["parameters"]
                              if entry["owner"] == "system.computing"}
         self.producer_ids["network.interfaces"] = "system.monitor.network"
+        self.producer_ids["network.profile"] = "network.management.profile"
         require(set(self.producer_ids) <= self.all_ids, "Registry producer mismatch")
 
     def layout(self):

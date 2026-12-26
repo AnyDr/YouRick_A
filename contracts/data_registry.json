@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "registry_revision": 7,
+  "registry_revision": 8,
   "parameters": [
     {
       "id": "system.safety.status",
       "owner": "system.safety",
       "type": "object",
       "unit": null,
-      "update_policy": "PERIODIC",
-      "update_interval_ms": 1000,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
       "freshness_limit_ms": 3000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1
@@ -18,8 +18,8 @@
       "owner": "system.computing",
       "type": "string",
       "unit": null,
-      "update_policy": "PERIODIC",
-      "update_interval_ms": 1000,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
       "freshness_limit_ms": 3000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1
@@ -95,8 +95,8 @@
       "owner": "system.computing",
       "type": "integer",
       "unit": "B",
-      "update_policy": "PERIODIC",
-      "update_interval_ms": 1000,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
       "freshness_limit_ms": 3000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1
@@ -117,8 +117,8 @@
       "owner": "system.computing",
       "type": "integer",
       "unit": "B",
-      "update_policy": "PERIODIC",
-      "update_interval_ms": 1000,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
       "freshness_limit_ms": 3000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1
@@ -139,8 +139,8 @@
       "owner": "system.computing",
       "type": "integer",
       "unit": "B",
-      "update_policy": "PERIODIC",
-      "update_interval_ms": 5000,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
       "freshness_limit_ms": 15000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1
@@ -172,8 +172,8 @@
       "owner": "network.os",
       "type": "object",
       "unit": null,
-      "update_policy": "PERIODIC",
-      "update_interval_ms": 1000,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
       "freshness_limit_ms": 3000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1
@@ -183,8 +183,8 @@
       "owner": "network.management",
       "type": "object",
       "unit": null,
-      "update_policy": "PERIODIC",
-      "update_interval_ms": 1000,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
       "freshness_limit_ms": 3000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1

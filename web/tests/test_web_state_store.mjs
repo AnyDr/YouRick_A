@@ -214,7 +214,7 @@ test("invalid metadata and an unassigned source cannot create valid data", () =>
   const store = ready();
   const first = registry.parameters[0];
   for (const metadata of [
-    {...first, owner: ""}, {...first, unit: 5}, {...first, update_interval_ms: null},
+    {...first, owner: ""}, {...first, unit: 5}, {...first, update_interval_ms: 0},
     {...first, freshness_limit_ms: 0}, {...first, type: "enum", enum_values: ["x", "x"]}
   ]) assert.throws(() => store.replaceRegistry({
     ...registry, parameters: [metadata, ...registry.parameters.slice(1)]

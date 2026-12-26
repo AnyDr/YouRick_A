@@ -141,9 +141,9 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             view = registry["payload"]
             self.assertEqual(len(view["registry"]["parameters"]),17)
             self.assertEqual(set(view["assignments"].values()),{"LIVE"})
-            self.assertEqual({g["id"] for g in view["groups"]},{"computing","storage","network"})
+            self.assertEqual({g["id"] for g in view["groups"]},{"computing","identity","safety","storage","storage_capacity","network","network_profile"})
             self.assertEqual((await call("/api/v1/development/data/registry")),(200,view))
-            for group,count in (("computing",12),("storage",3),("network",2)):
+            for group,count in (("computing",8),("identity",3),("safety",1),("storage",2),("storage_capacity",1),("network",1),("network_profile",1)):
                 status, snapshot = await call("/api/v1/development/data/snapshot/"+group)
                 self.assertEqual(status,200)
                 self.assertEqual(snapshot["preview_generation"],view["preview_generation"])

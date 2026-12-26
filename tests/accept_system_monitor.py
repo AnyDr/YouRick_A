@@ -25,9 +25,10 @@ COMPUTING = {p["id"] for p in REGISTRY["parameters"] if p["owner"] == "system.co
              and not p["id"].startswith("system.storage.")}
 STORAGE = {p["id"] for p in REGISTRY["parameters"] if p["id"].startswith("system.storage.")}
 NETWORK = {"network.interfaces"}
-GROUPS = (COMPUTING, STORAGE, NETWORK)
+PROFILE = {"network.profile"}
+GROUPS = (COMPUTING, STORAGE, NETWORK, PROFILE)
 MONITOR_IDS = set.union(*GROUPS)
-PRODUCERS = ("system.monitor.computing", "system.monitor.storage", "system.monitor.network")
+PRODUCERS = ("system.monitor.computing", "system.monitor.storage", "system.monitor.network", "network.management.profile")
 
 
 def check(ok, label):
@@ -131,7 +132,7 @@ def assert_initial(state):
 
 
 def assert_ownership(state, ids):
-    check(len(MONITOR_IDS) == 15 and len(COMPUTING) == 11 and len(STORAGE) == 3, "test group scope")
+    check(len(MONITOR_IDS) == 16 and len(COMPUTING) == 11 and len(STORAGE) == 3, "test group scope")
     for group, generation, producer in zip(GROUPS, ids, PRODUCERS):
         check(sequence(state, group) > 0, "missing publication")
         for name in group:
@@ -254,6 +255,11 @@ def main():
                                       and sequence(s, NETWORK) >= 3, process=producer)
                     check(sequence(fast, STORAGE) == 1, "storage incorrectly follows 1 s polling")
                     real_values(fast)
+                    profile = observed(fast, "network.profile")
+                    check(set(profile) == {"active","confirmed","phase","status_revision"} and
+                          profile["phase"] == "STABLE" and profile["active"] == profile["confirmed"],
+                          "expected confirmed root profile in preflight")
+                    checks.append("ROOT_PROFILE_SDH_PUBLICATION")
                     checks.append("LINUX_VALUES_AND_INDEPENDENT_CADENCE")
                     second_disk = wait_state(consumer, lambda s: sequence(s, STORAGE) >= 2,
                                              process=producer)
@@ -264,8 +270,9 @@ def main():
                     # No more producers; independent SDH timer must expire 1 s
                     # data at 3 s while the 5 s group remains valid up to 15 s.
                     fast_stale = wait_state(consumer, lambda s: record(s, "system.uptime").validity == wire.STALE
-                                            and record(s, "network.interfaces").validity == wire.STALE, seconds=5)
-                    stale_unchanged(final, fast_stale, COMPUTING | NETWORK)
+                                            and record(s, "network.interfaces").validity == wire.STALE
+                                            and record(s, "network.profile").validity == wire.STALE, seconds=5)
+                    stale_unchanged(final, fast_stale, COMPUTING | NETWORK | PROFILE)
                     check(record(fast_stale, "system.storage.total").validity == wire.VALID,
                           "storage incorrectly expired with computing")
                     disk_stale = wait_state(consumer,

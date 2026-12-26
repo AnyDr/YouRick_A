@@ -8,8 +8,10 @@ int main() {
     using ssm::Coverage;
     const sdh::Registry registry;
     std::vector<ssm::Evidence> rows;
-    for (const auto& group : system_monitor::groups(registry))
+    for (const auto& group : system_monitor::groups(registry)) {
+        if (group.kind==system_monitor::Group::Profile) continue;
         for (const auto& id : group.ids) rows.push_back({id,group.producer,true,0,std::nullopt});
+    }
     const std::uint64_t publication=1000000000;
     auto check = [](bool pass) { if (!pass) throw std::runtime_error("SSM invariant violated"); };
     auto evaluate = [&](const auto& evidence, bool live=true, std::uint64_t delay=0) {
@@ -20,7 +22,10 @@ int main() {
     auto a=evaluate(rows);
     check(a.coverage==Coverage::Current && a.current==rows.size() &&
           a.unknown_measurement_age==rows.size());
-    check(ssm::observation_sources(registry).size()==rows.size());
+    check(rows.size()==15 && ssm::observation_sources(registry).size()==rows.size());
+    check(!ssm::observation_sources(registry).count("network.profile"));
+    auto with_profile=rows; with_profile.push_back({"network.profile","network.management.profile",false,0,std::nullopt});
+    check(ssm::same_coverage(a,evaluate(with_profile)));
     check(!ssm::observation_sources(registry).count("system.safety.status"));
     check(!ssm::observation_sources(registry).count("robot.program.status"));
     check(ssm::same_coverage(a,evaluate(rows)));

@@ -10,8 +10,8 @@ void stop(int) { running = 0; }
 }
 int main(int argc, char** argv) {
     using namespace yorik;
-    if (argc != 6 || std::string(argv[1]) != "--isolated-bench") {
-        std::cerr << "Usage: sdh_system_probe --isolated-bench PRIVATE_ROOT COMPUTING_UUID STORAGE_UUID NETWORK_UUID\n";
+    if (argc != 7 || std::string(argv[1]) != "--isolated-bench") {
+        std::cerr << "Usage: sdh_system_probe --isolated-bench PRIVATE_ROOT COMPUTING_UUID STORAGE_UUID NETWORK_UUID PROFILE_UUID\n";
         return 2;
     }
     try {
@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
             throw ycl::Error("SIGNAL_SETUP_FAILED");
         const sdh::Registry registry;
         auto groups = system_monitor::groups(registry);
-        sdh::Service service(argv[2],sdh::Mode::Live,system_monitor::bindings(groups,{argv[3],argv[4],argv[5]}));
+        sdh::Service service(argv[2],sdh::Mode::Live,system_monitor::bindings(groups,{argv[3],argv[4],argv[5],argv[6]}));
         std::cout << "SDH_SYSTEM_READY\n" << std::flush;
         while (running) service.step();
         service.close();

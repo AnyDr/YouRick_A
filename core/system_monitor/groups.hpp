@@ -6,7 +6,7 @@
 
 namespace yorik::system_monitor {
 
-enum class Group { Computing, Storage, Network };
+enum class Group { Computing, Storage, Network, Profile };
 
 struct GroupSpec {
     Group kind;
@@ -15,32 +15,34 @@ struct GroupSpec {
     std::uint64_t interval_ms;
 };
 
-// Binding membership is explicit; ownership, cadence and type semantics come
-// from the one generated canonical SDH registry. No second registry.
-using Groups = std::array<GroupSpec, 3>;
-using Generations = std::array<std::string, 3>;
+// Acquisition cadence is independent of Registry delivery policy. Explicit
+// existing acquisition groups and the separate root-view adapter retain their
+// own producer epochs. The canonical registry validates ownership/freshness.
+using Groups = std::array<GroupSpec, 4>;
+using Generations = std::array<std::string, 4>;
 
 inline Groups groups(const sdh::Registry& registry) {
     Groups result{{
         {Group::Computing,"system.computing","system.monitor.computing",
          {"system.identity.model","system.uptime","system.cpu.utilization","system.cpu.cores",
           "system.cpu.temperature","system.cpu.load_average","system.cooling.fan_speed",
-          "system.memory.total","system.memory.available","system.memory.swap.total","system.memory.swap.free"},0},
+          "system.memory.total","system.memory.available","system.memory.swap.total","system.memory.swap.free"},1000},
         {Group::Storage,"system.computing","system.monitor.storage",
-         {"system.storage.total","system.storage.free","system.storage.used"},0},
-        {Group::Network,"network.os","system.monitor.network",{"network.interfaces"},0}
+         {"system.storage.total","system.storage.free","system.storage.used"},5000},
+        {Group::Network,"network.os","system.monitor.network",{"network.interfaces"},1000},
+        {Group::Profile,"network.management","network.management.profile",{"network.profile"},1000}
     }};
     std::set<std::string> bound;
     for (auto& group : result) {
         for (const auto& id : group.ids) {
             const auto& def = registry.at(id);
-            if (def.owner != group.owner || def.update_policy != sdh::UpdatePolicy::Periodic ||
-                !def.update_interval_ms || !*def.update_interval_ms ||
-                *def.update_interval_ms > 60000 || !def.freshness_limit_ms ||
-                *def.freshness_limit_ms < *def.update_interval_ms ||
-                (group.interval_ms && group.interval_ms != *def.update_interval_ms) ||
+            const bool periodic = def.update_policy == sdh::UpdatePolicy::Periodic &&
+                                  def.update_interval_ms == group.interval_ms;
+            const bool on_change = def.update_policy == sdh::UpdatePolicy::OnChange &&
+                                   !def.update_interval_ms;
+            if (def.owner != group.owner || !(periodic || on_change) ||
+                !def.freshness_limit_ms || *def.freshness_limit_ms < group.interval_ms ||
                 !bound.insert(id).second) throw sdh::Error("MONITOR_REGISTRY_MISMATCH");
-            group.interval_ms = *def.update_interval_ms;
         }
     }
     return result;

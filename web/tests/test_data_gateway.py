@@ -48,25 +48,18 @@ class GatewayTests(unittest.TestCase):
     def setUp(self):
         self.clock = Clock()
         self.source = FixtureSdh(clock=self.clock.now, wall_clock=self.clock.utc)
-        self.profile = {"active": "standalone", "confirmed": "development", "phase": "PENDING"}
-        self.profile_calls = 0
-        self.gateway = fixture_gateway(source=self.source, profile_reader=self.read_profile,
-                                       clock=self.clock.now, wall_clock=self.clock.utc)
-
-    def read_profile(self):
-        self.profile_calls += 1
-        if isinstance(self.profile, Exception):
-            raise self.profile
-        return self.profile
+        self.profile = {"active":"standalone","confirmed":"development","phase":"PENDING","status_revision":"1-2-3-4-5"}
+        self.source.values["network.profile"] = self.profile
+        self.gateway = fixture_gateway(source=self.source, clock=self.clock.now, wall_clock=self.clock.utc)
 
     def test_production_gateway_never_assigns_or_publishes_fixture(self):
-        gateway = DataGateway(sdh_consumer=self.source, profile_reader=self.read_profile,
+        gateway = DataGateway(sdh_consumer=self.source,
                               clock=self.clock.now, wall_clock=self.clock.utc)
         payload = gateway.registry_payload()
         self.assertEqual(payload["assignments"],
                          {i: "LIVE" if i in LIVE_IDS else None for i in gateway.registry.entries})
         self.assertEqual({group["id"] for group in payload["groups"]},
-                         {"computing", "storage", "network", "program"})
+                         {"computing","identity","safety","storage","storage_capacity","network","network_profile","program"})
         for available in (True, False):
             self.source.available = available
             with self.assertRaises(UnknownGroup):
@@ -81,31 +74,17 @@ class GatewayTests(unittest.TestCase):
             DataGateway()
 
     def test_network_profile_quality_and_isolation(self):
-        records = by_id(self.gateway.snapshot("network"))
+        records = by_id(self.gateway.snapshot("network_profile"))
         self.assertEqual(records["network.profile"]["value"], self.profile)
         self.assertEqual(records["network.profile"]["source"], "LIVE")
-        self.profile = {**self.profile, "id": "private transaction"}
-        self.clock.advance(1000)
-        records = by_id(self.gateway.snapshot("network"))
-        self.assertEqual(records["network.profile"]["validity"], "INVALID")
-        self.assertIsNone(records["network.profile"]["value"])
-        self.assertEqual(records["network.interfaces"]["validity"], "VALID")
-        self.profile = None
-        self.clock.advance(1000)
-        self.assertEqual(by_id(self.gateway.snapshot("network"))["network.profile"]["validity"], "UNKNOWN")
-
-    def test_profile_failure_throttled_and_does_not_replace_sdh(self):
-        self.profile = OSError("test profile error")
-        with self.assertLogs("app.gateways.data_gateway", level="ERROR"):
-            first = by_id(self.gateway.snapshot("network"))
-        self.assertEqual(first["network.profile"]["validity"], "UNKNOWN")
-        self.assertEqual(first["network.interfaces"]["validity"], "VALID")
-        self.gateway.snapshot("network")
-        self.assertEqual(self.profile_calls, 1)
-        self.clock.advance(1000)
-        self.profile = {"active": "development", "confirmed": "development", "phase": "STABLE"}
-        self.assertEqual(by_id(self.gateway.snapshot("network"))["network.profile"]["validity"], "VALID")
-        self.assertEqual(self.profile_calls, 2)
+        self.source.publish("network.profile", None)
+        self.assertEqual(by_id(self.gateway.snapshot("network_profile"))["network.profile"]["validity"], "UNKNOWN")
+        self.assertEqual(by_id(self.gateway.snapshot("network"))["network.interfaces"]["validity"], "VALID")
+        transition = {**self.profile,"phase":"TRANSITION","active":None}
+        self.source.publish("network.profile",transition)
+        self.assertEqual(by_id(self.gateway.snapshot("network_profile"))["network.profile"]["value"],transition)
+        self.source.available = False
+        self.assertEqual(by_id(self.gateway.snapshot("network_profile"))["network.profile"]["validity"], "SIGNAL_LOST")
 
     def test_registry_assignments_groups_and_generation(self):
         payload = self.gateway.registry_payload()
@@ -113,7 +92,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual({k for k,v in payload["assignments"].items() if v == "LIVE"}, LIVE_IDS)
         self.assertEqual(payload["assignments"]["robot.program.status"],"LIVE")
         self.assertEqual([(g["id"],g["interval_ms"],len(g["data_ids"])) for g in payload["groups"]],
-                         [("computing",1000,12),("storage",5000,3),("network",1000,2),("program",None,1),("test",None,24)])
+                         [("computing",1000,8),("identity",None,3),("safety",None,1),("storage",5000,2),("storage_capacity",None,1),("network",None,1),("network_profile",None,1),("program",None,1),("test",None,24)])
         self.assertEqual(self.gateway.snapshot("test")["preview_generation"], payload["preview_generation"])
         self.assertEqual(self.gateway.snapshot("test")["registry_revision"], payload["registry"]["registry_revision"])
         self.assertNotEqual(fixture_gateway().generation, self.gateway.generation)
@@ -143,7 +122,6 @@ class GatewayTests(unittest.TestCase):
     def test_unknown_group(self):
         with self.assertRaises(UnknownGroup):
             self.gateway.snapshot("unknown")
-        self.assertEqual(self.profile_calls,0)
 
 
 class GatewayHTTPTests(unittest.TestCase):
@@ -203,7 +181,7 @@ class GatewayHTTPTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(headers["Cache-Control"],"no-store")
         self.assertEqual(len(registry["registry"]["parameters"]),42)
-        for group,count in (("computing",12),("storage",3),("network",2)):
+        for group,count in (("computing",8),("identity",3),("safety",1),("storage",2),("storage_capacity",1),("network",1),("network_profile",1)):
             status, data, _=self.get("/data/snapshot/"+group)
             self.assertEqual(status,200)
             self.assertEqual(len(data["records"]),count)
@@ -218,7 +196,7 @@ class GatewayHTTPTests(unittest.TestCase):
         actual=by_id(data)
         self.assertEqual(actual[CPU]["validity"],"VALID")
         self.assertEqual(actual["system.uptime"]["validity"],"VALID")
-        self.assertEqual(actual["system.memory.total"]["validity"],"VALID")
+        self.assertEqual(by_id(self.get("/data/snapshot/identity")[1])["system.memory.total"]["validity"],"VALID")
         self.assertEqual(actual[CPU]["value"], 33.5)
         self.assertEqual(actual["system.cpu.temperature"]["producer"], "system.monitor.computing")
         self.assertEqual(self.get("/computing")[0],404)
@@ -430,7 +408,7 @@ class GatewayHTTPTests(unittest.TestCase):
                 network_sequence = None
                 for kind, payload, expected_type, interval in (
                     ("state.subscribe", {"group": "storage", "interval_ms": 100}, "state.subscription", 5000),
-                    ("state.subscribe", {"group": "network", "interval_ms": 60000}, "state.subscription", 60000),
+                    ("state.subscribe", {"group": "network", "interval_ms": None}, "state.subscription", None),
                     ("state.subscribe", {"group": "test", "interval_ms": None}, "state.error", None),
                     ("state.unsubscribe", {"group": "storage"}, "state.subscription", None),
                     ("state.subscribe", {"group": "unknown", "interval_ms": 100}, "state.error", None),

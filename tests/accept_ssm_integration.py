@@ -150,7 +150,7 @@ def main():
         mgrant=dl.activate(dl.status("system"))
         epochs=dict(mgrant.epochs)
         m=spawn("monitor",mu,mg,[],"--local",dr,su,mg,mgrant.sdh_generation,
-                *(epochs["system.monitor."+k] for k in ("computing","storage","network")))
+                *(epochs[k] for k in ("system.monitor.computing","system.monitor.storage","system.monitor.network","network.management.profile")))
         a=spawn("ssm",au,ag,[rg,kg],"--local",dr,su,rg,ag,sgrant.sdh_generation,
                 dict(sgrant.epochs)["system.safety.monitor"],cr/"safety/restrictions.sock",cu,kg,ssm_id,safety_grant.generation)
         client=stack.enter_context(SnapshotClient(dr,REV,IDS,access=SharedAccess(su,rg)))
@@ -221,7 +221,7 @@ def main():
         mgrant=dl.activate(dl.status("system"))
         epochs=dict(mgrant.epochs)
         m=spawn("monitor",mu,mg,[],"--local",dr,su,mg,mgrant.sdh_generation,
-                *(epochs["system.monitor."+k] for k in ("computing","storage","network")))
+                *(epochs[k] for k in ("system.monitor.computing","system.monitor.storage","system.monitor.network","network.management.profile")))
         wait(fresh)
         print(f"SSM_EVENT_COVERAGE_LOSS_AND_HEARTBEAT PASS retirement_to_status_ms={elapsed_ms:.3f}",flush=True)
         stop(a)

@@ -205,7 +205,7 @@ test("callback failure leaves inspectable demand and releases cleanly", () => {
 test("registry uses approved visual rates and provisional 3:1 freshness", () => {
   const registry = JSON.parse(readFileSync(new URL("../../contracts/data_registry.json", import.meta.url), "utf8"));
   const entries = new Map(registry.parameters.map(e=>[e.id,e]));
-  assert.equal(registry.registry_revision,7);
+  assert.equal(registry.registry_revision,8);
   assert.equal(entries.size,42);
   for (const [interval, ids] of [
     [100,["motion.velocity.x.measured","motion.velocity.y.measured","motion.yaw_rate.measured",
@@ -215,10 +215,20 @@ test("registry uses approved visual rates and provisional 3:1 freshness", () => 
       "navigation.clearance.front","navigation.clearance.rear","navigation.clearance.left","navigation.clearance.right"]],
     [500,["power.battery.a.voltage","power.battery.b.voltage","network.wifi.rssi"]],
     [1000,["system.cpu.temperature","system.cpu.utilization","system.memory.available",
-      "power.battery.a.soc","power.battery.a.temperature","network.interfaces","network.profile"]],
-    [5000,["system.storage.total","system.storage.free","system.storage.used"]]
+      "power.battery.a.soc","power.battery.a.temperature"]],
+    [5000,["system.storage.free","system.storage.used"]]
   ]) for (const id of ids) {
     assert.equal(entries.get(id).update_interval_ms,interval,id);
     assert.equal(entries.get(id).freshness_limit_ms,interval*3,id);
+  }
+  const events=new Map([
+    ["system.safety.status",3000],["system.identity.model",3000],["system.memory.total",3000],
+    ["system.memory.swap.total",3000],["system.storage.total",15000],
+    ["network.interfaces",3000],["network.profile",3000],["robot.program.status",3000]
+  ]);
+  assert.deepEqual(new Set(registry.parameters.filter(e=>e.update_policy==="ON_CHANGE").map(e=>e.id)),new Set(events.keys()));
+  for(const [id,freshness] of events){
+    assert.equal(entries.get(id).update_interval_ms,null,id);
+    assert.equal(entries.get(id).freshness_limit_ms,freshness,id);
   }
 });

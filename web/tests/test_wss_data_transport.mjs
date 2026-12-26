@@ -29,9 +29,13 @@ const registry=JSON.parse(readFileSync(new URL("../../contracts/data_registry.js
 const fixtures=JSON.parse(readFileSync(new URL("./test_data.json",import.meta.url),"utf8")).values;
 const assignments=Object.fromEntries(registry.parameters.map(e=>[e.id,e.id==="robot.program.status"?null:Object.prototype.hasOwnProperty.call(fixtures,e.id)?"TEST":"LIVE"]));
 const groups=[
-  {id:"computing",mode:"PERIODIC",interval_ms:1000,data_ids:registry.parameters.filter(e=>assignments[e.id]==="LIVE"&&e.id.startsWith("system.")&&!e.id.startsWith("system.storage.")).map(e=>e.id)},
-  {id:"network",mode:"PERIODIC",interval_ms:1000,data_ids:["network.interfaces","network.profile"]},
-  {id:"storage",mode:"PERIODIC",interval_ms:5000,data_ids:registry.parameters.filter(e=>e.id.startsWith("system.storage.")).map(e=>e.id)},
+  {id:"computing",mode:"PERIODIC",interval_ms:1000,data_ids:registry.parameters.filter(e=>assignments[e.id]==="LIVE"&&e.id.startsWith("system.")&&!e.id.startsWith("system.storage.")&&e.update_policy==="PERIODIC").map(e=>e.id)},
+  {id:"identity",mode:"ON_CHANGE",interval_ms:null,data_ids:["system.identity.model","system.memory.total","system.memory.swap.total"]},
+  {id:"safety",mode:"ON_CHANGE",interval_ms:null,data_ids:["system.safety.status"]},
+  {id:"storage",mode:"PERIODIC",interval_ms:5000,data_ids:["system.storage.free","system.storage.used"]},
+  {id:"storage_capacity",mode:"ON_CHANGE",interval_ms:null,data_ids:["system.storage.total"]},
+  {id:"network",mode:"ON_CHANGE",interval_ms:null,data_ids:["network.interfaces"]},
+  {id:"network_profile",mode:"ON_CHANGE",interval_ms:null,data_ids:["network.profile"]},
   {id:"test",mode:"STATIC",interval_ms:null,data_ids:Object.keys(fixtures)}
 ];
 const raw={preview_generation:"gen1",registry,assignments,groups};
@@ -80,7 +84,7 @@ function setup(options={},registryBody=raw){
   transport.start();
   return {time,store,data,connection,transport,socket,sockets,message,ack,advance,stop,
     ready(){ack();message("state.snapshot",snapshot("test"));assert.equal(transport.status,"READY");},
-    subscribe(group="computing",rate=1000){const handle=transport.acquire(group,"Screen",rate);time.advance(100);ack();return handle;}};
+    subscribe(group="computing",rate=groups.find(g=>g.id===group).interval_ms){const handle=transport.acquire(group,"Screen",rate);time.advance(100);ack();return handle;}};
 }
 
 test("data ID demand follows authorized Registry groups across independent policies",()=>{
@@ -177,7 +181,7 @@ test("coalesce demand changes while awaiting ACK; enforce 100 ms send spacing",(
 });
 test("one ACK across groups, grace release, update and unsubscribe boundary",()=>{
   const s=setup();s.ready();const a=s.transport.acquire("computing","Screen",1000);
-  s.transport.acquire("network","Screen",1);s.time.advance(100);
+  s.transport.acquire("network","Screen",null);s.time.advance(100);
   assert.equal(s.socket.sent.length,2);assert.equal(s.socket.sent[1].payload.group,"computing");
   s.ack();s.message("state.snapshot",snapshot("computing"));s.time.advance(100);
   assert.equal(s.socket.sent.at(-1).payload.group,"network");s.ack();s.message("state.snapshot",snapshot("network"));
@@ -308,7 +312,7 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     const handles=data.getGroups().filter(g=>g.mode!=="STATIC").map(g=>transport.acquire(g.id,"Screen",g.interval_ms));
     await waitFor(()=>store.getStats().records===18&&deltas>0,"18 LIVE and newer Delta");
     assert.equal(store.getData(TEST),null);assert.equal(store.getData(CPU).source,"LIVE");
-    assert.equal(transport.getStats().confirmedGroups,4);assert.equal(data.getGroupRequestMs("computing"),null);
+    assert.equal(transport.getStats().confirmedGroups,8);assert.equal(data.getGroupRequestMs("computing"),null);
     await new Promise(r=>setTimeout(r,110));
     assert.equal(transport.requestResync(),true);
     await waitFor(()=>transport.getStats().resyncPending===0&&transport.status==="READY","correlated Resync");
@@ -326,7 +330,7 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     assert.equal(sessionOwner.snapshot.state,"LOCAL_PREVIEW");
     assert.equal(runtimeStore.getStats().records,18);
     assert.equal(runtime.getStats().subscriptions.consumers,0);
-    const runtimeHandles=[...groups.filter(g=>g.mode==="PERIODIC"),{id:"program",interval_ms:null}].map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
+    const runtimeHandles=[...groups.filter(g=>g.mode!=="STATIC"),{id:"program",interval_ms:null}].map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
     await waitFor(()=>runtimeStore.getStats().records===18,"runtime 18 LIVE IDs");
     assert.equal(runtimeStore.getData(TEST),null);assert.equal(runtimeStore.getData(CPU).source,"LIVE");
     assert.equal(sessionOwner.checkNow(),true);assert.equal(sessionOwner.snapshot.workAllowed,false);
@@ -336,7 +340,7 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     await waitFor(()=>!sessionOwner.snapshot.workAllowed,"session retained, work blocked");
     assert.equal(sessionOwner.snapshot.confirmedAccess,true);
     await waitFor(()=>sessionOwner.snapshot.workAllowed&&runtime.link.streamId!==first,"session + runtime reconnected");
-    assert.equal(runtime.revision,version);assert.equal(runtime.getStats().subscriptions.consumers,4);
+    assert.equal(runtime.revision,version);assert.equal(runtime.getStats().subscriptions.consumers,8);
     assert.equal(runtime.getGroupRequestMs("computing"),null);
     assert.ok(requests.includes("/api/v1/development/session"));assert.ok(requests.includes("/api/v1/registry"));
     assert.ok(requests.every(path=>["/api/v1/development/session","/api/v1/registry"].includes(path)));
@@ -417,7 +421,7 @@ function runtimeSetup(){
   function baseline(identity=hello,seq=1){
     ack();sample("test",1,identity.preview_generation,45,"state.snapshot",identity.registry_revision);
     assert.equal(runtime.status,"SYNCING");
-    for(const group of groups.filter(g=>g.mode==="PERIODIC")){
+    for(const group of groups.filter(g=>g.mode!=="STATIC")){
       time.advance(100);
       assert.equal(sockets.at(-1).sent.at(-1).payload.group,group.id);
       ack();sample(group.id,group.id==="computing"?seq:1,identity.preview_generation,45,"state.snapshot",identity.registry_revision);
@@ -425,7 +429,7 @@ function runtimeSetup(){
     assert.equal(runtime.status,"READY");
   }
   function releaseBootstrap(retained=[]){
-    for(const group of groups.filter(g=>g.mode==="PERIODIC"&&!retained.includes(g.id))){
+    for(const group of groups.filter(g=>g.mode!=="STATIC"&&!retained.includes(g.id))){
       time.advance(100);
       const req=sockets.at(-1).sent.at(-1);
       assert.equal(req.type,"state.unsubscribe");assert.equal(req.payload.group,group.id);ack();
@@ -442,7 +446,7 @@ test("Runtime acquires exactly one consumer per authorized group for a selected 
   assert.equal(s.runtime.getStats().subscriptions.consumers,2);
   const socket=s.sockets.at(-1);
   s.time.advance(100);assert.equal(socket.sent.at(-1).payload.group,"computing");s.ack();
-  s.time.advance(100);assert.equal(socket.sent.at(-1).payload.group,"storage");s.ack();
+  s.time.advance(100);assert.equal(socket.sent.at(-1).payload.group,"storage_capacity");s.ack();
   handles.forEach(h=>h.release());
   assert.equal(s.runtime.getStats().subscriptions.consumers,0);
   s.stop();
@@ -517,7 +521,7 @@ test("Runtime metadata change at same identity and Registry/Hello mismatch fail 
 test("initial all-group baseline is Registry-driven, waits for snapshot/error and releases only temporary demand",()=>{
   const s=setup({initialLiveSnapshot:true});s.ack();s.message("state.snapshot",snapshot("test"));
   assert.equal(s.transport.status,"SYNCING");
-  for(const g of groups.filter(g=>g.mode==="PERIODIC")){
+  for(const g of groups.filter(g=>g.mode!=="STATIC")){
     s.time.advance(100);assert.equal(s.socket.sent.at(-1).payload.group,g.id);s.ack();
     assert.equal(s.transport.status,"SYNCING");
     if(g.id==="network")s.message("state.error",{group:g.id,error:{code:"DATA_UNAVAILABLE",message:"Data unavailable"}});
@@ -525,7 +529,7 @@ test("initial all-group baseline is Registry-driven, waits for snapshot/error an
   }
   assert.equal(s.transport.status,"READY");
   const h=s.transport.acquire("storage","Screen",5000); // keep existing subscription
-  for(const g of groups.filter(g=>g.mode==="PERIODIC"&&g.id!=="storage")){
+  for(const g of groups.filter(g=>g.mode!=="STATIC"&&g.id!=="storage")){
     s.time.advance(100);const req=s.socket.sent.at(-1);
     assert.equal(req.type,"state.unsubscribe");assert.equal(req.payload.group,g.id);s.ack();
   }

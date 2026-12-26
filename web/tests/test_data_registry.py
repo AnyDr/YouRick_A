@@ -69,7 +69,7 @@ class DataRegistryTests(unittest.TestCase):
         ]:
             with self.subTest(field=field, bad=bad):
                 document = copy.deepcopy(self.document)
-                document["parameters"][0][field] = bad
+                next(e for e in document["parameters"] if e["update_policy"] == "PERIODIC")[field] = bad
                 with self.assertRaises(ValueError):
                     self.load_document(document)
 
