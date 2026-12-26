@@ -18,6 +18,18 @@ Bindings validate(Bindings value) {
         if (!ycl::valid_id(id)) throw std::invalid_argument("SCH invalid instance binding");
     return value;
 }
+std::optional<AdapterSupervisor> validate_supervisor(
+        const std::optional<NativeOwnershipConfig>& native, const Bindings& bindings) {
+    if (!native || !native->supervisor) return std::nullopt;
+    const auto& s = *native->supervisor;
+    if (!ycl::valid_id(s.instance) || s.instance == bindings.operator_instance ||
+        s.instance == bindings.protection_instance || s.instance == bindings.normal_executor ||
+        s.instance == bindings.protection_executor || s.access.owner != native->web_access.owner ||
+        s.access.group == native->web_access.group ||
+        s.lifecycle_path.parent_path() == native->command_path.parent_path())
+        throw std::invalid_argument("SCH supervisor capability must be distinct");
+    return s;
+}
 bool known_fields(const google::protobuf::Message& msg) {
     const auto* reflection = msg.GetReflection();
     if (reflection->GetUnknownFields(msg).field_count()) return false;
@@ -105,7 +117,8 @@ std::optional<OwnershipEvent> decode_event(const v1::OwnershipEvent& p) {
     e.heartbeat_sequence = p.heartbeat_sequence();
     return e;
 }
-void encode_ownership(const OwnershipView& v, const std::string& code, v1::OwnershipSnapshot* p) {
+void encode_ownership(const OwnershipView& v, const std::string& code, bool logical_authority,
+                      v1::OwnershipSnapshot* p) {
     p->set_code(code);
     switch (v.state) {
     case OwnershipState::Free: p->set_state(v1::FREE); break;
@@ -125,6 +138,7 @@ void encode_ownership(const OwnershipView& v, const std::string& code, v1::Owner
     p->set_deadline_monotonic_ns(v.deadline); p->set_link_warning(v.warning);
     p->set_protection_active(v.protection); p->set_adapter_retired(v.adapter_fault);
     p->set_adapter_sequence(v.sequence); p->set_last_event_code(v.last_event_code);
+    p->set_logical_authority(logical_authority);
 }
 } // namespace
 
@@ -133,12 +147,15 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
     : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
       generation_(ycl::uuid4()), core_(ycl::uuid4, timeout),
       ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4) : std::nullopt),
+      supervisor_(validate_supervisor(native, bindings_)),
       cmd_(native ? native->command_path : root / "cmd.sock",
            native ? std::optional<ycl::SharedAccess>(native->web_access) : std::nullopt),
       protect_(root / "protect.sock"), exec_(root / "exec.sock"),
       protect_exec_(root / "protect-exec.sock") {
     if (static_cast<bool>(authority_) == static_cast<bool>(ownership_))
         throw std::invalid_argument("SCH requires exactly one authority owner");
+    if (supervisor_)
+        admin_ = std::make_unique<ycl::LocalRouter>(supervisor_->lifecycle_path, supervisor_->access);
 }
 void Service::reconcile_ownership() {
     if (!ownership_) return;
@@ -153,7 +170,7 @@ Authority Service::read_authority() {
         auto a = ownership_->authority(ycl::monotonic_ns());
         // Explicit TEST qualification, never a physical permit. R02.E/F must
         // supply independent protection and actual readiness before actuation.
-        if (a.role != Role::None) {
+        if (!supervisor_ && a.role != Role::None) {
             a.manual = true; a.capture_ready = true;
             a.ready_profile = {"CAM01", "TEST_PROFILE", 1};
         }
@@ -177,16 +194,56 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     };
     if (code != ycl::v1::OK) return finish(code);
     if (!known_fields(req)) return finish(ycl::v1::INVALID_REQUEST, "UNKNOWN_FIELDS");
-    const auto& source = ch == Channel::Cmd ? bindings_.operator_instance :
+    if (supervisor_ && ch == Channel::Cmd && !adapter_active_)
+        return finish(ycl::v1::INVALID_REQUEST, "ADAPTER_INACTIVE");
+    const auto& source = ch == Channel::Admin ? supervisor_->instance :
+                         ch == Channel::Cmd ? (supervisor_ ? adapter_instance_ : bindings_.operator_instance) :
                          ch == Channel::Protect ? bindings_.protection_instance :
                          ch == Channel::Exec ? bindings_.normal_executor : bindings_.protection_executor;
     if (source != h.source_instance_id()) return finish(ycl::v1::INVALID_REQUEST, "INSTANCE_FENCE");
+    if (ch == Channel::Admin && req.has_adapter_lifecycle()) {
+        now = ycl::monotonic_ns();
+        if (now >= h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
+        const auto& action = req.adapter_lifecycle();
+        if (action.action() == v1::ADAPTER_STATUS) {
+            if (!action.expected_adapter_instance().empty())
+                return finish(ycl::v1::INVALID_REQUEST, "INVALID_STATUS_QUERY");
+        } else {
+            if (!h.has_expected_worker_generation())
+                return finish(ycl::v1::INVALID_REQUEST, "GENERATION_REQUIRED");
+            if (action.expected_adapter_instance() != adapter_instance_)
+                return finish(ycl::v1::INVALID_REQUEST, "ADAPTER_FENCE");
+            if (action.action() == v1::ADAPTER_ACTIVATE && !adapter_active_) {
+                // Only the external trusted supervisor may confirm the former
+                // process has stopped. A new instance never inherits sessions.
+                adapter_instance_ = ycl::uuid4();
+                ownership_.emplace(ycl::uuid4);
+                adapter_active_ = true;
+            } else if (action.action() == v1::ADAPTER_RETIRE && adapter_active_) {
+                adapter_active_ = false;
+                ownership_.emplace(ycl::uuid4);
+            } else return finish(ycl::v1::INVALID_REQUEST, "ADAPTER_TRANSITION_DENIED");
+        }
+        reconcile_ownership();
+        auto* status = reply.mutable_adapter_status();
+        status->set_adapter_instance(adapter_instance_);
+        status->set_active(adapter_active_);
+        status->set_adapter_fault(ownership_->view(now).adapter_fault);
+        return finish(ycl::v1::OK);
+    }
     if (req.has_health()) {
         reply.mutable_health();
         return finish(ycl::v1::OK);
     }
     if (!h.has_expected_worker_generation())
         return finish(ycl::v1::INVALID_REQUEST, "GENERATION_REQUIRED");
+    // R02.D.2 isolated logical-only mode: no fake readiness, execution permit
+    // or protection simulation on the supervised instance. R02.E/F gates
+    // actual protective/readiness integration and physical command admission.
+    if (supervisor_ && (ch != Channel::Cmd ||
+        !(req.has_ownership_event() || req.has_ownership_query() ||
+          req.has_registry() || req.has_diagnostics())))
+        return finish(ycl::v1::INVALID_REQUEST, "LOGICAL_ONLY");
     const bool protective = ch == Channel::Protect || ch == Channel::ProtectExec;
     // No lease or authority-provider dependency for the protective lanes.
     const auto authority = protective ? Authority{} : read_authority();
@@ -203,7 +260,10 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             result = ownership_->apply(*event, now);
             core_.advance(read_authority(), ycl::monotonic_ns());
         }
-        encode_ownership(ownership_->view(ycl::monotonic_ns()), result, reply.mutable_ownership());
+        const auto observed = ycl::monotonic_ns();
+        const auto view = ownership_->view(observed);
+        const bool logical_authority = ownership_->authority(observed).role != Role::None;
+        encode_ownership(view, result, logical_authority, reply.mutable_ownership());
     } else if (ch == Channel::Cmd && req.has_registry()) {
         auto* r = reply.mutable_registry();
         r->set_revision(registry::revision); r->set_canonical_json(registry::json);
@@ -302,10 +362,12 @@ void Service::step() {
     serve(protect_, Channel::Protect, 2);
     serve(protect_exec_, Channel::ProtectExec, 0);
     core_.advance(read_authority(), ycl::monotonic_ns());
+    if (admin_) serve(*admin_, Channel::Admin, 0);
     serve(cmd_, Channel::Cmd, 0);
     serve(exec_, Channel::Exec, 0);
 }
 void Service::close() {
+    if (admin_) admin_->close();
     protect_exec_.close(); exec_.close(); protect_.close(); cmd_.close();
 }
 } // namespace yorik::sch

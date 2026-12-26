@@ -16,9 +16,17 @@ struct Bindings {
 };
 // Isolated native ownership launcher; only the CMD endpoint is exposed to
 // the distinct Web adapter Linux capability. Other channels stay owner-private.
+struct AdapterSupervisor {
+    std::filesystem::path lifecycle_path;
+    ycl::SharedAccess access;
+    std::string instance;
+};
 struct NativeOwnershipConfig {
     std::filesystem::path command_path;
     ycl::SharedAccess web_access;
+    // Omitted by the accepted R02.D.1 test fixture. When present, only logical
+    // ownership is enabled; no TEST capture/protection execution is admitted.
+    std::optional<AdapterSupervisor> supervisor = std::nullopt;
 };
 class Service {
 public:
@@ -32,13 +40,17 @@ public:
     void step();
     void close();
 private:
-    enum class Channel { Cmd, Protect, Exec, ProtectExec };
+    enum class Channel { Cmd, Protect, Exec, ProtectExec, Admin };
     const Bindings bindings_;
     const AuthorityReader authority_;
     const std::string generation_;
     Core core_;
     std::optional<Ownership> ownership_;
+    const std::optional<AdapterSupervisor> supervisor_;
+    std::string adapter_instance_;
+    bool adapter_active_ = false;
     ycl::LocalRouter cmd_, protect_, exec_, protect_exec_;
+    std::unique_ptr<ycl::LocalRouter> admin_;
     std::uint64_t malformed_ = 0, reply_unavailable_ = 0, protocol_rejected_ = 0;
     Authority read_authority();
     void reconcile_ownership();

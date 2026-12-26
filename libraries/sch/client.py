@@ -1,0 +1,219 @@
+"""Supervised logical SCH clients. No physical commands or local lease owner.
+
+The supervisor has a separate Linux capability from the Web adapter. Only
+it may activate/retire, after confirming the old adapter process is stopped.
+Neither client automatically repeats a mutating request or changes generation.
+"""
+import asyncio
+from dataclasses import dataclass
+from pathlib import Path
+from time import monotonic_ns
+
+import sch_command_v1_pb2 as wire
+import ycl_transport_v1_pb2 as transport_wire
+from libraries.ycl.protocol import (
+    ProtocolError, _valid_id, make_request_header, parse_message, validate_reply_header,
+)
+from libraries.ycl.transport import LocalDealer, SharedAccess
+
+WIRE_LIMIT = 8192
+RPC_MS = 250
+PENDING_LIMIT = 8
+EVENT_AGE_NS = 1_000_000_000
+
+
+@dataclass(frozen=True)
+class AdapterGrant:
+    generation: str
+    instance: str
+    active: bool
+    fault: bool
+
+
+class _Peer:
+    def __init__(self, path, source, access):
+        if not isinstance(access, SharedAccess) or not _valid_id(source):
+            raise ValueError("explicit SCH capability and instance required")
+        self.path, self.source, self.access = Path(path), source, access
+
+    def request(self, field, payload, generation):
+        req = wire.Request()
+        req.header.CopyFrom(make_request_header(self.source, RPC_MS, expected_generation=generation))
+        getattr(req, field).CopyFrom(payload)
+        return req
+
+    def exchange(self, field, payload, reply_field, generation):
+        req = self.request(field, payload, generation)
+        # One complete exchange per socket, on its creating thread. A timeout
+        # leaves no outstanding reply on the next (status-only) exchange.
+        with LocalDealer(self.path, access=self.access) as dealer:
+            reply = parse_message(wire.Reply, dealer.exchange(req.SerializeToString(), RPC_MS),
+                                  max_message_bytes=WIRE_LIMIT)
+        if not reply.HasField("header"):
+            raise ProtocolError("MISSING_HEADER")
+        validate_reply_header(reply.header, req.header)
+        if reply.header.result != transport_wire.OK:
+            raise ProtocolError(reply.error_code or transport_wire.ResultCode.Name(reply.header.result))
+        if (reply.namespace_id != "TEST" or reply.error_code or
+                reply.WhichOneof("payload") != reply_field):
+            raise ProtocolError("INVALID_SCH_REPLY")
+        return reply
+
+
+class LifecycleClient:
+    """Trusted supervisor only. A timeout is resolved by explicit status, not retry."""
+    def __init__(self, path, source, access):
+        self._peer = _Peer(path, source, access)
+
+    def _call(self, action, previous=None, generation=None):
+        expected = "" if previous is None else previous.instance
+        r = self._peer.exchange("adapter_lifecycle",
+            wire.AdapterLifecycle(action=action, expected_adapter_instance=expected),
+            "adapter_status", previous.generation if previous else generation)
+        s = r.adapter_status
+        if (s.adapter_instance and not _valid_id(s.adapter_instance)
+                or s.active and not s.adapter_instance or s.adapter_fault and not s.active):
+            raise ProtocolError("INVALID_ADAPTER_STATUS")
+        result = AdapterGrant(r.header.worker_generation, s.adapter_instance,
+                              s.active, s.adapter_fault)
+        if previous is not None:
+            if action == wire.ADAPTER_ACTIVATE:
+                if not result.active or result.fault or result.instance == previous.instance:
+                    raise ProtocolError("INVALID_ACTIVATION")
+            elif result.active or result.instance != previous.instance:
+                raise ProtocolError("INVALID_RETIREMENT")
+        return result
+
+    def status(self, generation=None):
+        return self._call(wire.ADAPTER_STATUS, generation=generation)
+
+    def activate(self, previous):
+        if previous.active:
+            raise ValueError("retire former process first")
+        return self._call(wire.ADAPTER_ACTIVATE, previous)
+
+    def retire(self, previous):
+        if not previous.active:
+            raise ValueError("no active adapter")
+        return self._call(wire.ADAPTER_RETIRE, previous)
+
+
+@dataclass(frozen=True)
+class EventResult:
+    snapshot: wire.OwnershipSnapshot
+    reconciled: bool
+
+
+class AsyncOwnershipClient:
+    """One event-loop owner, bounded serialized events, no local authorization.
+
+    A cancelled/overflowed/stale/unconfirmed event may hide a loss or logout:
+    retire locally, stop sending events, and require trusted process retirement.
+    SCH's own warning/lease/expiry continues independently.
+    """
+    def __init__(self, path, grant, access):
+        if not grant.active or grant.fault or not _valid_id(grant.generation):
+            raise ValueError("fresh supervisor grant required")
+        self._peer = _Peer(path, grant.instance, access)
+        self._generation = grant.generation
+        self._loop = asyncio.get_running_loop()
+        self._lock = asyncio.Lock()
+        self._pending = 0
+        self._sequence = 0
+        self._ready = False
+        self._failed = False
+
+    @property
+    def failed(self):
+        return self._failed
+
+    def _admit(self):
+        if asyncio.get_running_loop() is not self._loop:
+            raise RuntimeError("SCH adapter event-loop ownership")
+        if self._failed:
+            raise ProtocolError("ADAPTER_RETIRED")
+        if self._pending >= PENDING_LIMIT:
+            self._failed = True
+            raise ProtocolError("ADAPTER_OVERFLOW")
+        self._pending += 1
+
+    def _check(self):
+        if self._failed:
+            raise ProtocolError("ADAPTER_RETIRED")
+
+    async def _rpc(self, field, payload):
+        # The synchronous YCL socket is created and destroyed in one executor
+        # call. The event loop is not blocked; admission is bounded above.
+        r = await asyncio.to_thread(self._peer.exchange, field, payload, "ownership", self._generation)
+        self._check()
+        v = r.ownership
+        if (not _valid_id(v.generation) or v.state not in
+                (wire.FREE, wire.HELD, wire.INHIBITED, wire.TRANSFER_PENDING, wire.RESERVED)
+                or not v.code or v.adapter_retired):
+            raise ProtocolError("INVALID_OR_RETIRED_OWNERSHIP")
+        if (v.state == wire.HELD and not _valid_id(v.lease_id)
+                or v.state != wire.HELD and v.lease_id
+                or v.state in (wire.HELD, wire.RESERVED, wire.TRANSFER_PENDING)
+                and (not _valid_id(v.subject_session_id) or not v.deadline_monotonic_ns
+                     or v.subject_role not in (wire.INSPECTOR, wire.DEVELOPER))
+                or v.logical_authority and (v.state != wire.HELD or v.link_warning or v.protection_active)):
+            raise ProtocolError("INVALID_LOGICAL_AUTHORITY")
+        return v
+
+    async def _query(self):
+        v = await self._rpc("ownership_query", wire.OwnershipQuery())
+        if v.code != "OK":
+            raise ProtocolError("INVALID_OWNERSHIP_QUERY")
+        return v
+
+    async def snapshot(self):
+        self._admit()
+        try:
+            async with self._lock:
+                self._check()
+                v = await self._query()
+                if v.adapter_sequence != self._sequence:
+                    raise ProtocolError("ADAPTER_SEQUENCE_MISMATCH")
+                self._ready = True
+                return v
+        except BaseException:
+            self._failed = True
+            raise
+        finally:
+            self._pending -= 1
+
+    async def event(self, event):
+        # The caller is trusted Web code. Freeze immediately; never replace the
+        # observed timestamp after waiting, and never retry with a new sequence.
+        self._admit()
+        try:
+            value = wire.OwnershipEvent()
+            value.CopyFrom(event)
+            if value.adapter_sequence or not value.observed_monotonic_ns:
+                raise ValueError("caller must supply observation, not sequence")
+            async with self._lock:
+                self._check()
+                if not self._ready or not 0 <= monotonic_ns() - value.observed_monotonic_ns < EVENT_AGE_NS:
+                    raise ProtocolError("ADAPTER_NOT_READY_OR_STALE_EVENT")
+                value.adapter_sequence = self._sequence + 1
+                reconciled = False
+                try:
+                    v = await self._rpc("ownership_event", value)
+                except Exception:
+                    # Only one status exchange, same generation and instance.
+                    # If not consumed, the event is never resent.
+                    self._check()
+                    v = await self._query()
+                    reconciled = True
+                if (v.adapter_sequence != value.adapter_sequence or not v.last_event_code
+                        or not reconciled and v.code != v.last_event_code):
+                    raise ProtocolError("UNCONFIRMED_ADAPTER_EVENT")
+                self._sequence = value.adapter_sequence
+                if reconciled:
+                    v.code = v.last_event_code
+                return EventResult(v, reconciled)
+        except BaseException:
+            self._failed = True
+            raise
+        finally:
+            self._pending -= 1

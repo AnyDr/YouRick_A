@@ -4,6 +4,8 @@ Run as root supervisor on the Pi with either supported wire runtime. No
 installed account, service, hardware or persistent configuration is touched.
 """
 import argparse
+import asyncio
+from dataclasses import asdict
 import json
 import os
 from pathlib import Path
@@ -24,12 +26,14 @@ import sch_command_v1_pb2 as wire
 import ycl_transport_v1_pb2 as transport_wire
 from accept_sch_ipc import Peer, check, uuid, REGISTRY, stop
 from libraries.ycl.transport import LocalDealer, SharedAccess
+from libraries.ycl.protocol import ProtocolError
+from libraries.sch.client import AdapterGrant, AsyncOwnershipClient, LifecycleClient
 
 ROOT = Path(__file__).resolve().parents[1]
 S = 1_000_000_000
 
 
-def identities():
+def identities(count=6):
     used = {u.pw_uid for u in pwd.getpwall()} | {u.pw_gid for u in pwd.getpwall()} | {g.gr_gid for g in grp.getgrall()}
     for path in Path('/proc').glob('[0-9]*/status'):
         try:
@@ -39,8 +43,8 @@ def identities():
         except (FileNotFoundError, ProcessLookupError):
             pass
     ids = [n for n in range(59000, 60000) if n not in used]
-    check(len(ids) >= 6, 'unavailable test identities')
-    return ids[:6]
+    check(len(ids) >= count, 'unavailable test identities')
+    return ids[:count]
 
 
 def runtime():
@@ -52,7 +56,8 @@ def stage(root):
     root.mkdir(mode=0o755)
     for name in ('tests/accept_sch_ownership.py', 'tests/accept_sch_ipc.py',
                  'contracts/command_registry.json', 'libraries/ycl/__init__.py',
-                 'libraries/ycl/protocol.py', 'libraries/ycl/transport.py'):
+                 'libraries/ycl/protocol.py', 'libraries/ycl/transport.py',
+                 'libraries/sch/client.py'):
         dst = root / name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, dst)
@@ -203,12 +208,14 @@ def scenario(peer):
     rotated = peer.event(wire.ROTATE, other, role=wire.DEVELOPER,
                          new_credential_epoch=credential, session_expires_monotonic_ns=expiry)
     check(rotated.lease_id == old.lease_id and rotated.deadline_monotonic_ns == old.deadline_monotonic_ns
-          and rotated.generation != old.generation, 'credential rotation without renewal')
+          and rotated.generation != old.generation and not rotated.logical_authority,
+          'credential rotation without renewal or bound authority')
     peer.event(wire.LOGOUT, other, 'SESSION_FENCE')
     peer.capture(rotated, 'AUTHORITY_DENIED')
     current = (other[0], credential, uuid(), uuid())
     peer.event(wire.BIND, current)
     active = peer.snapshot()
+    check(active.logical_authority, 'new binding restores logical authority')
     peer.capture(active)
     # A missing adapter event may be a logout. Retire rather than skip.
     peer.seq += 1
@@ -216,6 +223,144 @@ def scenario(peer):
     check(retired.adapter_retired and retired.state == wire.INHIBITED and not retired.lease_id, 'gap retires')
     peer.capture(active, 'AUTHORITY_DENIED')
     return {'generation': peer.generation, 'adapter_sequence': peer.seq}
+
+
+def rejected(function, code):
+    try:
+        function()
+    except ProtocolError as error:
+        check(error.code == code, f'expected {code}: {error}')
+    else:
+        raise AssertionError(f'expected {code}')
+
+
+def supervise(req, gid):
+    cmd, admin = Path(req['cmd']), Path(req['admin'])
+    denial(cmd)
+    client = LifecycleClient(admin, req['admin_instance'], SharedAccess(req['owner'], gid))
+    grant = client.status()
+    action = req['action']
+    if action == 'empty':
+        check(not grant.active and not grant.instance and not grant.fault, 'initial inactive')
+    elif action == 'activate':
+        before = grant
+        if not before.instance:
+            exchange = client._peer.exchange
+            def lost_activation(*args):
+                exchange(*args)
+                raise ProtocolError('INJECTED_ACK_LOSS')
+            client._peer.exchange = lost_activation
+            rejected(lambda: client.activate(before), 'INJECTED_ACK_LOSS')
+            client._peer.exchange = exchange
+            grant = client.status(before.generation)
+        else:
+            grant = client.activate(before)
+        check(grant.active and not grant.fault and grant.instance != before.instance, 'new grant')
+        # A stale activation is not a request to replace the current adapter.
+        rejected(lambda: client.activate(before), 'ADAPTER_FENCE')
+        if 'old_grant' in req:
+            old = AdapterGrant(**req['old_grant'])
+            rejected(lambda: client.retire(old), 'ADAPTER_FENCE')
+    elif action == 'retire':
+        before = AdapterGrant(**req['grant'])
+        check(grant.active and grant.fault and grant.instance == before.instance, 'fault visible to supervisor')
+        # Inject loss after the native transition has committed. Recovery is a
+        # status-only query on the same worker generation, not a second retire.
+        exchange = client._peer.exchange
+        def lose_reply(*args):
+            exchange(*args)
+            raise ProtocolError('INJECTED_ACK_LOSS')
+        client._peer.exchange = lose_reply
+        rejected(lambda: client.retire(grant), 'INJECTED_ACK_LOSS')
+        client._peer.exchange = exchange
+        grant = client.status(before.generation)
+        check(not grant.active and grant.instance == before.instance and not grant.fault, 'retire reconciled')
+    elif action == 'restart':
+        old = AdapterGrant(**req['grant'])
+        check(not grant.active and not grant.instance and grant.generation != old.generation, 'new empty worker')
+        rejected(lambda: client.status(old.generation), 'STALE_GENERATION')
+    else:
+        raise AssertionError('unknown supervisor action')
+    return asdict(grant)
+
+
+async def async_web(req, gid):
+    cmd, admin = Path(req['cmd']), Path(req['admin'])
+    denial(admin)
+    denial(Path(req['private']) / 'exec.sock')
+    access = SharedAccess(req['owner'], gid)
+    grant = AdapterGrant(**req['grant'])
+    peer = WebPeer(cmd, grant.instance, req['owner'], gid)
+    try:
+        peer.health()
+        check(peer.generation == grant.generation, 'grant generation')
+        # The command capability cannot impersonate the lifecycle writer.
+        r = peer.exchange(peer.request('adapter_lifecycle', wire.AdapterLifecycle(action=wire.ADAPTER_RETIRE,
+                                 expected_adapter_instance=grant.instance)))
+        check(r.header.result == transport_wire.INVALID_REQUEST, 'CMD lifecycle denied')
+        if 'old_adapter' in req:
+            r = peer.exchange(peer.request('ownership_query', wire.OwnershipQuery(), source=req['old_adapter']))
+            check(r.error_code == 'INSTANCE_FENCE', 'retired adapter denied on current worker')
+        client = AsyncOwnershipClient(cmd, grant, access)
+        v = await client.snapshot()
+        check(v.state == wire.FREE and v.adapter_sequence == 0 and not v.lease_id, 'fresh empty adapter')
+        if req.get('fresh_only'):
+            return True
+        session, credential, state, control = (uuid() for _ in range(4))
+
+        def event(action, **kw):
+            return wire.OwnershipEvent(action=action, observed_monotonic_ns=time.monotonic_ns(),
+                session_id=session, credential_epoch=credential, state_stream_id=state, control_stream_id=control,
+                **kw)
+
+        # Off-loop transport: an independent event-loop task runs while an
+        # injected slow RPC is active; actual SCH replies still validate.
+        exchange = client._peer.exchange
+        def slow_exchange(*args):
+            time.sleep(.10)
+            return exchange(*args)
+        client._peer.exchange = slow_exchange
+        pending = asyncio.create_task(client.event(event(wire.REGISTER, role=wire.INSPECTOR,
+                                                          session_expires_monotonic_ns=time.monotonic_ns()+60*S)))
+        await asyncio.sleep(.02)
+        check(not pending.done(), 'event loop progressed during RPC')
+        check((await pending).snapshot.code == 'OK', 'register')
+        client._peer.exchange = exchange
+        check((await client.event(event(wire.BIND))).snapshot.code == 'OK', 'bind')
+        v = (await client.event(event(wire.SYNCHRONIZE, ownership_generation=v.generation))).snapshot
+        check(v.state == wire.HELD and v.lease_id and v.logical_authority, 'native logical lease')
+        r = peer.exchange(peer.request('submit', wire.Submit()))
+        check(r.header.result == transport_wire.INVALID_REQUEST and r.error_code == 'LOGICAL_ONLY',
+              'logical mode cannot admit TEST commands')
+        # Lose exactly one event ACK after commit; the client may query only.
+        fields = []
+        def lose_event(field, *args):
+            fields.append(field)
+            result = exchange(field, *args)
+            if field == 'ownership_event':
+                raise ProtocolError('INJECTED_ACK_LOSS')
+            return result
+        client._peer.exchange = lose_event
+        confirmed = await client.event(event(wire.HEARTBEAT, ownership_generation=v.generation,
+                                              lease_id=v.lease_id, heartbeat_sequence=1))
+        check(confirmed.reconciled and confirmed.snapshot.code == 'OK' and
+              fields == ['ownership_event', 'ownership_query'], 'status-only event reconciliation')
+        client._peer.exchange = exchange
+        # Simulate an absent event: the actual native service retires the
+        # adapter and denies its grants; the Python client then fails closed.
+        peer.seq = confirmed.snapshot.adapter_sequence + 1
+        retired = peer.event(wire.HEARTBEAT, (session, credential, state, control),
+                             'ADAPTER_RETIRED', heartbeat_sequence=2)
+        check(retired.adapter_retired and not retired.lease_id and not retired.logical_authority, 'native gap retires')
+        try:
+            await client.snapshot()
+        except ProtocolError:
+            check(client.failed, 'adapter poisoned')
+        else:
+            raise AssertionError('retired snapshot accepted')
+        return True
+    finally:
+        peer.close()
 
 
 def probe():
@@ -227,7 +372,37 @@ def probe():
           'wire module origin')
     cmd, private = Path(req['cmd']), Path(req['private'])
     mode, ids = req['mode'], req['instances']
-    if mode == 'intruder':
+    if mode == 'supervised_admin':
+        result = supervise(req, gid)
+    elif mode == 'supervised_web':
+        result = asyncio.run(async_web(req, gid))
+    elif mode == 'supervised_inactive':
+        denial(Path(req['admin']))
+        p = WebPeer(cmd, ids[0], req['owner'], gid)
+        try:
+            r = p.exchange(p.request('health', transport_wire.HealthRequest(), expected=False))
+            check(r.error_code == 'ADAPTER_INACTIVE', 'cold start denies Web')
+        finally:
+            p.close()
+        result = True
+    elif mode == 'supervised_intruder':
+        denial(cmd)
+        denial(Path(req['admin']))
+        result = True
+    elif mode == 'supervised_private':
+        for endpoint, instance, field, payload in (
+                ('protect.sock', ids[1], 'protect', stop(wire.EMERGENCY)),
+                ('exec.sock', ids[2], 'claim', wire.Claim()),
+                ('protect-exec.sock', ids[3], 'claim', wire.Claim())):
+            p = Peer(private / endpoint, instance)
+            try:
+                p.health()
+                r = p.exchange(p.request(field, payload))
+                check(r.error_code == 'LOGICAL_ONLY', 'execution/protection fixture is disabled')
+            finally:
+                p.close()
+        result = True
+    elif mode == 'intruder':
         denial(cmd)
         denial(private / 'protect.sock')
         result = True
@@ -276,7 +451,7 @@ def main():
     parser.add_argument('--probe', type=Path, required=True)
     args = parser.parse_args()
     check(os.getuid() == os.geteuid() == 0, 'root supervisor required')
-    owner, web, intruder, owner_gid, web_gid, intruder_gid = identities()
+    owner, web, intruder, owner_gid, web_gid, intruder_gid, supervisor, admin_gid = identities(8)
     with tempfile.TemporaryDirectory(prefix='yr-sch-', dir='/run') as work, \
             tempfile.TemporaryDirectory(prefix='yr-sch-bin-', dir='/var/tmp') as binaries:
         root, binary_root = Path(work), Path(binaries)
@@ -292,13 +467,17 @@ def main():
         private, shared = root / 'sch-private', root / 'web'
         private.mkdir(); os.chown(private, owner, owner_gid); private.chmod(0o700)
         shared.mkdir(); os.chown(shared, owner, web_gid); shared.chmod(0o2750)
+        admin_dir = root / 'admin'
+        admin_dir.mkdir(); os.chown(admin_dir, owner, admin_gid); admin_dir.chmod(0o2750)
+        admin = admin_dir / 'lifecycle.sock'
+        admin_instance = uuid()
         cmd = shared / 'cmd.sock'
         ids = [uuid() for _ in range(4)]
         checks = []
 
         def run(mode, identity, **extra):
             data = dict(mode=mode, identity=identity, cmd=str(cmd), private=str(private), owner=owner,
-                        instances=ids, runtime=runtime(), **extra)
+                        instances=ids, runtime=runtime(), admin=str(admin), admin_instance=admin_instance, **extra)
             process = subprocess.run(
                 [str(Path(sys.executable).resolve(strict=True)), '-I', '-S', '-B', '-c',
                  'import sys; sys.path[:0] = sys.argv[1:3]; from accept_sch_ownership import probe; probe()',
@@ -309,14 +488,18 @@ def main():
                      'PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION': runtime()[-1]})
             return json.loads(process.stdout)
 
-        def start():
-            child = subprocess.Popen([str(binary), '--isolated-ownership', str(private), str(cmd),
-                                      str(web_gid), *ids], user=owner, group=owner_gid, extra_groups=(),
+        def start(supervised=False):
+            arguments = [str(binary), '--isolated-supervised' if supervised else '--isolated-ownership',
+                         str(private), str(cmd), str(web_gid), *ids]
+            if supervised:
+                arguments += [str(admin), str(admin_gid), admin_instance]
+            child = subprocess.Popen(arguments, user=owner, group=owner_gid, extra_groups=(),
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, umask=0o077)
             deadline = time.monotonic() + 5
             try:
                 while not (cmd.is_socket() and stat.S_IMODE(cmd.stat().st_mode) == 0o660 and
-                           (private / 'protect-exec.sock').is_socket()):
+                           (private / 'protect-exec.sock').is_socket() and
+                           (not supervised or admin.is_socket() and stat.S_IMODE(admin.stat().st_mode) == 0o660)):
                     check(child.poll() is None and time.monotonic() < deadline, 'native SCH bind')
                     time.sleep(.01)
                 return child
@@ -334,7 +517,7 @@ def main():
                 raise AssertionError('SCH shutdown timeout')
             check(child.returncode == 0 and 'SCH_OWNERSHIP_READY TEST' in out and
                   'SCH_OWNERSHIP_CLEAN_STOP' in out, f'SCH exit: {out} {err}')
-            check(not cmd.exists() and not any(private.glob('*.sock')), 'socket cleanup')
+            check(not cmd.exists() and not admin.exists() and not any(private.glob('*.sock')), 'socket cleanup')
             print(out.strip(), flush=True)
 
         def passed(label):
@@ -357,6 +540,31 @@ def main():
         try:
             run('restart', (web, web_gid), old_generation=first['generation'], old_adapter=old_adapter)
             passed('RESTART_EMPTY_AND_GENERATION_FENCE')
+        finally:
+            finish(child)
+        child = start(supervised=True)
+        try:
+            run('supervised_intruder', (intruder, intruder_gid))
+            run('supervised_inactive', (web, web_gid))
+            run('supervised_admin', (supervisor, admin_gid), action='empty')
+            passed('SUPERVISOR_CAPABILITY_AND_COLD_START')
+            grant = run('supervised_admin', (supervisor, admin_gid), action='activate')
+            run('supervised_private', (owner, owner_gid))
+            run('supervised_web', (web, web_gid), grant=grant)
+            passed('ASYNC_ADAPTER_AND_STATUS_ONLY_EVENT_RECONCILIATION')
+            # run() has reaped the previous Web process before retirement.
+            run('supervised_admin', (supervisor, admin_gid), action='retire', grant=grant)
+            new = run('supervised_admin', (supervisor, admin_gid), action='activate', old_grant=grant)
+            check(new['generation'] == grant['generation'], 'same native service')
+            run('supervised_web', (web, web_gid), grant=new, old_adapter=grant['instance'], fresh_only=True)
+            passed('SUPERVISED_RETIRE_REACTIVATE_NO_SESSION_REPLAY')
+        finally:
+            finish(child)
+        child = start(supervised=True)
+        try:
+            run('supervised_admin', (supervisor, admin_gid), action='restart', grant=new)
+            run('supervised_inactive', (web, web_gid))
+            passed('SUPERVISED_WORKER_RESTART_FAIL_CLOSED')
         finally:
             finish(child)
         print(json.dumps({'result': 'SCH_OWNERSHIP_IPC_PASS', 'checks': checks,

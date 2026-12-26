@@ -109,6 +109,23 @@ message OwnershipEvent {
   uint64 heartbeat_sequence = 13;
 }
 message OwnershipQuery {}
+// The separate supervisor capability is the only activation/retirement writer.
+// The service allocates a fresh adapter instance; old instances cannot rejoin.
+enum AdapterAction {
+  ADAPTER_ACTION_UNSPECIFIED = 0;
+  ADAPTER_STATUS = 1;
+  ADAPTER_ACTIVATE = 2;
+  ADAPTER_RETIRE = 3;
+}
+message AdapterLifecycle {
+  AdapterAction action = 1;
+  string expected_adapter_instance = 2;
+}
+message AdapterStatus {
+  string adapter_instance = 1;
+  bool active = 2;
+  bool adapter_fault = 3;
+}
 enum OwnershipState {
   OWNERSHIP_STATE_UNSPECIFIED = 0;
   FREE = 1;
@@ -131,6 +148,8 @@ message OwnershipSnapshot {
   bool adapter_retired = 11;
   uint64 adapter_sequence = 12;
   string last_event_code = 13; // Result of the last consumed adapter sequence.
+  // Current bound, unwarned logical grant, not proof of hardware/SSM readiness.
+  bool logical_authority = 14;
 }
 message Request {
   yorik.ycl.v1.RequestHeader header = 1;
@@ -146,6 +165,7 @@ message Request {
     Report report = 10;
     OwnershipEvent ownership_event = 11;
     OwnershipQuery ownership_query = 12;
+    AdapterLifecycle adapter_lifecycle = 13;
   }
 }
 message Operation {
@@ -208,5 +228,6 @@ message Reply {
     Diagnostics diagnostics = 6;
     Result result = 7;
     OwnershipSnapshot ownership = 8;
+    AdapterStatus adapter_status = 9;
   }
 }

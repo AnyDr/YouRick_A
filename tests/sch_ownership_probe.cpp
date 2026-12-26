@@ -12,9 +12,12 @@ void stop(int) { running = 0; }
 }
 int main(int argc, char** argv) {
     using namespace yorik;
-    if (argc != 9 || std::string_view(argv[1]) != "--isolated-ownership") {
+    const bool supervised = argc == 12 && std::string_view(argv[1]) == "--isolated-supervised";
+    if (!supervised && (argc != 9 || std::string_view(argv[1]) != "--isolated-ownership")) {
         std::cerr << "Usage: sch_ownership_probe --isolated-ownership PRIVATE_ROOT SHARED_CMD WEB_GID "
-                     "WEB_INSTANCE PROTECTION_INSTANCE EXEC_INSTANCE PROTECT_EXEC_INSTANCE\n";
+                     "WEB_INSTANCE PROTECTION_INSTANCE EXEC_INSTANCE PROTECT_EXEC_INSTANCE\n"
+                     "or --isolated-supervised with the same arguments followed by "
+                     "LIFECYCLE_PATH ADMIN_GID ADMIN_INSTANCE\n";
         return 2;
     }
     try {
@@ -27,8 +30,18 @@ int main(int argc, char** argv) {
             parsed.ptr != number.data() + number.size() || !gid)
             throw std::invalid_argument("isolated nonroot ownership fixture required");
         std::signal(SIGTERM, stop); std::signal(SIGINT, stop);
+        std::optional<sch::AdapterSupervisor> admin;
+        if (supervised) {
+            gid_t admin_gid{};
+            const std::string_view admin_number(argv[10]);
+            const auto p = std::from_chars(admin_number.data(), admin_number.data() + admin_number.size(), admin_gid);
+            if (!admin_gid || p.ec != std::errc{} || p.ptr != admin_number.data() + admin_number.size() ||
+                std::filesystem::path(argv[9]).filename() != "lifecycle.sock")
+                throw std::invalid_argument("invalid supervisor fixture");
+            admin = sch::AdapterSupervisor{argv[9], {geteuid(), admin_gid}, argv[11]};
+        }
         sch::Service service(root, {argv[5], argv[6], argv[7], argv[8]}, {}, 0,
-            sch::NativeOwnershipConfig{cmd, {geteuid(), gid}});
+            sch::NativeOwnershipConfig{cmd, {geteuid(), gid}, admin});
         std::cout << "SCH_OWNERSHIP_READY TEST\n" << std::flush;
         while (running) service.step();
         service.close();
