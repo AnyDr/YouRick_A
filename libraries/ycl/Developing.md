@@ -1,5 +1,13 @@
 # YCL — YORIK Communication Library
 
+## 26 December 2026 · R02.A — C++17 local IPC (target acceptance pending)
+
+Owner approved strict adherence to §19 and the [audit remediation sequence](../../docs/Build_Development/05_Vision/RemediationPlan.md). The [C++17 library](cpp/CMakeLists.txt) adds native local ROUTER/DEALER and HEALTH helpers using the existing `ycl_transport_v1.proto` and libzmq C API. No new middleware, wire schema, Python behavior, production service, device command or authentication is introduced. One owner thread per endpoint; private 0700 directory, compatible 0600 advisory lock, no stale socket takeover, 64 KiB frame bound, HWM 4, local CLOCK_MONOTONIC deadlines ≤5 s, bounded multipart discard, explicit socket retirement on uncertain exchange; no automatic retry. Explicit close reports filesystem cleanup failure. C++ endpoint recovery uses the already implemented Python reconciliation procedure if needed; no automated cleanup added. Same-UID cooperative local scope only; operational service identities/ACL and command authority remain separate future requirements. Native C++ bulk endpoints and remote clock domains are outside R02.A.
+
+Build out of tree with C++17, CMake, pkg-config, libzmq development headers/library, Protobuf development headers/library and protoc (compatible with the existing schema). Generated C++/Python artifacts are not tracked. [Probe](../../tests/ycl_cpp_probe.cpp) and [target acceptance](../../tests/accept_ycl_cpp_runtime.py) exercise bidirectional real native/Python exchanges, request/header errors, stale generation, malformed and oversized multipart count, duplicate ownership, stale socket refusal, correlation mismatch, bounded timeout, retirement/no replay, and endpoint cleanup. Run acceptance and existing YCL tests in system Python and Web venv. The probe is not a service, executes no device commands, and uses temporary private paths only.
+
+Executor: g++ 14.2 available; CMake, protoc, libzmq and Protobuf development headers, pyzmq and Python Protobuf unavailable. Public transport header C++17 syntax check and Python acceptance AST syntax check PASS only; no native compilation/linking, C++/Python runtime acceptance or Pi regression executed. Do not mark R02.A complete until actual Pi build and both interpreter results are reviewed. R02.B not admitted. No change to existing Web deployment.
+
 ## D.1.2 — minimal local IPC, 25 December 2026
 
 Owner approved the permanent local transport slice following D.1.1 Pi
