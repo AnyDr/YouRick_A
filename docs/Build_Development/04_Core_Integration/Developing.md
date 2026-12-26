@@ -92,3 +92,8 @@ Pi `1cc8d61`: confirmed `/run` mounted `noexec` and `/var/tmp` on exec-enabled r
 ### R02.E.3.B — target acceptance, 26 December 2026
 
 Pi `44204f9`: 45/45 selected deployment/registry tests, four native builds, CTest 4/4 and frontend production build PASS. Registry 5 migration READY; dedicated SSM runtime identity/DAC, stop/start and SIGKILL, SDH loss/restart PASS. First HTTPS acceptance stopped at Developer PIN HTTP 401; journal confirms credential denial, repeat after Web restart PASS including browser contract, five sessions, role handover and SCH recovery with SSM. All five services active, no physical commands. Owner confirms requested cold boot and HUD behavior; raw boot output/new boot ID not supplied. Logical operational SSM gate accepted; physical safety/traction and Vision integration remain unqualified. Next R02.F, use final D02.B [Mission Lifecycle](../01_Operator_HUD/MissionLifecycle.md) where it supersedes draft chapter 21. Scope/contract agreement before implementation.
+
+
+### R02.F.1 / R02.F.2 — staged, 26 December 2026
+
+Independent C++17 Robot Logic FSM and isolated SCH/SDH executor staged, per final D02.B. Registry 6 / Command Registry 2 staged without deployment. See [Robot Logic development](../../../core/robot_logic/Developing.md). No actual mission, physical permission or durable closure. Native Pi IPC/full Web regression pending; R02.F.3 remains separately gated.

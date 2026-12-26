@@ -5,7 +5,7 @@ import { WebStateStore } from "../frontend/src/store/webStateStore.ts";
 import { TEST_IDS, testNumber, testText, formatTestNumber } from "../frontend/src/components/indicators/testPresentation.ts";
 const registry=JSON.parse(readFileSync(new URL("../../contracts/data_registry.json",import.meta.url),"utf8"));
 const fixtures=JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json",import.meta.url),"utf8")).values;
-const assignments=Object.fromEntries(registry.parameters.map(e=>[e.id,Object.prototype.hasOwnProperty.call(fixtures,e.id)?"TEST":"LIVE"]));
+const assignments=Object.fromEntries(registry.parameters.map(e=>[e.id,e.id==="robot.program.status"?null:Object.prototype.hasOwnProperty.call(fixtures,e.id)?"TEST":"LIVE"]));
 const record=(id,value=fixtures[id],extra={})=>({id,value,validity:"VALID",source:"TEST",provenance:"FIXTURE",
   producer:"fixture.static",measurement_time:null,received_time:null,publication_time:null,age_ms:null,received_age_ms:null,...extra});
 

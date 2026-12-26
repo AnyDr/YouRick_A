@@ -143,7 +143,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((hello["version"], hello["type"], hello["seq"]), ("1.0", "state.hello", 1))
         payload = hello["payload"]
         self.assertEqual(payload["preview_generation"], self.gateway.generation)
-        self.assertEqual(payload["registry_revision"], 5)
+        self.assertEqual(payload["registry_revision"], 6)
         self.assertIsNone(payload["robot_id"])
         self.assertFalse(payload["hardware_dispatch"])
         self.assertEqual(payload["mode"], "DEVELOPMENT")
@@ -293,7 +293,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["group"], group)
             self.assertEqual(len(payload["records"]), count)
             self.assertEqual(payload["preview_generation"], self.gateway.generation)
-            self.assertEqual(payload["registry_revision"], 5)
+            self.assertEqual(payload["registry_revision"], 6)
             self.assertTrue(all(r["source"] == ("TEST" if group == "test" else "LIVE") for r in payload["records"]))
             ids.update(r["id"] for r in payload["records"])
             ack = await peer.reply(encode_message("state.unsubscribe", {"group": group}, stream_id=stream))

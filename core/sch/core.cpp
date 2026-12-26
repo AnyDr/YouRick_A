@@ -64,11 +64,12 @@ Operation* Core::find(Lane lane, const std::string& id) {
     // All mutation is through the one owner of this non-const instance.
     return const_cast<Operation*>(std::as_const(*this).find(lane, id));
 }
-std::string Core::authority_error(const Context& context, const Capture& capture,
-                                  const Authority& a, Ns now) const {
+std::string Core::authority_error(const Operation& op, const Authority& a, Ns now) const {
+    const auto& context=op.context; const auto& capture=op.capture;
     if (inhibited()) return "PROTECTIVE_INHIBIT";
     if (!context_valid(context) || !(context == a.context) || now >= a.expires ||
         (a.role != Role::Inspector && a.role != Role::Developer)) return "AUTHORITY_DENIED";
+    if (op.program) return a.test_logic_ready ? "" : "TEST_LOGIC_UNAVAILABLE";
     if (!a.manual) return "MODE_DENIED";
     if (!a.capture_ready || !(capture == a.ready_profile)) return "CAPABILITY_UNAVAILABLE";
     if (!a.safety_allows_capture) return "SSM_RESTRICTED";
@@ -88,13 +89,13 @@ void Core::update(Operation& op, const Authority& a, Ns now) {
         if (now >= op.start_by) {
             change(op, State::Expired, "START_DEADLINE", now);
         } else if (op.lane == Lane::Normal) {
-            const auto reason = authority_error(op.context, op.capture, a, now);
+            const auto reason = authority_error(op, a, now);
             if (!reason.empty()) change(op, State::Rejected, reason.c_str(), now);
         }
     } else if (op.state == State::Executing) {
         if (now >= op.result_by) change(op, State::Uncertain, "RESULT_TIMEOUT", now);
         else if (op.lane == Lane::Normal) {
-            const auto reason = authority_error(op.context, op.capture, a, now);
+            const auto reason = authority_error(op, a, now);
             if (!reason.empty()) change(op, State::Uncertain, reason.c_str(), now);
         }
         // Uncertain is not cancellation; a matching result may reconcile it.
@@ -123,28 +124,37 @@ Result Core::submit(const std::string& request, const std::string& command,
     advance(a, now);
     if (!identifier(request) || command != registry::capture_id || !valid_capture(capture)
         || !context_valid(context)) return deny("INVALID_COMMAND");
-    // Authorization on each submission, including replay. A separate status
-    // query never authorizes action. No timestamp extension on duplicates.
-    const auto reason = authority_error(context, capture, a, now);
-    if (!reason.empty()) return deny(reason.c_str());
-    if (auto* old = find(Lane::Normal, request)) {
-        if (!(old->context == context) || !(old->capture == capture) || old->start_by != start_by)
-            return deny("REQUEST_CONFLICT");
-        return okay(*old, true);
-    }
-    if (start_by <= now || start_by - now > registry::capture_window_ms * ms)
-        return deny("INVALID_START_DEADLINE");
-    if (queue_.size() >= queue_capacity || ledger_.size() >= ledger_capacity) {
-        ++diag_.overflow;
-        return deny("BUSY");
-    }
     Operation op;
-    op.request_id = request; op.operation_id = ids_(); op.command_id = command;
-    op.context = context; op.capture = capture;
-    op.admitted = op.updated = now; op.start_by = start_by;
-    auto it = ledger_.emplace(request, std::move(op)).first;
-    queue_.push_back(request);
-    ++diag_.admitted;
+    op.request_id=request; op.command_id=command; op.context=context; op.capture=capture; op.start_by=start_by;
+    return admit(std::move(op),a,now);
+}
+Result Core::submit_program(const std::string& request, const std::string& command,
+                            const Context& context, const ProgramTransition& program, Ns start_by,
+                            const Authority& a, Ns now) {
+    advance(a,now);
+    if (!identifier(request)||command!=registry::program_id||!context_valid(context)||
+        !program.expected_revision||program.expected_revision>9007199254740991ULL||
+        static_cast<unsigned>(program.action)>static_cast<unsigned>(ProgramAction::Finish)) return deny("INVALID_COMMAND");
+    Operation op;
+    op.request_id=request; op.command_id=command; op.context=context; op.program=program; op.start_by=start_by;
+    return admit(std::move(op),a,now);
+}
+Result Core::admit(Operation op,const Authority& a,Ns now) {
+    // Existing single bounded ledger, no second queue or permit path.
+    const auto reason=authority_error(op,a,now);
+    if (!reason.empty()) return deny(reason.c_str());
+    if (auto* old=find(Lane::Normal,op.request_id)) {
+        if (!(old->context==op.context)||!(old->capture==op.capture)||!(old->program==op.program)||
+            old->command_id!=op.command_id||old->start_by!=op.start_by) return deny("REQUEST_CONFLICT");
+        return okay(*old,true);
+    }
+    const auto window=op.program?registry::program_window_ms:registry::capture_window_ms;
+    if (op.start_by<=now||op.start_by-now>window*ms) return deny("INVALID_START_DEADLINE");
+    if (queue_.size()>=queue_capacity||ledger_.size()>=ledger_capacity) { ++diag_.overflow; return deny("BUSY"); }
+    op.operation_id=ids_(); op.admitted=op.updated=now;
+    const auto request=op.request_id;
+    auto it=ledger_.emplace(request,std::move(op)).first;
+    queue_.push_back(request); ++diag_.admitted;
     return okay(it->second);
 }
 Result Core::protect(const std::string& request, const std::string& command, Trigger trigger, Ns now) {
@@ -206,7 +216,7 @@ Result Core::begin(Lane lane, const std::string& request, const std::string& ope
     if (op->state != State::Dispatched) return deny("BEGIN_DENIED");
     // advance() rechecked expiry, inhibition and current external authority.
     // Grant is emitted only here; even an identical repeated Begin is denied.
-    const auto max_ms = lane == Lane::Normal ? registry::capture_timeout_ms : registry::stop_timeout_ms;
+    const auto max_ms = lane == Lane::Normal ? (op->program ? registry::program_timeout_ms : registry::capture_timeout_ms) : registry::stop_timeout_ms;
     const auto result_by = after(now, (test_timeout_ ? test_timeout_ : max_ms) * ms);
     const auto until = std::min({after(now, begin_window), op->start_by, result_by,
                                   lane == Lane::Normal ? a.expires : op->start_by});
@@ -218,19 +228,21 @@ Result Core::begin(Lane lane, const std::string& request, const std::string& ope
     return okay(*op, false, until);
 }
 Result Core::report(Lane lane, const std::string& request, const std::string& operation,
-                    const std::string& executor, Outcome outcome, Ns now) {
+                    const std::string& executor, Outcome outcome, Ns now, const std::string& reason) {
     auto* op = find(lane, request);
     if (!op || op->operation_id != operation || op->executor != executor)
         return deny("EXECUTOR_FENCE");
+    if (op->program ? !identifier(reason) : !reason.empty()) return deny("INVALID_RESULT_REASON");
     const auto state = outcome_state(outcome);
+    const auto result_reason=op->program?reason:std::string("TEST_CONFIRMATION");
     if (op->test_confirmation) {
-        return op->state == state ? okay(*op, true) : deny("RESULT_CONFLICT");
+        return op->state == state && op->reason==result_reason ? okay(*op, true) : deny("RESULT_CONFLICT");
     }
     if (op->state != State::Executing && op->state != State::Uncertain)
         return deny("RESULT_WITHOUT_BEGIN");
     // Only the isolated TEST executor report is supported in R02.C.
     op->test_confirmation = true;
-    change(*op, state, "TEST_CONFIRMATION", now);
+    change(*op, state, result_reason.c_str(), now);
     if (lane == Lane::Normal && active_ && *active_ == request) active_.reset();
     return okay(*op);
 }

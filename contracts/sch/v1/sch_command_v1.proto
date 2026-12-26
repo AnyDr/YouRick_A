@@ -43,11 +43,24 @@ enum Outcome {
   TEST_FAILED = 2;
   TEST_CANCELLED = 3;
 }
+enum ProgramAction {
+  PROGRAM_ACTION_UNSPECIFIED = 0;
+  SELECT_MAN = 1;
+  SELECT_AUTO = 2;
+  PROGRAM_START = 3;
+  PROGRAM_PAUSE = 4;
+  PROGRAM_RESUME = 5;
+  PROGRAM_FINISH = 6;
+}
+message ProgramTransition { ProgramAction action = 1; uint64 expected_revision = 2; }
+// Read-only logical TEST guard for the configured executor, not a permit.
+message ProgramGuardQuery {}
+message ProgramGuard { bool allowed = 1; Context context = 2; uint64 expires_monotonic_ns = 3; }
 message Submit {
   string request_id = 1;
   string command_id = 2;
   Context context = 3;
-  Capture capture = 4;
+  oneof parameters { Capture capture = 4; ProgramTransition program = 7; }
   uint64 start_by_monotonic_ns = 5;
   uint32 registry_revision = 6;
 }
@@ -68,6 +81,7 @@ message OperationRef {
 message Report {
   OperationRef operation = 1;
   Outcome outcome = 2;
+  string reason = 3; // only TEST program result
 }
 message RegistryRequest {}
 message DiagnosticsRequest {}
@@ -191,6 +205,7 @@ message Request {
     AdapterLifecycle adapter_lifecycle = 13;
     SafetyRestriction safety_restriction = 14;
     SafetyLifecycle safety_lifecycle = 15;
+    ProgramGuardQuery program_guard = 16;
   }
 }
 message Operation {
@@ -201,6 +216,7 @@ message Operation {
   oneof parameters {
     Capture capture = 5;
     Trigger trigger = 6;
+    ProgramTransition program = 16;
   }
   State state = 7;
   string reason = 8;
@@ -257,5 +273,6 @@ message Reply {
     AdapterStatus adapter_status = 9;
     SafetyReceipt safety_receipt = 10;
     SafetyStatus safety_status = 11;
+    ProgramGuard program_guard = 12;
   }
 }

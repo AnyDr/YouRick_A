@@ -46,9 +46,9 @@ class Fixture:
 
 
 @contextmanager
-def worker(binary, root, fixture, *, lease_ms=30_000, result_ms=1000):
+def worker(binary, root, fixture, *, lease_ms=30_000, result_ms=1000, logic=False):
     child = subprocess.Popen(
-        [str(binary), "--isolated-bench", str(root), *fixture.instances,
+        [str(binary), "--isolated-logic" if logic else "--isolated-bench", str(root), *fixture.instances,
          fixture.session, fixture.lease, fixture.epoch, str(lease_ms), str(result_ms)],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
@@ -209,6 +209,11 @@ def validate(cmd, protection, executor, fixture):
     reg = cmd.call("registry", wire.RegistryRequest()).registry
     check(reg.revision == REGISTRY["registry_revision"]
           and json.loads(reg.canonical_json) == REGISTRY, "canonical registry")
+    program = capture(fixture)
+    program.command_id = "program.transition"
+    program.program.action = wire.PROGRAM_START
+    program.program.expected_revision = 1
+    cmd.result("submit", program, "TEST_LOGIC_UNAVAILABLE")
     req = cmd.request("submit", capture(fixture), expected=False)
     r = cmd.exchange(req)
     check(r.header.result == ycl_wire.INVALID_REQUEST and r.error_code == "GENERATION_REQUIRED",

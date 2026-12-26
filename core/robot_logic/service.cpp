@@ -1,0 +1,182 @@
+#include "logic.hpp"
+#include "protocol.hpp"
+#include "wire_value.hpp"
+#include "sdh_state_v1.pb.h"
+#include "sch_command_v1.pb.h"
+#include <chrono>
+#include <csignal>
+#include <iostream>
+#include <thread>
+#include <unistd.h>
+
+namespace {
+using namespace yorik;
+namespace sw=sdh::v1; namespace cw=sch::v1;
+using Ns=std::uint64_t;
+constexpr int timeout=250;
+volatile std::sig_atomic_t running=1;
+void stop(int) { running=0; }
+
+template<class Request,class Reply>
+Reply exchange(const std::filesystem::path& path,const Request& request) {
+    ycl::LocalDealer dealer(path);
+    std::string bytes;
+    if (!request.SerializeToString(&bytes)||bytes.size()>ycl::max_message_bytes) throw ycl::Error("LOGIC_ENCODING");
+    Reply reply;
+    if (!reply.ParseFromString(dealer.exchange(bytes,timeout))||!reply.has_header()) throw ycl::Error("LOGIC_INVALID_REPLY");
+    ycl::validate_reply_header(reply.header(),request.header());
+    if (reply.header().result()!=ycl::v1::OK || ycl::monotonic_ns()>=request.header().deadline_monotonic_ns())
+        throw ycl::Error("LOGIC_REPLY_UNCONFIRMED");
+    return reply;
+}
+class Worker {
+public:
+    Worker(std::filesystem::path sdh_root,std::filesystem::path sch_root,std::string epoch,
+           std::string safety_epoch,std::string sdg,std::string executor,std::string scg,
+           std::optional<std::string> fixture)
+      : sdh_(std::move(sdh_root)),sch_(std::move(sch_root)),epoch_(std::move(epoch)),
+        safety_epoch_(std::move(safety_epoch)),sdg_(std::move(sdg)),executor_(std::move(executor)),
+        scg_(std::move(scg)),logic_(std::move(fixture)) {}
+    void run() {
+        if (!read_restriction()) throw ycl::Error("TEST_RESTRICTION_UNCONFIRMED");
+        publish();
+        std::cout<<"ROBOT_LOGIC_READY TEST\n"<<std::flush;
+        while (running) {
+            // All calls use the originally supplied generations. A loss is not
+            // a new authority; no automatic reconnect to a replacement hub.
+            const bool restriction_fixture=read_restriction();
+            if (!restriction_fixture) {
+                logic_.authority_lost("TEST_RESTRICTION_UNCONFIRMED"); publish();
+                throw ycl::Error("TEST_RESTRICTION_UNCONFIRMED");
+            }
+            cw::ProgramGuard guard;
+            try { guard=query_guard(); } catch (...) {
+                logic_.authority_lost("TEST_SCH_UNAVAILABLE"); publish(); throw;
+            }
+            bool allowed=guard.allowed()&&guard.has_context()&&
+                ycl::valid_id(guard.context().session_id())&&ycl::valid_id(guard.context().lease_id())&&
+                ycl::valid_id(guard.context().epoch())&&ycl::monotonic_ns()<guard.expires_monotonic_ns();
+            if (!allowed || (owner_ && !same_context(*owner_,guard.context()))) {
+                logic_.authority_lost("TEST_AUTHORITY_LOST"); owner_.reset();
+            }
+            if (allowed && running) {
+                cw::Request req=command(); req.mutable_claim();
+                auto r=sch_call(req);
+                if (!r.has_result()) throw ycl::Error("LOGIC_CLAIM_REPLY");
+                if (r.result().code()=="OK") execute(r.result(),guard);
+                else if (r.result().code()!="NO_WORK") throw ycl::Error("LOGIC_CLAIM_DENIED");
+            }
+            if (logic_.state().revision!=published_||ycl::monotonic_ns()>=next_publish_) publish();
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        // TEST shutdown must not leave the last confirmed state RUN, even in a
+        // disposable store. If publication fails, the process exits nonzero.
+        logic_.authority_lost("TEST_WORKER_STOPPING"); publish();
+    }
+private:
+    std::filesystem::path sdh_,sch_;
+    std::string epoch_,safety_epoch_,sdg_,executor_,scg_;
+    logic::Core logic_;
+    std::optional<cw::Context> owner_;
+    sdh::Registry registry_;
+    Ns seq_=0,published_=0,next_publish_=0;
+    static bool same_context(const cw::Context& a,const cw::Context& b) {
+        return a.session_id()==b.session_id()&&a.lease_id()==b.lease_id()&&a.epoch()==b.epoch();
+    }
+    cw::Request command() const { cw::Request r; *r.mutable_header()=ycl::make_request_header(executor_,timeout,scg_);return r; }
+    cw::Reply sch_call(const cw::Request& r) {
+        auto reply=exchange<cw::Request,cw::Reply>(sch_/"exec.sock",r);
+        if (reply.namespace_id()!="TEST"||!reply.error_code().empty()) throw ycl::Error("LOGIC_SCH_NAMESPACE");
+        return reply;
+    }
+    cw::ProgramGuard query_guard() {
+        auto r=command(); r.mutable_program_guard();auto reply=sch_call(r);
+        if (!reply.has_program_guard()) throw ycl::Error("LOGIC_GUARD_REPLY");
+        return reply.program_guard();
+    }
+    bool read_restriction() {
+        sw::Request r; *r.mutable_header()=ycl::make_request_header(epoch_,timeout,sdg_);
+        r.mutable_snapshot()->set_registry_revision(registry_.revision());
+        auto reply=exchange<sw::Request,sw::Reply>(sdh_/"snapshot.sock",r);
+        if (!reply.has_snapshot()||reply.snapshot().store_mode()!=sw::TEST||
+            reply.snapshot().registry_revision()!=registry_.revision()||reply.snapshot().generation()!=sdg_||
+            reply.snapshot().schema_version()!=1) throw ycl::Error("LOGIC_SDH_NAMESPACE");
+        // Explicit fixture, not evidence that real SSM has granted permission.
+        // The only allowed evidence is deny-only and stays isolated in TEST.
+        for (const auto& record:reply.snapshot().records()) if (record.id()=="system.safety.status") {
+            if (record.source()!=sw::TEST||record.provenance()!=sw::FIXTURE||record.validity()!=sw::VALID||
+                record.producer()!="system.safety.monitor"||record.producer_generation()!=safety_epoch_||
+                !record.has_value()||!record.value().has_object()) return false;
+            const auto& entries=record.value().object().entries();
+            for (const auto& e:entries) if (e.key()=="physical_execution_allowed")
+                return e.value().has_boolean()&&!e.value().boolean();
+        }
+        return false;
+    }
+    void publish() {
+        const auto& state=logic_.state();
+        sw::Request r; *r.mutable_header()=ycl::make_request_header(epoch_,timeout,sdg_);
+        auto* p=r.mutable_publication();p->set_registry_revision(registry_.revision());
+        if(seq_>=sdh::max_safe_integer) throw ycl::Error("LOGIC_SEQUENCE_LIMIT");
+        p->set_sequence(++seq_);
+        auto* s=p->add_samples();s->set_id("robot.program.status");s->set_validity(sw::VALID);s->set_provenance(sw::FIXTURE);
+        // No real Mission ID, no physical standstill, no persistent receipt.
+        sdh::Value::Object data{{"mode",sdh::Value{std::string(logic::name(state.mode))}},
+            {"program",sdh::Value{std::string(logic::name(state.program))}},
+            {"revision",sdh::Value{static_cast<std::int64_t>(state.revision)}},
+            {"namespace",sdh::Value{std::string("TEST")}}, {"reason",sdh::Value{state.reason}},
+            {"fixture_mission_id",state.fixture_mission?sdh::Value{*state.fixture_mission}:sdh::Value{}},
+            {"mission_id",sdh::Value{}},{"physical_execution_allowed",sdh::Value{false}},
+            {"durable",sdh::Value{false}}};
+        sdh::encode_wire_value(sdh::Value{data},s->mutable_value());
+        auto reply=exchange<sw::Request,sw::Reply>(sdh_/"receiver.sock",r);
+        if (!reply.has_receipt()||reply.receipt().skipped_sequences()!=0) throw ycl::Error("LOGIC_PUBLICATION_UNCONFIRMED");
+        published_=state.revision; next_publish_=ycl::monotonic_ns()+1000000000ULL;
+    }
+    void execute(const cw::Result& claim,const cw::ProgramGuard& guard) {
+        if (!claim.has_operation()) throw ycl::Error("LOGIC_INVALID_CLAIM");
+        const auto& op=claim.operation();
+        if (op.command_id()!="program.transition"||op.lane()!=cw::NORMAL||op.state()!=cw::DISPATCHED||
+            !op.has_program()||!ycl::valid_id(op.request_id())||!ycl::valid_id(op.operation_id())||
+            op.program().action()<cw::SELECT_MAN||op.program().action()>cw::PROGRAM_FINISH)
+            throw ycl::Error("LOGIC_UNSUPPORTED_OPERATION");
+        auto req=command(); auto* b=req.mutable_begin();b->set_request_id(op.request_id());b->set_operation_id(op.operation_id());
+        auto reply=sch_call(req);
+        if (!reply.has_result()) throw ycl::Error("LOGIC_BEGIN_REPLY");
+        auto& begun=reply.result();
+        if (begun.code()!="OK") return; // refused by SCH; no local action
+        if (!begun.has_operation()||begun.operation().operation_id()!=op.operation_id()||
+            begun.operation().request_id()!=op.request_id()||begun.operation().state()!=cw::EXECUTING||
+            !begun.operation().has_program()||begun.operation().program().SerializeAsString()!=op.program().SerializeAsString()||
+            !begun.test_permit_until_monotonic_ns()||begun.replay()) throw ycl::Error("LOGIC_BEGIN_FENCE");
+        const bool current=running&&ycl::monotonic_ns()<begun.test_permit_until_monotonic_ns()&&
+            ycl::monotonic_ns()<guard.expires_monotonic_ns();
+        auto code=logic_.apply(static_cast<logic::Action>(op.program().action()-1),op.program().expected_revision(),current);
+        if (logic_.state().program==logic::Program::Run) owner_=guard.context(); else owner_.reset();
+        // Publication precedes result; if either exchange is uncertain the
+        // process terminates, no repeat Begin or automatic command redelivery.
+        publish();
+        auto report=command();auto* r=report.mutable_report();*r->mutable_operation()=*b;
+        r->set_outcome(code=="OK"?cw::TEST_COMPLETED:cw::TEST_FAILED);r->set_reason(code);
+        auto done=sch_call(report);
+        if(!done.has_result()||done.result().code()!="OK"||!done.result().has_operation()||
+           done.result().operation().operation_id()!=op.operation_id()||!done.result().operation().test_confirmation()||
+           done.result().operation().state()!=(code=="OK"?cw::COMPLETED:cw::FAILED)||
+           done.result().operation().reason()!=code) throw ycl::Error("LOGIC_RESULT_UNCONFIRMED");
+    }
+};
+}
+int main(int argc,char** argv) {
+    try {
+        if (argc!=10||std::string(argv[1])!="--isolated-test"||getuid()==0||getuid()!=geteuid())
+            throw ycl::Error("Usage: robot_logic_probe --isolated-test SDH_ROOT SCH_ROOT SDH_EPOCH SAFETY_EPOCH SDH_GENERATION EXEC_INSTANCE SCH_GENERATION FIXTURE_MISSION_OR_DASH");
+        std::filesystem::path sdh(argv[2]),sch(argv[3]);
+        if (sdh.filename().string().rfind("sdh-ipc-",0)!=0||sch.filename().string().rfind("sch-ipc-",0)!=0)
+            throw ycl::Error("LOGIC_DISPOSABLE_ROOT_REQUIRED");
+        for(int i=4;i<=8;++i) if(!ycl::valid_id(argv[i])) throw ycl::Error("LOGIC_IDENTITY");
+        std::signal(SIGTERM,stop);std::signal(SIGINT,stop);
+        Worker worker(sdh,sch,argv[4],argv[5],argv[6],argv[7],argv[8],
+                      std::string(argv[9])=="-"?std::nullopt:std::optional<std::string>(argv[9]));
+        worker.run();std::cout<<"ROBOT_LOGIC_CLEAN_STOP\n";return 0;
+    } catch (const std::exception& e) {std::cerr<<"ROBOT_LOGIC_FAILED: "<<e.what()<<'\n';return 1;}
+}

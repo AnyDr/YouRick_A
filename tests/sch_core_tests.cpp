@@ -221,9 +221,35 @@ void protection_timeout() {
           g.core.claim(Lane::Protective, "stop-exec", Authority{}, base + registry::stop_window_ms * ms)
               .code == "NO_WORK", "expired stop retains latch without replay");
 }
+void program_test() {
+    Fixture f;
+    auto a=authority; a.test_logic_ready=true;
+    const ProgramTransition cmd{ProgramAction::Start,1};
+    auto submit=[&](const Authority& auth, ProgramTransition transition=ProgramTransition{ProgramAction::Start,1}) {
+        return f.core.submit_program("program",registry::program_id,ctx,transition,start_by,auth,base);
+    };
+    check(submit(authority).code=="TEST_LOGIC_UNAVAILABLE","default closed");
+    check(submit(a).code=="OK"&&submit(a).replay,"idempotent program");
+    check(submit(a,{ProgramAction::Pause,1}).code=="REQUEST_CONFLICT","program conflict");
+    check(f.submit("program",a).code=="REQUEST_CONFLICT","cross-command conflict");
+    auto op=f.claim(base,a);
+    check(op.program&&*op.program==cmd,"typed dispatch");
+    check(f.begin(op,base,a).permit_until>base,"one-shot begin");
+    check(!f.begin(op,base,a).permit_until,"no second permit");
+    auto report=[&](const std::string& reason) {
+        return f.core.report(op.lane,op.request_id,op.operation_id,"executor",Outcome::Failed,base,reason);
+    };
+    check(report("MISSION_REQUIRED").code=="OK"&&report("MISSION_REQUIRED").replay,"reason reconciliation");
+    check(report("MODE_LOCKED").code=="RESULT_CONFLICT","reason conflict");
+    Fixture g;
+    check(g.core.submit_program("p",registry::program_id,ctx,cmd,start_by,a,base).code=="OK","second admission");
+    auto pending=g.claim(base,a);
+    check(g.begin(pending,base,authority).permit_until==0,"revocation before begin");
+}
 } // namespace
 int main() {
     try {
+        program_test(); std::cout << "TEST_PROGRAM_AUTHORITY_AND_LEDGER PASS\n";
         safety(); std::cout << "SSM_DENY_ONLY_FENCE PASS\n";
         validation(); std::cout << "REGISTRY_AUTHORITY_VALIDATION PASS\n";
         lifecycle(); std::cout << "IDEMPOTENT_FIFO_AND_ONE_SHOT_BEGIN PASS\n";

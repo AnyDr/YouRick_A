@@ -24,7 +24,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_exact_canonical_registry(self):
         result = self.compile(self.data)
-        self.assertIn('revision = 1u', result)
+        self.assertIn('revision = 2u', result)
         self.assertIn('capture_id[] = "camera.capture"', result)
         self.assertIn('capture_timeout_ms = 60000u', result)
         self.assertEqual(result, render(REGISTRY))

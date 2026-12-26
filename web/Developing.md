@@ -919,3 +919,8 @@ R02.E.2 target evidence: Pi `7374a68` backend 318/318 (88.499 s), frontend 195/1
 Coordinated registry update exchanges installed Web app/dist, canonical contract and generated bindings together with SDH/Monitor/SCH/SSM runtime. TLS/PIN and network configuration unchanged. Existing authenticated operational acceptance now requires Rev.5 registry and current LIVE SSM-owned UNKNOWN/deny-only restriction with ACK on HTTP and WSS Computing projection; browser contract parser remains part of acceptance. No positive physical readiness. Target installation and actual tablet HUD check pending.
 
 R02.E.3.B target evidence at `44204f9`: actual operational HTTP/WSS SSM projection, production build, five HTTPS sessions, role handover, browser contract and Web/SCH recovery with SSM PASS after correct Developer PIN on repeat. Owner confirms requested HUD and cold boot behavior; raw boot-check log not supplied. SSM status UNKNOWN/HARDWARE_UNQUALIFIED, no physical execution. Robot Logic and camera diagnostic UI integration next in approved order.
+
+
+### R02.F.1 / R02.F.2 — staged, 26 December 2026
+
+Source Data Registry 6 includes unassigned `robot.program.status`; no Web TEST fallback or fake LIVE projection. Existing 41 assigned Data IDs and group behavior unchanged. Regression fixtures adjusted to distinguish registered from assigned. Installed Rev.5 runtime unchanged; coordinated migration is R02.F.3, not a standalone Web update.

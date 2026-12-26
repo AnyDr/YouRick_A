@@ -32,6 +32,14 @@ struct Capture {
         return camera == rhs.camera && preset == rhs.preset && revision == rhs.revision;
     }
 };
+enum class ProgramAction { SelectMan, SelectAuto, Start, Pause, Resume, Finish };
+struct ProgramTransition {
+    ProgramAction action;
+    std::uint64_t expected_revision;
+    bool operator==(const ProgramTransition& rhs) const {
+        return action==rhs.action && expected_revision==rhs.expected_revision;
+    }
+};
 // Supplied by the native SCH ownership state or the isolated R02.C TEST
 // fixture. The command ledger consumes this local observation, not credentials.
 struct Authority {
@@ -41,6 +49,7 @@ struct Authority {
     bool manual = false, capture_ready = false;
     Capture ready_profile;
     bool safety_allows_capture = false; // only an explicit TEST fixture may allow in R02.E.2
+    bool test_logic_ready = false; // isolated logical fixture, never physical permission
 };
 struct Operation {
     std::string request_id, operation_id, command_id;
@@ -48,6 +57,7 @@ struct Operation {
     Trigger trigger = Trigger::Protective;
     Context context;
     Capture capture;
+    std::optional<ProgramTransition> program;
     State state = State::Queued;
     std::string reason, executor;
     Ns admitted = 0, start_by = 0, dispatched = 0, started = 0, result_by = 0, updated = 0;
@@ -79,13 +89,15 @@ public:
 
     Result submit(const std::string& request, const std::string& command,
                   const Context&, const Capture&, Ns start_by, const Authority&, Ns now);
+    Result submit_program(const std::string& request, const std::string& command,
+                          const Context&, const ProgramTransition&, Ns start_by, const Authority&, Ns now);
     Result protect(const std::string& request, const std::string& command, Trigger, Ns now);
     Result status(Lane, const std::string& request) const;
     Result claim(Lane, const std::string& executor, const Authority&, Ns now);
     Result begin(Lane, const std::string& request, const std::string& operation,
                  const std::string& executor, const Authority&, Ns now);
     Result report(Lane, const std::string& request, const std::string& operation,
-                  const std::string& executor, Outcome, Ns now);
+                  const std::string& executor, Outcome, Ns now, const std::string& reason = {});
     void advance(const Authority&, Ns now);
     void advance_protection(Ns now);
     Diagnostics diagnostics() const;
@@ -102,7 +114,8 @@ private:
     bool inhibited() const { return stops_[0].has_value() || stops_[1].has_value(); }
     Operation* find(Lane, const std::string&);
     const Operation* find(Lane, const std::string&) const;
-    std::string authority_error(const Context&, const Capture&, const Authority&, Ns) const;
+    std::string authority_error(const Operation&, const Authority&, Ns) const;
+    Result admit(Operation, const Authority&, Ns);
     void change(Operation&, State, const char*, Ns);
     void update(Operation&, const Authority&, Ns);
     Result deny(const char*);

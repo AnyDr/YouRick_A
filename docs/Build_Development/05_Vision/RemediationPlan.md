@@ -280,3 +280,8 @@ Each finding has one primary implementation work package for tracking; some need
 **R02.E.3.B staged:** permanent dedicated SSM systemd lifecycle and coordinated Registry 5 migration of existing operational release; temporary persistent start fence prevents partial mixed-version startup. No authority fallback or hardware dispatch. Local 51 deployment/registry tests plus static Core unit verification PASS; target systemd install/recovery, authenticated HTTPS/WSS SSM projection and cold boot still pending. R02.F Robot Logic remains next only after operational acceptance. No Vision audit finding closed.
 
 **R02.E.3.B target evidence:** Pi `44204f9` selected deployment tests 45/45, native builds, CTest 4/4, production build, Registry 5 migration and SSM installed lifecycle/recovery PASS. After confirmed Developer PIN denial, repeated operational HTTPS/role/browser/SCH recovery with SSM PASS. Five services active; owner confirms requested cold boot and HUD behavior (raw boot output/new boot ID not received). R02.E logical operational scope accepted; physical execution disabled. R02.F Robot Logic next per final D02.B Mission Lifecycle; R03/R04 remain gated, no Vision audit finding closed.
+
+
+### R02.F.1 / R02.F.2 — staged, 26 December 2026
+
+R02.F.1/F.2 are staged only: isolated Robot Logic, program transitions through existing SCH ledger, SDH TEST projection and capture identity validation. No real Mission, Storage closure, or hardware commands. Local pure logic/SCH/SDH and focused Registry/State tests passed. Native Pi acceptance pending, then R02.F.3 operational design; R03/R04 remain gated. No Vision audit finding closed.

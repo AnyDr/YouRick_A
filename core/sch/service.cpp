@@ -68,7 +68,11 @@ void encode(const Result& value, v1::Result* out) {
     p->set_request_id(op.request_id); p->set_operation_id(op.operation_id);
     p->set_command_id(op.command_id);
     p->set_lane(op.lane == Lane::Normal ? v1::NORMAL : v1::PROTECTION);
-    if (op.lane == Lane::Normal) {
+    if (op.program) {
+        auto* program=p->mutable_program();
+        program->set_action(static_cast<v1::ProgramAction>(static_cast<int>(op.program->action)+1));
+        program->set_expected_revision(op.program->expected_revision);
+    } else if (op.lane == Lane::Normal) {
         auto* c = p->mutable_capture();
         c->set_camera_id(op.capture.camera); c->set_preset_id(op.capture.preset);
         c->set_preset_revision(op.capture.revision);
@@ -336,14 +340,22 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const auto& s = req.submit();
         if (s.registry_revision() != registry::revision)
             return finish(ycl::v1::INVALID_REQUEST, "REGISTRY_MISMATCH");
-        if (!ycl::valid_id(s.request_id()) || !s.has_context() || !s.has_capture() ||
+        if (!ycl::valid_id(s.request_id()) || !s.has_context() || (!s.has_capture() && !s.has_program()) ||
             !ycl::valid_id(s.context().session_id()) || !ycl::valid_id(s.context().lease_id()) ||
             !ycl::valid_id(s.context().epoch()))
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
-        encode(core_.submit(s.request_id(), s.command_id(),
-                            {s.context().session_id(), s.context().lease_id(), s.context().epoch()},
-                            {s.capture().camera_id(), s.capture().preset_id(), s.capture().preset_revision()},
-                            s.start_by_monotonic_ns(), authority, now), reply.mutable_result());
+        const Context context{s.context().session_id(),s.context().lease_id(),s.context().epoch()};
+        if (s.has_program()) {
+            if (s.program().action()<v1::SELECT_MAN || s.program().action()>v1::PROGRAM_FINISH)
+                return finish(ycl::v1::INVALID_REQUEST,"INVALID_PROGRAM_ACTION");
+            encode(core_.submit_program(s.request_id(),s.command_id(),context,
+                {static_cast<ProgramAction>(s.program().action()-1),s.program().expected_revision()},
+                s.start_by_monotonic_ns(),authority,now),reply.mutable_result());
+        } else {
+            encode(core_.submit(s.request_id(),s.command_id(),context,
+                {s.capture().camera_id(),s.capture().preset_id(),s.capture().preset_revision()},
+                s.start_by_monotonic_ns(),authority,now),reply.mutable_result());
+        }
     } else if (ch == Channel::Protect && req.has_protect()) {
         const auto& p = req.protect();
         if (p.registry_revision() != registry::revision)
@@ -362,7 +374,19 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
                             req.lookup().request_id()), reply.mutable_result());
     } else if (ch == Channel::Exec || ch == Channel::ProtectExec) {
         const auto lane = ch == Channel::Exec ? Lane::Normal : Lane::Protective;
-        if (req.has_claim()) {
+        if (ch == Channel::Exec && req.has_program_guard()) {
+            const auto d=core_.diagnostics();
+            auto* guard=reply.mutable_program_guard();
+            const bool allowed=authority.test_logic_ready && now<authority.expires &&
+                (authority.role==Role::Inspector||authority.role==Role::Developer) &&
+                !d.protective_latched;
+            guard->set_allowed(allowed);
+            if (allowed) {
+                auto* ctx=guard->mutable_context();
+                ctx->set_session_id(authority.context.session); ctx->set_lease_id(authority.context.lease);
+                ctx->set_epoch(authority.context.epoch); guard->set_expires_monotonic_ns(authority.expires);
+            }
+        } else if (req.has_claim()) {
             encode(core_.claim(lane, source, authority, now), reply.mutable_result());
         } else if (req.has_begin() && valid_ref(req.begin())) {
             encode(core_.begin(lane, req.begin().request_id(), req.begin().operation_id(),
@@ -377,7 +401,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             default: return finish(ycl::v1::INVALID_REQUEST, "INVALID_OUTCOME");
             }
             encode(core_.report(lane, r.operation().request_id(), r.operation().operation_id(),
-                                source, outcome, now), reply.mutable_result());
+                                source, outcome, now, r.reason()), reply.mutable_result());
         } else return finish(ycl::v1::INVALID_REQUEST, "ENDPOINT_PAYLOAD_DENIED");
     } else return finish(ycl::v1::INVALID_REQUEST, "ENDPOINT_PAYLOAD_DENIED");
     return finish(ycl::v1::OK);

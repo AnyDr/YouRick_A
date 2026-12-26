@@ -6,7 +6,7 @@ import { WebStateStore } from "../frontend/src/store/webStateStore.ts";
 const registry = JSON.parse(readFileSync(new URL("../../contracts/data_registry.json", import.meta.url), "utf8"));
 const fixture = JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json", import.meta.url), "utf8"));
 const assignments = Object.fromEntries(registry.parameters.map(entry => [
-  entry.id, Object.hasOwn(fixture.values, entry.id) ? "TEST" : "LIVE"
+  entry.id, entry.id==="robot.program.status" ? null : Object.hasOwn(fixture.values, entry.id) ? "TEST" : "LIVE"
 ]));
 const CPU = "system.cpu.temperature";
 const BAT = "power.battery.a.soc";
@@ -183,7 +183,7 @@ test("reset purges registry and telemetry but mounted subscribers remain", () =>
 test("bounded current cache over repeated updates; no previous records kept", () => {
   const store = ready();
   for (let i = 0; i < 500; i++) store.applyBatch([record(CPU, i), record(BAT, 82)]);
-  assert.deepEqual(store.getStats(), {registered: 41, records: 2, subscriptions: 0});
+  assert.deepEqual(store.getStats(), {registered: 42, records: 2, subscriptions: 0});
   assert.equal(store.getData(CPU).value, 499);
 });
 
