@@ -1,6 +1,7 @@
 """Deterministic A05 deadlines and recovery; no OS or device action."""
 import time
 import unittest
+from expected_logs import expected_logs
 
 from app.sessions.ownership import (
     CONTROL_HEARTBEAT_SECONDS, CONTROL_TIMEOUT_SECONDS, LINK_WARNING_SECONDS,
@@ -91,6 +92,7 @@ class ControlLeaseTests(unittest.TestCase):
         self.assertEqual(len(self.time.pending),1)
         return view
 
+    @expected_logs("app.sessions.ownership", ("WARNING", "Control link warning"))
     def test_deadline_warning_and_active_timer_without_requests(self):
         initial=self.grant()
         self.assertEqual(initial.deadline,self.time.now+CONTROL_TIMEOUT_SECONDS)
@@ -105,6 +107,7 @@ class ControlLeaseTests(unittest.TestCase):
         self.assertNotEqual(expired.generation,initial.generation)
         self.assertFalse(self.heartbeat(initial))
 
+    @expected_logs("app.sessions.ownership", ("WARNING", "Control link warning"))
     def test_heartbeat_renews_warning_clears_and_stale_timer_is_fenced(self):
         initial=self.grant()
         old_callback=next(iter(self.time.pending.values()))[1]
@@ -125,6 +128,7 @@ class ControlLeaseTests(unittest.TestCase):
         self.assertFalse(self.control.snapshot().link_warning)
         self.assertTrue(self.control.owns(self.inspector,generation=renewed.generation,lease_id=renewed.lease_id))
 
+    @expected_logs("app.sessions.ownership", ("WARNING", "Control link warning"))
     def test_duplicate_invalid_and_wrong_owner_heartbeats_do_not_renew(self):
         view=self.grant()
         self.time.advance(.5)
@@ -218,6 +222,7 @@ class ControlLeaseTests(unittest.TestCase):
         self.assertFalse(self.control.complete_takeover(self.developer,generation=pending.generation))
         self.assert_inhibited("TRANSFER_TIMEOUT")
 
+    @expected_logs("app.sessions.ownership", ("WARNING", "Control link warning"))
     def test_elevation_retains_deadline_and_does_not_refresh_heartbeat(self):
         view=self.grant()
         self.time.advance(.5)

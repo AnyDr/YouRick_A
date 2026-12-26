@@ -7,6 +7,7 @@ from queue import Queue
 from threading import Event, get_ident
 import time
 import unittest
+from expected_logs import expected_logs
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -127,6 +128,7 @@ class PreviewGatewayTests(unittest.TestCase):
         self.assertEqual(self.gateway.snapshot().frame.jpeg, b"new")
         b.incoming.put(Observation("WAITING"))
 
+    @expected_logs("app.gateways.preview_gateway", ("WARNING", "Preview connection unavailable: RuntimeError"))
     def test_disconnect_clears_and_reconnect_has_new_worker_fence(self):
         b = self.start()
         self.publish(b, self.frame())
@@ -143,6 +145,7 @@ class PreviewGatewayTests(unittest.TestCase):
         self.assertEqual(self.gateway.snapshot().worker_generation, second.generation)
         second.incoming.put(Observation("WAITING"))
 
+    @expected_logs("app.gateways.preview_gateway", ("WARNING", "Preview connection unavailable: PREVIEW_CURSOR_MISMATCH"))
     def test_unchanged_with_mutated_metadata_fails_closed(self):
         b = self.start()
         self.publish(b, self.frame())
@@ -150,6 +153,7 @@ class PreviewGatewayTests(unittest.TestCase):
         wait(lambda: self.gateway.snapshot().state == "UNAVAILABLE")
         self.assertEqual(self.gateway.snapshot().error_code, "PREVIEW_CURSOR_MISMATCH")
         self.assertIsNone(self.gateway.snapshot().frame)
+        self.assertTrue(b.closed.wait(2))
 
     @unittest.skipUnless(importlib.util.find_spec("fastapi"), "Web runtime required")
     def test_application_lifespan_keeps_capture_cleanup_on_preview_failure(self):
@@ -173,6 +177,10 @@ class PreviewGatewayTests(unittest.TestCase):
             asyncio.run(run())
         self.assertEqual(calls, ["preview_start", "running", "preview_close", "capture_close"])
 
+    @expected_logs('app.gateways.preview_gateway',
+                   ('WARNING', 'Preview connection unavailable: RuntimeError'),
+                   ('ERROR', 'Preview client cleanup failed'),
+                   )
     def test_cleanup_failure_stops_reconnect(self):
         class Broken(FakeBridge):
             def close(self):

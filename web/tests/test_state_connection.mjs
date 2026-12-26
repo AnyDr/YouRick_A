@@ -1,3 +1,4 @@
+import {webTestPython} from "./regression_python.mjs";
 import {delimiter} from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -232,7 +233,7 @@ test("bounded timer/socket count over repeated recovery cycles",()=>{
 
 test("native WebSocket lifecycle against actual loopback Backend",{timeout:15000},async()=>{
   const backend=fileURLToPath(new URL("../backend",import.meta.url));
-  const child=spawn(process.env.YORIK_TEST_PYTHON||"python3",["-B","-u","-c",`
+  const child=spawn(webTestPython(),["-B","-u","-c",`
 import socket, uvicorn
 from app.main import app
 from unittest.mock import patch

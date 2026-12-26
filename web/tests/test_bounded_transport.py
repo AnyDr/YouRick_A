@@ -44,7 +44,9 @@ class BoundsTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(WebSocketsSansIOProtocol, "data_received") as base:
             p.data_received(b"x" * MAX_RECEIVE_BYTES)
             base.assert_called_once()
-            p.data_received(b"x" * (MAX_RECEIVE_BYTES + 1))
+            with self.assertLogs(p.logger.name, level="WARNING") as logs:
+                p.data_received(b"x" * (MAX_RECEIVE_BYTES + 1))
+            self.assertEqual(logs.output, ["WARNING:uvicorn.error:Preview WebSocket transport limit: receive batch"])
             p.transport.abort.assert_called_once()
             p.data_received(b"x")
             base.assert_called_once()
@@ -64,7 +66,9 @@ class BoundsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(p.queue.qsize(), MAX_PENDING_MESSAGES)
             self.assertEqual(p.queue.maxsize, MAX_PENDING_MESSAGES + LIFECYCLE_RESERVE)
             self.assertFalse(p.limit_exceeded)
-            p.data_received(b"a")
+            with self.assertLogs(p.logger.name, level="WARNING") as logs:
+                p.data_received(b"a")
+            self.assertEqual(logs.output, ["WARNING:uvicorn.error:Preview WebSocket transport limit: pending messages"])
             self.assertTrue(p.limit_exceeded)
             self.assertTrue(p.queue.empty())
             p.transport.abort.assert_called_once()

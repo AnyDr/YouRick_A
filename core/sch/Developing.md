@@ -85,3 +85,8 @@ Owner approved Observer → Developer, removal of temporary direct Web power at 
 ### R02.D.2.B target preflight / acceptance harness correction
 
 Pi `2e6a97d`: native Release build and CTest 2/2 PASS; system Python and Web venv SCH client 6/6, SCH IPC 6/6 and YCL regression 60/60 each; Web C++/Python interop 6/6; system Python native Ownership 8/8 PASS. Web integration reached supervised retire/reactivate, then failed before importing the Web app: the disposable numeric UID has no passwd home and `Path.home()` could not resolve it. The harness now creates a separate empty 0700 home under its temporary root, owned by that Web UID/GID, passes `HOME` only to the actual Web subprocess and checks path/ownership/mode/emptiness before import. No real home, PINs, service policy, app code or native binary changed. Local isolated Python `-I -S` HOME resolution and AST PASS; actual dedicated-UID Web acceptance and full regression still pending.
+
+
+### R02.D.2.B target evidence / test infrastructure
+
+Pi `3eac4d6`: isolated native Ownership/Web 12/12 PASS; 340/340 Python Web; Node 184/184 after explicit interpreter correction (ERR-004). All three installed services active. Owner approved preventive test correction, not an operational authority cutover. See [Web regression entry point and remaining acceptance](../../web/Developing.md#r02d2b--regression-infrastructure-follow-up). New native acceptance asserts the injected loss diagnostic; run it again with the existing isolated probe before proceeding. No changes to native C++ or Web runtime ownership.

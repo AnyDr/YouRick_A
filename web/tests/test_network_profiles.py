@@ -1,5 +1,7 @@
 """N03 tests: no live NetworkManager, filesystem changes isolated to temp dirs."""
 import configparser
+from contextlib import redirect_stdout
+from io import StringIO
 import importlib.util
 import json
 from pathlib import Path
@@ -168,7 +170,10 @@ class NetworkProfilesTests(unittest.TestCase):
             before = {"interface": "wlan0", "development": HOME,
                       "standalone": NEW, "office": None}
             profiles.atomic_write(profiles.MANIFEST, json.dumps(before))
-            profiles.main()
+            with redirect_stdout(StringIO()) as output:
+                profiles.main()
+            self.assertEqual(output.getvalue(), "Office profile prepared (inactive).\n"
+                             "No network switch performed. Do not activate profiles before N04/N05.\n")
             provision.assert_called_once_with("office", "Office SSID", HOME)
             self.assertEqual(json.loads(profiles.MANIFEST.read_text()),
                              {**before, "office": "office-uuid"})
@@ -182,7 +187,10 @@ class NetworkProfilesTests(unittest.TestCase):
                 patch.object(profiles, "verify_development"), \
                 patch.object(profiles, "provision", return_value=NEW), \
                 patch("sys.argv", ["prepare_profiles.py"]):
-            profiles.main()
+            with redirect_stdout(StringIO()) as output:
+                profiles.main()
+            self.assertEqual(output.getvalue(), "Development preserved; Standalone prepared (inactive); Office not configured.\n"
+                             "No network switch performed. Do not activate profiles before N04/N05.\n")
             cfg = json.loads(profiles.MANIFEST.read_text())
             self.assertEqual(cfg, {"interface": "wlan0", "development": HOME,
                                   "standalone": NEW, "office": None})

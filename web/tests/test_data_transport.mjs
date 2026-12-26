@@ -1,3 +1,4 @@
+import {webTestPython} from "./regression_python.mjs";
 import {delimiter} from "node:path";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -185,11 +186,13 @@ test("stop during initial sync or polling prevents late resurrection",async()=>{
   assert.equal(s.store.getStats().records,0);assert.equal(s.timers.count(),0);
 });
 
-test("invalid registry membership fails closed and retries; no partial fixture",async()=>{
+test("invalid registry membership fails closed and retries; no partial fixture",async(t)=>{
+  const warnings=t.mock.method(console,"warn",()=>{});
   const s=setup();const bad=structuredClone(envelope());bad.groups[0].data_ids.push(TEST);
   s.state.handler=n=>n==="registry"?response(bad):undefined;
   await s.start();assert.equal(s.transport.status,"UNAVAILABLE");assert.equal(s.store.getRegistry(),null);
   s.state.handler=null;await s.timers.advance(2000);assert.equal(s.transport.status,"READY");s.transport.stop();
+  assert.deepEqual(warnings.mock.calls.map(call=>call.arguments),[["Preview data synchronization failed","REGISTRY_GROUPS","Error"]]);
 });
 
 test("repeated subscribe/release cycles keep records, requests and timers bounded",async()=>{
@@ -248,7 +251,8 @@ test("registry and all snapshots synchronize without ES2022 Object.hasOwn",async
   } finally { Object.hasOwn=original; }
 });
 
-test("sync failure stage survives retry, clears on recovery or explicit stop",async()=>{
+test("sync failure stage survives retry, clears on recovery or explicit stop",async(t)=>{
+  const warnings=t.mock.method(console,"warn",()=>{});
   const s=setup(),bad=structuredClone(envelope());
   bad.registry.parameters[0].owner="invalid";
   s.state.handler=n=>n==="registry"?response(bad):undefined;
@@ -260,9 +264,11 @@ test("sync failure stage survives retry, clears on recovery or explicit stop",as
   s.state.handler=null;pending.resolve(response(envelope()));await tick();
   assert.equal(s.transport.status,"READY");assert.equal(s.transport.syncFailure,null);
   s.transport.stop();assert.equal(s.transport.syncFailure,null);
+  assert.deepEqual(warnings.mock.calls.map(call=>call.arguments),[["Preview data synchronization failed","REGISTRY_STORE","Error"]]);
 });
 
-test("fixture and envelope failures are distinguished without admitting any data",async()=>{
+test("fixture and envelope failures are distinguished without admitting any data",async(t)=>{
+  const warnings=t.mock.method(console,"warn",()=>{});
   const s=setup();s.state.handler=n=>n==="registry"?response({}):undefined;
   await s.start();assert.deepEqual(s.transport.syncFailure,{stage:"REGISTRY_GROUPS",kind:"Error"});
   s.state.handler=n=>n==="test"?response({},503):undefined;
@@ -270,6 +276,7 @@ test("fixture and envelope failures are distinguished without admitting any data
   assert.deepEqual(s.transport.syncFailure,{stage:"FIXTURE_HTTP",kind:"Error"});
   assert.equal(s.store.getStats().records,0);
   s.transport.stop();assert.equal(s.transport.syncFailure,null);
+  assert.deepEqual(warnings.mock.calls.map(call=>call.arguments),[["Preview data synchronization failed","REGISTRY_GROUPS","Error"], ["Preview data synchronization failed","FIXTURE_HTTP","Error"]]);
 });
 
 test("native browser-style timer receiver restriction permits full synchronization and stop", {timeout:3000}, async()=>{
@@ -317,7 +324,7 @@ test("real loopback HTTP Backend Gateway → native fetch → Store", {timeout:1
   const {once}=await import("node:events");
   const {fileURLToPath}=await import("node:url");
   const backend=fileURLToPath(new URL("../backend",import.meta.url));
-  const child=spawn(process.env.YORIK_TEST_PYTHON || "python3",["-B","-u","-c",`
+  const child=spawn(webTestPython(),["-B","-u","-c",`
 import socket
 import uvicorn
 from app.main import app

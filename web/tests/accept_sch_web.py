@@ -7,6 +7,7 @@ import asyncio
 import ipaddress
 import json
 import os
+import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -231,7 +232,10 @@ async def scenario(req):
                 def unavailable(*args):
                     raise ProtocolError("INJECTED_NATIVE_LOSS")
                 access.native.client._peer.exchange = unavailable
-                failure = await http(main.SESSION_PATH + "/logout", it)
+                with unittest.TestCase().assertLogs("app.sessions.native_ownership", level="WARNING") as logs:
+                    failure = await http(main.SESSION_PATH + "/logout", it)
+                check(logs.output == ["WARNING:app.sessions.native_ownership:SCH adapter unavailable: ProtocolError"],
+                      "expected native loss diagnostic")
                 check(failure[0] == 503 and not access.native.available and access.ownership is None, "fail closed")
                 check((await http(main.SESSION_PATH, observers[1], method="GET"))[1]["state"] ==
                       "AUTH_REQUIRED", "no stale sessions on native loss")

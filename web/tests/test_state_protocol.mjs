@@ -1,3 +1,4 @@
+import {webTestPython} from "./regression_python.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {spawnSync} from "node:child_process";
@@ -138,7 +139,7 @@ test("actual Python encoder and browser codec interoperate in both directions",{
     state().replace('"payload":{}','"payload":{"a":"\\ud800"}'),
     state().replace('"payload":{}','"payload":{"a":9007199254740992}')
   ];
-  const child=spawnSync(process.env.YORIK_TEST_PYTHON||"python3",["-B","-c",`
+  const child=spawnSync(webTestPython(),["-B","-c",`
 import json, sys
 from sdh_fixture import fixture_gateway
 from app.protocol import encode_message, decode_message, STATE_CLIENT_TYPES, STATE_SERVER_TYPES, ProtocolError

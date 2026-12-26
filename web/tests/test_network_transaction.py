@@ -1,6 +1,7 @@
 """N05.B: deterministic transaction, deadline and failure/rollback tests."""
 from copy import deepcopy
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
+from io import StringIO
 import ipaddress
 import json
 import subprocess
@@ -292,7 +293,9 @@ class TransactionTests(unittest.TestCase):
     def test_failed_timer_cleanup_does_not_reverse_durable_confirmation(self):
         change = self.switch()
         self.ops.fail = "disarm"
-        self.tx.confirm(change["id"])
+        with redirect_stderr(StringIO()) as output:
+            self.tx.confirm(change["id"])
+        self.assertEqual(output.getvalue(), "Network transaction committed; timer cleanup unconfirmed\n")
         self.assertIsNone(self.store.state["pending"])
         self.assertEqual(self.store.state["confirmed"]["profile"], "standalone")
         self.assertFalse(self.tx.rollback())

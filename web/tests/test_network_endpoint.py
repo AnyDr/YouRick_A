@@ -9,6 +9,7 @@ import threading
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deployment/network"))
@@ -89,8 +90,33 @@ class EndpointTests(unittest.TestCase):
                 endpoint.resolve(MANIFEST, "cert", "ca")
 
 
+def quiet_openssl_run(*args, **kwargs):
+    """Run the actual command, retaining failure output and unexpected diagnostics."""
+    captured_stdout = kwargs.get("stdout") == subprocess.PIPE
+    kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        result = subprocess.run(*args, **kwargs)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        for output in (error.stdout, error.stderr):
+            if output:
+                print(output.decode(errors="replace"), file=sys.stderr, end="")
+        raise
+    for output, stream in ((None if captured_stdout else result.stdout, sys.stdout),
+                           (result.stderr, sys.stderr)):
+        for line in (output or b"").decode(errors="replace").splitlines():
+            if line not in {"Certificate request self-signature ok", "subject=CN=YORIK-A",
+                            "Certificate will not expire"}:
+                print(line, file=stream)
+    return result
+
+
 class CertificateTests(unittest.TestCase):
     def setUp(self):
+        # Only the disposable TLS helper uses this subprocess facade.
+        patcher = patch.object(tls, "subprocess", SimpleNamespace(
+            run=quiet_openssl_run, PIPE=subprocess.PIPE, SubprocessError=subprocess.SubprocessError))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.pki = Path(temp.name)

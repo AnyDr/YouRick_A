@@ -11,6 +11,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from expected_logs import expected_logs
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -280,6 +281,7 @@ class MediaGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(f._fd is None for f in opened))
         self.assertEqual(self.gateway._active, 0)
 
+    @expected_logs("app.gateways.media_gateway", ("WARNING", "Media transfer interrupted: MEDIA_CHANGED"))
     async def test_file_changes_midstream_abort_without_success(self):
         events = []
         changed = False

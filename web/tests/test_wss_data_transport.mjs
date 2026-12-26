@@ -1,3 +1,4 @@
+import {webTestPython} from "./regression_python.mjs";
 import {delimiter} from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -195,7 +196,7 @@ test("correlated rejection and socket send failure cannot leave a pending subscr
 
 test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, all 40 IDs",{timeout:35000},async()=>{
   const backend=fileURLToPath(new URL("../backend",import.meta.url));
-  const child=spawn(process.env.YORIK_TEST_PYTHON||"python3",["-B","-u","-c",`
+  const child=spawn(webTestPython(),["-B","-u","-c",`
 import socket, uvicorn
 from app.main import app
 from unittest.mock import patch

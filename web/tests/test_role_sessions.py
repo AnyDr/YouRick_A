@@ -5,6 +5,7 @@ import json
 import os
 import time
 import unittest
+from expected_logs import expected_logs
 from unittest.mock import patch, AsyncMock
 
 from fastapi import Request
@@ -84,6 +85,10 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.access.sessions),5)
         self.assertEqual(self.access.role(self.request(token=developer)),Role.DEVELOPER)
 
+    @expected_logs('app.sessions.preview',
+                   ('WARNING', 'INSPECTOR authorization denied'),
+                   ('WARNING', 'DEVELOPER authorization denied'),
+                   )
     async def test_pins_are_independent_and_no_role_injection(self):
         self.assertEqual((await self.login("222222")).status_code,401)
         token = self.token(await self.login(),Role.INSPECTOR)
@@ -265,7 +270,9 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             new_cookie=headers.get(b"set-cookie",b"").decode().split(";",1)[0].partition("=")[2]
             return start["status"],body,new_cookie
         root=main.SESSION_PATH
-        with patch.object(main,"access",self.access), patch.object(main,"maintenance",self.maintenance):
+        with (patch.object(main,"access",self.access), patch.object(main,"maintenance",self.maintenance),
+              patch.object(main,"get_data_gateway",return_value=fixture_gateway()),
+              patch.object(main,"_public_storage_task",None)):
             status,body,inspector=await call("POST",root+"/login",data={"pin":"111111"})
             self.assertEqual((status,body["role"]),(200,"INSPECTOR"))
             status,body,_=await call("GET",root,token=inspector)
@@ -276,7 +283,8 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             status,body,dev=await call("POST",root+"/developer",token=observer,data={"pin":"222222"})
             self.assertEqual((status,body["role"]),(200,"DEVELOPER"))
             self.assertNotEqual(dev,observer)
-            self.assertEqual((await call("GET",root,token=observer))[1]["state"],"AUTH_REQUIRED")
+            status,body,_=await call("GET",root,token=observer)
+            self.assertEqual((status,body["state"],body["storage_available"]),(200,"AUTH_REQUIRED",True))
             self.assertEqual((await call("GET",main.MAINTENANCE_PATH,token=dev))[1]["state"],"DISABLED")
             self.assertEqual((await call("POST",root+"/logout",token=dev))[0],200)
 
@@ -415,6 +423,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any("lease" in path or "ownership" in path for path in routes))
         self.assertEqual(control.snapshot().state,OwnershipState.HELD)
 
+    @expected_logs("app.sessions.preview", ("WARNING", "INSPECTOR authorization denied"))
     async def test_cancelled_pin_request_still_counts_failed_attempt(self):
         entered, release = asyncio.Event(), asyncio.Event()
         async def slow_hash(*args):

@@ -5,6 +5,7 @@ from threading import Event, current_thread
 import time
 import os
 import unittest
+from expected_logs import expected_logs
 from unittest.mock import patch
 
 from app.data_registry import load_registry
@@ -136,6 +137,7 @@ class ProjectionTests(unittest.TestCase):
 
 
 class ThreadTests(unittest.TestCase):
+    @expected_logs("app.gateways.sdh_consumer", ("WARNING", "SDH read unavailable: RuntimeError"))
     def test_single_owner_reconnect_and_bounded_close(self):
         fail = Event()
         clients = []
@@ -192,6 +194,7 @@ class ThreadTests(unittest.TestCase):
         self.assertTrue(all(c.owner is clients[0].owner for c in clients))
 
 
+    @expected_logs("app.gateways.sdh_consumer", ("WARNING", "SDH read unavailable: RuntimeError"))
     def test_reconnect_cannot_regress_same_generation(self):
         fail = Event()
         rejected = Event()
@@ -255,16 +258,67 @@ class SdhOnlyTests(unittest.TestCase):
 
     def test_missing_sdh_dependency_fails_closed(self):
         from app import main
+        source = Source()
+        source.start, source.close = unittest.mock.Mock(), unittest.mock.Mock()
         with (patch.dict(os.environ, {"YORIK_DATA_SOURCE":"SDH"}),
               patch.object(main, "_gateway", None), patch.object(main, "_gateway_attempted", False),
-              patch("app.gateways.sdh_consumer.configured_consumer", side_effect=ImportError("test"))):
-            with self.assertLogs("app.main", level="ERROR"):
+              patch("app.gateways.sdh_consumer.configured_consumer",
+                    side_effect=[ImportError("test"), source]) as factory):
+            with self.assertLogs("app.main", level="ERROR") as logs:
                 with self.assertRaises(DataUnavailable):
                     main.get_data_gateway()
+            self.assertEqual([(r.levelname, r.getMessage()) for r in logs.records],
+                             [("ERROR", "Preview data gateway initialization failed")])
             self.assertIsNone(main._gateway)
             with self.assertRaises(DataUnavailable):
                 main.get_data_gateway()
+            factory.assert_called_once()  # do not retry an invalid local configuration on HUD requests
+            main.close_data_gateway()
+            self.assertIsNotNone(main.get_data_gateway())
+            self.assertEqual(factory.call_count, 2)
+            main.close_data_gateway()
+            source.close.assert_called_once()
 
+    @expected_logs("app.gateways.sdh_consumer", ("WARNING", "SDH read unavailable: FileNotFoundError"))
+    def test_gateway_starts_before_sdh_and_recovers_without_replacement(self):
+        from app import main
+        allow_reader, attempted = Event(), Event()
+
+        class Client:
+            def sync(self):
+                return frame("new", ns=time.monotonic_ns())
+
+            def poll(self, timeout):
+                time.sleep(.02)
+                return self.sync()
+
+            def close(self):
+                pass
+
+        def connect():
+            if not allow_reader.is_set():
+                attempted.set()
+                raise FileNotFoundError("isolated endpoint absent")
+            return Client()
+
+        source = SdhConsumer(connect, lambda x: x, max_age_ns=2_500_000_000)
+        with (patch.object(main, "_gateway", None), patch.object(main, "_gateway_attempted", False),
+              patch("app.gateways.sdh_consumer.configured_consumer", return_value=source) as factory):
+            try:
+                gateway = main.get_data_gateway()
+                self.assertTrue(attempted.wait(2))
+                with self.assertRaises(DataUnavailable):
+                    gateway.snapshot("computing")
+                allow_reader.set()
+                deadline = time.monotonic()+3
+                while not source.view()[1] and time.monotonic()<deadline:
+                    time.sleep(.01)
+                self.assertTrue(source.view()[1])
+                self.assertIs(main.get_data_gateway(), gateway)
+                self.assertEqual(by_id(gateway.snapshot("computing"))[CPU]["value"], 33.5)
+                factory.assert_called_once()
+            finally:
+                main.close_data_gateway()
 
     def test_obsolete_source_marker_rejected(self):
         from app.gateways.sdh_consumer import configured_consumer

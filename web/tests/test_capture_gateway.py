@@ -6,6 +6,7 @@ import tempfile
 from threading import Event, Thread, current_thread
 import time
 import unittest
+from expected_logs import expected_logs
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -174,6 +175,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.bridge.stale = False
         self.assertTrue(await self.gateway.conflict_probe())
 
+    @expected_logs("app.gateways.capture_gateway", ("WARNING", "Capture handoff failed: TimeoutError"))
     async def test_lost_start_response_no_retry_not_found_not_clear(self):
         self.bridge.fail_start = True
         i = intent()

@@ -6,6 +6,7 @@ import os
 import secrets
 import time
 import unittest
+from expected_logs import expected_logs
 from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import Request
@@ -86,9 +87,10 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.maintenance.power_state)
 
     async def test_default_off_and_loopback(self):
+        verifier = self.access.developer_pin.verifier
         self.access.developer_pin.verifier = None
         self.assertEqual((await self.authorize()).status_code,403)
-        self.access.developer_pin.verifier = (self.salt, pin_hash("123456", self.salt))
+        self.access.developer_pin.verifier = verifier
         self.access.origin = None
         self.assertEqual((await self.authorize()).status_code,403)
         self.os_request.assert_not_awaited()
@@ -110,6 +112,8 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.authorize(self.other)).status_code,200)
         self.os_request.assert_not_awaited()
 
+    @expected_logs("app.sessions.preview", *[("WARNING", "DEVELOPER authorization denied")]*4,
+                   ("WARNING", "DEVELOPER PIN attempts locked"))
     async def test_rate_limit_and_lockout(self):
         for i in range(5):
             self.access.developer_pin.next_attempt = 0
@@ -118,6 +122,10 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.authorize()).status_code,429)
         self.os_request.assert_not_awaited()
 
+    @expected_logs('app.sessions.maintenance',
+                   ('WARNING', 'Isolated Pi power request admitted: reboot'),
+                   ('WARNING', 'Isolated Pi power request result: POWER_ACCEPTED'),
+                   )
     async def test_inspector_lease_required_and_generation_fenced(self):
         self.assertEqual((await self.power()).status_code,403)
         owner=self.access.sessions[self.token]
@@ -130,6 +138,10 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.power()).status_code,202)
         self.os_request.assert_awaited_once_with("reboot")
 
+    @expected_logs('app.sessions.maintenance',
+                   ('WARNING', 'Isolated Pi power request admitted: reboot'),
+                   ('WARNING', 'Isolated Pi power request result: POWER_ACCEPTED'),
+                   )
     async def test_invalid_operation_and_single_dispatch(self):
         await self.authorize()
         for data in ({"action":"shell"}, {"action":[]}, {"action":"reboot","extra":True}, {"action":"reboot"*800}):
@@ -140,6 +152,10 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.power()).status_code,409)
         self.os_request.assert_awaited_once_with("reboot")
 
+    @expected_logs('app.sessions.maintenance',
+                   ('WARNING', 'Isolated Pi power request admitted: shutdown'),
+                   ('WARNING', 'Isolated Pi power request result: POWER_UNCONFIRMED'),
+                   )
     async def test_failed_or_uncertain_never_replayed(self):
         await self.authorize()
         self.os_request.return_value = False
@@ -148,6 +164,10 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.power()).status_code,409)
         self.os_request.assert_awaited_once_with("shutdown")
 
+    @expected_logs('app.sessions.maintenance',
+                   ('WARNING', 'Isolated Pi power request admitted: reboot'),
+                   ('WARNING', 'Isolated Pi power request result: POWER_ACCEPTED'),
+                   )
     async def test_concurrent_request_and_lost_waiter(self):
         await self.authorize()
         entered, release = asyncio.Event(), asyncio.Event()
@@ -167,6 +187,10 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.maintenance.power_state,"POWER_ACCEPTED")
         self.os_request.assert_awaited_once_with("reboot")
 
+    @expected_logs('app.sessions.maintenance',
+                   ('WARNING', 'Isolated Pi power request admitted: reboot'),
+                   ('WARNING', 'Isolated Pi power request result: POWER_ACCEPTED'),
+                   )
     async def test_main_middleware_routes_remain_protected(self):
         from app import main
         async def call(path, token=None):
