@@ -14,8 +14,11 @@ class WebReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             a,b = (Path(work)/name for name in ("a","b"))
             for root in (a,b):
-                root.mkdir()
+                # Model the installed tree independently of the caller's umask.
+                root.mkdir(mode=0o755)
+                root.chmod(0o755)
                 (root/"app.py").write_text("one")
+                (root/"app.py").chmod(0o644)
             original = digest(a,os.getuid())
             self.assertEqual(original,digest(b))
             (b/"app.py").write_text("two")
@@ -36,6 +39,10 @@ class WebReleaseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 digest(root,os.getuid())
             (root/"file").chmod(0o644)
+            root.chmod(0o770)
+            with self.assertRaises(RuntimeError):
+                digest(root,os.getuid())
+            root.chmod(0o700)
             (root/"link").symlink_to(root/"file")
             with self.assertRaises(RuntimeError):
                 digest(root)
