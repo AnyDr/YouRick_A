@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core.hpp"
+#include "ownership.hpp"
 #include "protocol.hpp"
 #include "sch_command_v1.pb.h"
 
@@ -13,12 +14,19 @@ namespace yorik::sch {
 struct Bindings {
     std::string operator_instance, protection_instance, normal_executor, protection_executor;
 };
+// Isolated native ownership launcher; only the CMD endpoint is exposed to
+// the distinct Web adapter Linux capability. Other channels stay owner-private.
+struct NativeOwnershipConfig {
+    std::filesystem::path command_path;
+    ycl::SharedAccess web_access;
+};
 class Service {
 public:
     // Nonblocking local snapshot only; no RPC, device I/O or waiting here.
     using AuthorityReader = std::function<Authority()>;
     Service(const std::filesystem::path&, Bindings, AuthorityReader,
-            std::uint32_t test_result_timeout_ms = 0);
+            std::uint32_t test_result_timeout_ms = 0,
+            std::optional<NativeOwnershipConfig> native = std::nullopt);
     Service(const Service&) = delete;
     Service& operator=(const Service&) = delete;
     void step();
@@ -29,9 +37,11 @@ private:
     const AuthorityReader authority_;
     const std::string generation_;
     Core core_;
+    std::optional<Ownership> ownership_;
     ycl::LocalRouter cmd_, protect_, exec_, protect_exec_;
     std::uint64_t malformed_ = 0, reply_unavailable_ = 0, protocol_rejected_ = 0;
-    Authority read_authority() const;
+    Authority read_authority();
+    void reconcile_ownership();
     void serve(ycl::LocalRouter&, Channel, int timeout_ms);
     v1::Reply respond(const v1::Request&, Channel, Ns now);
 };

@@ -71,6 +71,67 @@ message Report {
 }
 message RegistryRequest {}
 message DiagnosticsRequest {}
+// R02.D.1: same-boot trusted Web adapter capability only. The instance in
+// RequestHeader is a supervisor-configured process epoch, not authentication.
+enum TerminalRole {
+  TERMINAL_ROLE_UNSPECIFIED = 0;
+  INSPECTOR = 1;
+  DEVELOPER = 2;
+  OBSERVER = 3;
+}
+enum OwnershipAction {
+  OWNERSHIP_ACTION_UNSPECIFIED = 0;
+  REGISTER = 1;
+  ROTATE = 2;
+  BIND = 3;
+  SYNCHRONIZE = 4;
+  HEARTBEAT = 5;
+  LOST = 6;
+  LOGOUT = 7;
+  TAKEOVER = 8;
+  COMPLETE_TAKEOVER = 9;
+  RELEASE = 10;
+  REQUEST_CONTROL = 11;
+}
+message OwnershipEvent {
+  OwnershipAction action = 1;
+  uint64 adapter_sequence = 2;
+  uint64 observed_monotonic_ns = 3;
+  string session_id = 4;
+  string credential_epoch = 5;
+  string state_stream_id = 6;
+  string control_stream_id = 7;
+  string ownership_generation = 8;
+  string lease_id = 9;
+  string new_credential_epoch = 10;
+  TerminalRole role = 11;
+  uint64 session_expires_monotonic_ns = 12;
+  uint64 heartbeat_sequence = 13;
+}
+message OwnershipQuery {}
+enum OwnershipState {
+  OWNERSHIP_STATE_UNSPECIFIED = 0;
+  FREE = 1;
+  HELD = 2;
+  INHIBITED = 3;
+  TRANSFER_PENDING = 4;
+  RESERVED = 5;
+}
+message OwnershipSnapshot {
+  string code = 1;
+  OwnershipState state = 2;
+  string generation = 3;
+  string lease_id = 4;
+  string subject_session_id = 5;
+  TerminalRole subject_role = 6;
+  string reason = 7;
+  uint64 deadline_monotonic_ns = 8;
+  bool link_warning = 9;
+  bool protection_active = 10;
+  bool adapter_retired = 11;
+  uint64 adapter_sequence = 12;
+  string last_event_code = 13; // Result of the last consumed adapter sequence.
+}
 message Request {
   yorik.ycl.v1.RequestHeader header = 1;
   oneof payload {
@@ -83,6 +144,8 @@ message Request {
     Claim claim = 8;
     OperationRef begin = 9;
     Report report = 10;
+    OwnershipEvent ownership_event = 11;
+    OwnershipQuery ownership_query = 12;
   }
 }
 message Operation {
@@ -144,5 +207,6 @@ message Reply {
     Registry registry = 5;
     Diagnostics diagnostics = 6;
     Result result = 7;
+    OwnershipSnapshot ownership = 8;
   }
 }

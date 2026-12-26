@@ -32,8 +32,8 @@ struct Capture {
         return camera == rhs.camera && preset == rhs.preset && revision == rhs.revision;
     }
 };
-// Supplied by a trusted external owner. SCH does not grant, renew or retain
-// a terminal lease in R02.C. The isolated probe supplies TEST-only facts.
+// Supplied by the native SCH ownership state or the isolated R02.C TEST
+// fixture. The command ledger consumes this local observation, not credentials.
 struct Authority {
     Context context;
     Role role = Role::None;

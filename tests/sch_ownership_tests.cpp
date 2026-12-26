@@ -1,0 +1,180 @@
+#include "ownership.hpp"
+#include "registry_generated.hpp"
+
+#include <iostream>
+#include <stdexcept>
+
+using namespace yorik::sch;
+namespace {
+constexpr Ns ms = 1000000;
+constexpr Ns base = 100 * ownership_second;
+void check(bool value, const char* message) {
+    if (!value) throw std::runtime_error(message);
+}
+struct Fixture {
+    unsigned id = 0;
+    Ownership own{[this] { return "id-" + std::to_string(++id); }};
+    Ns now = base;
+    std::uint64_t seq = 0;
+    const SessionRef ins{"ins", "cred-i", "state-i", "control-i"};
+    const SessionRef dev{"dev", "cred-d", "state-d", "control-d"};
+    OwnershipEvent event(OwnershipAction action, const SessionRef& ref) {
+        auto v = own.view(now);
+        OwnershipEvent e{};
+        e.action = action; e.ref = ref; e.sequence = ++seq; e.observed = now;
+        e.generation = v.generation; e.lease = v.lease;
+        return e;
+    }
+    void apply(OwnershipEvent e, const char* expected = "OK") {
+        auto result = own.apply(e, now);
+        if (result != expected) throw std::runtime_error(result + " != " + expected);
+    }
+    void action(OwnershipAction action, const SessionRef& ref, const char* expected = "OK") {
+        apply(event(action, ref), expected);
+    }
+    void add(const SessionRef& ref, Role role, Ns expiry = base + session_duration) {
+        auto e = event(OwnershipAction::Register, ref);
+        e.role = role; e.expires = expiry; apply(e);
+        if (role != Role::Observer) action(OwnershipAction::Bind, ref);
+    }
+    OwnershipView view() { return own.view(now); }
+    void initial() { add(ins, Role::Inspector); action(OwnershipAction::Synchronize, ins); }
+    void heartbeat(const SessionRef& ref, std::uint64_t sequence) {
+        auto e = event(OwnershipAction::Heartbeat, ref); e.heartbeat_sequence = sequence;
+        apply(e);
+    }
+};
+void handback() {
+    Fixture f;
+    f.add(f.dev, Role::Developer);
+    f.action(OwnershipAction::Synchronize, f.dev, "NO_AUTOMATIC_GRANT");
+    f.initial();
+    auto old = f.view();
+    f.action(OwnershipAction::Takeover, f.dev);
+    check(f.view().state == OwnershipState::TransferPending && f.own.authority(f.now).role == Role::None, "pending fences old");
+    auto stale = f.event(OwnershipAction::Heartbeat, f.ins);
+    stale.generation = old.generation; stale.lease = old.lease; stale.heartbeat_sequence = 1;
+    f.apply(stale, "OWNERSHIP_FENCE");
+    f.action(OwnershipAction::Complete, f.dev);
+    check(f.view().subject == f.dev.session && f.view().lease != old.lease, "developer grant");
+    f.action(OwnershipAction::Release, f.dev);
+    f.action(OwnershipAction::Synchronize, f.ins);
+    check(f.view().subject == f.ins.session, "inspector handback");
+    f.action(OwnershipAction::Release, f.ins, "ROLE_DENIED");
+    f.action(OwnershipAction::Logout, f.ins);
+    check(f.view().state == OwnershipState::Inhibited && f.view().lease.empty(), "logout fences");
+}
+void lease_and_reservation() {
+    Fixture f; f.initial();
+    auto first = f.view();
+    f.now += warning_duration;
+    check(f.view().warning && f.own.authority(f.now).role == Role::None, "warning boundary");
+    f.heartbeat(f.ins, 1);
+    check(!f.view().warning && f.view().deadline == f.now + lease_duration, "heartbeat renew");
+    auto duplicate = f.event(OwnershipAction::Heartbeat, f.ins); duplicate.heartbeat_sequence = 1;
+    f.apply(duplicate, "HEARTBEAT_FENCE");
+    f.now += lease_duration;
+    auto reserve = f.view();
+    check(reserve.state == OwnershipState::Reserved && reserve.lease.empty() &&
+          reserve.deadline == base + warning_duration + reservation_duration, "independent lease timeout");
+    f.action(OwnershipAction::Synchronize, f.ins, "STREAM_FENCE");
+    f.action(OwnershipAction::Bind, f.ins, "STREAM_RETIRED");
+    auto fresh = f.ins; fresh.control_stream = "new-control"; fresh.state_stream = "new-state";
+    f.action(OwnershipAction::Bind, fresh);
+    f.action(OwnershipAction::Lost, f.ins, "STREAM_FENCE");
+    f.action(OwnershipAction::Synchronize, fresh);
+    check(f.view().lease != first.lease, "new lease");
+    f.action(OwnershipAction::Lost, fresh);
+    auto last = f.view(); f.now += reservation_duration;
+    check(f.view().state == OwnershipState::Inhibited && f.now == last.deadline, "reservation equality");
+}
+void rotation() {
+    Fixture f; f.initial();
+    auto held = f.view();
+    auto e = f.event(OwnershipAction::Rotate, f.ins);
+    e.new_credential = "new"; e.role = Role::Developer; e.expires = base + session_duration;
+    f.apply(e);
+    auto rotated = f.view();
+    check(rotated.lease == held.lease && rotated.generation != held.generation &&
+          rotated.deadline == held.deadline && rotated.role == Role::Developer &&
+          f.own.authority(f.now).role == Role::None, "rotation no renewal and no old stream");
+    f.action(OwnershipAction::Logout, f.ins, "SESSION_FENCE");
+    auto current = f.ins; current.credential = "new"; current.control_stream = "new-control";
+    f.action(OwnershipAction::Bind, current);
+    check(f.own.authority(f.now).role == Role::Developer, "fresh binding");
+    f.action(OwnershipAction::Lost, current);
+    check(f.view().state == OwnershipState::Reserved, "developer reservation");
+    Fixture g; g.initial(); g.action(OwnershipAction::Lost, g.ins);
+    auto deadline = g.view().deadline;
+    auto r = g.event(OwnershipAction::Rotate, g.ins);
+    r.new_credential = "new"; r.role = Role::Developer; r.expires = base + session_duration;
+    g.apply(r);
+    check(g.view().deadline == deadline && g.view().role == Role::Developer, "reservation rotation");
+}
+void bounded_and_expiry() {
+    Fixture f; f.add(f.ins, Role::Inspector, base + 2500 * ms);
+    f.add(f.dev, Role::Developer);
+    for (int i = 0; i < 3; ++i) {
+        SessionRef observer{"obs" + std::to_string(i), "cred", "state", "control"};
+        f.add(observer, Role::Observer);
+        f.action(OwnershipAction::Bind, observer, "ROLE_DENIED");
+        f.action(OwnershipAction::Request, observer, "ROLE_DENIED");
+    }
+    auto e = f.event(OwnershipAction::Register, {"extra", "cred", {}, {}});
+    e.role = Role::Observer; e.expires = base + session_duration; f.apply(e, "SESSION_DENIED");
+    f.action(OwnershipAction::Synchronize, f.ins);
+    f.now += 1500 * ms; f.heartbeat(f.ins, 1);
+    check(f.view().deadline == base + 2500 * ms, "hard expiry bounds renewal");
+    f.now += 1000 * ms;
+    check(f.view().reason == "OWNER_SESSION_INVALID", "hard expiry revokes");
+    f.action(OwnershipAction::Request, f.dev);
+    check(f.view().role == Role::Developer, "explicit recovery");
+}
+void protection_and_gap() {
+    Fixture f; f.initial(); f.add(f.dev, Role::Developer);
+    f.action(OwnershipAction::Takeover, f.dev);
+    f.now += lease_duration;
+    f.action(OwnershipAction::Complete, f.dev, "TAKEOVER_DENIED");
+    f.action(OwnershipAction::Synchronize, f.ins, "NO_AUTOMATIC_GRANT");
+    f.action(OwnershipAction::Request, f.dev);
+    f.own.inhibit();
+    f.action(OwnershipAction::Request, f.ins, "PROTECTION_INHIBIT");
+    check(f.view().protection && f.own.authority(f.now).role == Role::None, "protection sticky");
+    Fixture g; g.initial();
+    auto e = g.event(OwnershipAction::Heartbeat, g.ins); e.heartbeat_sequence = 1;
+    g.apply(e); const auto deadline = g.view().deadline;
+    g.apply(e, "STALE_SEQUENCE");
+    check(g.view().deadline == deadline && g.view().last_event_code == "OK" &&
+          g.view().sequence == e.sequence, "duplicate no renewal; lost ACK reconciles by sequence");
+    ++g.seq;
+    g.action(OwnershipAction::Logout, g.ins, "ADAPTER_RETIRED");
+    check(g.view().adapter_fault && g.view().lease.empty(), "gap revokes");
+    g.action(OwnershipAction::Register, g.ins, "ADAPTER_RETIRED");
+    Fixture h; h.initial(); auto delayed = h.event(OwnershipAction::Heartbeat, h.ins);
+    delayed.heartbeat_sequence = 1; h.now += warning_duration;
+    h.apply(delayed, "ADAPTER_RETIRED");
+}
+void command_fence() {
+    Fixture f; f.initial(); f.add(f.dev, Role::Developer);
+    Core core{[&f] { return "op-" + std::to_string(++f.id); }};
+    const Capture profile{"CAM01", "TEST_PROFILE", 1};
+    auto authority = [&]() {
+        auto a = f.own.authority(f.now);
+        a.manual = true; a.capture_ready = true; a.ready_profile = profile; return a;
+    };
+    auto a = authority();
+    auto submit = core.submit("req", registry::capture_id, a.context, profile, f.now + lease_duration, a, f.now);
+    check(submit.code == "OK", "admitted");
+    auto dispatch = core.claim(Lane::Normal, "exec", a, f.now);
+    check(dispatch.operation && dispatch.operation->state == State::Dispatched, "claimed");
+    f.action(OwnershipAction::Takeover, f.dev);
+    auto r = core.begin(Lane::Normal, "req", dispatch.operation->operation_id, "exec", authority(), f.now);
+    check(!r.permit_until && core.status(Lane::Normal, "req").operation->state == State::Rejected, "old queued command fenced");
+}
+}
+int main() {
+    try {
+        for (auto test : {handback, lease_and_reservation, rotation, bounded_and_expiry, protection_and_gap, command_fence}) test();
+        std::cout << "OWNERSHIP_HANDOVER_LEASE_ROTATION_BOUNDS_PROTECTION_COMMAND_FENCES PASS (6 groups)\n";
+    } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
+}

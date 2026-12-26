@@ -18,10 +18,6 @@ Bindings validate(Bindings value) {
         if (!ycl::valid_id(id)) throw std::invalid_argument("SCH invalid instance binding");
     return value;
 }
-Service::AuthorityReader validate(Service::AuthorityReader reader) {
-    if (!reader) throw std::invalid_argument("SCH missing authority provider");
-    return reader;
-}
 bool known_fields(const google::protobuf::Message& msg) {
     const auto* reflection = msg.GetReflection();
     if (reflection->GetUnknownFields(msg).field_count()) return false;
@@ -74,16 +70,95 @@ void encode(const Result& value, v1::Result* out) {
 bool valid_ref(const v1::OperationRef& r) {
     return ycl::valid_id(r.request_id()) && ycl::valid_id(r.operation_id());
 }
+std::optional<OwnershipEvent> decode_event(const v1::OwnershipEvent& p) {
+    OwnershipEvent e{};
+    switch (p.action()) {
+    case v1::REGISTER: e.action = OwnershipAction::Register; break;
+    case v1::ROTATE: e.action = OwnershipAction::Rotate; break;
+    case v1::BIND: e.action = OwnershipAction::Bind; break;
+    case v1::SYNCHRONIZE: e.action = OwnershipAction::Synchronize; break;
+    case v1::HEARTBEAT: e.action = OwnershipAction::Heartbeat; break;
+    case v1::LOST: e.action = OwnershipAction::Lost; break;
+    case v1::LOGOUT: e.action = OwnershipAction::Logout; break;
+    case v1::TAKEOVER: e.action = OwnershipAction::Takeover; break;
+    case v1::COMPLETE_TAKEOVER: e.action = OwnershipAction::Complete; break;
+    case v1::RELEASE: e.action = OwnershipAction::Release; break;
+    case v1::REQUEST_CONTROL: e.action = OwnershipAction::Request; break;
+    default: return std::nullopt;
+    }
+    switch (p.role()) {
+    case v1::TERMINAL_ROLE_UNSPECIFIED: e.role = Role::None; break;
+    case v1::INSPECTOR: e.role = Role::Inspector; break;
+    case v1::DEVELOPER: e.role = Role::Developer; break;
+    case v1::OBSERVER: e.role = Role::Observer; break;
+    default: return std::nullopt;
+    }
+    if (!ycl::valid_id(p.session_id()) || !ycl::valid_id(p.credential_epoch()))
+        return std::nullopt;
+    for (const auto* id : {&p.state_stream_id(), &p.control_stream_id(),
+                          &p.ownership_generation(), &p.lease_id(), &p.new_credential_epoch()})
+        if (!id->empty() && !ycl::valid_id(*id)) return std::nullopt;
+    e.ref = {p.session_id(), p.credential_epoch(), p.state_stream_id(), p.control_stream_id()};
+    e.sequence = p.adapter_sequence(); e.observed = p.observed_monotonic_ns();
+    e.generation = p.ownership_generation(); e.lease = p.lease_id();
+    e.new_credential = p.new_credential_epoch(); e.expires = p.session_expires_monotonic_ns();
+    e.heartbeat_sequence = p.heartbeat_sequence();
+    return e;
+}
+void encode_ownership(const OwnershipView& v, const std::string& code, v1::OwnershipSnapshot* p) {
+    p->set_code(code);
+    switch (v.state) {
+    case OwnershipState::Free: p->set_state(v1::FREE); break;
+    case OwnershipState::Held: p->set_state(v1::HELD); break;
+    case OwnershipState::Inhibited: p->set_state(v1::INHIBITED); break;
+    case OwnershipState::TransferPending: p->set_state(v1::TRANSFER_PENDING); break;
+    case OwnershipState::Reserved: p->set_state(v1::RESERVED); break;
+    }
+    switch (v.role) {
+    case Role::None: p->set_subject_role(v1::TERMINAL_ROLE_UNSPECIFIED); break;
+    case Role::Inspector: p->set_subject_role(v1::INSPECTOR); break;
+    case Role::Developer: p->set_subject_role(v1::DEVELOPER); break;
+    case Role::Observer: p->set_subject_role(v1::OBSERVER); break;
+    }
+    p->set_generation(v.generation); p->set_lease_id(v.lease);
+    p->set_subject_session_id(v.subject); p->set_reason(v.reason);
+    p->set_deadline_monotonic_ns(v.deadline); p->set_link_warning(v.warning);
+    p->set_protection_active(v.protection); p->set_adapter_retired(v.adapter_fault);
+    p->set_adapter_sequence(v.sequence); p->set_last_event_code(v.last_event_code);
+}
 } // namespace
 
 Service::Service(const std::filesystem::path& root, Bindings bindings, AuthorityReader reader,
-                 std::uint32_t timeout)
-    : bindings_(validate(std::move(bindings))), authority_(validate(std::move(reader))),
+                 std::uint32_t timeout, std::optional<NativeOwnershipConfig> native)
+    : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
       generation_(ycl::uuid4()), core_(ycl::uuid4, timeout),
-      cmd_(root / "cmd.sock"), protect_(root / "protect.sock"),
-      exec_(root / "exec.sock"), protect_exec_(root / "protect-exec.sock") {}
+      ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4) : std::nullopt),
+      cmd_(native ? native->command_path : root / "cmd.sock",
+           native ? std::optional<ycl::SharedAccess>(native->web_access) : std::nullopt),
+      protect_(root / "protect.sock"), exec_(root / "exec.sock"),
+      protect_exec_(root / "protect-exec.sock") {
+    if (static_cast<bool>(authority_) == static_cast<bool>(ownership_))
+        throw std::invalid_argument("SCH requires exactly one authority owner");
+}
+void Service::reconcile_ownership() {
+    if (!ownership_) return;
+    const auto d = core_.diagnostics();
+    if (d.protective_latched || d.emergency_latched) ownership_->inhibit();
+    ownership_->advance(ycl::monotonic_ns());
+}
 
-Authority Service::read_authority() const {
+Authority Service::read_authority() {
+    if (ownership_) {
+        reconcile_ownership();
+        auto a = ownership_->authority(ycl::monotonic_ns());
+        // Explicit TEST qualification, never a physical permit. R02.E/F must
+        // supply independent protection and actual readiness before actuation.
+        if (a.role != Role::None) {
+            a.manual = true; a.capture_ready = true;
+            a.ready_profile = {"CAM01", "TEST_PROFILE", 1};
+        }
+        return a;
+    }
     // Invalid/missing provider is not readiness. Do not retain a last-good grant.
     try { return authority_(); }
     catch (...) { return {}; }
@@ -120,7 +195,16 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     if (now >= h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
     if (protective) core_.advance_protection(now);
     else core_.advance(authority, now);
-    if (ch == Channel::Cmd && req.has_registry()) {
+    if (ch == Channel::Cmd && ownership_ && (req.has_ownership_event() || req.has_ownership_query())) {
+        std::string result = "OK";
+        if (req.has_ownership_event()) {
+            auto event = decode_event(req.ownership_event());
+            if (!event) return finish(ycl::v1::INVALID_REQUEST, "INVALID_OWNERSHIP_EVENT");
+            result = ownership_->apply(*event, now);
+            core_.advance(read_authority(), ycl::monotonic_ns());
+        }
+        encode_ownership(ownership_->view(ycl::monotonic_ns()), result, reply.mutable_ownership());
+    } else if (ch == Channel::Cmd && req.has_registry()) {
         auto* r = reply.mutable_registry();
         r->set_revision(registry::revision); r->set_canonical_json(registry::json);
     } else if (ch == Channel::Cmd && req.has_diagnostics()) {
@@ -155,6 +239,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         encode(core_.protect(p.request_id(), p.command_id(),
                             p.trigger() == v1::EMERGENCY ? Trigger::Emergency : Trigger::Protective,
                             now), reply.mutable_result());
+        reconcile_ownership();
     } else if ((ch == Channel::Cmd || ch == Channel::Protect) && req.has_lookup()) {
         if (!ycl::valid_id(req.lookup().request_id()))
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");

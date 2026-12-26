@@ -1,0 +1,41 @@
+#include "service.hpp"
+
+#include <charconv>
+#include <csignal>
+#include <iostream>
+#include <string_view>
+#include <unistd.h>
+
+namespace {
+volatile std::sig_atomic_t running = 1;
+void stop(int) { running = 0; }
+}
+int main(int argc, char** argv) {
+    using namespace yorik;
+    if (argc != 9 || std::string_view(argv[1]) != "--isolated-ownership") {
+        std::cerr << "Usage: sch_ownership_probe --isolated-ownership PRIVATE_ROOT SHARED_CMD WEB_GID "
+                     "WEB_INSTANCE PROTECTION_INSTANCE EXEC_INSTANCE PROTECT_EXEC_INSTANCE\n";
+        return 2;
+    }
+    try {
+        std::filesystem::path root(argv[2]), cmd(argv[3]);
+        gid_t gid{};
+        const std::string_view number(argv[4]);
+        const auto parsed = std::from_chars(number.data(), number.data() + number.size(), gid);
+        if (getuid() == 0 || getuid() != geteuid() || root.filename() != "sch-private" ||
+            cmd.filename() != "cmd.sock" || parsed.ec != std::errc{} ||
+            parsed.ptr != number.data() + number.size() || !gid)
+            throw std::invalid_argument("isolated nonroot ownership fixture required");
+        std::signal(SIGTERM, stop); std::signal(SIGINT, stop);
+        sch::Service service(root, {argv[5], argv[6], argv[7], argv[8]}, {}, 0,
+            sch::NativeOwnershipConfig{cmd, {geteuid(), gid}});
+        std::cout << "SCH_OWNERSHIP_READY TEST\n" << std::flush;
+        while (running) service.step();
+        service.close();
+        std::cout << "SCH_OWNERSHIP_CLEAN_STOP\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "SCH_OWNERSHIP_FAILED: " << e.what() << '\n';
+        return 1;
+    }
+}
