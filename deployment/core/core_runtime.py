@@ -19,8 +19,9 @@ INSTALL = Path("/usr/local/libexec/yorik-core")
 RUN = Path("/run/yorik-core")
 PRODUCERS = ("system.monitor.computing", "system.monitor.storage", "system.monitor.network")
 SAFETY_PRODUCERS = ("system.safety.monitor",)
+LOGIC_PRODUCERS = ("robot.logic.program",)
 GROUPS = ("yorik-sdh", "yorik-sdh-read", "yorik-sdh-admin", "yorik-sdh-system",
-          "yorik-sdh-safety")
+          "yorik-sdh-safety", "yorik-sdh-logic")
 GRANT_BYTES = 4096
 
 
@@ -39,36 +40,39 @@ class Identities:
     writer_gid: int
     ssm_uid: int
     safety_gid: int
+    logic_uid: int
+    logic_gid: int
 
     @classmethod
     def load(cls):
-        sdh, monitor, ssm = (pwd.getpwnam(n) for n in ("yorik-sdh", "yorik-monitor", "yorik-ssm"))
+        sdh, monitor, ssm, logic = (pwd.getpwnam(n) for n in ("yorik-sdh", "yorik-monitor", "yorik-ssm", "yorik-logic"))
         groups = [grp.getgrnam(n) for n in GROUPS]
         gids = [g.gr_gid for g in groups]
-        require(min(sdh.pw_uid, monitor.pw_uid, ssm.pw_uid) > 0
-                and len({sdh.pw_uid, monitor.pw_uid, ssm.pw_uid}) == 3
-                and all(g > 0 for g in gids) and len(set(gids)) == 5,
+        require(min(sdh.pw_uid, monitor.pw_uid, ssm.pw_uid, logic.pw_uid) > 0
+                and len({sdh.pw_uid, monitor.pw_uid, ssm.pw_uid, logic.pw_uid}) == 4
+                and all(g > 0 for g in gids) and len(set(gids)) == 6,
                 "Core identity overlap")
-        require(sdh.pw_gid == gids[0] and monitor.pw_gid == gids[3] and ssm.pw_gid == gids[4],
+        require(sdh.pw_gid == gids[0] and monitor.pw_gid == gids[3] and ssm.pw_gid == gids[4] and logic.pw_gid == gids[5],
                 "Unexpected core primary group")
-        for user in (sdh, monitor, ssm):
+        for user in (sdh, monitor, ssm, logic):
             require(user.pw_dir == "/nonexistent" and user.pw_shell == "/usr/sbin/nologin",
                     "Unexpected core service account")
         require(all(not g.gr_mem for g in groups), "Unexpected core group membership")
         for user in pwd.getpwall():
             if user.pw_gid in gids:
-                require(user.pw_name in ("yorik-sdh", "yorik-monitor", "yorik-ssm"), "Unrelated primary group")
+                require(user.pw_name in ("yorik-sdh", "yorik-monitor", "yorik-ssm", "yorik-logic"), "Unrelated primary group")
         for group in grp.getgrall():
-            require(not ({"yorik-sdh", "yorik-monitor", "yorik-ssm"} & set(group.gr_mem)),
+            require(not ({"yorik-sdh", "yorik-monitor", "yorik-ssm", "yorik-logic"} & set(group.gr_mem)),
                     "Unexpected service supplementary groups")
-        return cls(sdh.pw_uid, gids[0], monitor.pw_uid, gids[1], gids[2], gids[3], ssm.pw_uid, gids[4])
+        return cls(sdh.pw_uid, gids[0], monitor.pw_uid, gids[1], gids[2], gids[3], ssm.pw_uid, gids[4], logic.pw_uid, gids[5])
 
     def endpoints(self, ipc):
         return ((ipc / "read/snapshot.sock", self.reader_gid),
                 (ipc / "read/state.sock", self.reader_gid),
                 (ipc / "admin/lifecycle.sock", self.admin_gid),
                 (ipc / "system/receiver.sock", self.writer_gid),
-                (ipc / "safety/receiver.sock", self.safety_gid))
+                (ipc / "safety/receiver.sock", self.safety_gid),
+                (ipc / "logic/receiver.sock", self.logic_gid))
 
 
 def directory(path, uid, gid, mode):
@@ -99,7 +103,7 @@ class Grant:
 
     @classmethod
     def from_state(cls, state, principal="system"):
-        producers = {"system": PRODUCERS, "safety": SAFETY_PRODUCERS}[principal]
+        producers = {"system": PRODUCERS, "safety": SAFETY_PRODUCERS, "logic": LOGIC_PRODUCERS}[principal]
         require(state.principal == principal and set(dict(state.epochs)) == set(producers)
                 and len(state.epochs) == len(producers), "Unexpected producer group")
         return cls(state.sdh_generation, tuple((p, dict(state.epochs)[p]) for p in producers))
@@ -185,8 +189,8 @@ class Runtime:
         registry = json.loads((install / "data_registry.json").read_text())
         self.revision = registry["registry_revision"]
         self.all_ids = {entry["id"] for entry in registry["parameters"]}
-        require(self.revision==5 and "system.safety.status" in self.all_ids,
-                "Operational Core requires Data Registry revision 5")
+        require(self.revision==6 and {"system.safety.status", "robot.program.status"} <= self.all_ids,
+                "Operational Core requires Data Registry revision 6")
         self.producer_ids = {entry["id"]: ("system.monitor.storage" if entry["id"].startswith("system.storage.")
                              else "system.monitor.computing") for entry in registry["parameters"]
                              if entry["owner"] == "system.computing"}
@@ -197,7 +201,7 @@ class Runtime:
         directory(self.run, 0, 0, 0o755)
         directory(self.ipc, 0, 0, 0o755)
         for group, gid in (("read", self.ids.reader_gid), ("admin", self.ids.admin_gid),
-                           ("system", self.ids.writer_gid), ("safety", self.ids.safety_gid)):
+                           ("system", self.ids.writer_gid), ("safety", self.ids.safety_gid), ("logic", self.ids.logic_gid)):
             directory(self.ipc / group, self.ids.sdh_uid, gid, 0o2750)
 
     def root(self):
@@ -249,13 +253,15 @@ class Runtime:
             print("SDH_ENDPOINT", path.name, outcome, flush=True)
         binary = self.install / "bin/yorik_sdh"
         os.execv(binary, [str(binary), "--local", str(self.ipc), str(self.ids.reader_gid),
-                         str(self.ids.admin_gid), str(self.ids.writer_gid), str(self.ids.safety_gid)])
+                         str(self.ids.admin_gid), str(self.ids.writer_gid), str(self.ids.safety_gid), str(self.ids.logic_gid)])
 
     def sdh_ready(self):
         self.root()
         state = self.status()
         safety = self.status(principal="safety")
-        require(not state.active and not safety.active and state.sdh_generation == safety.sdh_generation,
+        logic = self.status(principal="logic")
+        require(not state.active and not safety.active and not logic.active
+                and state.sdh_generation == safety.sdh_generation == logic.sdh_generation,
                 "New SDH must start with inactive producer epochs")
         print("SDH_SERVICE_READY", state.sdh_generation, flush=True)
 

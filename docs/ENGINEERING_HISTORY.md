@@ -720,3 +720,12 @@ R02.F.1/F.2 staged independent logical Program FSM, typed SCH TEST transition an
 ### R02.F.3.B — real Robot Logic IPC staged
 
 Dedicated SDH producer and SCH executor via separate Linux capabilities, explicit supervisor grant and process instance, acknowledged LIVE publication followed by bounded readiness pulse. Command Registry 3, typed expected Robot Logic instance + state revision, operational logical result separate from TEST. Lease check, one-shot Begin, no cross-generation replay. On trusted process retirement, retain uncertain old logical evidence but allow new cold logical state; no old result inferred, no physical actuation. Actual logical mode selection allowed without unrelated hardware; real Mission lifecycle and physical executor remain absent. Python supervisor lifecycle client and disposable cross-UID native acceptance added. Local strict C++ SCH (10 groups), Ownership (9 groups), registry generator 6/6 and Web projection 5/5 PASS; Python syntax checked. Native C++ service/protobuf build and actual LIVE/isolated IPC remain target checks (local toolchain unavailable). Existing systemd deployment and HUD unchanged. Next coordinated Registry 6 / Command Registry 3 runtime migration with actual state projection and command path, then Vision diagnostic capture. No inferred hours or audit closure.
+
+
+### R02.F.3.B — target acceptance, 26 December 2026
+
+Pi `cf41fb3`: SCH and Robot Logic/SDH native CTest 4/4, SCH client 11/11 per interpreter, isolated and distinct-UID LIVE Robot Logic IPC PASS in both Python runtimes. Five installed services remained active. No physical commands or durable Mission.
+
+### R02.F.3.C — operational Robot Logic migration staged
+
+Coordinated Registry 6 / Command Registry 3 release; permanent dedicated Logic process with separately supervised SDH producer and SCH executor capabilities. Web uses actual SDH Program state and explicit LIVE SCH admission for MAN/AUTO; no local Program simulation or optimistic completion. START/RESUME/FINISH remain unavailable until real Mission lifecycle exists. Existing SSM physical restrictions and session ownership remain. Local Node regression 196/196, focused Web Python 39/39, runtime/migration 37/37. Target full backend, production build, coordinated install, authenticated mode transitions, six-service failure/recovery and cold boot remain required. No Vision audit closure or physical camera execution claimed.

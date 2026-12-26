@@ -70,7 +70,8 @@ test("Runtime uses one mounted provider and existing session confirmations; lega
   assert.match(main,/sessionOwner.logout\(\)/);
   assert.match(main,/sessionOwner.login\(pin\)/);
   assert.match(main,/sessionOwner.checkNow\(\)/);
-  assert.doesNotMatch(main,/sessionRequest|new AbortController|setTimeout|fetch\(|transport\.start|transport\.stop/);
+  assert.doesNotMatch(main,/sessionRequest|transport\.start|transport\.stop|setInterval/);
+  assert.deepEqual([...main.matchAll(/fetch\("([^"]+)"/g)].map(m=>m[1]),["/api/v1/development/program/mode"]);
   for(const path of ["screens/system_status/SystemStatusScreen.tsx","screens/system_status/ComputingScreen.tsx",
     "screens/system_status/StatusPanels.tsx","screens/system_status/StatusWidgets.tsx","screens/developer_console/DeveloperConsole.tsx"])
     assert.doesNotMatch(read(path),/usePreviewSample|readComputing|readNetwork|cpuPercent|fetch\(/);

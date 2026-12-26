@@ -1,7 +1,7 @@
 [Unit]
 Description=YORIK-A System Data Hub
 After=systemd-tmpfiles-setup.service
-Wants=yorik-system-monitor.service yorik-ssm.service
+Wants=yorik-system-monitor.service yorik-ssm.service yorik-robot-logic.service
 StartLimitIntervalSec=60s
 StartLimitBurst=6
 

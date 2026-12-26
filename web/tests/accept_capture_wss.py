@@ -112,10 +112,12 @@ class Wire:
             return result["payload"]
 
 
-async def state_sync(state, *, include_test=True):
+async def state_sync(state, *, include_test=True, include_program=False):
     snapshots = []
     await state.hello("state.hello")
     groups = (("computing", 60000), ("storage", 60000), ("network", 60000))
+    if include_program:
+        groups += (("program", 60000),)
     if include_test:
         groups = (("test", None),) + groups
     for group, interval in groups:

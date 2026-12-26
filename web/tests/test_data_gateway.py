@@ -66,7 +66,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(payload["assignments"],
                          {i: "LIVE" if i in LIVE_IDS else None for i in gateway.registry.entries})
         self.assertEqual({group["id"] for group in payload["groups"]},
-                         {"computing", "storage", "network"})
+                         {"computing", "storage", "network", "program"})
         for available in (True, False):
             self.source.available = available
             with self.assertRaises(UnknownGroup):
@@ -111,9 +111,9 @@ class GatewayTests(unittest.TestCase):
         payload = self.gateway.registry_payload()
         self.assertEqual(len(payload["registry"]["parameters"]), 42)
         self.assertEqual({k for k,v in payload["assignments"].items() if v == "LIVE"}, LIVE_IDS)
-        self.assertIsNone(payload["assignments"]["robot.program.status"])
+        self.assertEqual(payload["assignments"]["robot.program.status"],"LIVE")
         self.assertEqual([(g["id"],g["interval_ms"],len(g["data_ids"])) for g in payload["groups"]],
-                         [("computing",1000,12),("storage",5000,3),("network",1000,2),("test",None,24)])
+                         [("computing",1000,12),("storage",5000,3),("network",1000,2),("program",1000,1),("test",None,24)])
         self.assertEqual(self.gateway.snapshot("test")["preview_generation"], payload["preview_generation"])
         self.assertEqual(self.gateway.snapshot("test")["registry_revision"], payload["registry"]["registry_revision"])
         self.assertNotEqual(fixture_gateway().generation, self.gateway.generation)
@@ -254,9 +254,9 @@ class GatewayHTTPTests(unittest.TestCase):
         self.assertEqual(legacy_status, 200)
         self.assertEqual(raw["payload"], legacy)
         self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 42)
-        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 17)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 18)
         self.assertEqual(list(raw["payload"]["assignments"].values()).count("TEST"), 0)
-        self.assertEqual(list(raw["payload"]["assignments"].values()).count(None), 25)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count(None), 24)
 
     def test_versioned_routes_require_authorized_transport(self):
         access = self.main.access

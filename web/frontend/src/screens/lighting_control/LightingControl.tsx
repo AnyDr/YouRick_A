@@ -2,7 +2,7 @@ import {useDataRuntime} from "../../store/DataRuntimeProvider";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type CSSProperties } from "react";
 import { WorkInputBlocked } from "../../components/controls/WorkInputContext";
 import { StatusTray } from "../../components/navigation/StatusTray";
-import { WorkingMenu, type TestMission } from "../main_hud/MainHUD";
+import { WorkingMenu, type ProgramView } from "../main_hud/MainHUD";
 import type { StatusTab } from "../system_status/StatusWidgets";
 
 type Light = { brightness:number; cct:number };
@@ -60,7 +60,7 @@ export function LightRange({ title,value,min,max,step,unit,onChange,disabled,onS
     <small><span>{min}{unit}</span><span>{max}{unit}</span></small>
   </label>;
 }
-type Props = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:TestMission;
+type Props = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; draft:LightingDraft; onDraft:Dispatch<SetStateAction<LightingDraft>>; mission:ProgramView;
   onSetup?:()=>void; onBack:()=>void; onMain:()=>void; onStatus:(t:StatusTab)=>void; onStartup:()=>void; onLogout?:()=>void };
 export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onStatus,onStartup,onLogout,onArchive,onSettings,onDeveloper}:Props) {
   const recoveryBlocked=useContext(WorkInputBlocked);

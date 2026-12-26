@@ -29,16 +29,20 @@ class NativeUnavailable(RuntimeError):
 
 
 class NativeOwnership:
-    def __init__(self, path, generation, instance, uid, gid):
+    def __init__(self, path, generation, instance, uid, gid, *, namespace="TEST"):
         from libraries.sch.client import AdapterGrant
         from libraries.ycl.transport import SharedAccess
         self.path = path
+        if namespace not in ("LIVE", "TEST"):
+            raise ValueError("invalid SCH namespace")
+        self.namespace = namespace
         self.grant = AdapterGrant(canonical(generation), canonical(instance), True, False)
         self.capability = SharedAccess(uid, gid)
         if uid <= 0 or gid <= 0:
             raise ValueError("invalid SCH Linux identity")
         self.client = None
         self.retired = False
+        self.program_pending = False
 
     @classmethod
     def from_environment(cls, env=os.environ):
@@ -48,7 +52,7 @@ class NativeOwnership:
             return None
         # Partial configuration must stop startup, not select local authority.
         path, generation, instance, uid, gid = (env[key] for key in KEYS)
-        return cls(path, generation, instance, int(uid), int(gid))
+        return cls(path, generation, instance, int(uid), int(gid), namespace=env.get("YORIK_SCH_NAMESPACE", "TEST"))
 
     @property
     def available(self):
@@ -65,7 +69,7 @@ class NativeOwnership:
         import sch_command_v1_pb2 as wire
         if self.client is not None or self.retired:
             raise NativeUnavailable("SCH adapter cannot be reused")
-        self.client = AsyncOwnershipClient(self.path, self.grant, self.capability)
+        self.client = AsyncOwnershipClient(self.path, self.grant, self.capability, namespace=self.namespace)
         v = await self.snapshot()
         if v.state != wire.FREE or v.adapter_sequence != 0:
             self.retire()
@@ -85,6 +89,20 @@ class NativeOwnership:
                 raise
             LOG.warning("SCH adapter unavailable: %s", type(error).__name__)
             raise NativeUnavailable("SCH adapter unavailable") from error
+
+    async def select_mode(self, session, generation, lease, mode, revision, instance):
+        if not self.available or self.namespace != "LIVE":
+            return "UNAVAILABLE"
+        if self.program_pending:
+            return "BUSY"
+        self.program_pending = True
+        try:
+            return await self.client.select_mode(canonical(session.session_id),
+                canonical(generation), canonical(lease), mode, revision, canonical(instance))
+        except Exception:
+            return "UNCONFIRMED"
+        finally:
+            self.program_pending = False
 
     async def snapshot(self):
         return await self._call(lambda: self.client.snapshot())

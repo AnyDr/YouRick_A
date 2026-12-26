@@ -194,7 +194,7 @@ test("correlated rejection and socket send failure cannot leave a pending subscr
   assert.equal(s.connection.snapshot.failure,"SOCKET_ERROR");assert.equal(s.socket.closed,1);s.stop();
 });
 
-test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, 17 LIVE IDs",{timeout:35000},async()=>{
+test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, 18 LIVE IDs",{timeout:35000},async()=>{
   const backend=fileURLToPath(new URL("../backend",import.meta.url));
   const child=spawn(webTestPython(),["-B","-u","-c",`
 import socket, uvicorn
@@ -232,9 +232,9 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     await waitFor(()=>transport.status==="READY","static sync");assert.equal(store.getStats().records,0);
     connection.markOperational();
     const handles=data.getGroups().filter(g=>g.mode==="PERIODIC").map(g=>transport.acquire(g.id,"Screen",g.interval_ms));
-    await waitFor(()=>store.getStats().records===17&&deltas>0,"17 LIVE and newer Delta");
+    await waitFor(()=>store.getStats().records===18&&deltas>0,"18 LIVE and newer Delta");
     assert.equal(store.getData(TEST),null);assert.equal(store.getData(CPU).source,"LIVE");
-    assert.equal(transport.getStats().confirmedGroups,3);assert.equal(data.getGroupRequestMs("computing"),null);
+    assert.equal(transport.getStats().confirmedGroups,4);assert.equal(data.getGroupRequestMs("computing"),null);
     await new Promise(r=>setTimeout(r,110));
     assert.equal(transport.requestResync(),true);
     await waitFor(()=>transport.getStats().resyncPending===0&&transport.status==="READY","correlated Resync");
@@ -250,10 +250,10 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     sessionOwner.start();assert.equal(sessionOwner.snapshot.workAllowed,false);
     await waitFor(()=>sessionOwner.snapshot.workAllowed,"session + runtime ready");
     assert.equal(sessionOwner.snapshot.state,"LOCAL_PREVIEW");
-    assert.equal(runtimeStore.getStats().records,17);
+    assert.equal(runtimeStore.getStats().records,18);
     assert.equal(runtime.getStats().subscriptions.consumers,0);
-    const runtimeHandles=groups.filter(g=>g.mode==="PERIODIC").map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
-    await waitFor(()=>runtimeStore.getStats().records===17,"runtime 17 LIVE IDs");
+    const runtimeHandles=[...groups.filter(g=>g.mode==="PERIODIC"),{id:"program",interval_ms:1000}].map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
+    await waitFor(()=>runtimeStore.getStats().records===18,"runtime 18 LIVE IDs");
     assert.equal(runtimeStore.getData(TEST),null);assert.equal(runtimeStore.getData(CPU).source,"LIVE");
     assert.equal(sessionOwner.checkNow(),true);assert.equal(sessionOwner.snapshot.workAllowed,false);
     await waitFor(()=>sessionOwner.snapshot.workAllowed,"fresh return confirmation");
@@ -262,7 +262,7 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     await waitFor(()=>!sessionOwner.snapshot.workAllowed,"session retained, work blocked");
     assert.equal(sessionOwner.snapshot.confirmedAccess,true);
     await waitFor(()=>sessionOwner.snapshot.workAllowed&&runtime.link.streamId!==first,"session + runtime reconnected");
-    assert.equal(runtime.revision,version);assert.equal(runtime.getStats().subscriptions.consumers,3);
+    assert.equal(runtime.revision,version);assert.equal(runtime.getStats().subscriptions.consumers,4);
     assert.equal(runtime.getGroupRequestMs("computing"),null);
     assert.ok(requests.includes("/api/v1/development/session"));assert.ok(requests.includes("/api/v1/registry"));
     assert.ok(requests.every(path=>["/api/v1/development/session","/api/v1/registry"].includes(path)));

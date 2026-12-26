@@ -22,10 +22,12 @@ LIVE_GROUPS = MappingProxyType({
     ),
     "storage": ("system.storage.total", "system.storage.free", "system.storage.used"),
     "network": ("network.interfaces", "network.profile"),
+    "program": ("robot.program.status",),
 })
 LIVE_IDS = frozenset(data_id for ids in LIVE_GROUPS.values() for data_id in ids)
 SDH_PRODUCERS = MappingProxyType({
-    data_id: ("system.safety.monitor" if data_id == "system.safety.status" else "system.monitor." + group)
+    data_id: ("system.safety.monitor" if data_id == "system.safety.status" else
+              "robot.logic.program" if data_id == "robot.program.status" else "system.monitor." + group)
     for group, ids in LIVE_GROUPS.items() for data_id in ids if data_id != "network.profile"
 })
 

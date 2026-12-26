@@ -1,12 +1,12 @@
 import {useLayoutEffect,useRef,useState,type Dispatch,type SetStateAction,type ReactNode} from "react";
 import {StatusTray} from "../../components/navigation/StatusTray";
-import {MissionBar,WorkingMenu,type TestMission} from "../main_hud/MainHUD";
+import {MissionBar,WorkingMenu,type ProgramView} from "../main_hud/MainHUD";
 import {MediaViewer} from "../media_viewer/MediaViewer";
 import type {StatusTab} from "../system_status/StatusWidgets";
 import sample from "../../assets/test-viewer.svg";
 import {accepted,archiveTabs,cameras,completePoints,expected,folders,localMediaSize,media,missionId,objectIdentity,points,slots,type ArchiveMedia,type ArchiveTab,type ArchiveView} from "./ArchiveFixture";
 
-type Props={onDeveloper:()=>void;onSettings:()=>void;view:ArchiveView;onView:Dispatch<SetStateAction<ArchiveView>>;positions:Record<string,number>;mission:TestMission;onMission:(m:TestMission)=>void;
+type Props={onDeveloper:()=>void;onSettings:()=>void;view:ArchiveView;onView:Dispatch<SetStateAction<ArchiveView>>;positions:Record<string,number>;mission:ProgramView;onMission:(m:ProgramView)=>void;
   onBack:()=>void;onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStatus:(t:StatusTab)=>void;onStartup:()=>void;onLogout?:()=>void};
 const percentage=(accepted/expected*100).toFixed(1);
 const statusClass=(s:string)=>"archive-state state-"+s.toLowerCase().replace(/[^a-z]/g,"");
@@ -63,7 +63,7 @@ export function InspectionArchive({view,onView,positions,mission,onMission,onBac
     <StatusTray onAudioOpenChange={setAudioOpen} onStatus={onStatus} onMenu={()=>setMenu(true)}/>
     <div className="archive-header"><h1>Inspection Archive</h1><button type="button" className="lighting-back" onClick={onBack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button></div>
     <nav className="system-tabs archive-tabs" aria-label="Archive tabs">{archiveTabs.map(t=><button key={t} type="button" aria-current={view.tab===t?"page":undefined} onClick={()=>chooseTab(t)}>{t}</button>)}</nav>
-    {running&&<div className={"archive-run"+(audioOpen?" audio-open":"")}><MissionBar mission={mission} onChange={onMission} blocked allowPause compact/><span>Pause TEST program before opening Viewer.</span></div>}
+    {running&&<div className={"archive-run"+(audioOpen?" audio-open":"")}><MissionBar mission={mission} onChange={onMission} blocked allowPause compact/><span>Pause program before opening Viewer.</span></div>}
     <div className="archive-scroll" ref={content} onScroll={e=>{positions[key]=e.currentTarget.scrollTop;}}>
       {view.tab==="Inspections"&&<>
         <div className="archive-toolbar"><input aria-label="Search inspections" placeholder="Search farm, turbine, serial, station…" value={view.query} onChange={e=>patch({query:e.target.value})}/><button type="button" aria-expanded={filters} onClick={()=>setFilters(v=>!v)}>Filters</button></div>

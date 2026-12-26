@@ -1,7 +1,7 @@
 import {useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {HoldButton} from "../../components/controls/PreviewControls";
 import {StatusTray} from "../../components/navigation/StatusTray";
-import {MissionBar,WorkingMenu,type TestMission} from "../main_hud/MainHUD";
+import {MissionBar,WorkingMenu,type ProgramView} from "../main_hud/MainHUD";
 import {useLiveGroup,useDataRuntime} from "../../store/DataRuntimeProvider";
 import {useRegistry} from "../../store/WebStateProvider";
 import {COMPUTING_IDS,webSessionLabel} from "../system_status/livePresentation";
@@ -10,7 +10,7 @@ import {NetworkProfilePanel} from "./NetworkProfilePanel";
 import {ServiceMonitor} from "../system_status/ComputingScreen";
 const tabs=["Control","Services","Configuration","System"] as const;
 export type DeveloperTab=typeof tabs[number];
-type Props={tab:DeveloperTab;onTab:(t:DeveloperTab)=>void;mission:TestMission;onMission:(m:TestMission)=>void;onBack:()=>void;onSetup?:()=>void;
+type Props={tab:DeveloperTab;onTab:(t:DeveloperTab)=>void;mission:ProgramView;onMission:(m:ProgramView)=>void;onBack:()=>void;onSetup?:()=>void;
   onMain:()=>void;onLighting:()=>void;onStatus:(t:StatusTab)=>void;onArchive:()=>void;onSettings:()=>void;onStartup:()=>void;onLogout?:()=>void};
 
 function Panel({title,children,className=""}:{title:string;children:ReactNode;className?:string}) {
@@ -45,14 +45,14 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
     <StatusTray onMenu={()=>setMenu(true)} onStatus={onStatus} onAudioOpenChange={setAudioOpen}/>
     <header className="archive-header"><h1>Developer Console</h1><button type="button" className="lighting-back" onClick={onBack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button></header>
     <nav className="system-tabs archive-tabs" aria-label="Developer Console tabs">{tabs.map(t=><button type="button" key={t} aria-current={tab===t?"page":undefined} onClick={()=>chooseTab(t)}>{t}</button>)}</nav>
-    {running&&<div className={"archive-run"+(audioOpen?" audio-open":"")}><MissionBar mission={mission} onChange={onMission} blocked allowPause compact/><span>TEST program only · no physical control.</span></div>}
+    {running&&<div className={"archive-run"+(audioOpen?" audio-open":"")}><MissionBar mission={mission} onChange={onMission} blocked allowPause compact/><span>Physical execution unavailable.</span></div>}
     <div className="archive-scroll developer-scroll" ref={content} onScroll={e=>{positions.current[tab]=e.currentTarget.scrollTop;}}>
       <div className="developer-banner"><span><strong>TEST PREVIEW</strong> · Developer authorized</span><span>{lease?.owned?"Control Lease held":lease?.owner_role?"Control held by "+lease.owner_role:"No Control Lease"}</span></div>
       {tab==="Control"&&<div className="settings-grid">
         <Panel title="Control Authority">
           <Metric label="Access level">Developer</Metric><Metric label="Developer authorization">Confirmed</Metric>
           <Metric label="Control owner">{lease?.owner_role??"None / unavailable"}</Metric><Metric label="Control lease">{lease?.state??"Unavailable"}{lease?.link_warning?" · link warning":""}</Metric>
-          <Metric label="Actual motion state"><Unknown/></Metric><Metric label="Mission state"><span className="developer-test">{mission.program} · TEST</span></Metric>
+          <Metric label="Actual motion state"><Unknown/></Metric><Metric label="Mission state"><span className="developer-test">{mission.program??"Unavailable"}</span></Metric>
           <Metric label="System protection">{lease?lease.protection_active?"BLOCKED":"Not latched · Preview":<Unknown/>}</Metric>
         </Panel>
         <Panel title="Control Actions">

@@ -60,7 +60,7 @@ class ProjectionTests(unittest.TestCase):
             clock=lambda: self.source.now, wall_clock=lambda: datetime.fromisoformat(BASE))
 
     def test_initial_unavailable_no_fallback_profile_independent(self):
-        for group in ("computing", "storage"):
+        for group in ("computing", "storage", "program"):
             with self.assertRaises(DataUnavailable):
                 self.gateway.snapshot(group)
         network = by_id(self.gateway.snapshot("network"))

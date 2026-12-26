@@ -22,6 +22,8 @@ from app.protocol import CONTROL_SERVER_TYPES, STATE_SERVER_TYPES
 
 MAINT = "/api/v1/development/maintenance"
 NETWORK = "/api/v1/development/network-management"
+PROGRAM = "/api/v1/development/program/mode"
+PROGRAM_STATE = "/api/v1/development/data/snapshot/program"
 
 
 def lease(view):
@@ -47,7 +49,7 @@ async def scenario(pins, origin, cert):
     browser_states = []
     async def record_state(client, snapshots):
         registry = await asyncio.to_thread(client.json, "/api/v1/registry")
-        check(registry["payload"]["registry"]["registry_revision"]==5, "Operational registry mismatch")
+        check(registry["payload"]["registry"]["registry_revision"]==6, "Operational registry mismatch")
         sample = next(r for snapshot in snapshots if snapshot["group"]=="computing"
                       for r in snapshot["records"] if r["id"]=="system.safety.status")
         value = sample["value"]
@@ -56,6 +58,30 @@ async def scenario(pins, origin, cert):
               and value["health"]=="UNKNOWN" and value["physical_execution_allowed"] is False
               and value["sch_ack"] is True, "Operational WSS SSM projection missing")
         browser_states.append({"registry":registry["payload"], "snapshots":snapshots})
+    async def program_state(client):
+        sample = (await asyncio.to_thread(client.json, PROGRAM_STATE))["records"][0]
+        v = sample["value"]
+        check(sample["id"]=="robot.program.status" and sample["source"]=="LIVE"
+              and sample["validity"]=="VALID" and sample["producer"]=="robot.logic.program"
+              and v["namespace"]=="LIVE" and v["program"]=="IDLE"
+              and v["physical_execution_allowed"] is False, "Actual Program state missing")
+        return v
+
+    async def change_mode(client, view, mode):
+        old = await program_state(client)
+        check(old["mode"]!=mode,"Mode transition must change observed state")
+        payload = {"mode":mode,"revision":old["revision"],"logic_instance":old["logic_instance"],**lease(view)}
+        result = await asyncio.to_thread(client.json,PROGRAM,post=payload,status=202)
+        check(result["state"]=="ADMITTED","Mode command not admitted")
+        end=time.monotonic()+3
+        while time.monotonic()<end:
+            current=await program_state(client)
+            if (current["mode"]==mode and current["revision"]==old["revision"]+1
+                    and current["logic_instance"]==old["logic_instance"]):
+                return payload
+            await asyncio.sleep(.1)
+        raise AssertionError("Mode admission without actual SDH change")
+
     pulse_stop = asyncio.Event()
     async def pulse_loop(control, held):
         seq = 0
@@ -66,7 +92,12 @@ async def scenario(pins, origin, cert):
             await asyncio.sleep(.2)
     async def bind(stack, client):
         state = await open_wire(stack, client, "state")
-        await record_state(client, await state_sync(state, include_test=False))
+        snapshots = await state_sync(state, include_test=False, include_program=True)
+        record=next(r for snapshot in snapshots if snapshot["group"]=="program" for r in snapshot["records"])
+        check(record["source"]=="LIVE" and record["validity"]=="VALID" and
+              record["producer"]=="robot.logic.program" and record["value"]["namespace"]=="LIVE",
+              "Actual program WSS state missing")
+        await record_state(client, snapshots)
         tasks.append(asyncio.create_task(drain(state)))
         control = await open_wire(stack, client, "control")
         await control.hello("control.hello")
@@ -103,6 +134,11 @@ async def scenario(pins, origin, cert):
             check(held["owned"] and held["owner_role"]=="INSPECTOR", "Inspector lease missing")
             pulse = asyncio.create_task(pulse_loop(ic, held))
             tasks.append(pulse)
+            before = await program_state(inspector)
+            target = "AUTO" if before["mode"]=="MAN" else "MAN"
+            await change_mode(inspector,held,target)
+            await change_mode(inspector,held,before["mode"])
+            print("INSPECTOR_MODE_SCH_SDH_ROUNDTRIP PASS",flush=True)
             # PIN verification rate limit is real; wait rather than bypass it.
             await asyncio.sleep(2.1)
             dup = await req(newcomer, "/login", {"pin": pins["inspector"]}, status=409)
@@ -142,6 +178,12 @@ async def scenario(pins, origin, cert):
                 tasks.append(asyncio.create_task(drain(w)))
             dc, dv = await bind(stack, developer)
             check(not dv["owned"] and dv["owner_role"]=="INSPECTOR", "Elevation took control")
+            old = await program_state(inspector)
+            denied_payload = {"mode":"AUTO" if old["mode"]=="MAN" else "MAN",
+                              "revision":old["revision"],"logic_instance":old["logic_instance"],**lease(held)}
+            for c in (developer,*observers):
+                await asyncio.to_thread(c.json,PROGRAM,post=denied_payload,status=403)
+            print("PROGRAM_NONOWNER_OBSERVER_DENIED PASS",flush=True)
             pulse_stop.set()
             await pulse
             tasks.remove(pulse)

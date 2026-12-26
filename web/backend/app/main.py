@@ -10,8 +10,8 @@ from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.sessions.preview import PreviewAccess, Role
-from app.sessions.native_ownership import NativeOwnership
+from app.sessions.preview import PreviewAccess, Role, json_object
+from app.sessions.native_ownership import NativeOwnership, canonical
 from app.sessions.permissions import observer_rest_allowed, registry_view, snapshot_view
 from app.sessions.maintenance import DeveloperMaintenance
 from app.sessions.network_management import NetworkManagement
@@ -106,6 +106,8 @@ def denied(versioned: bool, code: ErrorCode, status: int) -> JSONResponse:
     return versioned_error(code, status) if versioned else access.response(code.value, status)
 
 
+PROGRAM_MODE_PATH = "/api/v1/development/program/mode"
+
 @app.middleware("http")
 async def preview_guard(request: Request, call_next):
     path = request.url.path
@@ -116,7 +118,7 @@ async def preview_guard(request: Request, call_next):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     public = (request.method == "GET" and path in (SESSION_PATH, INFO_PATH)
               or request.method == "POST" and path in (SESSION_PATH + "/login", SESSION_PATH + "/logout", SESSION_PATH + "/observe"))
-    maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power", SESSION_PATH + "/developer", NETWORK_MANAGEMENT_PATH + "/switch", NETWORK_MANAGEMENT_PATH + "/confirm")
+    maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power", SESSION_PATH + "/developer", NETWORK_MANAGEMENT_PATH + "/switch", NETWORK_MANAGEMENT_PATH + "/confirm", PROGRAM_MODE_PATH)
     if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public and not maintenance_post):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     protected = media_path or capture_path or bool(access.origin and path.startswith("/api/") and not public)
@@ -343,6 +345,32 @@ def development_data_snapshot(group: str, request: Request):
         return JSONResponse({"error": {"code": "UNKNOWN_DATA_GROUP"}}, status_code=404)
     except DataUnavailable:
         return JSONResponse({"error": {"code": "DATA_UNAVAILABLE"}}, status_code=503)
+
+@app.post(PROGRAM_MODE_PATH)
+async def select_program_mode(request: Request):
+    # The Control pair must already be synchronized. No Web-local grant or
+    # authority fallback; SCH rechecks the exact session, generation and lease.
+    session = access.session(request)
+    if (session is None or session.role not in (Role.INSPECTOR, Role.DEVELOPER)
+            or not access.post_allowed(request) or not control_connections.ready(session)):
+        return access.response("FORBIDDEN", 403)
+    body = await json_object(request)
+    try:
+        if (body is None or set(body) != {"mode", "revision", "logic_instance", "generation", "lease_id"}
+                or body["mode"] not in ("MAN", "AUTO") or type(body["revision"]) is not int
+                or not 1 <= body["revision"] <= 9007199254740991):
+            raise ValueError("invalid mode request")
+        generation, lease, instance = (canonical(body[k]) for k in ("generation", "lease_id", "logic_instance"))
+    except (ValueError, TypeError):
+        return access.response("INVALID_REQUEST", 400)
+    if not access._session_is_current(session) or not control_connections.ready(session):
+        return access.response("FORBIDDEN", 403)
+    native = access.native
+    result = "UNAVAILABLE" if native is None else await native.select_mode(
+        session, generation, lease, body["mode"], body["revision"], instance)
+    code = {"ADMITTED":202,"AUTHORITY_DENIED":403,"BUSY":409,"REJECTED":409,
+            "UNAVAILABLE":503,"UNCONFIRMED":503}[result]
+    return JSONResponse({"state":result,"hardware_dispatch":False},status_code=code)
 
 @app.get(CAPTURE_STATUS_PREFIX + "/{request_id}")
 async def capture_status(request_id: str, request: Request):

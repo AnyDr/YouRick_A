@@ -72,28 +72,29 @@ class Identities:
     sdh_uid: int
     reader_gid: int
     safety_gid: int
+    logic_gid: int = 0
 
     @classmethod
     def load(cls):
         sch, web, sdh = (pwd.getpwnam(x) for x in ("yorik-sch", "yorik-web", "yorik-sdh"))
-        sch_g, web_g, admin, read, safety = (grp.getgrnam(x) for x in
-            ("yorik-sch", "yorik-web", "yorik-sch-admin", "yorik-sdh-read", "yorik-sch-safety"))
-        gids = (sch_g.gr_gid, web_g.gr_gid, admin.gr_gid, read.gr_gid, safety.gr_gid)
+        sch_g, web_g, admin, read, safety, logic = (grp.getgrnam(x) for x in
+            ("yorik-sch", "yorik-web", "yorik-sch-admin", "yorik-sdh-read", "yorik-sch-safety", "yorik-sch-logic"))
+        gids = (sch_g.gr_gid, web_g.gr_gid, admin.gr_gid, read.gr_gid, safety.gr_gid, logic.gr_gid)
         uids = (sch.pw_uid, web.pw_uid, sdh.pw_uid)
-        require(min(*gids, *uids) > 0 and len(set(gids)) == 5 and len(set(uids)) == 3,
+        require(min(*gids, *uids) > 0 and len(set(gids)) == 6 and len(set(uids)) == 3,
                 "Overlapping capability identities")
         require((sch.pw_gid, web.pw_gid) == gids[:2], "Unexpected primary groups")
         require(all(p.pw_dir == "/nonexistent" and p.pw_shell == "/usr/sbin/nologin"
                     for p in (sch, web)), "Unexpected service account")
-        require(not any(g.gr_mem for g in (sch_g, web_g, admin, safety)), "Unexpected group members")
+        require(not any(g.gr_mem for g in (sch_g, web_g, admin, safety, logic)), "Unexpected group members")
         for p in pwd.getpwall():
-            if p.pw_gid == safety.gr_gid:
+            if p.pw_gid in (safety.gr_gid, logic.gr_gid):
                 raise RuntimeError("SCH safety group cannot be a primary identity")
             if p.pw_gid in gids[:3]:
                 require(p.pw_name in (sch.pw_name, web.pw_name), "Unrelated primary group")
         for g in grp.getgrall():
             require(not (set(g.gr_mem) & {sch.pw_name, web.pw_name}), "Unexpected supplementary group")
-        return cls(sch.pw_uid, gids[0], web.pw_uid, gids[1], gids[2], sdh.pw_uid, gids[3], gids[4])
+        return cls(sch.pw_uid, gids[0], web.pw_uid, gids[1], gids[2], sdh.pw_uid, gids[3], gids[4], gids[5])
 
 
 def ident(value):
@@ -127,6 +128,7 @@ class Runtime:
         self.cmd = run/"web/cmd.sock"
         self.lifecycle = run/"admin/lifecycle.sock"
         self.safety = run/"safety/restrictions.sock"
+        self.logic = run/"logic/exec.sock"
 
     def layout(self):
         directory(self.run, 0, 0, 0o755)
@@ -134,6 +136,7 @@ class Runtime:
         directory(self.run/"web", self.ids.sch_uid, self.ids.web_gid, 0o2750)
         directory(self.run/"admin", self.ids.sch_uid, self.ids.admin_gid, 0o2750)
         directory(self.run/"safety", self.ids.sch_uid, self.ids.safety_gid, 0o2750)
+        directory(self.run/"logic", self.ids.sch_uid, self.ids.logic_gid, 0o2750)
 
     def root(self):
         require(os.getresuid() == (0, 0, 0), "Trusted root hook required")
@@ -169,13 +172,19 @@ class Runtime:
         from libraries.sch.client import LifecycleClient
         from libraries.ycl.transport import SharedAccess
         instance = ident(self.read("admin.json", self.ids.sch_gid))
-        return LifecycleClient(self.lifecycle, instance, SharedAccess(self.ids.sch_uid, self.ids.admin_gid))
+        return LifecycleClient(self.lifecycle, instance, SharedAccess(self.ids.sch_uid, self.ids.admin_gid), namespace="LIVE")
 
     def safety_admin(self):
         from libraries.sch.client import SafetyLifecycleClient
         from libraries.ycl.transport import SharedAccess
         instance = ident(self.read("admin.json", self.ids.sch_gid))
-        return SafetyLifecycleClient(self.lifecycle, instance, SharedAccess(self.ids.sch_uid, self.ids.admin_gid))
+        return SafetyLifecycleClient(self.lifecycle, instance, SharedAccess(self.ids.sch_uid, self.ids.admin_gid), namespace="LIVE")
+
+    def logic_admin(self):
+        from libraries.sch.client import LogicLifecycleClient
+        from libraries.ycl.transport import SharedAccess
+        instance = ident(self.read("admin.json", self.ids.sch_gid))
+        return LogicLifecycleClient(self.lifecycle, instance, SharedAccess(self.ids.sch_uid, self.ids.admin_gid))
 
     def status(self, seconds=6):
         end = time.monotonic()+seconds
@@ -204,18 +213,20 @@ class Runtime:
         for name in ("protect.sock", "exec.sock", "protect-exec.sock"):
             reconcile_stale_endpoint(self.run/"private"/name)
         for path, group in ((self.cmd, self.ids.web_gid), (self.lifecycle, self.ids.admin_gid),
-                            (self.safety, self.ids.safety_gid)):
+                            (self.safety, self.ids.safety_gid), (self.logic, self.ids.logic_gid)):
             reconcile_stale_endpoint(path, access=SharedAccess(self.ids.sch_uid, group))
         instance = ident(self.read("admin.json", self.ids.sch_gid))
         binary = self.install/"bin/yorik_sch"
-        os.execv(binary, [str(binary), "--logical-only", str(self.run), str(self.ids.web_gid),
-                         str(self.ids.admin_gid), instance, str(self.ids.safety_gid)])
+        os.execv(binary, [str(binary), "--operational-logic", str(self.run), str(self.ids.web_gid),
+                         str(self.ids.admin_gid), instance, str(self.ids.safety_gid), str(self.ids.logic_gid)])
 
     def sch_ready(self):
         self.root()
         state = self.status()
         safety = self.safety_admin().status(state.generation)
-        require(not state.active and not state.instance and not state.fault
+        logic = self.logic_admin().status(state.generation)
+        require(not logic.active and not logic.ready and not logic.instance
+                and not state.active and not state.instance and not state.fault
                 and not safety.active and not safety.instance, "SCH cold start not empty")
         print("SCH_SERVICE_READY", state.generation, flush=True)
 
@@ -251,7 +262,7 @@ class Runtime:
             "YORIK_DATA_SOURCE": "SDH", "YORIK_SDH_ROOT": "/run/yorik-core/ipc",
             "YORIK_SDH_UID": str(self.ids.sdh_uid), "YORIK_SDH_READ_GID": str(self.ids.reader_gid),
         })
-        os.environ.update({"YORIK_SCH_REQUIRED": "1", "CREDENTIALS_DIRECTORY": str(credential_dir)})
+        os.environ.update({"YORIK_SCH_REQUIRED": "1", "YORIK_SCH_NAMESPACE": "LIVE", "CREDENTIALS_DIRECTORY": str(credential_dir)})
         sys.path[:0] = [str(self.install/"deps"), str(self.install/"web/backend")]
         from app.serve import main
         sys.argv = ["app.serve", "--host", endpoint.host, "--port", "8000",

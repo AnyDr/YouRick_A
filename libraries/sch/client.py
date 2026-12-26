@@ -8,6 +8,7 @@ import asyncio
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic_ns
+from uuid import uuid4
 
 import sch_command_v1_pb2 as wire
 import ycl_transport_v1_pb2 as transport_wire
@@ -309,5 +310,54 @@ class AsyncOwnershipClient:
         except BaseException:
             self._failed = True
             raise
+        finally:
+            self._pending -= 1
+
+    async def select_mode(self, session_id, generation, lease_id, mode, revision, logic_instance):
+        """One logical submission, bound to current SCH ownership and SDH revision.
+
+        An unconfirmed reply is never replayed. The caller observes completion via
+        the published Robot Logic state, not the admission receipt.
+        """
+        if self._peer.namespace != "LIVE" or mode not in ("MAN", "AUTO"):
+            raise ValueError("Operational mode selection required")
+        if not all(_valid_id(x) for x in (session_id, generation, lease_id, logic_instance)):
+            raise ValueError("Invalid program identity")
+        if type(revision) is not int or not 1 <= revision <= 9007199254740991:
+            raise ValueError("Invalid program revision")
+        self._admit()
+        try:
+            async with self._lock:
+                self._check()
+                v = await self._query()
+                if v.adapter_sequence != self._sequence:
+                    self._failed = True
+                    raise ProtocolError("ADAPTER_SEQUENCE_MISMATCH")
+                if (not v.logical_authority or
+                        v.subject_session_id != session_id or v.generation != generation or
+                        v.lease_id != lease_id):
+                    return "AUTHORITY_DENIED"
+                action = wire.SELECT_MAN if mode == "MAN" else wire.SELECT_AUTO
+                request_id = str(uuid4())
+                submit = wire.Submit(request_id=request_id, command_id="program.transition",
+                    context=wire.Context(session_id=session_id, lease_id=lease_id, epoch=generation),
+                    program=wire.ProgramTransition(action=action, expected_revision=revision,
+                                                   expected_logic_instance=logic_instance),
+                    start_by_monotonic_ns=monotonic_ns()+2_000_000_000, registry_revision=3)
+                try:
+                    reply = await asyncio.to_thread(self._peer.exchange, "submit", submit, "result", self._generation)
+                    self._check()
+                    result = reply.result
+                    if result.code != "OK":
+                        return "REJECTED"
+                    if (not result.HasField("operation") or result.operation.request_id != request_id
+                            or not result.operation.operational_logic
+                            or result.operation.command_id != "program.transition"
+                            or result.operation.program != submit.program
+                            or result.operation.state != wire.QUEUED):
+                        return "UNCONFIRMED"
+                    return "ADMITTED"
+                except Exception:
+                    return "UNCONFIRMED"  # no retry, state comes from SDH
         finally:
             self._pending -= 1

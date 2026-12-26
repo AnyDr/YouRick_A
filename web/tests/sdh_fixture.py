@@ -9,6 +9,7 @@ from static_fixture import load_test_fixture
 
 VALUES = {
     "system.safety.status": None,
+    "robot.program.status": None,
     "system.identity.model": "Isolated SDH test",
     "system.uptime": 10.1,
     "system.cpu.utilization": 33.5,

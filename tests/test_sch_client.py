@@ -216,5 +216,37 @@ class LogicLifecycleTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 3)
 
 
+class ProgramClientTests(unittest.IsolatedAsyncioTestCase):
+    async def test_live_mode_admission_and_no_replay_after_timeout(self):
+        grant = AdapterGrant(uid(),uid(),True,False)
+        client = AsyncOwnershipClient("/unused",grant,SharedAccess(1,2),namespace="LIVE")
+        session,generation,lease,instance = (uid() for _ in range(4))
+        calls=[]
+        lost=False
+        def exchange(field, payload, _reply, _generation):
+            calls.append(field)
+            if field=="ownership_query":
+                return wire.Reply(ownership=wire.OwnershipSnapshot(
+                    code="OK",state=wire.HELD,subject_session_id=session,subject_role=wire.INSPECTOR,
+                    generation=generation,lease_id=lease,deadline_monotonic_ns=monotonic_ns()+10**9,
+                    logical_authority=True))
+            self.assertEqual(payload.context.session_id,session)
+            self.assertEqual(payload.context.epoch,generation)
+            self.assertEqual(payload.program.expected_logic_instance,instance)
+            self.assertEqual(payload.program.expected_revision,1)
+            if lost:
+                raise TimeoutError
+            return wire.Reply(result=wire.Result(code="OK",operation=wire.Operation(
+                command_id="program.transition",request_id=payload.request_id,operational_logic=True,
+                state=wire.QUEUED,program=payload.program)))
+        client._peer.exchange=exchange
+        self.assertEqual(await client.select_mode(session,generation,uid(),"AUTO",1,instance),"AUTHORITY_DENIED")
+        self.assertNotIn("submit",calls)
+        self.assertEqual(await client.select_mode(session,generation,lease,"AUTO",1,instance),"ADMITTED")
+        lost=True
+        self.assertEqual(await client.select_mode(session,generation,lease,"AUTO",1,instance),"UNCONFIRMED")
+        self.assertEqual(calls.count("submit"),2)
+
+
 if __name__ == '__main__':
     unittest.main()

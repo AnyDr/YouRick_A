@@ -1,0 +1,29 @@
+[Unit]
+Description=YORIK-A Robot Logic (operational logical state)
+Wants=yorik-sdh.service yorik-sch.service
+After=yorik-sdh.service yorik-sch.service
+PartOf=yorik-sdh.service yorik-sch.service
+StartLimitIntervalSec=60s
+StartLimitBurst=6
+
+[Service]
+Type=exec
+User=yorik-logic
+Group=yorik-sdh-logic
+SupplementaryGroups=yorik-sch-logic
+ExecStartPre=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/logic_runtime.py prepare
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/logic_runtime.py launch
+ExecStartPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/logic_runtime.py ready
+ExecStopPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/logic_runtime.py stopped
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=30s
+TimeoutStopSec=15s
+KillMode=control-group
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateDevices=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

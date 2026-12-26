@@ -17,6 +17,7 @@ sys.path.insert(0, str(HERE))
 from common import BASE, WEB, SCH, QUAL, ENV, endpoint_env, properties, ENGINE
 
 SSM = "yorik-ssm.service"
+LOGIC = "yorik-robot-logic.service"
 CORE = Path("/usr/local/libexec/yorik-core")
 from runtime import CREDENTIALS, Endpoint, INSTALL, Identities, Runtime, require
 
@@ -76,7 +77,7 @@ def main():
     opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context))
     base = {n:state(n) for n in BASE}
     require(all(v[0]=="active" for v in base.values()), "Unrelated dependency not ready")
-    for unit in (SCH, WEB, SSM):
+    for unit in (SCH, WEB, SSM, LOGIC):
         require(systemctl("is-enabled",unit).strip()=="enabled", "Cold start not enabled")
     require(properties(QUAL,"LoadState")["LoadState"]=="not-found", "Qualification unit still installed")
     def running():
@@ -113,9 +114,29 @@ def main():
                 "SSM restriction missing")
         return value
 
+    def logic():
+        if state(LOGIC)[0]!="active":
+            return None
+        try:
+            result=command("/usr/bin/python3","-I","-B",str(CORE/"logic_runtime.py"),"inspect",
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError:
+            return None
+        value=json.loads(result.stdout)
+        require(value["physical_execution_allowed"] is False and value["program"]=="IDLE",
+                "Actual Program restriction missing")
+        return value
+
     first = wait_for(running)
     safety_first=wait_for(safety)
     require(safety_first["sch_generation"]==first["generation"],"SCH/SSM generation mismatch")
+    logic_first=wait_for(logic)
+    require(logic_first["sch_generation"]==first["generation"],"SCH/Logic generation mismatch")
+    import pwd, grp
+    lp=state(LOGIC)[1]
+    logic_uid=pwd.getpwnam("yorik-logic").pw_uid
+    logic_gid=grp.getgrnam("yorik-sdh-logic").gr_gid
+    verify_identity(lp,logic_uid,logic_gid,{logic_gid,ids.logic_gid})
     sp, wp = state(SCH)[1], state(WEB)[1]
     verify_identity(sp,ids.sch_uid,ids.sch_gid,{ids.sch_gid})
     verify_identity(wp,ids.web_uid,ids.web_gid,{ids.web_gid,ids.reader_gid})
@@ -136,6 +157,8 @@ assert not os.access('/run/yorik-sch/admin/lifecycle.sock',os.W_OK)
 assert not os.access('/run/yorik-sch/private',os.X_OK)
 assert not os.access('/run/yorik-core/ipc/admin',os.X_OK)
 assert not os.access('/run/yorik-core/ipc/system',os.X_OK)
+assert not os.access('/run/yorik-core/ipc/logic',os.X_OK)
+assert not os.access('/run/yorik-sch/logic',os.X_OK)
 assert not os.access('/home/yorick/.local/share/yorik-pki',os.X_OK)
 assert not os.access('/etc/yorik-web/credentials',os.X_OK)
 assert not os.access('/run/yorik-sch/web.json',os.W_OK)
@@ -162,7 +185,7 @@ assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
                 and projection["current"] is not None, "Current-boot network projection missing")
         require(all(state(n)==value for n,value in base.items()), "Unrelated services changed")
         print(json.dumps({"result":"SCH_OPERATIONAL_BOOT_CHECK_PASS","boot_id":boot_id,
-                          "ssm":safety_first,
+                          "ssm":safety_first,"logic":logic_first,
                           "generation":first["generation"],"hardware_commands":False}),flush=True)
         return
     pins = {name:getpass.getpass(label+" PIN: ") for name,label in
@@ -201,10 +224,17 @@ assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
     require(third["instance"]!=second["instance"],"Old adapter reused")
     print("MANUAL_WEB_STOP_START_PASS",flush=True)
 
+    # Isolated process failure against the real installed executor, no physical command.
+    systemctl("reset-failed",LOGIC)
+    systemctl("kill","-s","SIGKILL","--kill-whom=main",LOGIC)
+    logic_second=wait_for(lambda:(r:=logic()) and r["instance"]!=logic_first["instance"]
+                          and r["epoch"]!=logic_first["epoch"] and state(LOGIC)[1]!=lp and r,seconds=40)
+    require(logic_second["sch_generation"]==third["generation"],"Logic failure restarted SCH")
+    print("ROBOT_LOGIC_SIGKILL_FRESH_GRANTS PASS",flush=True)
     cookie=observer()
     wp=state(WEB)[1]
     # Independent deliberate failure scenario, not a recovery of failed tests.
-    systemctl("reset-failed",SCH,SSM,WEB)
+    systemctl("reset-failed",SCH,SSM,LOGIC,WEB)
     systemctl("kill","-s","SIGKILL","--kill-whom=main",SCH)
     wait_for(lambda:lost(cookie),seconds=8)
     # No explicit Web recovery: this must be automatic, with new grant and PID.
@@ -216,9 +246,11 @@ assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
     safety_fourth=wait_for(lambda:(r:=safety()) and r["sch_generation"]==fourth["generation"]
                            and r["instance"]!=safety_first["instance"]
                            and r["epoch"]!=safety_first["epoch"] and r,seconds=45)
-    print("SCH_SIGKILL_AUTO_GENERATION_RECOVERY_WITH_SSM PASS",flush=True)
+    logic_fourth=wait_for(lambda:(r:=logic()) and r["sch_generation"]==fourth["generation"]
+                          and r["instance"]!=logic_second["instance"] and r["epoch"]!=logic_second["epoch"] and r,seconds=45)
+    print("SCH_SIGKILL_AUTO_GENERATION_RECOVERY_WITH_SSM_AND_LOGIC PASS",flush=True)
 
-    systemctl("reset-failed",SCH,SSM,WEB)
+    systemctl("reset-failed",SCH,SSM,LOGIC,WEB)
     systemctl("restart",SCH)
     fifth=wait_for(lambda:(r:=running()) and r["generation"]!=fourth["generation"]
                    and r["instance"]!=fourth["instance"] and r,seconds=45)
@@ -226,7 +258,9 @@ assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
     wait_for(lambda:(r:=safety()) and r["sch_generation"]==fifth["generation"]
              and r["instance"]!=safety_fourth["instance"] and r["epoch"]!=safety_fourth["epoch"] and r,
              seconds=45)
-    print("SCH_ORDERED_RESTART_WITH_SSM PASS",flush=True)
+    wait_for(lambda:(r:=logic()) and r["sch_generation"]==fifth["generation"]
+             and r["instance"]!=logic_fourth["instance"] and r["epoch"]!=logic_fourth["epoch"] and r,seconds=45)
+    print("SCH_ORDERED_RESTART_WITH_SSM_AND_LOGIC PASS",flush=True)
     command("/usr/bin/python3","-E","-B",str(ENGINE),"check",stdout=subprocess.PIPE)
     require(all(state(n)==value for n,value in base.items()),"Unrelated services changed")
     print(json.dumps({"result":"SCH_OPERATIONAL_HTTPS_PASS","cold_boot_tested":False,"boot_id":boot_id,

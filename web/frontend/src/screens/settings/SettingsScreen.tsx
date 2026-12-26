@@ -1,12 +1,12 @@
 import {useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {AudioDraftContext,StatusTray} from "../../components/navigation/StatusTray";
-import {MissionBar,WorkingMenu,type TestMission} from "../main_hud/MainHUD";
+import {MissionBar,WorkingMenu,type ProgramView} from "../main_hud/MainHUD";
 import {LightingSchematic,LightRange} from "../lighting_control/LightingControl";
 import type {StatusTab} from "../system_status/StatusWidgets";
 import {cameraOptions,cameraValue,changeCameras,settingsDirty,settingsTabs,validSettingsDraft,type CameraDraft,type SettingsDraft,type SettingsPreview,type SettingsTab} from "./SettingsDraft";
 
 type Props={onDeveloper:()=>void;preview:SettingsPreview;onApply:(v:SettingsDraft)=>void;tab:SettingsTab;onTab:(t:SettingsTab)=>void;
-  mission:TestMission;onMission:(m:TestMission)=>void;onBack:()=>void;onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStatus:(t:StatusTab)=>void;onWheelProfile:()=>void;onArchive:()=>void;onStartup:()=>void;onLogout?:()=>void};
+  mission:ProgramView;onMission:(m:ProgramView)=>void;onBack:()=>void;onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStatus:(t:StatusTab)=>void;onWheelProfile:()=>void;onArchive:()=>void;onStartup:()=>void;onLogout?:()=>void};
 function Panel({title,children,className=""}:{title:string;children:ReactNode;className?:string}) {
   return <section className={"system-card settings-panel "+className}><h2>{title}</h2>{children}</section>;
 }
@@ -61,7 +61,7 @@ export function SettingsScreen({preview,onApply,tab,onTab,mission,onMission,onBa
     <StatusTray onStatus={t=>navigate(()=>onStatus(t))} onMenu={()=>setMenu(true)} onAudioOpenChange={setAudioOpen}/>
     <header className="archive-header"><h1>Settings</h1><button type="button" className="lighting-back" onClick={()=>navigate(onBack)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button></header>
     <nav className="system-tabs archive-tabs settings-tabs" aria-label="Settings tabs">{settingsTabs.map(t=><button type="button" key={t} aria-current={tab===t?"page":undefined} onClick={()=>chooseTab(t)}>{t}</button>)}</nav>
-    {running&&<div className={"archive-run"+(audioOpen?" audio-open":"")}><MissionBar mission={mission} onChange={onMission} blocked allowPause compact/><span>Apply unavailable while TEST program is running.</span></div>}
+    {running&&<div className={"archive-run"+(audioOpen?" audio-open":"")}><MissionBar mission={mission} onChange={onMission} blocked allowPause compact/><span>Apply unavailable while program is running.</span></div>}
     <div className="archive-scroll settings-scroll" ref={content} onScroll={e=>{positions.current[tab]=e.currentTarget.scrollTop;}}>
       {tab==="Operation"&&<div className="settings-grid">
         <Panel title="Inspection Parameters"><NumberField label="Capture interval" value={draft.operation.interval} unit="m" min={.1} max={5} step={.05} onChange={interval=>update("operation",{interval})}/><NumberField label="Default max speed" value={draft.operation.maxSpeed} unit="m/s" min={.05} max={1} step={.05} onChange={maxSpeed=>update("operation",{maxSpeed})}/><Metric label="Detailed inspection speed" value="50% · Developer"/><Toggle label="Record Mission Video" checked={draft.operation.recordVideo} onChange={recordVideo=>update("operation",{recordVideo})}/><small className="settings-note">CAM05 · Startup default, fixed at authorized START.</small></Panel>

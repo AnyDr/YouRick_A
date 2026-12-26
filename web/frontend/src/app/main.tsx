@@ -1,7 +1,7 @@
-import { StrictMode, useLayoutEffect, useRef, useState } from "react";
+import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { WebStateProvider } from "../store/WebStateProvider";
-import { WssDataRuntimeProvider, useDataRuntime } from "../store/DataRuntimeProvider";
+import { WssDataRuntimeProvider, useDataRuntime, useLiveGroup } from "../store/DataRuntimeProvider";
 import {ControlNotice} from "../components/dialogs/ControlNotice";
 import { RecoveryBoundary } from "../components/dialogs/ConnectionRecovery";
 import { PowerProgressProvider } from "../components/dialogs/PowerProgressProvider";
@@ -9,7 +9,7 @@ import { recoveryView, workEntryAction } from "../components/dialogs/recoveryPre
 import { PinDialog } from "../screens/startup/PinDialog";
 import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
-import { MainHUD, initialTestMission, type TestMission } from "../screens/main_hud/MainHUD";
+import { MainHUD, type ProgramView } from "../screens/main_hud/MainHUD";
 import { LightingControl, initialLightingDraft, type LightingDraft } from "../screens/lighting_control/LightingControl";
 import { DeveloperConsole,type DeveloperTab } from "../screens/developer_console/DeveloperConsole";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
@@ -17,6 +17,7 @@ import { initialSettings,type SettingsTab } from "../screens/settings/SettingsDr
 import { InspectionArchive } from "../screens/inspection_archive/InspectionArchive";
 import { initialArchive } from "../screens/inspection_archive/ArchiveFixture";
 import { MediaViewer } from "../screens/media_viewer/MediaViewer";
+import { PROGRAM_IDS, readProgram, type ProgramMode } from "../services/programState";
 import { DetailedInspection } from "../screens/detailed_inspection/DetailedInspection";
 import { InspectionSetup, blankSetup, type SetupDraft } from "../screens/inspection_setup/InspectionSetup";
 import { AudioDraftContext } from "../components/navigation/StatusTray";
@@ -53,7 +54,42 @@ function App() {
   const archiveReturn=useRef<WorkScreen>("main");
   const archiveOrigin=useRef<"setup"|"main"|"lighting">("main");
   const [statusReturn, setStatusReturn] = useState<WorkScreen>("startup");
-  const [mission, setMission] = useState<TestMission>(initialTestMission);
+  const programGroup=useLiveGroup("program",PROGRAM_IDS,1000,workAllowed&&!observer);
+  const program=programGroup.status==="READY"?readProgram(programGroup.records[PROGRAM_IDS[0]]):null;
+  const [modeRequest,setModeRequest]=useState<{mode:ProgramMode;instance:string;revision:number;status:string}|null>(null);
+  const modeBusy=useRef(false);
+  const requestPending=modeRequest?.status==="SENDING"||modeRequest?.status==="ADMITTED";
+  const mission:ProgramView={mode:program?.mode??null,program:program?.program??null,
+    maxSpeed:null,startOffset:null,requestStatus:modeRequest?.status??null,requestPending};
+  useEffect(()=>{
+    if(!modeRequest)return;
+    if(!program||program.logic_instance!==modeRequest.instance||
+        (program.revision>modeRequest.revision&&program.mode===modeRequest.mode)){
+      setModeRequest(null);return;
+    }
+    const timer=window.setTimeout(()=>setModeRequest(current=>current===modeRequest?(current.status==="ADMITTED"?{...current,status:"UNCONFIRMED"}:null):current),modeRequest.status==="ADMITTED"?4000:2500);
+    return ()=>window.clearTimeout(timer);
+  },[modeRequest,program?.logic_instance,program?.revision,program?.mode]);
+  async function setMission(next:ProgramView) {
+    const view=control.view;
+    if(modeBusy.current||requestPending||!program||!next.mode||next.mode===program.mode||
+      program.program==="RUN"||!view?.owned||view.link_warning||!view.lease_id||!workAllowed)return;
+    modeBusy.current=true;
+    const pending={mode:next.mode,instance:program.logic_instance,revision:program.revision,status:"SENDING"};
+    setModeRequest(pending);
+    const abort=new AbortController();
+    const deadline=window.setTimeout(()=>abort.abort(),2500);
+    try {
+      const response=await fetch("/api/v1/development/program/mode",{method:"POST",
+        headers:{"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",
+        signal:abort.signal,body:JSON.stringify({mode:next.mode,revision:program.revision,
+          logic_instance:program.logic_instance,generation:view.generation,lease_id:view.lease_id})});
+      const result=await response.json();
+      const status=response.status===202&&result.state==="ADMITTED"?"ADMITTED":result.state==="UNCONFIRMED"?"UNCONFIRMED":"REJECTED";
+      setModeRequest(current=>current===pending?{...pending,status}:current);
+    } catch {setModeRequest(current=>current===pending?{...pending,status:"UNCONFIRMED"}:current);}
+    finally {window.clearTimeout(deadline);modeBusy.current=false;}
+  }
   const [audioVolume,setAudioVolume]=useState(50);
   const [lighting, setLighting] = useState<LightingDraft>(initialLightingDraft);
   const lightingReturn=useRef<"main"|"detail">("main");
@@ -96,7 +132,6 @@ function App() {
     if(!controlAllowed)return;
     detailZones.current=lighting.zones;
     setDetailZoom(1);
-    setMission(prev=>prev.program==="RUN"?{...prev,program:"PAUSE"}:prev);
     setScreen("detail");
   }
   function openLighting(caller:"main"|"detail") {
@@ -107,7 +142,7 @@ function App() {
   function resetWorkContext() {
     enteredRevision.current=null;returnScreen.current="setup";
     setResumeRequested(false);setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();
-    setDraft(blankSetup());setIdentity(null);setMission(initialTestMission);setLighting(initialLightingDraft);
+    setDraft(blankSetup());setIdentity(null);setModeRequest(null);setLighting(initialLightingDraft);
     resetDetail();setStatusTab("Overview");setStatusReturn("startup");resetStatusContext();
   }
   // Before paint, reset a revoked context or enter only after combined session
@@ -139,23 +174,8 @@ function App() {
       enteredRevision.current=revision;setPinOpen(false);setResumeRequested(false);setScreen(observer?"main":"setup");
     }else if(action==="RESUME"){
       setResumeRequested(false);setPinOpen(false);setScreen(observer?(returnScreen.current==="status"?"status":"main"):(returnScreen.current==="startup"?"setup":returnScreen.current));
-    }else if(!workAllowed&&enteredRevision.current!==null&&!(pending&&session==="CHECKING"&&sessionState.confirmedAccess)){
-      // TEST program only: never resume a pre-loss RUN state automatically.
-      // This is not a command, measured stop or physical pause confirmation.
-      setMission(prev=>prev.program==="RUN"?{...prev,program:"PAUSE"}:prev);
     }
   },[session,logoutRequested,workAllowed,revision,screen,resumeRequested,pending,sessionState.confirmedAccess,role,observer,developerPinOpen]);
-
-  const previousGeneration=useRef<string|null>(null);
-  useLayoutEffect(()=>{
-    const next=control.view?.generation??null;
-    const changed=previousGeneration.current!==null&&next!==previousGeneration.current;
-    previousGeneration.current=next;
-    if(!controlAllowed||changed){
-      setMission(prev=>prev.program==="RUN"?{...prev,program:"PAUSE"}:prev);
-      // All command surfaces now gate input without changing the current view.
-    }
-  },[controlAllowed,control.view?.generation]);
 
   function openStartup() {
     // Navigation to startup is not logout. An explicit Login rechecks access.
@@ -271,7 +291,7 @@ function App() {
   const developerDialog=developerPinOpen&&role!==null&&role!=="DEVELOPER"&&recovery.destination==="WORK";
   return <AudioDraftContext.Provider value={{volume:audioVolume,onVolume:setAudioVolume}}>
     <RecoveryBoundary view={recovery} onRetry={retry} onLogout={logout} inputBlocked={developerDialog}>
-    {operatorView&&screen === "setup" && <InspectionSetup onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setMission(initialTestMission);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
+    {operatorView&&screen === "setup" && <InspectionSetup onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setModeRequest(null);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
     {screen === "status" && <SystemStatusScreen onDeveloper={openDeveloper} onBack={()=>setScreen(statusReturn==="startup"?"setup":statusReturn)} onSettings={openSettings} wheelPickerRequested={wheelPickerRequested} onWheelPickerConsumed={()=>setWheelPickerRequested(false)} onArchive={openArchive} tab={statusTab} onTab={setStatusTab} activeEvents={activeEvents} onActiveEvents={setActiveEvents} severity={eventSeverity} onSeverity={setEventSeverity} query={eventQuery} onQuery={setEventQuery} positions={statusPositions.current} onSetup={mission.program==="IDLE"?()=>statusNavigate("setup"):undefined} onMain={()=>statusNavigate("main")} onLighting={()=>statusNavigate("lighting")} onStartup={openStartup} onLogout={logout} />}
     {(screen === "main"||observer&&screen!=="status") && <MainHUD onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
     {operatorView&&screen === "lighting" && <LightingControl onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} onSetup={()=>leaveDetail("setup")} draft={lighting} onDraft={setLighting} mission={mission} onBack={()=>setScreen(lightingReturn.current)} onMain={()=>leaveDetail("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
