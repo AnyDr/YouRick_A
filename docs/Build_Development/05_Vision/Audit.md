@@ -5,6 +5,14 @@ Repository: AnyDr/YouRick_A · main
 Audited revision: [723d682](https://github.com/AnyDr/YouRick_A/commit/723d682eaab9f7d2ab92ef1285d74b5406189b52)  
 Status: findings accepted by owner; remediation not implemented. See [Remediation Plan](RemediationPlan.md).
 
+## Owner decision — architecture precedence and development order (26 December 2026)
+
+The owner approved returning strictly to the original project architecture in §§18, 19 and 21 and the approved Mission Lifecycle. The architecture has precedence over provisional implementations: where existing code deviates, discuss the discrepancy and normally migrate or replace the code to match the design. Change the approved architecture only for a documented technical reason and separate owner approval; existing BENCH code is not a new architectural authority. Preserve verified behavior and safeguards during migration; remove replaced logic only after non-regression verification.
+
+Approved work order: R01 review → R02.A C++17 toolchain and C++/Python YCL interoperability → R02.B SDH using the existing Data Registry → R02.C Command Registry and SCH → R02.D migrate Control Ownership into SCH → R02.E independent SSM → R02.F basic Robot Logic → R03 shared Storage/Vision ownership correction → R04 limited CAM01 video, manual photo, durable TEST archive and full-resolution tablet viewing → R05–R07 only after separate review. Use the original C++17 core, Python Vision/Web and ZeroMQ/Protobuf/YCL stack; no parallel registries, middleware or shadow command authorities. Each later block retains its own implementation approval gate.
+
+Keep the original §18 integration sequence: SubS01 → SubS07 + YAS → SubS06 → M1 → SubS05 → SubS04 → SubS03 → M2 → SubS02 → M3. The limited independent CAM01 bench milestone may precede M1 under §18; it is not operational integration or a substitute for M1, does not qualify motion, and does not authorize multi-camera scaling. Current authorized implementation is R02.A only.
+
 ## Scope and evidence
 
 This is the consolidated record of the accepted audit, not a new design specification or a PASS certificate. Evidence: source and contracts at the audited revision, Git history, development handovers, architecture/Robot Logic/Storage specifications and owner-reported target results. The audited baseline is deliberately retained; new code must not silently invalidate these findings. No source, service configuration or hardware was changed during this audit. Actual Pi state, local modifications, and additional physical camera combinations have not been independently measured. The iPad fault remains unlocalized.

@@ -15,7 +15,9 @@ The first useful **limited CAM01 milestone** (R04) is:
 
 This milestone is bounded by the core and shared storage foundations below. It does not require the other four cameras, AUTO, navigation or motion dispatch, full multi-camera panorama, production Mission Video, final server sync or optimization of the entire processing pipeline. Without real position/lighting telemetry, use the approved TEST/Development distinction and mark fields unavailable; never present the test as a completed operational inspection. The owner-visible archive entry must be real and durable, visibly segregated as TEST; production archive and manifest acceptance remain R06. No hardware movement or lighting control enabled as part of this milestone.
 
-## 2. Target responsibility boundaries (to specify and approve in R01)
+## 2. Target responsibility boundaries (R01)
+
+Owner approved strict adherence to the original §§18/19/21 architecture and the ordered R02 sub-blocks below (see [Audit — owner decision](Audit.md#owner-decision--architecture-precedence-and-development-order-26-december-2026)). This is not authorization for subsequent implementation blocks or for deviations from the original architecture. Preserve the §18 integration milestones; R04 is an independent restricted CAM01 bench check, not M1 or operational Vision integration.
 
 Do not add another independently authoritative registry or a camera-specific state machine that duplicates general Robot Logic. Names below refer to existing intended components under §19/§21, not new service mandates.
 
@@ -57,7 +59,18 @@ Owner checkpoints: [M1 Core Integration](../04_Core_Integration/Developing.md), 
 
 ### R02 — Implement minimum common command/state/mission core (P0)
 
-Requires R01 acceptance. Scope is a reusable system-level vertical slice, not all robot functions. Preserve working Web auth/leases/Control Channel, network management and isolated maintenance; bring the relevant admission/state ownership into shared contracts rather than cloning those mechanisms. Explicitly document where physical safety cannot yet be verified.
+R01 direction approved by owner on 26 December 2026: original architecture is authoritative. Sub-blocks, in order (only R02.A implementation currently approved):
+
+| Sub-block | Scope |
+|---|---|
+| R02.A | C++17 build/toolchain and minimal bounded native YCL transport with actual C++ ↔ Python interoperability on Pi. Existing schema and Python behavior unchanged; no operational commands. |
+| R02.B | SDH using existing Data Registry, one owner per source, coherent snapshots and freshness. |
+| R02.C | Command Registry and SCH, bounded command admission and dispatch according to §19.G. |
+| R02.D | Move the existing Control Ownership/Lease authority into SCH without a secondary authoritative copy; preserve the approved Web UX. |
+| R02.E | Independent SSM restrictions and verified readiness semantics; no assumption of physical safety. |
+| R02.F | Basic Robot Logic, mission/program/point identity and authoritative transitions according to §21/D02.B. |
+
+Scope is a reusable system-level vertical slice, not all robot functions. Preserve working Web auth/leases/Control Channel, network management and isolated maintenance; bring the relevant admission/state ownership into shared contracts rather than cloning those mechanisms. Explicitly document where physical safety cannot yet be verified.
 
 - Implement canonical state/command routing with authoritative SCH admission and SSM restrictions, stable IDs, bounded lifecycle and failure/restart reporting. Authentication and operator lease are inputs, not replacements for SCH decision. Provisional capture fence remains until the successor is verified; fail closed during migration. No untested motion enable or physical stop claim.
 - Implement minimal Robot Logic state and identity required by manual camera use, TEST/Mission segregation and Capture Point/attempt model. Real registered Mission/Program transitions implemented only to approved scope; production multi-camera sequencing and FINISH completeness cannot be marked closed by a one-camera test.
@@ -189,4 +202,4 @@ Each finding has one primary implementation work package for tracking; some need
 - Consider deferring measured noncritical optimizations (e.g. VIS-026–028, VIS-047), fixture cleanup outside live paths and broader handover deduplication (VIS-046) only with explicit owner disposition, evidence and revisit trigger. Never remove verified durability, auth, freshness or integrity checks for a benchmark alone.
 - Record results against audit IDs and AT01–20 with revision, environment, commands, conditions, measured result, failures, dependencies, and remaining restrictions. No claim of implementation merely because a plan is written. Do not update old PASS statements to inflate scope.
 
-**Next step:** R01 architecture review in M1 / Robot Logic, including a concrete state-owner and command matrix for the system. Return to camera code only when the necessary core and storage gates allow R04. 
+**Next step:** R02.A C++17 and C++/Python YCL interoperability. Detailed state/command contracts for R02.B–F remain subject to review and approval before each implementation block. Return to camera code only when the necessary core and storage gates allow R04. 
