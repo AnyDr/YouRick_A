@@ -7,11 +7,14 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace yorik::sch {
 using Ns = std::uint64_t;
 inline constexpr std::size_t queue_capacity = 8;
 inline constexpr std::size_t ledger_capacity = 1024;
+inline constexpr Ns terminal_retention_ns = 60000000000ULL;
 
 enum class Role { None, Inspector, Developer, Observer };
 enum class State { Queued, Dispatched, Executing, Completed, Rejected, Expired, Failed, Cancelled, Uncertain };
@@ -57,7 +60,7 @@ struct Authority {
     bool logic_ready = false; // authenticated real logical executor, never physical permission
 };
 struct Operation {
-    std::string request_id, operation_id, command_id;
+    std::string request_id, operation_id, command_id, target;
     Lane lane = Lane::Normal;
     Trigger trigger = Trigger::Protective;
     Context context;
@@ -91,7 +94,9 @@ class Core {
 public:
     using IdFactory = std::function<std::string()>;
     // Shorter timeout only for isolated tests; 0 uses the registry limit.
-    explicit Core(IdFactory ids, std::uint32_t test_result_timeout_ms = 0);
+    // Explicit capability scope from the trusted endpoint, never from Submit.
+    using Targets = std::vector<std::string_view>;
+    explicit Core(std::string generation, IdFactory ids, std::uint32_t test_result_timeout_ms = 0);
     Core(const Core&) = delete;
     Core& operator=(const Core&) = delete;
 
@@ -101,22 +106,31 @@ public:
                           const Context&, const ProgramTransition&, Ns start_by, const Authority&, Ns now);
     Result protect(const std::string& request, const std::string& command, Trigger, Ns now);
     Result status(Lane, const std::string& request) const;
-    Result claim(Lane, const std::string& executor, const Authority&, Ns now);
+    Result claim(Lane, const std::string& executor, const Authority&, Ns now, const Targets&);
     Result begin(Lane, const std::string& request, const std::string& operation,
-                 const std::string& executor, const Authority&, Ns now);
+                 const std::string& executor, const Authority&, Ns now, const Targets&);
     Result report(Lane, const std::string& request, const std::string& operation,
-                  const std::string& executor, Outcome, Ns now, const std::string& reason = {},
+                  const std::string& executor, Outcome, Ns now, const Targets&, const std::string& reason = {},
                   Confirmation confirmation = Confirmation::Test);
     void advance(const Authority&, Ns now);
     void retire_logic(const std::string& instance, Ns now);
     void advance_protection(Ns now);
     Diagnostics diagnostics() const;
 private:
+    const std::string generation_;
     IdFactory ids_;
     std::uint32_t test_timeout_;
     std::map<std::string, Operation> ledger_;
-    std::deque<std::string> queue_;
-    std::optional<std::string> active_;
+    struct Resource {
+        std::deque<std::string> queue;
+        std::optional<std::string> active;
+        std::size_t retained = 0;
+    };
+    // Only the canonical DISCRETE_ACTION targets are installed here.
+    std::map<std::string, Resource, std::less<>> resources_;
+    // Ordered index of terminal entries in the same ledger, not another owner.
+    std::deque<std::string> terminal_;
+    void prune(Ns now);
     // Separate bounded records, independent of ordinary capacity. Sticky until
     // service restart (TEST only; production latch recovery belongs to SSM).
     std::array<std::optional<Operation>, 2> stops_;

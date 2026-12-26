@@ -1,5 +1,6 @@
 #include "core.hpp"
 #include "registry_generated.hpp"
+#include "../../libraries/sch/request_id.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -43,10 +44,13 @@ Result okay(const Operation& o, bool replay = false, Ns until = 0) {
 }
 } // namespace
 
-Core::Core(IdFactory ids, std::uint32_t test_timeout)
-    : ids_(std::move(ids)), test_timeout_(test_timeout) {
-    if (!ids_ || test_timeout_ > std::min(registry::capture_timeout_ms, registry::stop_timeout_ms))
-        throw std::invalid_argument("invalid SCH test timeout");
+Core::Core(std::string generation, IdFactory ids, std::uint32_t test_timeout)
+    : generation_(std::move(generation)), ids_(std::move(ids)), test_timeout_(test_timeout) {
+    if (!request_id_component(generation_) ||
+        !ids_ || test_timeout_ > std::min(registry::capture_timeout_ms, registry::stop_timeout_ms))
+        throw std::invalid_argument("invalid SCH generation or test timeout");
+    static_assert(!registry::normal_targets.empty() && registry::normal_targets.size() <= ledger_capacity);
+    for (const auto target : registry::normal_targets) resources_.try_emplace(std::string(target));
 }
 Result Core::deny(const char* code) {
     ++diag_.rejected;
@@ -88,6 +92,7 @@ void Core::change(Operation& op, State state, const char* reason, Ns now) {
     if (state == State::Expired) ++diag_.expired;
     if (state == State::Uncertain) ++diag_.uncertain;
     if (state == State::Completed) ++diag_.completed;
+    if (op.lane == Lane::Normal && !unresolved(state)) terminal_.push_back(op.request_id);
 }
 void Core::update(Operation& op, const Authority& a, Ns now) {
     if (op.state == State::Queued || op.state == State::Dispatched) {
@@ -106,27 +111,43 @@ void Core::update(Operation& op, const Authority& a, Ns now) {
         // Uncertain is not cancellation; a matching result may reconcile it.
     }
 }
+void Core::prune(Ns now) {
+    // All ordinary transitions are serialized on the monotonic SCH clock.
+    // Never evict queued, executing or uncertain outcomes to make space.
+    while (!terminal_.empty()) {
+        const auto it = ledger_.find(terminal_.front());
+        const auto& op = it->second;
+        if (now < op.start_by || now < after(op.updated, terminal_retention_ns)) break;
+        --resources_.at(op.target).retained;
+        ledger_.erase(it);
+        terminal_.pop_front();
+    }
+}
 void Core::advance(const Authority& a, Ns now) {
-    for (auto it = queue_.begin(); it != queue_.end();) {
-        auto& op = ledger_.at(*it);
-        update(op, a, now);
-        if (op.state != State::Queued) it = queue_.erase(it);
-        else ++it;
+    for (auto& [target, resource] : resources_) {
+        for (auto it = resource.queue.begin(); it != resource.queue.end();) {
+            auto& op = ledger_.at(*it);
+            update(op, a, now);
+            if (op.state != State::Queued) it = resource.queue.erase(it);
+            else ++it;
+        }
+        if (resource.active) {
+            auto& op = ledger_.at(*resource.active);
+            update(op, a, now);
+            if (!unresolved(op.state)) resource.active.reset();
+        }
     }
-    if (active_) {
-        auto& op = ledger_.at(*active_);
-        update(op, a, now);
-        if (!unresolved(op.state)) active_.reset();
-    }
+    prune(now);
     advance_protection(now);
 }
 void Core::retire_logic(const std::string& instance, Ns) {
     // Trusted supervisor has confirmed process absence. Preserve an uncertain
     // old result, never replay it; its stopped logical owner cannot mutate again.
-    if (active_) {
-        auto& op=ledger_.at(*active_);
+    auto& active = resources_.at(registry::program_target).active;
+    if (active) {
+        auto& op=ledger_.at(*active);
         if (op.operational_logic && op.executor==instance && op.state==State::Uncertain)
-            active_.reset();
+            active.reset();
     }
 }
 void Core::advance_protection(Ns now) {
@@ -139,7 +160,7 @@ Result Core::submit(const std::string& request, const std::string& command,
     if (!identifier(request) || command != registry::capture_id || !valid_capture(capture)
         || !context_valid(context)) return deny("INVALID_COMMAND");
     Operation op;
-    op.request_id=request; op.command_id=command; op.context=context; op.capture=capture; op.start_by=start_by;
+    op.request_id=request; op.command_id=command; op.target=registry::capture_target; op.context=context; op.capture=capture; op.start_by=start_by;
     return admit(std::move(op),a,now);
 }
 Result Core::submit_program(const std::string& request, const std::string& command,
@@ -150,12 +171,12 @@ Result Core::submit_program(const std::string& request, const std::string& comma
         !program.expected_revision||program.expected_revision>9007199254740991ULL||
         static_cast<unsigned>(program.action)>static_cast<unsigned>(ProgramAction::Finish)) return deny("INVALID_COMMAND");
     Operation op;
-    op.request_id=request; op.command_id=command; op.context=context; op.program=program; op.start_by=start_by;
+    op.request_id=request; op.command_id=command; op.target=registry::program_target; op.context=context; op.program=program; op.start_by=start_by;
     op.operational_logic=a.logic_ready || !program.expected_instance.empty();
     return admit(std::move(op),a,now);
 }
 Result Core::admit(Operation op,const Authority& a,Ns now) {
-    // Existing single bounded ledger, no second queue or permit path.
+    // One ledger and admission path; only conflicting resources serialize.
     const auto reason=authority_error(op,a,now);
     if (!reason.empty()) return deny(reason.c_str());
     if (auto* old=find(Lane::Normal,op.request_id)) {
@@ -163,13 +184,23 @@ Result Core::admit(Operation op,const Authority& a,Ns now) {
             old->command_id!=op.command_id||old->start_by!=op.start_by||old->operational_logic!=op.operational_logic) return deny("REQUEST_CONFLICT");
         return okay(*old,true);
     }
+    // A replay cannot become fresh after retention expiry or SCH restart.
+    // Bind the entire request ID to this generation and its immutable start deadline.
+    const auto identity = parse_request_id(op.request_id);
+    if (!identity || identity->generation != generation_ || identity->start_by != op.start_by)
+        return deny("INVALID_REQUEST_ID");
     const auto window=op.program?registry::program_window_ms:registry::capture_window_ms;
     if (op.start_by<=now||op.start_by-now>window*ms) return deny("INVALID_START_DEADLINE");
-    if (queue_.size()>=queue_capacity||ledger_.size()>=ledger_capacity) { ++diag_.overflow; return deny("BUSY"); }
+    auto& resource = resources_.at(op.target);
+    // Equal fixed quotas reserve capacity for every registered resource.
+    // The global limit also applies when the set grows.
+    const auto quota = ledger_capacity / resources_.size();
+    if (resource.queue.size()>=queue_capacity || resource.retained>=quota ||
+        ledger_.size()>=ledger_capacity) { ++diag_.overflow; return deny("BUSY"); }
     op.operation_id=ids_(); op.admitted=op.updated=now;
     const auto request=op.request_id;
     auto it=ledger_.emplace(request,std::move(op)).first;
-    queue_.push_back(request); ++diag_.admitted;
+    resource.queue.push_back(request); ++resource.retained; ++diag_.admitted;
     return okay(it->second);
 }
 Result Core::protect(const std::string& request, const std::string& command, Trigger trigger, Ns now) {
@@ -204,7 +235,7 @@ Result Core::issue(Operation& op, const std::string& executor, Ns now) {
     ++diag_.dispatched;
     return okay(op);
 }
-Result Core::claim(Lane lane, const std::string& executor, const Authority& a, Ns now) {
+Result Core::claim(Lane lane, const std::string& executor, const Authority& a, Ns now, const Targets& targets) {
     if (lane == Lane::Protective) advance_protection(now);
     else advance(a, now);
     if (!identifier(executor)) return deny("INVALID_EXECUTOR");
@@ -213,20 +244,30 @@ Result Core::claim(Lane lane, const std::string& executor, const Authority& a, N
         for (auto index : {1u, 0u})
             if (stops_[index] && stops_[index]->state == State::Queued)
                 return issue(*stops_[index], executor, now);
-    } else if (!active_ && !queue_.empty()) {
-        auto& op = ledger_.at(queue_.front());
-        active_ = queue_.front();
-        queue_.pop_front();
-        return issue(op, executor, now);
+    } else {
+        Resource* chosen = nullptr;
+        for (auto& [target, resource] : resources_) {
+            if (std::find(targets.begin(), targets.end(), target) == targets.end() ||
+                resource.active || resource.queue.empty()) continue;
+            if (!chosen || ledger_.at(resource.queue.front()).admitted <
+                           ledger_.at(chosen->queue.front()).admitted) chosen = &resource;
+        }
+        if (chosen) {
+            auto& op = ledger_.at(chosen->queue.front());
+            chosen->active = chosen->queue.front();
+            chosen->queue.pop_front();
+            return issue(op, executor, now);
+        }
     }
     return {"NO_WORK", std::nullopt, false, 0};
 }
 Result Core::begin(Lane lane, const std::string& request, const std::string& operation,
-                   const std::string& executor, const Authority& a, Ns now) {
+                   const std::string& executor, const Authority& a, Ns now, const Targets& targets) {
     if (lane == Lane::Protective) advance_protection(now);
     else advance(a, now);
     auto* op = find(lane, request);
-    if (!op || op->operation_id != operation || op->executor != executor)
+    if (!op || op->operation_id != operation || op->executor != executor ||
+        (lane == Lane::Normal && std::find(targets.begin(), targets.end(), op->target) == targets.end()))
         return deny("EXECUTOR_FENCE");
     if (op->state != State::Dispatched) return deny("BEGIN_DENIED");
     // advance() rechecked expiry, inhibition and current external authority.
@@ -243,10 +284,11 @@ Result Core::begin(Lane lane, const std::string& request, const std::string& ope
     return okay(*op, false, until);
 }
 Result Core::report(Lane lane, const std::string& request, const std::string& operation,
-                    const std::string& executor, Outcome outcome, Ns now, const std::string& reason,
+                    const std::string& executor, Outcome outcome, Ns now, const Targets& targets, const std::string& reason,
                     Confirmation confirmation) {
     auto* op = find(lane, request);
-    if (!op || op->operation_id != operation || op->executor != executor)
+    if (!op || op->operation_id != operation || op->executor != executor ||
+        (lane == Lane::Normal && std::find(targets.begin(), targets.end(), op->target) == targets.end()))
         return deny("EXECUTOR_FENCE");
     const bool real=confirmation==Confirmation::Logical;
     if (real != op->operational_logic || (real && !op->program))
@@ -262,15 +304,21 @@ Result Core::report(Lane lane, const std::string& request, const std::string& op
     op->logical_confirmation = real;
     op->test_confirmation = !real;
     change(*op, state, result_reason.c_str(), now);
-    if (lane == Lane::Normal && active_ && *active_ == request) active_.reset();
+    if (lane == Lane::Normal) {
+        auto& active = resources_.at(op->target).active;
+        if (active && *active == request) active.reset();
+    }
     return okay(*op);
 }
 Diagnostics Core::diagnostics() const {
     auto result = diag_;
-    result.queued = queue_.size(); result.retained = ledger_.size();
+    result.retained = ledger_.size();
+    for (const auto& [target, resource] : resources_) {
+        result.queued += resource.queue.size();
+        result.normal_active = result.normal_active || resource.active.has_value();
+    }
     result.protective_latched = inhibited();
     result.emergency_latched = stops_[1].has_value();
-    result.normal_active = active_.has_value();
     return result;
 }
 } // namespace yorik::sch

@@ -152,11 +152,12 @@ class WebPeer(Peer):
                 sock.close()
 
     def capture(self, v, code='OK'):
-        req = wire.Submit(request_id=uuid(), command_id='camera.capture',
+        deadline = time.monotonic_ns() + 4*S
+        req = wire.Submit(request_id=f'{self.generation}:{deadline}:{uuid()}', command_id='camera.capture',
                           registry_revision=REGISTRY['registry_revision'],
                           context=wire.Context(session_id=v.subject_session_id, lease_id=v.lease_id, epoch=v.generation),
                           capture=wire.Capture(camera_id='CAM01', preset_id='TEST_PROFILE', preset_revision=1),
-                          start_by_monotonic_ns=time.monotonic_ns() + 4*S)
+                          start_by_monotonic_ns=deadline)
         return self.result('submit', req, code)
 
 

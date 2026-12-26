@@ -230,6 +230,10 @@ class ProgramClientTests(unittest.IsolatedAsyncioTestCase):
                     code="OK",state=wire.HELD,subject_session_id=session,subject_role=wire.INSPECTOR,
                     generation=generation,lease_id=lease,deadline_monotonic_ns=monotonic_ns()+10**9,
                     logical_authority=True))
+            self.assertEqual(_generation,grant.generation)
+            self.assertEqual(payload.request_id.rsplit(":",1)[0],
+                             f"{grant.generation}:{payload.start_by_monotonic_ns}")
+            self.assertEqual(payload.registry_revision,4)
             self.assertEqual(payload.context.session_id,session)
             self.assertEqual(payload.context.epoch,generation)
             self.assertEqual(payload.program.expected_logic_instance,instance)

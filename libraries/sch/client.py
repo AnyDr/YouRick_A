@@ -338,12 +338,13 @@ class AsyncOwnershipClient:
                         v.lease_id != lease_id):
                     return "AUTHORITY_DENIED"
                 action = wire.SELECT_MAN if mode == "MAN" else wire.SELECT_AUTO
-                request_id = str(uuid4())
+                deadline = monotonic_ns()+2_000_000_000
+                request_id = f"{self._generation}:{deadline}:{uuid4()}"
                 submit = wire.Submit(request_id=request_id, command_id="program.transition",
                     context=wire.Context(session_id=session_id, lease_id=lease_id, epoch=generation),
                     program=wire.ProgramTransition(action=action, expected_revision=revision,
                                                    expected_logic_instance=logic_instance),
-                    start_by_monotonic_ns=monotonic_ns()+2_000_000_000, registry_revision=3)
+                    start_by_monotonic_ns=deadline, registry_revision=4)
                 try:
                     reply = await asyncio.to_thread(self._peer.exchange, "submit", submit, "result", self._generation)
                     self._check()

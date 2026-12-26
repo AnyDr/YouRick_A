@@ -237,20 +237,22 @@ void developer_reservation_and_protection() {
 }
 void command_fence() {
     Fixture f; f.initial(); f.add(f.dev, Role::Developer);
-    Core core{[&f] { return "op-" + std::to_string(++f.id); }};
+    Core core{"generation", [&f] { return "op-" + std::to_string(++f.id); }};
     const Capture profile{"CAM01", "TEST_PROFILE", 1};
     auto authority = [&]() {
         auto a = f.own.authority(f.now);
         a.manual = true; a.capture_ready = true; a.ready_profile = profile; a.safety_allows_capture = true; return a;
     };
     auto a = authority();
-    auto submit = core.submit("req", registry::capture_id, a.context, profile, f.now + lease_duration, a, f.now);
+    const auto request = "generation:" + std::to_string(f.now + lease_duration) + ":req";
+    const Core::Targets targets{registry::capture_target};
+    auto submit = core.submit(request, registry::capture_id, a.context, profile, f.now + lease_duration, a, f.now);
     check(submit.code == "OK", "admitted");
-    auto dispatch = core.claim(Lane::Normal, "exec", a, f.now);
+    auto dispatch = core.claim(Lane::Normal, "exec", a, f.now, targets);
     check(dispatch.operation && dispatch.operation->state == State::Dispatched, "claimed");
     f.action(OwnershipAction::Takeover, f.dev);
-    auto r = core.begin(Lane::Normal, "req", dispatch.operation->operation_id, "exec", authority(), f.now);
-    check(!r.permit_until && core.status(Lane::Normal, "req").operation->state == State::Rejected, "old queued command fenced");
+    auto r = core.begin(Lane::Normal, request, dispatch.operation->operation_id, "exec", authority(), f.now, targets);
+    check(!r.permit_until && core.status(Lane::Normal, request).operation->state == State::Rejected, "old queued command fenced");
 }
 }
 int main() {

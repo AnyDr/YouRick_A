@@ -1,5 +1,5 @@
 {
-  "registry_revision": 3,
+  "registry_revision": 4,
   "commands": [
     {
       "id": "camera.capture",

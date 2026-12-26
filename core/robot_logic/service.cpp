@@ -1,4 +1,5 @@
 #include "logic.hpp"
+#include "../../libraries/sch/request_id.hpp"
 #include "local_identity.hpp"
 #include "protocol.hpp"
 #include "wire_value.hpp"
@@ -157,9 +158,11 @@ private:
     void execute(const cw::Result& claim,const cw::ProgramGuard& guard) {
         if (!claim.has_operation()) throw ycl::Error("LOGIC_INVALID_CLAIM");
         const auto& op=claim.operation();
+        const auto identity=sch::parse_request_id(op.request_id());
         if (op.command_id()!="program.transition"||op.lane()!=cw::NORMAL||op.state()!=cw::DISPATCHED||
             op.operational_logic()!=operational_||!op.has_program()||
-            op.program().expected_logic_instance()!=(operational_?executor_:"")||!ycl::valid_id(op.request_id())||!ycl::valid_id(op.operation_id())||
+            op.program().expected_logic_instance()!=(operational_?executor_:"")||!identity||identity->generation!=scg_||
+            identity->start_by!=op.start_by_monotonic_ns()||!ycl::valid_id(op.operation_id())||
             op.program().action()<cw::SELECT_MAN||op.program().action()>cw::PROGRAM_FINISH)
             throw ycl::Error("LOGIC_UNSUPPORTED_OPERATION");
         auto req=command(); auto* b=req.mutable_begin();b->set_request_id(op.request_id());b->set_operation_id(op.operation_id());

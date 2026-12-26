@@ -133,11 +133,12 @@ for path in sys.argv[1:]:
         sdadmin=LifecycleClient(sdroot,REV,SharedAccess(sd,sa))
         reader=stack.enter_context(SnapshotClient(sdroot,REV,IDS,access=SharedAccess(sd,rd)))
         def program(instance,action,revision):
-            return wire.Submit(request_id=sch.uuid(),command_id="program.transition",
+            deadline=time.monotonic_ns()+4_000_000_000
+            return wire.Submit(request_id=sch.request_id(cmd.generation,deadline),command_id="program.transition",
                 registry_revision=sch.REGISTRY["registry_revision"],
                 context=wire.Context(session_id=held.subject_session_id,lease_id=held.lease_id,epoch=held.generation),
                 program=wire.ProgramTransition(action=action,expected_revision=revision,expected_logic_instance=instance),
-                start_by_monotonic_ns=time.monotonic_ns()+4_000_000_000)
+                start_by_monotonic_ns=deadline)
         initial=logicadmin.status(admin.generation)
         sch.check(not initial.active and not initial.ready,"cold start")
         cmd.result("submit",program(sch.uuid(),wire.SELECT_AUTO,1),"LOGIC_UNAVAILABLE")

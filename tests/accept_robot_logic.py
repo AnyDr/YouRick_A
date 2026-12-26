@@ -11,12 +11,13 @@ import accept_sdh_ipc as sdh
 from libraries.sdh.client import SnapshotClient
 from libraries.ycl.protocol import make_request_header
 
-def program(fixture, action, revision):
-    return sch.wire.Submit(request_id=sch.uuid(), command_id="program.transition",
+def program(fixture, generation, action, revision):
+    deadline=time.monotonic_ns()+4_000_000_000
+    return sch.wire.Submit(request_id=sch.request_id(generation,deadline), command_id="program.transition",
                            registry_revision=sch.REGISTRY["registry_revision"],
                            context=fixture.context(),
                            program=sch.wire.ProgramTransition(action=action, expected_revision=revision),
-                           start_by_monotonic_ns=time.monotonic_ns()+4_000_000_000)
+                           start_by_monotonic_ns=deadline)
 
 def safety(root, generation, epoch, sequence, allowed=False):
     req=sdh.wire.Request()
@@ -58,8 +59,8 @@ def scenario(args, invalid_restriction=False):
              sch.peers(scroot,fixture) as (cmd,protect,executor,_):
             initial=reader.sync()
             safety(sdroot,initial.generation,safety_epoch,1)
-            cmd.result("submit",sch.capture(fixture),"CAPABILITY_UNAVAILABLE")
-            req=program(fixture,sch.wire.PROGRAM_START,1)
+            cmd.result("submit",sch.capture(fixture,cmd.generation),"CAPABILITY_UNAVAILABLE")
+            req=program(fixture,cmd.generation,sch.wire.PROGRAM_START,1)
             req.context.lease_id=sch.uuid()
             cmd.result("submit",req,"AUTHORITY_DENIED")
             child=subprocess.Popen([str(args.logic),"--isolated-test",sd,sc,epoch,safety_epoch,
@@ -70,7 +71,7 @@ def scenario(args, invalid_restriction=False):
                 current=wait(reader,lambda s:s==("IDLE","MAN",1))
                 def step(action,reason="OK",revision=None):
                     nonlocal current
-                    request=program(fixture,action,current[2] if revision is None else revision)
+                    request=program(fixture,cmd.generation,action,current[2] if revision is None else revision)
                     result=cmd.result("submit",request)
                     op=sch.wait_state(cmd,request.request_id,sch.wire.COMPLETED if reason=="OK" else sch.wire.FAILED)
                     sch.check(op.reason==reason and op.test_confirmation and op.operation_id==result.operation.operation_id,
@@ -97,7 +98,7 @@ def scenario(args, invalid_restriction=False):
                     sch.check(step(sch.wire.PROGRAM_RESUME)==("RUN","MAN",8),"explicit resume")
                     protect.result("protect",sch.stop(sch.wire.PROTECTIVE))
                     wait(reader,lambda s:s==("PAUSE","MAN",9))
-                    cmd.result("submit",program(fixture,sch.wire.PROGRAM_RESUME,9),"PROTECTIVE_INHIBIT")
+                    cmd.result("submit",program(fixture,cmd.generation,sch.wire.PROGRAM_RESUME,9),"PROTECTIVE_INHIBIT")
             finally:
                 if child.poll() is None: child.terminate()
                 try: out,err=child.communicate(timeout=5)

@@ -19,8 +19,8 @@ std::uint32_t number(std::string_view text, std::uint32_t max) {
 
 int main(int argc, char** argv) {
     using namespace yorik;
-    if (argc != 12 || (std::string_view(argv[1]) != "--isolated-bench" && std::string_view(argv[1]) != "--isolated-logic")) {
-        std::cerr << "Usage: sch_ipc_probe --isolated-bench|--isolated-logic PRIVATE_ROOT OPERATOR_UUID PROTECTION_UUID "
+    if (argc != 12 || (std::string_view(argv[1]) != "--isolated-bench" && std::string_view(argv[1]) != "--isolated-logic" && std::string_view(argv[1]) != "--isolated-mixed")) {
+        std::cerr << "Usage: sch_ipc_probe --isolated-bench|--isolated-logic|--isolated-mixed PRIVATE_ROOT OPERATOR_UUID PROTECTION_UUID "
                      "EXEC_UUID PROTECT_EXEC_UUID SESSION_UUID LEASE_UUID EPOCH_UUID LEASE_MS RESULT_MS\n";
         return 2;
     }
@@ -37,9 +37,10 @@ int main(int argc, char** argv) {
         const auto result_ms = number(argv[11], 5000);
         // No physical capability/provider, no session authority, no systemd:
         // only a fixed expiring TEST context and one qualified fake profile.
-        const bool logic=std::string_view(argv[1])=="--isolated-logic";
+        const bool logic_only=std::string_view(argv[1])=="--isolated-logic";
+        const bool logic=logic_only || std::string_view(argv[1])=="--isolated-mixed";
         const sch::Authority fixture{ctx, sch::Role::Inspector,
-            ycl::monotonic_ns() + lease_ms * 1000000ULL, true, !logic, {"CAM01", "TEST_PROFILE", 1}, !logic, logic};
+            ycl::monotonic_ns() + lease_ms * 1000000ULL, true, !logic_only, {"CAM01", "TEST_PROFILE", 1}, !logic_only, logic};
         sch::Service service(root, {argv[3], argv[4], argv[5], argv[6]},
                              [fixture] { return fixture; }, result_ms);
         std::cout << "SCH_IPC_READY TEST\n" << std::flush;

@@ -91,11 +91,16 @@ def render(path):
     require(len(raw) < 8192, "registry wire budget")
     # JSON double encoding is a valid C++ literal for the validated ASCII schema.
     return "\n".join([
-        "// Generated; do not edit.", "#pragma once", "#include <cstdint>",
+        "// Generated; do not edit.", "#pragma once", "#include <cstdint>", "#include <array>", "#include <string_view>",
         "namespace yorik::sch::registry {",
         f"inline constexpr std::uint32_t revision = {data['registry_revision']}u;",
         f"inline constexpr char json[] = {json.dumps(raw)};",
         f"inline constexpr char capture_id[] = {json.dumps(capture['id'])};",
+        f"inline constexpr char capture_target[] = {json.dumps(capture['target'])};",
+        f"inline constexpr char program_target[] = {json.dumps(program['target'])};",
+        "inline constexpr std::array normal_targets{" +
+        ", ".join("std::string_view{" + json.dumps(target) + "}" for target in
+                  sorted({c["target"] for c in commands if c["type"] == "DISCRETE_ACTION"})) + "};",
         f"inline constexpr char program_id[] = {json.dumps(program['id'])};",
         f"inline constexpr auto program_window_ms = {program['admission_window_ms']}u;",
         f"inline constexpr auto program_timeout_ms = {program['execution_timeout_ms']}u;",

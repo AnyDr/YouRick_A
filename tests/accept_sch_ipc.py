@@ -46,9 +46,9 @@ class Fixture:
 
 
 @contextmanager
-def worker(binary, root, fixture, *, lease_ms=30_000, result_ms=1000, logic=False):
+def worker(binary, root, fixture, *, lease_ms=30_000, result_ms=1000, logic=False, mixed=False):
     child = subprocess.Popen(
-        [str(binary), "--isolated-logic" if logic else "--isolated-bench", str(root), *fixture.instances,
+        [str(binary), "--isolated-mixed" if mixed else "--isolated-logic" if logic else "--isolated-bench", str(root), *fixture.instances,
          fixture.session, fixture.lease, fixture.epoch, str(lease_ms), str(result_ms)],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
@@ -134,12 +134,17 @@ def peers(root, fixture):
         yield values
 
 
-def capture(fixture, *, request_id=None, start_ms=4000):
-    return wire.Submit(request_id=request_id or uuid(), command_id="camera.capture",
+def request_id(generation, deadline):
+    return f"{generation}:{deadline}:{uuid()}"
+
+
+def capture(fixture, generation, *, start_ms=4000):
+    deadline = time.monotonic_ns() + start_ms * MS
+    return wire.Submit(request_id=request_id(generation, deadline), command_id="camera.capture",
                        registry_revision=REGISTRY["registry_revision"],
                        context=fixture.context(), capture=wire.Capture(camera_id="CAM01",
                        preset_id="TEST_PROFILE", preset_revision=1),
-                       start_by_monotonic_ns=time.monotonic_ns() + start_ms * MS)
+                       start_by_monotonic_ns=deadline)
 
 
 def stop(trigger):
@@ -209,45 +214,47 @@ def validate(cmd, protection, executor, fixture):
     reg = cmd.call("registry", wire.RegistryRequest()).registry
     check(reg.revision == REGISTRY["registry_revision"]
           and json.loads(reg.canonical_json) == REGISTRY, "canonical registry")
-    program = capture(fixture)
+    program = capture(fixture, cmd.generation)
     program.command_id = "program.transition"
     program.program.action = wire.PROGRAM_START
     program.program.expected_revision = 1
     cmd.result("submit", program, "TEST_LOGIC_UNAVAILABLE")
-    req = cmd.request("submit", capture(fixture), expected=False)
+    req = cmd.request("submit", capture(fixture, cmd.generation), expected=False)
     r = cmd.exchange(req)
     check(r.header.result == ycl_wire.INVALID_REQUEST and r.error_code == "GENERATION_REQUIRED",
           "generation mandatory")
-    req = cmd.request("submit", capture(fixture), source=uuid())
+    req = cmd.request("submit", capture(fixture, cmd.generation), source=uuid())
     r = cmd.exchange(req)
     check(r.header.result == ycl_wire.INVALID_REQUEST and r.error_code == "INSTANCE_FENCE",
           "configured instance fence")
     r = cmd.exchange(cmd.request("protect", stop(wire.EMERGENCY)))
     check(r.header.result == ycl_wire.INVALID_REQUEST and r.error_code == "ENDPOINT_PAYLOAD_DENIED",
           "ordinary sender cannot select priority")
-    r = protection.exchange(protection.request("submit", capture(fixture)))
+    r = protection.exchange(protection.request("submit", capture(fixture, cmd.generation)))
     check(r.header.result == ycl_wire.INVALID_REQUEST, "protect cannot submit ordinary action")
-    r = executor.exchange(executor.request("submit", capture(fixture)))
+    r = executor.exchange(executor.request("submit", capture(fixture, cmd.generation)))
     check(r.header.result == ycl_wire.INVALID_REQUEST, "executor cannot submit")
-    bad = capture(fixture)
+    bad = capture(fixture, cmd.generation)
     bad.registry_revision += 1
     r = cmd.exchange(cmd.request("submit", bad))
     check(r.header.result == ycl_wire.INVALID_REQUEST and r.error_code == "REGISTRY_MISMATCH",
           "registry revision fence")
-    bad = capture(fixture)
+    bad = capture(fixture, cmd.generation)
     bad.context.lease_id = uuid()
     cmd.result("submit", bad, "AUTHORITY_DENIED")
-    bad = capture(fixture)
+    bad = capture(fixture, cmd.generation)
     bad.capture.camera_id = "CAM02"
     cmd.result("submit", bad, "CAPABILITY_UNAVAILABLE")
-    bad = capture(fixture)
+    bad = capture(fixture, cmd.generation)
     bad.command_id = "unknown"
     cmd.result("submit", bad, "INVALID_COMMAND")
-    bad = capture(fixture)
+    bad = capture(fixture, cmd.generation)
     bad.start_by_monotonic_ns = time.monotonic_ns() - 1
+    cmd.result("submit", bad, "INVALID_REQUEST_ID")
+    bad.request_id = request_id(cmd.generation, bad.start_by_monotonic_ns)
     cmd.result("submit", bad, "INVALID_START_DEADLINE")
     # Unknown field at root (field 100, varint 1); a correlatable request.
-    req = cmd.request("submit", capture(fixture))
+    req = cmd.request("submit", capture(fixture, cmd.generation))
     r = wire.Reply.FromString(cmd.dealer.exchange(req.SerializeToString() + b"\xa0\x06\x01", 1500))
     validate_reply_header(r.header, req.header)
     check(r.header.result == ycl_wire.INVALID_REQUEST and r.error_code == "UNKNOWN_FIELDS",
@@ -275,7 +282,7 @@ def main():
                 passed("REGISTRY_CHANNEL_AND_AUTHORITY_FENCES")
 
                 executor = FakeExecutor(normal)
-                action = capture(fixture)
+                action = capture(fixture, cmd.generation)
                 accepted = cmd.result("submit", action)
                 check(accepted.operation.state == wire.QUEUED and not accepted.test_permit_until_monotonic_ns,
                       "admission not execution")
@@ -301,13 +308,13 @@ def main():
                               "RESULT_CONFLICT")
                 passed("FIFO_IDEMPOTENCY_AND_TEST_COMPLETION")
 
-                lost = capture(fixture)
+                lost = capture(fixture, cmd.generation)
                 cmd.result("submit", lost)
                 op = executor.claim()
                 discard_reply(normal, normal.request("begin", ref(op)), cmd, op.request_id, wire.EXECUTING)
                 normal.result("begin", ref(op), "BEGIN_DENIED")
                 wait_state(cmd, lost.request_id, wire.UNCERTAIN)
-                another = capture(fixture)
+                another = capture(fixture, cmd.generation)
                 cmd.result("submit", another)
                 normal.result("claim", wire.Claim(), "NO_WORK")
                 check(op.operation_id not in executor.started, "discarded grant never simulated")
@@ -319,16 +326,16 @@ def main():
 
                 # A normal active operation and eight queued actions. P0/P1
                 # enter through their separate sockets while normal is full.
-                queued = [capture(fixture) for _ in range(8)]
+                queued = [capture(fixture, cmd.generation) for _ in range(8)]
                 for req in queued:
                     cmd.result("submit", req)
-                cmd.result("submit", capture(fixture), "BUSY")
+                cmd.result("submit", capture(fixture, cmd.generation), "BUSY")
                 p1, p0 = stop(wire.PROTECTIVE), stop(wire.EMERGENCY)
                 protection.result("protect", p1)
                 protection.result("protect", p0)
                 check(all(cmd.lookup(req.request_id).state == wire.REJECTED for req in queued),
                       "queued work invalidated")
-                cmd.result("submit", capture(fixture), "PROTECTIVE_INHIBIT")
+                cmd.result("submit", capture(fixture, cmd.generation), "PROTECTIVE_INHIBIT")
                 priority_executor = FakeExecutor(urgent)
                 emergency = priority_executor.claim()
                 check(emergency.trigger == wire.EMERGENCY, "P0 first")
@@ -347,16 +354,55 @@ def main():
                 check(len(executor.started) == 2 and len(priority_executor.started) == 2, "TEST effect counts")
                 passed("PROTECTIVE_PRIORITY_UNDER_NORMAL_OVERFLOW")
 
+        # Both resources are explicit TEST fixtures; the real executor is not involved.
+        fixture = Fixture.fresh()
+        with worker(args.probe.resolve(), root, fixture, mixed=True, result_ms=1000, lease_ms=60_000):
+            with peers(root, fixture) as (cmd, _, normal, _):
+                executor = FakeExecutor(normal)
+                mixed_capture = capture(fixture, cmd.generation)
+                cmd.result("submit", mixed_capture)
+                running = executor.claim()
+                executor.begin(running)
+                check(cmd.lookup(running.request_id).state == wire.EXECUTING, "capture executing")
+                delays = []
+                for i in range(100):
+                    if i == 1:
+                        wait_state(cmd, running.request_id, wire.UNCERTAIN)
+                    pause = capture(fixture, cmd.generation)
+                    pause.command_id = "program.transition"
+                    pause.program.action = wire.PROGRAM_PAUSE
+                    pause.program.expected_revision = 1
+                    admitted = cmd.result("submit", pause).operation
+                    dispatched = executor.claim()
+                    check(dispatched.request_id == pause.request_id and dispatched.HasField("program"),
+                          "PAUSE independent of capture slot")
+                    delays.append((dispatched.dispatched_monotonic_ns-admitted.admitted_monotonic_ns)/MS)
+                    if i == 0:
+                        check(cmd.lookup(running.request_id).state == wire.EXECUTING and delays[-1] <= 100,
+                              "PAUSE dispatch during executing capture")
+                    executor.begin(dispatched)
+                    normal.result("report", wire.Report(operation=ref(dispatched),
+                                  outcome=wire.TEST_COMPLETED, reason="OK"))
+                normal.result("claim", wire.Claim(), "NO_WORK")
+                check(cmd.lookup(running.request_id).state == wire.UNCERTAIN, "capture still unresolved")
+                check(executor.report(running, wire.TEST_CANCELLED).state == wire.CANCELLED, "reconcile capture")
+                p99 = sorted(delays)[98]
+                print(f"PAUSE_ADMISSION_TO_DISPATCH_MS p99={p99:.3f} max={max(delays):.3f} n={len(delays)}", flush=True)
+                check(p99 <= 100, "proposed G1 PAUSE p99 target")
+                passed("INDEPENDENT_TARGET_PAUSE_EXECUTING_AND_UNCERTAIN_CAPTURE")
+
         # New process and new TEST context; no previous queue or grants restored.
         fixture = Fixture.fresh()
         with worker(args.probe.resolve(), root, fixture):
             with peers(root, fixture) as (cmd, _, normal, _):
                 check(cmd.generation != old_generation, "fresh SCH generation")
-                req = cmd.request("submit", capture(fixture))
+                req = cmd.request("submit", capture(fixture, cmd.generation))
                 req.header.expected_worker_generation = old_generation
                 r = cmd.exchange(req)
                 check(r.header.result == ycl_wire.STALE_GENERATION, "obsolete generation")
                 cmd.result("lookup", wire.Lookup(request_id=action.request_id), "NOT_FOUND")
+                stale = capture(fixture, old_generation)
+                cmd.result("submit", stale, "INVALID_REQUEST_ID")
                 normal.result("claim", wire.Claim(), "NO_WORK")
                 check(cmd.diagnostics().retained == 0 and not cmd.diagnostics().protective_latched,
                       "empty TEST generation, not physical readiness")
@@ -367,7 +413,7 @@ def main():
         fixture = Fixture.fresh()
         with worker(args.probe.resolve(), root, fixture, lease_ms=3000):
             with peers(root, fixture) as (cmd, _, normal, _):
-                action = capture(fixture, start_ms=5000)
+                action = capture(fixture, cmd.generation, start_ms=5000)
                 cmd.result("submit", action)
                 executor = FakeExecutor(normal)
                 op = executor.claim()

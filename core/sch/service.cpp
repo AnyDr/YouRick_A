@@ -1,4 +1,5 @@
 #include "service.hpp"
+#include "../../libraries/sch/request_id.hpp"
 #include "registry_generated.hpp"
 
 #include <google/protobuf/message.h>
@@ -88,8 +89,9 @@ void encode(const Result& value, v1::Result* out) {
     p->set_operational_logic(op.operational_logic);
     p->set_logical_confirmation(op.logical_confirmation);
 }
-bool valid_ref(const v1::OperationRef& r) {
-    return ycl::valid_id(r.request_id()) && ycl::valid_id(r.operation_id());
+bool valid_ref(const v1::OperationRef& r, Lane lane) {
+    return (lane == Lane::Normal ? parse_request_id(r.request_id()).has_value() : ycl::valid_id(r.request_id()))
+        && ycl::valid_id(r.operation_id());
 }
 std::optional<OwnershipEvent> decode_event(const v1::OwnershipEvent& p) {
     OwnershipEvent e{};
@@ -155,7 +157,7 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
                  std::uint32_t timeout, std::optional<NativeOwnershipConfig> native,
                  std::optional<SafetyIngress> safety, std::optional<LogicIngress> logic)
     : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
-      generation_(ycl::uuid4()), core_(ycl::uuid4, timeout),
+      generation_(ycl::uuid4()), core_(generation_, ycl::uuid4, timeout),
       ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4) : std::nullopt),
       supervisor_(validate_supervisor(native, bindings_)),
       safety_config_(std::move(safety)), logic_config_(std::move(logic)),
@@ -403,7 +405,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const auto& s = req.submit();
         if (s.registry_revision() != registry::revision)
             return finish(ycl::v1::INVALID_REQUEST, "REGISTRY_MISMATCH");
-        if (!ycl::valid_id(s.request_id()) || !s.has_context() || (!s.has_capture() && !s.has_program()) ||
+        if (!parse_request_id(s.request_id()) || !s.has_context() || (!s.has_capture() && !s.has_program()) ||
             !ycl::valid_id(s.context().session_id()) || !ycl::valid_id(s.context().lease_id()) ||
             !ycl::valid_id(s.context().epoch()))
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
@@ -434,12 +436,20 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
                             now), reply.mutable_result());
         reconcile_ownership();
     } else if ((ch == Channel::Cmd || ch == Channel::Protect) && req.has_lookup()) {
-        if (!ycl::valid_id(req.lookup().request_id()))
+        if (!(ch == Channel::Cmd ? parse_request_id(req.lookup().request_id()).has_value() :
+                                  ycl::valid_id(req.lookup().request_id())))
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
         encode(core_.status(ch == Channel::Cmd ? Lane::Normal : Lane::Protective,
                             req.lookup().request_id()), reply.mutable_result());
     } else if (ch == Channel::Exec || ch == Channel::ProtectExec || ch==Channel::Logic) {
         const auto lane = ch == Channel::ProtectExec ? Lane::Protective : Lane::Normal;
+        // Endpoint identity supplies the resource capability; a wire request
+        // cannot choose or widen it. The isolated TEST executor owns fixtures only.
+        static const Core::Targets logic_targets{registry::program_target};
+        static const Core::Targets test_targets(registry::normal_targets.begin(), registry::normal_targets.end());
+        static const Core::Targets no_targets;
+        const auto& targets = ch == Channel::Logic ? logic_targets :
+                              ch == Channel::Exec ? test_targets : no_targets;
         if ((ch == Channel::Exec || ch==Channel::Logic) && req.has_program_guard()) {
             const auto d=core_.diagnostics();
             auto* guard=reply.mutable_program_guard();
@@ -453,11 +463,11 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
                 ctx->set_epoch(authority.context.epoch); guard->set_expires_monotonic_ns(authority.expires);
             }
         } else if (req.has_claim()) {
-            encode(core_.claim(lane, source, authority, now), reply.mutable_result());
-        } else if (req.has_begin() && valid_ref(req.begin())) {
+            encode(core_.claim(lane, source, authority, now, targets), reply.mutable_result());
+        } else if (req.has_begin() && valid_ref(req.begin(), lane)) {
             encode(core_.begin(lane, req.begin().request_id(), req.begin().operation_id(),
-                               source, authority, now), reply.mutable_result());
-        } else if (req.has_report() && req.report().has_operation() && valid_ref(req.report().operation())) {
+                               source, authority, now, targets), reply.mutable_result());
+        } else if (req.has_report() && req.report().has_operation() && valid_ref(req.report().operation(), lane)) {
             const auto& r = req.report();
             Outcome outcome;
             Confirmation confirmation=Confirmation::Test;
@@ -473,7 +483,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             if ((ch==Channel::Logic)!=(confirmation==Confirmation::Logical))
                 return finish(ycl::v1::INVALID_REQUEST,"CONFIRMATION_DOMAIN_MISMATCH");
             encode(core_.report(lane, r.operation().request_id(), r.operation().operation_id(),
-                                source, outcome, now, r.reason(),confirmation), reply.mutable_result());
+                                source, outcome, now, targets, r.reason(),confirmation), reply.mutable_result());
         } else return finish(ycl::v1::INVALID_REQUEST, "ENDPOINT_PAYLOAD_DENIED");
     } else return finish(ycl::v1::INVALID_REQUEST, "ENDPOINT_PAYLOAD_DENIED");
     return finish(ycl::v1::OK);

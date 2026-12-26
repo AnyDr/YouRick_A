@@ -59,6 +59,8 @@ message ProgramTransition { ProgramAction action = 1; uint64 expected_revision =
 // Read-only logical guard for the configured executor, not a permit.
 message ProgramGuardQuery {}
 message ProgramGuard { bool allowed = 1; Context context = 2; uint64 expires_monotonic_ns = 3; }
+// Normal request ID: SCH generation:start_by_monotonic_ns:nonce (1..36 ID chars, no colon).
+// The whole ID and deadline are immutable; expired IDs cannot execute after eviction.
 message Submit {
   string request_id = 1;
   string command_id = 2;
@@ -76,6 +78,7 @@ message Protect {
   uint32 registry_revision = 4;
 }
 message Lookup { string request_id = 1; }
+// The trusted executor endpoint determines eligible resources, not the payload.
 message Claim {}
 message OperationRef {
   string request_id = 1;

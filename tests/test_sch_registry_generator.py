@@ -24,8 +24,9 @@ class RegistryTests(unittest.TestCase):
 
     def test_exact_canonical_registry(self):
         result = self.compile(self.data)
-        self.assertIn('revision = 3u', result)
+        self.assertIn('revision = 4u', result)
         self.assertIn('capture_id[] = "camera.capture"', result)
+        self.assertIn('normal_targets{std::string_view{"camera"}, std::string_view{"robot.logic"}}', result)
         self.assertIn('capture_timeout_ms = 60000u', result)
         self.assertEqual(result, render(REGISTRY))
 

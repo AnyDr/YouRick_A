@@ -1,6 +1,7 @@
 #include "core.hpp"
 #include "safety_fence.hpp"
 #include "registry_generated.hpp"
+#include "../libraries/sch/request_id.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -14,30 +15,36 @@ const Context ctx{"session", "lease", "epoch"};
 const Capture photo{"CAM01", "TEST_PROFILE", 1};
 const Authority authority{ctx, Role::Inspector, base + 100000 * ms, true, true, photo, true};
 constexpr Ns start_by = base + 4000 * ms;
+const Core::Targets camera_targets{registry::capture_target};
+const Core::Targets logic_targets{registry::program_target};
+const Core::Targets all_targets{registry::normal_targets.begin(), registry::normal_targets.end()};
+std::string rid(const std::string& nonce, Ns deadline = start_by, const std::string& generation = "generation") {
+    return generation + ":" + std::to_string(deadline) + ":" + nonce;
+}
 
 void check(bool yes, const char* text) {
     if (!yes) throw std::runtime_error(text);
 }
 struct Fixture {
     unsigned counter = 0;
-    Core core{[this] { return "operation-" + std::to_string(++counter); }, 100};
+    Core core{"generation", [this] { return "operation-" + std::to_string(++counter); }, 100};
     Result submit(const std::string& id, const Authority& a = authority, Ns now = base,
                   Ns deadline = start_by) {
-        return core.submit(id, registry::capture_id, ctx, photo, deadline, a, now);
+        return core.submit(rid(id, deadline), registry::capture_id, ctx, photo, deadline, a, now);
     }
     Operation claim(Ns now = base, const Authority& a = authority, Lane lane = Lane::Normal,
-                    const std::string& executor = "executor") {
-        auto r = core.claim(lane, executor, a, now);
+                    const std::string& executor = "executor", const Core::Targets& targets = all_targets) {
+        auto r = core.claim(lane, executor, a, now, targets);
         check(r.code == "OK" && r.operation && r.operation->state == State::Dispatched, "claim");
         return *r.operation;
     }
     Result begin(const Operation& op, Ns now = base, const Authority& a = authority,
                  const std::string& executor = "executor") {
-        return core.begin(op.lane, op.request_id, op.operation_id, executor, a, now);
+        return core.begin(op.lane, op.request_id, op.operation_id, executor, a, now, all_targets);
     }
     Result report(const Operation& op, Outcome outcome = Outcome::Completed, Ns now = base,
                   const std::string& executor = "executor") {
-        return core.report(op.lane, op.request_id, op.operation_id, executor, outcome, now);
+        return core.report(op.lane, op.request_id, op.operation_id, executor, outcome, now, all_targets);
     }
 };
 void safety() {
@@ -56,13 +63,22 @@ void safety() {
     auto op=f.claim();
     check(f.begin(op,base,denied).code!="OK","deny begin");
 }
+void request_identity_validation() {
+    const auto valid=rid("valid");
+    const auto identity=parse_request_id(valid);
+    check(identity&&identity->generation=="generation"&&identity->start_by==start_by,"canonical identity");
+    for (const auto* bad : {"generation:01:nonce", "generation:+1:nonce", "generation:-1:nonce",
+                           "generation:18446744073709551616:nonce", "generation:1:nonce:sub",
+                           "generation:1:", ":1:nonce", "generation::nonce", "legacy-uuid"})
+        check(!parse_request_id(bad),"invalid ID syntax");
+}
 void validation() {
     Fixture f;
-    check(f.core.submit("id", "unknown", ctx, photo, start_by, authority, base).code ==
+    check(f.core.submit(rid("id"), "unknown", ctx, photo, start_by, authority, base).code ==
           "INVALID_COMMAND", "unknown command");
-    check(f.core.submit("id", registry::capture_id, ctx, {"CAM01", "", 0}, start_by,
+    check(f.core.submit(rid("id"), registry::capture_id, ctx, {"CAM01", "", 0}, start_by,
                         authority, base).code == "INVALID_COMMAND", "bad parameters");
-    check(f.core.submit("id", registry::capture_id, ctx, {"CAM02", "TEST_PROFILE", 1},
+    check(f.core.submit(rid("id"), registry::capture_id, ctx, {"CAM02", "TEST_PROFILE", 1},
                         start_by, authority, base).code == "CAPABILITY_UNAVAILABLE", "unready camera");
     auto a = authority;
     a.role = Role::Observer;
@@ -86,34 +102,34 @@ void lifecycle() {
     const auto duplicate = f.submit("one");
     check(duplicate.replay && duplicate.operation->operation_id == a.operation->operation_id,
           "idempotent admission");
-    check(f.submit("one", authority, base, start_by + ms).code == "REQUEST_CONFLICT", "conflict");
+    check(f.core.submit(rid("one"), registry::capture_id, ctx, photo, start_by + ms, authority, base).code == "REQUEST_CONFLICT", "conflict");
     check(f.submit("two").code == "OK", "queue 2");
-    check(f.core.claim(Lane::Protective, "stop-exec", Authority{}, base).code == "NO_WORK",
+    check(f.core.claim(Lane::Protective, "stop-exec", Authority{}, base, all_targets).code == "NO_WORK",
           "idle protective polling cannot revoke normal authority");
     const auto op = f.claim();
-    check(op.request_id == "one", "FIFO");
-    check(f.core.claim(Lane::Normal, "executor", authority, base).code == "NO_WORK", "single active");
+    check(op.request_id == rid("one"), "FIFO");
+    check(f.core.claim(Lane::Normal, "executor", authority, base, all_targets).code == "NO_WORK", "single active");
     check(f.report(op).code == "RESULT_WITHOUT_BEGIN", "no false completion");
     check(f.begin(op, base, authority, "wrong").code == "EXECUTOR_FENCE", "executor binding");
     const auto grant = f.begin(op);
     check(grant.operation->state == State::Executing && grant.permit_until > base &&
           grant.permit_until <= grant.operation->result_by, "begin");
     check(f.begin(op).code == "BEGIN_DENIED", "one-shot begin");
-    check(!f.core.status(Lane::Normal, "one").permit_until, "query no permit");
+    check(!f.core.status(Lane::Normal, rid("one")).permit_until, "query no permit");
     auto forged = op; forged.operation_id = "other-op";
     check(f.report(forged).code == "EXECUTOR_FENCE", "operation fence");
     auto done = f.report(op);
     check(done.operation->state == State::Completed && done.operation->test_confirmation, "TEST result");
     check(f.report(op).replay, "result replay");
     check(f.report(op, Outcome::Failed).code == "RESULT_CONFLICT", "conflicting result");
-    check(f.claim().request_id == "two", "next FIFO");
+    check(f.claim().request_id == rid("two"), "next FIFO");
 }
 void preexecution_expiry() {
     Fixture f;
     check(f.submit("one").code == "OK", "admit");
     auto changed = authority; changed.context.lease = "replacement";
-    check(f.core.claim(Lane::Normal, "executor", changed, base).code == "NO_WORK", "revoke before claim");
-    check(f.core.status(Lane::Normal, "one").operation->state == State::Rejected, "queued revoked");
+    check(f.core.claim(Lane::Normal, "executor", changed, base, all_targets).code == "NO_WORK", "revoke before claim");
+    check(f.core.status(Lane::Normal, rid("one")).operation->state == State::Rejected, "queued revoked");
     check(f.submit("two").code == "OK", "admit second");
     const auto op = f.claim();
     check(f.begin(op, base, changed).code == "BEGIN_DENIED", "revoke after dispatch");
@@ -121,9 +137,9 @@ void preexecution_expiry() {
     check(f.submit("three", authority, base, base + ms).code == "OK", "admit expiring");
     const auto expiring = f.claim();
     check(f.begin(expiring, base + ms).code == "BEGIN_DENIED", "deadline boundary");
-    check(f.core.status(Lane::Normal, "three").operation->state == State::Expired, "expired unstarted");
+    check(f.core.status(Lane::Normal, rid("three", base + ms)).operation->state == State::Expired, "expired unstarted");
     check(f.submit("four").code == "OK", "admit fresh");
-    check(f.claim().request_id == "four", "unstarted active slot released");
+    check(f.claim().request_id == rid("four"), "unstarted active slot released");
 }
 void uncertain_and_reconcile() {
     Fixture f;
@@ -131,17 +147,17 @@ void uncertain_and_reconcile() {
     auto op = f.claim();
     check(f.begin(op).code == "OK", "start");
     f.core.advance(authority, base + 100 * ms);
-    check(f.core.status(Lane::Normal, "one").operation->state == State::Uncertain, "timeout uncertain");
-    check(f.core.claim(Lane::Normal, "executor", authority, base + 101 * ms).code == "NO_WORK",
+    check(f.core.status(Lane::Normal, rid("one")).operation->state == State::Uncertain, "timeout uncertain");
+    check(f.core.claim(Lane::Normal, "executor", authority, base + 101 * ms, all_targets).code == "NO_WORK",
           "unknown blocks resource");
     check(f.begin(op, base + 101 * ms).code == "BEGIN_DENIED", "never redispatch uncertain");
     check(f.report(op, Outcome::Cancelled, base + 102 * ms).operation->state == State::Cancelled,
           "confirmed cancellation");
-    check(f.claim(base + 103 * ms).request_id == "two", "reconciled resource");
+    check(f.claim(base + 103 * ms).request_id == rid("two"), "reconciled resource");
     Fixture g;
     g.submit("one"); auto running = g.claim(); check(g.begin(running).code == "OK", "start");
     g.core.advance(Authority{}, base + ms);
-    check(g.core.status(Lane::Normal, "one").operation->state == State::Uncertain,
+    check(g.core.status(Lane::Normal, rid("one")).operation->state == State::Uncertain,
           "authority loss not physical cancellation");
     check(g.report(running, Outcome::Failed, base + 2 * ms).operation->state == State::Failed,
           "explicit failure");
@@ -159,7 +175,7 @@ void protection() {
     check(p1.code == "OK" && p0.code == "OK" && f.core.diagnostics().emergency_latched,
           "independent protection admission");
     check(f.core.diagnostics().queued == 0 && f.core.diagnostics().normal_active, "inhibit cancels unstarted only");
-    check(f.core.status(Lane::Normal, "running").operation->state == State::Uncertain, "running unknown");
+    check(f.core.status(Lane::Normal, rid("running")).operation->state == State::Uncertain, "running unknown");
     check(f.submit("new").code == "PROTECTIVE_INHIBIT", "sticky inhibit");
     auto emergency = f.claim(base, authority, Lane::Protective, "stop-exec");
     check(emergency.trigger == Trigger::Emergency, "P0 first");
@@ -187,20 +203,97 @@ void protection() {
 }
 void bounded_ledger() {
     Fixture f;
-    for (std::size_t i = 0; i < ledger_capacity; ++i) {
-        check(f.submit("id-" + std::to_string(i)).code == "OK", "admit to ledger");
-        const auto op = f.claim();
-        check(f.begin(op).code == "OK", "begin to ledger");
+    auto both = authority; both.test_logic_ready = true;
+    const auto quota = ledger_capacity / registry::normal_targets.size();
+    auto program = [&](const std::string& id, Ns now, Ns deadline) {
+        return f.core.submit_program(id, registry::program_id, ctx, {ProgramAction::Pause,1}, deadline, both, now);
+    };
+    for (std::size_t i = 0; i < quota; ++i) {
+        check(f.submit("id-" + std::to_string(i), both).code == "OK", "admit to resource ledger");
+        const auto op = f.claim(base,both);
+        check(f.begin(op,base,both).code == "OK", "begin to ledger");
         check(f.report(op).code == "OK", "finish to ledger");
     }
-    check(f.core.diagnostics().retained == ledger_capacity, "ledger bound");
-    check(f.submit("overflow").code == "BUSY", "no eviction");
-    check(f.submit("id-0").replay, "old id retained");
-    check(f.core.protect("stop", registry::stop_id, Trigger::Emergency, base).code == "OK",
-          "protection independent of ledger");
-    Fixture fresh;
-    check(fresh.core.status(Lane::Normal, "id-0").code == "NOT_FOUND", "RAM only on restart");
-    check(fresh.core.claim(Lane::Normal, "executor", authority, base).code == "NO_WORK", "no replay startup");
+    check(f.core.diagnostics().retained == quota, "resource bound");
+    check(f.submit("overflow",both).code == "BUSY", "no eviction before retention");
+    check(f.submit("id-0",both).replay, "old id retained");
+    for (std::size_t i = 0; i < quota; ++i) {
+        check(program(rid("p-"+std::to_string(i)),base,start_by).code=="OK","other resource reserved");
+        const auto op=f.claim(base,both);
+        check(f.begin(op,base,both).code=="OK","program begin");
+        check(f.core.report(op.lane,op.request_id,op.operation_id,"executor",Outcome::Completed,base,logic_targets,"OK").code=="OK","program finish");
+    }
+    check(f.core.diagnostics().retained==ledger_capacity,"global bound");
+    check(program(rid("overflow-p"),base,start_by).code=="BUSY","program quota");
+    check(f.core.diagnostics().retained==ledger_capacity,"no overflow mutation");
+    f.core.advance(both,base+terminal_retention_ns-1);
+    check(f.core.status(Lane::Normal,rid("id-0")).code=="OK","retain full window");
+    const auto later=base+terminal_retention_ns;
+    f.core.advance(both,later);
+    check(f.core.diagnostics().retained==0,"terminal reclamation");
+    check(f.core.status(Lane::Normal,rid("id-0")).code=="NOT_FOUND","evicted explicit unknown");
+    check(f.core.submit(rid("id-0"),registry::capture_id,ctx,photo,start_by,both,later).code=="INVALID_START_DEADLINE","old ID expired");
+    check(f.core.submit(rid("id-0"),registry::capture_id,ctx,photo,later+ms,both,later).code=="INVALID_REQUEST_ID","old ID with altered deadline refused");
+    Core restarted{"new-generation", [] { return "operation-new"; }};
+    check(restarted.submit(rid("id-0"),registry::capture_id,ctx,photo,start_by,authority,base).code=="INVALID_REQUEST_ID","previous generation denied even before expiry");
+    check(restarted.status(Lane::Normal,rid("id-0")).code=="NOT_FOUND","RAM only on restart");
+    check(restarted.claim(Lane::Normal,"executor",authority,base,all_targets).code=="NO_WORK","no startup replay");
+
+    // Simulated monotonic time, not a physical rate or Pi latency claim.
+    Fixture stress;
+    auto a = both; a.expires = base+1000000ULL*ms;
+    for (unsigned i=0; i<100000; ++i) {
+        const auto now=base+200ULL*ms*i;
+        a.expires=now+10000*ms;
+        const auto deadline=now+4000*ms;
+        const auto req=rid("stress-"+std::to_string(i),deadline);
+        const bool robot=i%2==0;
+        const auto r=robot ? stress.core.submit_program(req,registry::program_id,ctx,{ProgramAction::Pause,1},deadline,a,now)
+                           : stress.core.submit(req,registry::capture_id,ctx,photo,deadline,a,now);
+        check(r.code=="OK","long-running ledger admission");
+        const auto op=stress.claim(now,a);
+        check(stress.begin(op,now,a).permit_until>now,"stress begin");
+        check(stress.core.report(op.lane,op.request_id,op.operation_id,"executor",Outcome::Completed,now,all_targets,robot?"OK":"").code=="OK","stress result");
+        check(stress.core.diagnostics().retained<=ledger_capacity,"stress memory bound");
+    }
+    check(stress.core.diagnostics().admitted==100000,"100k admitted");
+    check(stress.core.protect("stress-stop",registry::stop_id,Trigger::Emergency,base+200ULL*ms*100000).code=="OK","protection independent of ledger");
+}
+void independent_resources() {
+    Fixture f;
+    auto a=authority; a.test_logic_ready=true;
+    const auto capture=f.submit("capture",a);
+    check(capture.code=="OK","capture admitted");
+    check(f.core.claim(Lane::Normal,"logic",a,base,logic_targets).code=="NO_WORK","no cross-target claim");
+    const auto running=f.claim(base,a,Lane::Normal,"camera",camera_targets);
+    check(f.core.begin(Lane::Normal,running.request_id,running.operation_id,"camera",a,base,logic_targets).code=="EXECUTOR_FENCE","wrong target begin despite matching executor");
+    check(f.core.begin(Lane::Normal,running.request_id,running.operation_id,"camera",a,base,camera_targets).code=="OK","capture begin");
+    check(f.core.report(Lane::Normal,running.request_id,running.operation_id,"camera",Outcome::Completed,base,logic_targets).code=="EXECUTOR_FENCE","wrong target report despite matching executor");
+    for (std::size_t i=0;i<queue_capacity;++i)
+        check(f.submit("queued-"+std::to_string(i),a).code=="OK","camera queue full");
+    check(f.submit("overflow",a).code=="BUSY","camera queue limit");
+    auto pause=[&](const std::string& name,Ns now) {
+        return f.core.submit_program(rid(name),registry::program_id,ctx,{ProgramAction::Pause,1},start_by,a,now);
+    };
+    check(pause("pause",base).code=="OK","PAUSE during executing capture and full camera queue");
+    const auto op=f.claim(base,a,Lane::Normal,"logic",logic_targets);
+    check(op.program&&op.program->action==ProgramAction::Pause,"independent PAUSE dispatch");
+    check(f.core.begin(Lane::Normal,op.request_id,op.operation_id,"logic",a,base,logic_targets).code=="OK","PAUSE begin");
+    check(f.core.report(Lane::Normal,op.request_id,op.operation_id,"logic",Outcome::Completed,base,logic_targets,"OK").code=="OK","logical fixture PAUSE result");
+    const auto later=base+100*ms;
+    f.core.advance(a,later);
+    check(f.core.status(Lane::Normal,running.request_id).operation->state==State::Uncertain,"uncertain capture");
+    check(f.core.claim(Lane::Normal,"camera",a,later,camera_targets).code=="NO_WORK","uncertain blocks same target only");
+    check(pause("pause2",later).code=="OK","PAUSE during uncertain capture");
+    const auto p2=f.claim(later,a,Lane::Normal,"logic",logic_targets);
+    check(p2.request_id==rid("pause2"),"independent PAUSE while uncertain");
+    check(f.core.begin(Lane::Normal,p2.request_id,p2.operation_id,"logic",a,later,logic_targets).code=="OK","second PAUSE begin");
+    check(f.core.report(Lane::Normal,p2.request_id,p2.operation_id,"logic",Outcome::Completed,later,logic_targets,"OK").code=="OK","second PAUSE outcome");
+    f.core.advance(a,start_by);
+    f.core.advance(a,base+terminal_retention_ns+5000*ms);
+    check(f.core.status(Lane::Normal,running.request_id).operation->state==State::Uncertain,"uncertain never time-evicted");
+    check(f.core.diagnostics().retained==1,"only unresolved remains");
+    check(f.core.report(Lane::Normal,running.request_id,running.operation_id,"camera",Outcome::Cancelled,base+terminal_retention_ns+5000*ms,camera_targets).code=="OK","explicit reconciliation");
 }
 void protection_timeout() {
     Fixture f;
@@ -218,7 +311,7 @@ void protection_timeout() {
     check(g.core.status(Lane::Protective, "not-claimed").operation->state == State::Expired,
           "undispatched stop timeout");
     check(g.core.diagnostics().emergency_latched &&
-          g.core.claim(Lane::Protective, "stop-exec", Authority{}, base + registry::stop_window_ms * ms)
+          g.core.claim(Lane::Protective, "stop-exec", Authority{}, base + registry::stop_window_ms * ms, all_targets)
               .code == "NO_WORK", "expired stop retains latch without replay");
 }
 void program_test() {
@@ -226,7 +319,7 @@ void program_test() {
     auto a=authority; a.test_logic_ready=true;
     const ProgramTransition cmd{ProgramAction::Start,1};
     auto submit=[&](const Authority& auth, ProgramTransition transition=ProgramTransition{ProgramAction::Start,1}) {
-        return f.core.submit_program("program",registry::program_id,ctx,transition,start_by,auth,base);
+        return f.core.submit_program(rid("program"),registry::program_id,ctx,transition,start_by,auth,base);
     };
     check(submit(authority).code=="TEST_LOGIC_UNAVAILABLE","default closed");
     check(submit(a).code=="OK"&&submit(a).replay,"idempotent program");
@@ -237,12 +330,12 @@ void program_test() {
     check(f.begin(op,base,a).permit_until>base,"one-shot begin");
     check(!f.begin(op,base,a).permit_until,"no second permit");
     auto report=[&](const std::string& reason) {
-        return f.core.report(op.lane,op.request_id,op.operation_id,"executor",Outcome::Failed,base,reason);
+        return f.core.report(op.lane,op.request_id,op.operation_id,"executor",Outcome::Failed,base,all_targets,reason);
     };
     check(report("MISSION_REQUIRED").code=="OK"&&report("MISSION_REQUIRED").replay,"reason reconciliation");
     check(report("MODE_LOCKED").code=="RESULT_CONFLICT","reason conflict");
     Fixture g;
-    check(g.core.submit_program("p",registry::program_id,ctx,cmd,start_by,a,base).code=="OK","second admission");
+    check(g.core.submit_program(rid("p"),registry::program_id,ctx,cmd,start_by,a,base).code=="OK","second admission");
     auto pending=g.claim(base,a);
     check(g.begin(pending,base,authority).permit_until==0,"revocation before begin");
 }
@@ -253,16 +346,16 @@ void operational_program_test() {
     auto both=real; both.test_logic_ready=true;
     const ProgramTransition cmd{ProgramAction::SelectAuto,1,real.logic_instance};
     auto submit=[&](const Authority& auth) {
-        return f.core.submit_program("actual",registry::program_id,ctx,cmd,start_by,auth,base);
+        return f.core.submit_program(rid("actual"),registry::program_id,ctx,cmd,start_by,auth,base);
     };
     check(submit(both).code=="LOGIC_UNAVAILABLE","ambiguous authority denied");
     check(submit(real).operation->operational_logic,"operational admission pinned");
     auto op=f.claim(base,real);
     check(f.begin(op,base,real).permit_until>base,"operational logical begin");
-    check(f.core.report(op.lane,op.request_id,op.operation_id,"executor",Outcome::Completed,base,"OK").code
+    check(f.core.report(op.lane,op.request_id,op.operation_id,"executor",Outcome::Completed,base,all_targets,"OK").code
           =="CONFIRMATION_DOMAIN_MISMATCH","TEST receipt cannot confirm real result");
     auto report=[&](Outcome outcome, const std::string& reason) {
-        return f.core.report(op.lane,op.request_id,op.operation_id,"executor",outcome,base,reason,Confirmation::Logical);
+        return f.core.report(op.lane,op.request_id,op.operation_id,"executor",outcome,base,all_targets,reason,Confirmation::Logical);
     };
     auto done=report(Outcome::Completed,"OK");
     check(done.operation&&done.operation->logical_confirmation&&!done.operation->test_confirmation,"real logical result");
@@ -270,25 +363,25 @@ void operational_program_test() {
     check(report(Outcome::Failed,"MISSING").code=="RESULT_CONFLICT","real conflicting report denied");
     auto fixture=authority;fixture.test_logic_ready=true;
     check(submit(fixture).code=="LOGIC_UNAVAILABLE","no cross-domain replay");
-    check(f.core.submit_program("actual",registry::program_id,ctx,{ProgramAction::SelectAuto,1},start_by,fixture,base).code
+    check(f.core.submit_program(rid("actual"),registry::program_id,ctx,{ProgramAction::SelectAuto,1},start_by,fixture,base).code
           =="REQUEST_CONFLICT","fixture cannot replay operational request");
     check(f.submit("physical",real).code=="CAPABILITY_UNAVAILABLE","no capture capability invented");
     Fixture g;
-    check(g.core.submit_program("p",registry::program_id,ctx,cmd,start_by,real,base).code=="OK","real queued");
+    check(g.core.submit_program(rid("p"),registry::program_id,ctx,cmd,start_by,real,base).code=="OK","real queued");
     auto pending=g.claim(base,real);
     check(g.begin(pending,base,fixture).permit_until==0,"cannot substitute TEST authority at Begin");
     Fixture h;
-    check(h.core.submit_program("old",registry::program_id,ctx,cmd,start_by,real,base).code=="OK","old epoch admitted");
-    auto old=h.core.claim(Lane::Normal,real.logic_instance,real,base).operation;
-    check(h.core.begin(Lane::Normal,old->request_id,old->operation_id,real.logic_instance,real,base).permit_until>base,"old begin");
+    check(h.core.submit_program(rid("old"),registry::program_id,ctx,cmd,start_by,real,base).code=="OK","old epoch admitted");
+    auto old=h.core.claim(Lane::Normal,real.logic_instance,real,base, all_targets).operation;
+    check(h.core.begin(Lane::Normal,old->request_id,old->operation_id,real.logic_instance,real,base,logic_targets).permit_until>base,"old begin");
     auto unavailable=real;unavailable.logic_ready=false;
     h.core.advance(unavailable,base);
-    check(h.core.status(Lane::Normal,"old").operation->state==State::Uncertain,"old result uncertain");
+    check(h.core.status(Lane::Normal,rid("old")).operation->state==State::Uncertain,"old result uncertain");
     h.core.retire_logic(real.logic_instance,base);
     auto next=real;next.logic_instance="new-logic-instance";
-    check(h.core.submit_program("stale",registry::program_id,ctx,cmd,start_by,next,base).code=="LOGIC_UNAVAILABLE","old state revision epoch refused");
-    check(h.core.submit_program("new",registry::program_id,ctx,{ProgramAction::SelectAuto,1,next.logic_instance},start_by,next,base).code=="OK","new epoch admission");
-    check(h.core.claim(Lane::Normal,next.logic_instance,next,base).code=="OK","old uncertain operation cannot block fresh stopped logical process");
+    check(h.core.submit_program(rid("stale"),registry::program_id,ctx,cmd,start_by,next,base).code=="LOGIC_UNAVAILABLE","old state revision epoch refused");
+    check(h.core.submit_program(rid("new"),registry::program_id,ctx,{ProgramAction::SelectAuto,1,next.logic_instance},start_by,next,base).code=="OK","new epoch admission");
+    check(h.core.claim(Lane::Normal,next.logic_instance,next,base, all_targets).code=="OK","old uncertain operation cannot block fresh stopped logical process");
 }
 } // namespace
 int main() {
@@ -296,11 +389,13 @@ int main() {
         program_test(); std::cout << "TEST_PROGRAM_AUTHORITY_AND_LEDGER PASS\n";
         operational_program_test(); std::cout << "OPERATIONAL_PROGRAM_DOMAIN_AND_LEDGER PASS\n";
         safety(); std::cout << "SSM_DENY_ONLY_FENCE PASS\n";
+        request_identity_validation(); std::cout << "REQUEST_ID_CANONICAL_FORMAT PASS\n";
         validation(); std::cout << "REGISTRY_AUTHORITY_VALIDATION PASS\n";
         lifecycle(); std::cout << "IDEMPOTENT_FIFO_AND_ONE_SHOT_BEGIN PASS\n";
         preexecution_expiry(); std::cout << "DISPATCH_BEGIN_FENCES PASS\n";
         uncertain_and_reconcile(); std::cout << "UNCERTAIN_RECONCILIATION PASS\n";
         protection(); std::cout << "PRIORITY_INHIBIT_AND_CAPTURE_OUTCOME PASS\n";
+        independent_resources(); std::cout << "INDEPENDENT_TARGET_PAUSE_AND_CAPABILITY_FENCES PASS\n";
         bounded_ledger(); std::cout << "BOUNDED_LEDGER_AND_COLD_START PASS\n";
         protection_timeout(); std::cout << "PROTECTION_TIMEOUT_LATCH PASS\n";
         return 0;
