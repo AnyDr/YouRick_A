@@ -47,6 +47,14 @@ async def scenario(pins, origin, cert):
     browser_states = []
     async def record_state(client, snapshots):
         registry = await asyncio.to_thread(client.json, "/api/v1/registry")
+        check(registry["payload"]["registry"]["registry_revision"]==5, "Operational registry mismatch")
+        sample = next(r for snapshot in snapshots if snapshot["group"]=="computing"
+                      for r in snapshot["records"] if r["id"]=="system.safety.status")
+        value = sample["value"]
+        check(sample["source"]=="LIVE" and sample["validity"]=="VALID"
+              and sample["producer"]=="system.safety.monitor" and isinstance(value,dict)
+              and value["health"]=="UNKNOWN" and value["physical_execution_allowed"] is False
+              and value["sch_ack"] is True, "Operational WSS SSM projection missing")
         browser_states.append({"registry":registry["payload"], "snapshots":snapshots})
     pulse_stop = asyncio.Event()
     async def pulse_loop(control, held):
@@ -76,11 +84,19 @@ async def scenario(pins, origin, cert):
             check(response.code == 200, "Unexpected SDH HTTP response")
             body = json.load(response)
         cpu = next(r for r in body["records"] if r["id"]=="system.cpu.utilization")
-        if cpu["validity"]=="VALID" and cpu["source"]=="LIVE" and cpu["value"] is not None:
+        safety = next(r for r in body["records"] if r["id"]=="system.safety.status")
+        if (cpu["validity"]=="VALID" and cpu["source"]=="LIVE" and cpu["value"] is not None
+                and safety["source"]=="LIVE" and safety["validity"]=="VALID"
+                and safety["producer"]=="system.safety.monitor"
+                and isinstance(safety["value"],dict)
+                and safety["value"]["health"]=="UNKNOWN"
+                and safety["value"]["physical_execution_allowed"] is False
+                and safety["value"]["sch_ack"] is True):
             break
         await asyncio.sleep(.2)
     else:
         raise RuntimeError("Real SDH state unavailable")
+    print("OPERATIONAL_SSM_HTTP_PROJECTION PASS",flush=True)
     async with AsyncExitStack() as stack:
         try:
             ic, held = await bind(stack, inspector)

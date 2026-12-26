@@ -15,6 +15,9 @@ from uuid import uuid4
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from common import BASE, WEB, SCH, QUAL, ENV, endpoint_env, properties, ENGINE
+
+SSM = "yorik-ssm.service"
+CORE = Path("/usr/local/libexec/yorik-core")
 from runtime import CREDENTIALS, Endpoint, INSTALL, Identities, Runtime, require
 
 
@@ -73,7 +76,7 @@ def main():
     opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context))
     base = {n:state(n) for n in BASE}
     require(all(v[0]=="active" for v in base.values()), "Unrelated dependency not ready")
-    for unit in (SCH, WEB):
+    for unit in (SCH, WEB, SSM):
         require(systemctl("is-enabled",unit).strip()=="enabled", "Cold start not enabled")
     require(properties(QUAL,"LoadState")["LoadState"]=="not-found", "Qualification unit still installed")
     def running():
@@ -97,7 +100,22 @@ def main():
         except OSError:
             return True
 
+    def safety():
+        if state(SSM)[0]!="active":
+            return None
+        try:
+            result=command("/usr/bin/python3","-I","-B",str(CORE/"ssm_runtime.py"),"inspect",
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError("SSM not ready") from error
+        value=json.loads(result.stdout)
+        require(value["sch_ack"] is True and value["physical_execution_allowed"] is False,
+                "SSM restriction missing")
+        return value
+
     first = wait_for(running)
+    safety_first=wait_for(safety)
+    require(safety_first["sch_generation"]==first["generation"],"SCH/SSM generation mismatch")
     sp, wp = state(SCH)[1], state(WEB)[1]
     verify_identity(sp,ids.sch_uid,ids.sch_gid,{ids.sch_gid})
     verify_identity(wp,ids.web_uid,ids.web_gid,{ids.web_gid,ids.reader_gid})
@@ -144,6 +162,7 @@ assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
                 and projection["current"] is not None, "Current-boot network projection missing")
         require(all(state(n)==value for n,value in base.items()), "Unrelated services changed")
         print(json.dumps({"result":"SCH_OPERATIONAL_BOOT_CHECK_PASS","boot_id":boot_id,
+                          "ssm":safety_first,
                           "generation":first["generation"],"hardware_commands":False}),flush=True)
         return
     pins = {name:getpass.getpass(label+" PIN: ") for name,label in
@@ -184,6 +203,8 @@ assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
 
     cookie=observer()
     wp=state(WEB)[1]
+    # Independent deliberate failure scenario, not a recovery of failed tests.
+    systemctl("reset-failed",SCH,SSM,WEB)
     systemctl("kill","-s","SIGKILL","--kill-whom=main",SCH)
     wait_for(lambda:lost(cookie),seconds=8)
     # No explicit Web recovery: this must be automatic, with new grant and PID.
@@ -192,13 +213,20 @@ assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
                     seconds=45)
     require(session(cookie)["state"]=="AUTH_REQUIRED","Old SCH cookie survived")
     cookie=observer()
-    print("SCH_SIGKILL_AUTO_GENERATION_RECOVERY PASS",flush=True)
+    safety_fourth=wait_for(lambda:(r:=safety()) and r["sch_generation"]==fourth["generation"]
+                           and r["instance"]!=safety_first["instance"]
+                           and r["epoch"]!=safety_first["epoch"] and r,seconds=45)
+    print("SCH_SIGKILL_AUTO_GENERATION_RECOVERY_WITH_SSM PASS",flush=True)
 
+    systemctl("reset-failed",SCH,SSM,WEB)
     systemctl("restart",SCH)
     fifth=wait_for(lambda:(r:=running()) and r["generation"]!=fourth["generation"]
                    and r["instance"]!=fourth["instance"] and r,seconds=45)
     require(session(cookie)["state"]=="AUTH_REQUIRED","Cookie survived ordered restart")
-    print("SCH_ORDERED_RESTART PASS",flush=True)
+    wait_for(lambda:(r:=safety()) and r["sch_generation"]==fifth["generation"]
+             and r["instance"]!=safety_fourth["instance"] and r["epoch"]!=safety_fourth["epoch"] and r,
+             seconds=45)
+    print("SCH_ORDERED_RESTART_WITH_SSM PASS",flush=True)
     command("/usr/bin/python3","-E","-B",str(ENGINE),"check",stdout=subprocess.PIPE)
     require(all(state(n)==value for n,value in base.items()),"Unrelated services changed")
     print(json.dumps({"result":"SCH_OPERATIONAL_HTTPS_PASS","cold_boot_tested":False,"boot_id":boot_id,

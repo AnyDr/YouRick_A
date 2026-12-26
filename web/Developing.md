@@ -913,3 +913,7 @@ Registry revision 5: independent `system.safety.status` projected through the ex
 
 
 R02.E.2 target evidence: Pi `7374a68` backend 318/318 (88.499 s), frontend 195/195 (18.955 s), TypeScript/Vite production build PASS (232 ms Vite). Two asyncio slow-task diagnostics (0.101 s and 0.182 s) without test failure. Native SSM integration passed separately; installed Web unchanged and active. Revision 5 runtime migration, actual authenticated HTTPS and tablet projection acceptance pending.
+
+### R02.E.3.B — operational SSM projection acceptance (staged)
+
+Coordinated registry update exchanges installed Web app/dist, canonical contract and generated bindings together with SDH/Monitor/SCH/SSM runtime. TLS/PIN and network configuration unchanged. Existing authenticated operational acceptance now requires Rev.5 registry and current LIVE SSM-owned UNKNOWN/deny-only restriction with ACK on HTTP and WSS Computing projection; browser contract parser remains part of acceptance. No positive physical readiness. Target installation and actual tablet HUD check pending.

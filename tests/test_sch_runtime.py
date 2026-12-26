@@ -86,7 +86,7 @@ class ProcessFenceTests(unittest.TestCase):
             no_process(77, proc)
 
     def test_prepare_does_not_mutate_if_process_exists(self):
-        runtime = Runtime(Identities(11,12,13,14,15,16,17))
+        runtime = Runtime(Identities(11,12,13,14,15,16,17,18))
         with patch.object(runtime, "root"), patch("deployment.sch.runtime.no_process", side_effect=RuntimeError), \
              patch.object(runtime, "status") as status, patch.object(runtime, "write") as write:
             with self.assertRaises(RuntimeError):
@@ -95,7 +95,7 @@ class ProcessFenceTests(unittest.TestCase):
             write.assert_not_called()
 
     def test_stop_cannot_retire_different_active_grant(self):
-        runtime = Runtime(Identities(11,12,13,14,15,16,17))
+        runtime = Runtime(Identities(11,12,13,14,15,16,17,18))
         new = state(True)
         old = dict(generation=new.generation, instance=str(uuid4()))
         with patch.object(runtime, "root"), patch("deployment.sch.runtime.no_process"), \

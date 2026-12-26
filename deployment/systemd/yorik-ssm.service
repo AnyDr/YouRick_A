@@ -1,0 +1,29 @@
+[Unit]
+Description=YORIK-A System Safety Monitor (deny-only, unqualified hardware)
+Wants=yorik-sdh.service yorik-sch.service
+After=yorik-sdh.service yorik-sch.service
+PartOf=yorik-sdh.service yorik-sch.service
+StartLimitIntervalSec=60s
+StartLimitBurst=6
+
+[Service]
+Type=exec
+User=yorik-ssm
+Group=yorik-sdh-safety
+SupplementaryGroups=yorik-sdh-read yorik-sch-safety
+ExecStartPre=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/ssm_runtime.py prepare
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/ssm_runtime.py launch
+ExecStartPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/ssm_runtime.py ready
+ExecStopPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/ssm_runtime.py stopped
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=30s
+TimeoutStopSec=15s
+KillMode=control-group
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateDevices=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

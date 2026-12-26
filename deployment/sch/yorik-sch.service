@@ -1,6 +1,7 @@
 [Unit]
 Description=YORIK-A System Command Hub (logical ownership only)
 After=systemd-tmpfiles-setup.service
+Wants=yorik-ssm.service
 StartLimitIntervalSec=60s
 StartLimitBurst=6
 

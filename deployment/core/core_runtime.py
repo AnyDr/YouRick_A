@@ -1,8 +1,8 @@
 """Finite systemd lifecycle hooks; no persistent Python supervisor.
 
-Installed root-owned under /usr/local/libexec/yorik-core. The two launch paths
+Installed root-owned under /usr/local/libexec/yorik-core. The native launch paths
 exec native binaries as the dedicated non-root service users. Root-only hooks
-access the lifecycle endpoint; a monitor launch grant is never producer-writable.
+access the lifecycle endpoint; a launch grant is never producer-writable.
 """
 from dataclasses import dataclass
 import grp
@@ -18,7 +18,9 @@ import time
 INSTALL = Path("/usr/local/libexec/yorik-core")
 RUN = Path("/run/yorik-core")
 PRODUCERS = ("system.monitor.computing", "system.monitor.storage", "system.monitor.network")
-GROUPS = ("yorik-sdh", "yorik-sdh-read", "yorik-sdh-admin", "yorik-sdh-system")
+SAFETY_PRODUCERS = ("system.safety.monitor",)
+GROUPS = ("yorik-sdh", "yorik-sdh-read", "yorik-sdh-admin", "yorik-sdh-system",
+          "yorik-sdh-safety")
 GRANT_BYTES = 4096
 
 
@@ -35,34 +37,38 @@ class Identities:
     reader_gid: int
     admin_gid: int
     writer_gid: int
+    ssm_uid: int
+    safety_gid: int
 
     @classmethod
     def load(cls):
-        sdh, monitor = (pwd.getpwnam(n) for n in ("yorik-sdh", "yorik-monitor"))
+        sdh, monitor, ssm = (pwd.getpwnam(n) for n in ("yorik-sdh", "yorik-monitor", "yorik-ssm"))
         groups = [grp.getgrnam(n) for n in GROUPS]
         gids = [g.gr_gid for g in groups]
-        require(sdh.pw_uid > 0 and monitor.pw_uid > 0 and sdh.pw_uid != monitor.pw_uid
-                and all(g > 0 for g in gids) and len(set(gids)) == 4,
+        require(min(sdh.pw_uid, monitor.pw_uid, ssm.pw_uid) > 0
+                and len({sdh.pw_uid, monitor.pw_uid, ssm.pw_uid}) == 3
+                and all(g > 0 for g in gids) and len(set(gids)) == 5,
                 "Core identity overlap")
-        require(sdh.pw_gid == gids[0] and monitor.pw_gid == gids[3],
+        require(sdh.pw_gid == gids[0] and monitor.pw_gid == gids[3] and ssm.pw_gid == gids[4],
                 "Unexpected core primary group")
-        for user in (sdh, monitor):
+        for user in (sdh, monitor, ssm):
             require(user.pw_dir == "/nonexistent" and user.pw_shell == "/usr/sbin/nologin",
                     "Unexpected core service account")
         require(all(not g.gr_mem for g in groups), "Unexpected core group membership")
         for user in pwd.getpwall():
             if user.pw_gid in gids:
-                require(user.pw_name in ("yorik-sdh", "yorik-monitor"), "Unrelated primary group")
+                require(user.pw_name in ("yorik-sdh", "yorik-monitor", "yorik-ssm"), "Unrelated primary group")
         for group in grp.getgrall():
-            require(not ({"yorik-sdh", "yorik-monitor"} & set(group.gr_mem)),
+            require(not ({"yorik-sdh", "yorik-monitor", "yorik-ssm"} & set(group.gr_mem)),
                     "Unexpected service supplementary groups")
-        return cls(sdh.pw_uid, gids[0], monitor.pw_uid, gids[1], gids[2], gids[3])
+        return cls(sdh.pw_uid, gids[0], monitor.pw_uid, gids[1], gids[2], gids[3], ssm.pw_uid, gids[4])
 
     def endpoints(self, ipc):
         return ((ipc / "read/snapshot.sock", self.reader_gid),
                 (ipc / "read/state.sock", self.reader_gid),
                 (ipc / "admin/lifecycle.sock", self.admin_gid),
-                (ipc / "system/receiver.sock", self.writer_gid))
+                (ipc / "system/receiver.sock", self.writer_gid),
+                (ipc / "safety/receiver.sock", self.safety_gid))
 
 
 def directory(path, uid, gid, mode):
@@ -92,10 +98,11 @@ class Grant:
     epochs: tuple
 
     @classmethod
-    def from_state(cls, state):
-        require(state.principal == "system" and set(dict(state.epochs)) == set(PRODUCERS)
-                and len(state.epochs) == len(PRODUCERS), "Unexpected producer group")
-        return cls(state.sdh_generation, tuple((p, dict(state.epochs)[p]) for p in PRODUCERS))
+    def from_state(cls, state, principal="system"):
+        producers = {"system": PRODUCERS, "safety": SAFETY_PRODUCERS}[principal]
+        require(state.principal == principal and set(dict(state.epochs)) == set(producers)
+                and len(state.epochs) == len(producers), "Unexpected producer group")
+        return cls(state.sdh_generation, tuple((p, dict(state.epochs)[p]) for p in producers))
 
     def as_dict(self):
         return {"generation": self.generation, "epochs": dict(self.epochs)}
@@ -111,30 +118,62 @@ class Grant:
         return cls(body["generation"], tuple((p, body["epochs"][p]) for p in PRODUCERS))
 
 
-def retire(client, state):
+def retire(client, state, principal="system"):
     """One explicit transition; lost ACK reconciled by STATUS, never replay."""
-    old = Grant.from_state(state)
+    old = Grant.from_state(state, principal)
     require(state.active, "Cannot retire inactive group")
     try:
         result = client.lost(state)
     except Exception:
-        result = client.status("system")
-    require(not result.active and Grant.from_state(result) == old, "Retirement unconfirmed")
+        result = client.status(principal)
+    require(not result.active and Grant.from_state(result, principal) == old, "Retirement unconfirmed")
     return result
 
 
-def activate(client, state):
-    old = Grant.from_state(state)
+def activate(client, state, principal="system"):
+    old = Grant.from_state(state, principal)
     require(not state.active, "Previous producer epoch is active")
     try:
         result = client.activate(state)
     except Exception:
-        result = client.status("system")
-    new = Grant.from_state(result)
+        result = client.status(principal)
+    new = Grant.from_state(result, principal)
     require(result.active and new.generation == old.generation
             and not set(dict(new.epochs).values()) & set(dict(old.epochs).values()),
             "Activation unconfirmed")
     return new
+
+
+def read_grant(path, gid, *, optional=False):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        if optional:
+            return None
+        raise
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == 0
+                and info.st_gid == gid and stat.S_IMODE(info.st_mode) == 0o640,
+                "Unexpected launch grant permissions")
+        data = stream.read(GRANT_BYTES+1)
+    require(len(data) <= GRANT_BYTES, "Launch grant too large")
+    body = json.loads(data)
+    require(body is not None, "Invalid launch grant")
+    return body
+
+
+def write_grant(path, gid, body):
+    # Caller validates former grant and root-owned parent before mutation.
+    fd, tmp = tempfile.mkstemp(prefix=".grant-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            os.fchown(stream.fileno(), 0, gid)
+            os.fchmod(stream.fileno(), 0o640)
+            json.dump(body, stream)
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
 class Runtime:
@@ -146,6 +185,8 @@ class Runtime:
         registry = json.loads((install / "data_registry.json").read_text())
         self.revision = registry["registry_revision"]
         self.all_ids = {entry["id"] for entry in registry["parameters"]}
+        require(self.revision==5 and "system.safety.status" in self.all_ids,
+                "Operational Core requires Data Registry revision 5")
         self.producer_ids = {entry["id"]: ("system.monitor.storage" if entry["id"].startswith("system.storage.")
                              else "system.monitor.computing") for entry in registry["parameters"]
                              if entry["owner"] == "system.computing"}
@@ -156,16 +197,16 @@ class Runtime:
         directory(self.run, 0, 0, 0o755)
         directory(self.ipc, 0, 0, 0o755)
         for group, gid in (("read", self.ids.reader_gid), ("admin", self.ids.admin_gid),
-                           ("system", self.ids.writer_gid)):
+                           ("system", self.ids.writer_gid), ("safety", self.ids.safety_gid)):
             directory(self.ipc / group, self.ids.sdh_uid, gid, 0o2750)
 
     def root(self):
         require(os.getuid() == os.geteuid() == 0, "Trusted root hook required")
         self.layout()
 
-    def actor(self, uid, gid):
+    def actor(self, uid, gid, groups=None):
         require(os.getresuid() == (uid,) * 3 and os.getresgid() == (gid,) * 3
-                and set(os.getgroups()) <= {gid}, "Unexpected service process credentials")
+                and set(os.getgroups()) | {gid} == ({gid} if groups is None else set(groups)), "Unexpected service process credentials")
         self.layout()
 
     def admin(self):
@@ -179,13 +220,13 @@ class Runtime:
         return SnapshotClient(self.ipc, self.revision, self.all_ids,
                               access=SharedAccess(self.ids.sdh_uid, self.ids.reader_gid))
 
-    def status(self, seconds=6):
+    def status(self, seconds=6, principal="system"):
         end = time.monotonic() + seconds
         last = None
         while time.monotonic() < end:
             try:
-                state = self.admin().status("system")
-                Grant.from_state(state)
+                state = self.admin().status(principal)
+                Grant.from_state(state, principal)
                 return state
             except Exception as error:
                 last = error
@@ -193,34 +234,12 @@ class Runtime:
         raise RuntimeError("SDH status unavailable") from last
 
     def load_grant(self, *, optional=False):
-        try:
-            fd = os.open(self.grant_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        except FileNotFoundError:
-            if optional:
-                return None
-            raise
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            require(stat.S_ISREG(info.st_mode) and info.st_uid == 0
-                    and info.st_gid == self.ids.writer_gid and stat.S_IMODE(info.st_mode) == 0o640,
-                    "Unexpected launch grant permissions")
-            data = stream.read(GRANT_BYTES+1)
-        require(len(data) <= GRANT_BYTES, "Launch grant too large")
-        return Grant.parse(json.loads(data))
+        body = read_grant(self.grant_path, self.ids.writer_gid, optional=optional)
+        return None if body is None else Grant.parse(body)
 
     def save_grant(self, grant):
-        # Validate any existing entry before root replaces it. The parent is
-        # root-owned and non-writable by both service identities.
         self.load_grant(optional=True)
-        fd, tmp = tempfile.mkstemp(prefix=".monitor-", dir=self.run)
-        try:
-            with os.fdopen(fd, "w") as stream:
-                os.fchown(stream.fileno(), 0, self.ids.writer_gid)
-                os.fchmod(stream.fileno(), 0o640)
-                json.dump(grant.as_dict(), stream)
-            os.replace(tmp, self.grant_path)
-        finally:
-            Path(tmp).unlink(missing_ok=True)
+        write_grant(self.grant_path, self.ids.writer_gid, grant.as_dict())
 
     def sdh(self):
         self.actor(self.ids.sdh_uid, self.ids.sdh_gid)
@@ -230,12 +249,14 @@ class Runtime:
             print("SDH_ENDPOINT", path.name, outcome, flush=True)
         binary = self.install / "bin/yorik_sdh"
         os.execv(binary, [str(binary), "--local", str(self.ipc), str(self.ids.reader_gid),
-                         str(self.ids.admin_gid), str(self.ids.writer_gid)])
+                         str(self.ids.admin_gid), str(self.ids.writer_gid), str(self.ids.safety_gid)])
 
     def sdh_ready(self):
         self.root()
         state = self.status()
-        require(not state.active, "New SDH must start with inactive producer epochs")
+        safety = self.status(principal="safety")
+        require(not state.active and not safety.active and state.sdh_generation == safety.sdh_generation,
+                "New SDH must start with inactive producer epochs")
         print("SDH_SERVICE_READY", state.sdh_generation, flush=True)
 
     def monitor_prepare(self):

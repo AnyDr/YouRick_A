@@ -190,3 +190,7 @@ The existing trusted SCH lifecycle endpoint now owns SSM activation/retirement; 
 ### R02.E.3.A — isolated target acceptance (26 December 2026)
 
 Pi `b8fa159`: SCH native build and CTest 2/2 PASS; client 9/9, native SCH IPC 6/6 and YCL 60/60 in both system and Web Python environments. Real-identity SSM grant rotation and SCH loss acceptance PASS in both environments. Retired grant and stale generation rejected; fresh deny-only observation invalidated by retirement. No physical commands or installed service mutation.
+
+### R02.E.3.B — operational safety capability (staged)
+
+SCH startup now binds the distinct safety restriction endpoint and verifies empty Web and SSM grants. Existing trusted admin channel supervises SSM; no Web write or admin capability, no allow or physical dispatch. SSM hook independently fences both SDH and SCH generations, including retirement after hub loss. Installed SCH SIGKILL and ordered restart acceptance now also requires fresh SSM instance and SDH epoch. Native source unchanged since `b8fa159`; local hook tests passed; target installation/recovery pending.
