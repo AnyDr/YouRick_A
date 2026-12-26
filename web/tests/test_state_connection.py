@@ -87,6 +87,39 @@ class SocketPeer:
         return event["code"]
 
 
+async def subscribe_initial(peer, group, *, timeout=8):
+    """Subscribe using authorized Registry metadata, then verify the initial snapshot."""
+    name, interval = group["id"], group["interval_ms"]
+    await peer.incoming.put({"type":"websocket.receive", "text":encode_message(
+        "state.subscribe", {"group":name,"interval_ms":interval}, stream_id=peer.stream)})
+    end = asyncio.get_running_loop().time() + timeout
+    ack = False
+    while asyncio.get_running_loop().time() < end:
+        message = await peer.next_message(timeout=max(.01, end-asyncio.get_running_loop().time()))
+        kind, body = message["type"], message["payload"]
+        if body.get("group") != name:
+            continue
+        if kind == "state.subscription":
+            if not (body["active"] is True and body["mode"] == group["mode"]
+                    and body["interval_ms"] == interval):
+                raise AssertionError("Unexpected subscription ACK: " + name)
+            ack = True
+        elif kind == "state.snapshot":
+            if not ack or [r["id"] for r in body["records"]] != group["data_ids"]:
+                raise AssertionError("Invalid initial snapshot: " + name)
+            return body
+        elif kind == "state.error":
+            raise AssertionError("Initial state rejected: " + name)
+    raise AssertionError("Initial state not synchronized: " + name)
+
+
+async def wait_synchronized(pool, token, stream, *, timeout=1):
+    """ASGI send can be observed just before the server marks the group settled."""
+    async with asyncio.timeout(timeout):
+        while not pool.synchronized(token, stream):
+            await asyncio.sleep(.01)
+
+
 class StateRequestWindowTests(unittest.TestCase):
     def test_rolling_window_boundary_and_bounded_history(self):
         window = StateRequestWindow()
@@ -153,6 +186,48 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         again = self.peer(token=token)
         self.assertNotEqual((await again.hello())["stream_id"], hello["stream_id"])
         await again.disconnect()
+
+    async def test_native_scope_requires_every_authorized_group_before_control(self):
+        from app.gateways.data_gateway import DataGateway
+        from app.sessions.permissions import registry_view
+        from sdh_fixture import FixtureSdh
+
+        # No isolated STATIC group: same Registry projection as the native
+        # integration, with explicit synthetic source only for this unit test.
+        gateway = DataGateway(sdh_consumer=FixtureSdh())
+        roles = (Role.INSPECTOR,Role.DEVELOPER,Role.OBSERVER,Role.OBSERVER,Role.OBSERVER)
+        sessions = []
+        for role in roles:
+            token = self.token()
+            self.access.sessions[token] = Session(role, time.monotonic()+60)
+            peer = self.peer(token=token, provider=lambda:gateway)
+            groups = registry_view(gateway.registry_payload(), role)["groups"]
+            self.assertEqual(len(groups),7 if role == Role.OBSERVER else 8)
+            self.assertEqual(groups[-1]["id"],"network_profile" if role == Role.OBSERVER else "program")
+            sessions.append((peer,token,groups))
+
+        await asyncio.gather(*(peer.hello() for peer,_,_ in sessions))
+
+        async def incomplete(peer, token, groups):
+            for group in groups[:-1]:
+                await subscribe_initial(peer,group)
+            self.assertFalse(self.pool.synchronized(token,peer.stream))
+
+        await asyncio.gather(*(incomplete(*session) for session in sessions))
+        self.assertEqual(self.pool.active_count,5)
+        self.assertTrue(all(not self.pool.synchronized(token,peer.stream)
+                            for peer,token,_ in sessions))
+
+        async def complete(peer, token, groups):
+            await subscribe_initial(peer,groups[-1])
+            await wait_synchronized(self.pool,token,peer.stream)
+
+        await asyncio.gather(*(complete(*session) for session in sessions))
+        self.assertTrue(all(self.pool.synchronized(token,peer.stream)
+                            for peer,token,_ in sessions))
+        await asyncio.gather(*(peer.disconnect() for peer,_,_ in sessions))
+        self.assertFalse(any(self.pool.synchronized(token,peer.stream)
+                             for peer,token,_ in sessions))
 
     async def test_handshake_rejects_bad_transport_origin_and_session(self):
         token = self.token()

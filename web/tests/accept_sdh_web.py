@@ -38,7 +38,7 @@ async def reader():
     from app.protocol import CONTROL_SERVER_TYPES, decode_message, encode_message
     from app.sessions.permissions import registry_view
     from app.sessions.preview import Role
-    from test_state_connection import SocketPeer, HOST, ORIGIN
+    from test_state_connection import SocketPeer, HOST, ORIGIN, subscribe_initial, wait_synchronized
 
     check(os.getuid() == os.geteuid() != 0 and os.getgid() == os.getegid(), "reader isolation")
     check(os.getgid() == int(os.environ["YORIK_SCH_WEB_GID"]) and
@@ -71,21 +71,6 @@ async def reader():
                 if r["validity"] == validity:
                     return body
         raise AssertionError("CPU state not observed: " + validity)
-
-    async def subscribe(peer, group):
-        interval = {"computing":1000, "storage":5000, "network":None, "network_profile":None, "identity":None, "safety":None, "storage_capacity":None, "test":None}[group]
-        await peer.incoming.put({"type":"websocket.receive", "text":encode_message(
-            "state.subscribe", {"group":group, "interval_ms":interval}, stream_id=peer.stream)})
-        end = time.monotonic()+8
-        ack = sample = False
-        while time.monotonic()<end:
-            msg = await peer.next_message(timeout=max(.01,end-time.monotonic()))
-            if msg["payload"].get("group") == group:
-                ack |= msg["type"] == "state.subscription"
-                sample |= msg["type"] == "state.snapshot"
-            if ack and sample:
-                return
-        raise AssertionError("Initial state not synchronized: " + group)
 
     async def control_exchange(kind, payload):
         await control.incoming.put({"type":"websocket.receive", "text":encode_message(
@@ -155,13 +140,25 @@ async def reader():
         for token in tokens:
             peers.append(SocketPeer(token=token).start(pool, access, lambda: gateway))
         await asyncio.gather(*(p.hello() for p in peers))
-        await asyncio.gather(*(subscribe(p, "computing") for p in peers))
         registry = gateway.registry_payload()
         check("TEST" not in registry["assignments"].values()
               and all(group["id"] != "test" for group in registry["groups"]), "runtime publishes fixture")
-        for group in ("storage","storage_capacity","identity","safety","network","network_profile"):
-            await subscribe(peers[0], group)
-        check(pool.active_count == 5 and pool.synchronized(tokens[0], peers[0].stream), "five State peers")
+
+        async def synchronize(peer, token, role):
+            groups = registry_view(registry, role)["groups"]
+            expected = 7 if role == Role.OBSERVER else 8
+            check(len(groups) == expected, "Unexpected authorized group count")
+            check(("program" in {g["id"] for g in groups}) == (role != Role.OBSERVER),
+                  "Program role scope")
+            for group in groups:
+                await subscribe_initial(peer, group)
+            await wait_synchronized(pool, token, peer.stream)
+
+        # Follow precisely the Registry-driven Control bootstrap contract.
+        # All five peers must settle every authorized group, not just computing.
+        await asyncio.gather(*(synchronize(p,t,r) for p,t,r in zip(peers,tokens,roles)))
+        check(pool.active_count == 5 and all(pool.synchronized(t,p.stream)
+              for p,t in zip(peers,tokens)), "five State peers")
         control = SocketPeer(token=tokens[0])
         control.task = asyncio.create_task(controls.serve(control.socket, access))
         check((await control.event())["type"] == "websocket.accept", "control not accepted")
