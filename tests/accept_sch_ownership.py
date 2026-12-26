@@ -281,9 +281,13 @@ def main():
             tempfile.TemporaryDirectory(prefix='yr-sch-bin-', dir='/var/tmp') as binaries:
         root, binary_root = Path(work), Path(binaries)
         root.chmod(0o755); binary_root.chmod(0o755)
+        check(not (os.statvfs(binary_root).f_flag & os.ST_NOEXEC),
+              'test binary and Python extension staging requires an exec-enabled /var/tmp mount')
         binary = binary_root / 'probe'
         shutil.copyfile(args.probe, binary); binary.chmod(0o755)
-        staged = root / 'stage'
+        # /run may be noexec: IPC stays there, but native Python extensions
+        # must be loaded from the same disposable exec-enabled root as the probe.
+        staged = binary_root / 'stage'
         stage(staged)
         private, shared = root / 'sch-private', root / 'web'
         private.mkdir(); os.chown(private, owner, owner_gid); private.chmod(0o700)
