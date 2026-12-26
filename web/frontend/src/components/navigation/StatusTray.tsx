@@ -1,9 +1,12 @@
 import { createContext, useContext, useState, type CSSProperties } from "react";
 import {controlStatus} from "../../services/controlPresentation";
-import { useDataRuntime } from "../../store/DataRuntimeProvider";
+import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import type { StatusTab } from "../../screens/system_status/StatusWidgets";
 import { useTestNumber } from "../indicators/TestReadout";
 import { formatTestNumber } from "../indicators/testPresentation";
+
+import { STORAGE_IDS } from "../../screens/system_status/livePresentation";
+import { startupIndicators } from "../../screens/startup/startupStatus";
 
 type Icon = "wifi" | "battery" | "sys" | "camera" | "memory" | "audio" | "menu";
 function TrayIcon({kind,charge="—"}: {kind:Icon;charge?:string}) {
@@ -34,7 +37,9 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
   onStatus: (tab: StatusTab) => void; onMenu?: () => void; onAudioOpenChange?: (open:boolean)=>void;
 }) {
   const {volume,onVolume}=useContext(AudioDraftContext);
-  const {sessionState,control}=useDataRuntime();
+  const {sessionState,link,control}=useDataRuntime();
+  const storage=useLiveGroup("storage",STORAGE_IDS,5000,sessionState.workAllowed&&sessionState.role!=="OBSERVER");
+  const disk=startupIndicators(sessionState,link,{},storage.records).disk;
   const role=sessionState.role;
   const authority=controlStatus(role,control);
   const [audioOpen,setAudioOpen]=useState(false);
@@ -59,7 +64,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
       <div className="tray-group tray-health-group">
         <button className="tray-sys" onClick={()=>onStatus("Events")} type="button" aria-label="System state unknown"><TrayIcon kind="sys"/><span>SYS</span></button>
         <button onClick={()=>onStatus("Vision")} type="button" aria-label="Camera availability unknown"><TrayIcon kind="camera"/><span>CAM —/5</span></button>
-        <button onClick={()=>onStatus("Computing")} type="button" aria-label="Storage state unknown"><TrayIcon kind="memory"/><span>MEM</span></button>
+        <button onClick={()=>onStatus("Computing")} type="button" data-filesystem={disk.state} aria-label={disk.detail} title={disk.detail}><TrayIcon kind="memory"/><span>{disk.state==="confirmed"?"MEM · FS":"MEM"}</span></button>
       </div>
       <div className="tray-group tray-operator-group">
         <button type="button" className="tray-audio" onClick={()=>toggleAudio(!audioOpen)} aria-label="Audio volume preview" aria-expanded={audioOpen}><TrayIcon kind="audio"/><span>Audio</span></button>

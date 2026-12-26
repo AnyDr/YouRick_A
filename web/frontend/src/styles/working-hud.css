@@ -306,3 +306,7 @@
 .live-camera-selector button{display:grid;place-items:center;gap:1px;min-width:49px;min-height:44px;padding:3px 5px;color:#cbd5e1;background:#1e293b;border:1px solid #64748b;border-radius:4px;font-size:11px}
 .live-camera-selector button[aria-pressed=true]{border-color:#22d3ee;color:#e0f2fe;background:#164e63}
 .live-camera-selector small{font-size:8px;color:#94a3b8}
+
+/* Cyan identifies observed filesystem capacity, not MEM OK or write readiness. */
+.compact-tray .tray-group>button[data-filesystem="confirmed"]{color:#22d3ee}
+.compact-tray .tray-group>button[data-filesystem="stale"],.compact-tray .tray-group>button[data-filesystem="invalid"],.compact-tray .tray-group>button[data-filesystem="unavailable"]{color:#facc15}

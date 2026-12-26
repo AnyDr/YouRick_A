@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {startupIndicators} from "../frontend/src/screens/startup/startupStatus.ts";
+import {startupIndicators, rootCapacity} from "../frontend/src/screens/startup/startupStatus.ts";
 const session=(patch={})=>({state:"CHECKING",confirmedAccess:false,workAllowed:false,logoutRequested:false,...patch});
 const link=(status="STOPPED")=>({status});
 const auth=session({state:"AUTHENTICATED",confirmedAccess:true,workAllowed:true});
@@ -73,4 +73,19 @@ test("pre-auth disk badge uses only current public boolean, not retained authori
   assert.equal(states({...auth,storageAvailable:true},link("CONNECTED"),compute,{}).disk,"unknown");
   assert.equal(states(session({state:"UNAVAILABLE",storageAvailable:true}),link()).disk,"unknown");
   assert.equal(states(session({state:"AUTH_REQUIRED",storageAvailable:true,logoutRequested:true}),link()).disk,"unknown");
+});
+
+test("filesystem segments distinguish allocated, service-available and unavailable capacity",()=>{
+  assert.deepEqual(rootCapacity(storage()),{total:100,available:40,used:50,unavailable:10});
+  assert.deepEqual(rootCapacity(storage({"system.storage.free":record(0),"system.storage.used":record(100)})),{total:100,available:0,used:100,unavailable:0});
+  for(const patch of [
+    {"system.storage.total":record(0)},
+    {"system.storage.free":record(51)},
+    {"system.storage.free":record(-1)},
+    {"system.storage.free":record(40,{validity:"STALE"})},
+    {"system.storage.used":record(50,{validity:"SIGNAL_LOST"})},
+    {"system.storage.free":record(40,{source:"TEST"})},
+    {"system.storage.free":record(40,{provenance:"FIXTURE"})},
+    {"system.storage.free":null}
+  ])assert.equal(rootCapacity(storage(patch)),null);
 });

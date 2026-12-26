@@ -38,6 +38,6 @@ export function Source({ name, view }: { name: string; view: LiveGroupView }) {
   const label=groupLabel(view),received=groupReceivedTime(view);
   return <div className="system-source"><span>{name}</span>
     <strong className={label==="LIVE · OS"?"source-live":"source-stale"}>
-      {label}{received && " · received " + received.slice(11,19) + " UTC"}
+      {label}{received && " · oldest receipt " + received.slice(11,19) + " UTC"}
     </strong></div>;
 }

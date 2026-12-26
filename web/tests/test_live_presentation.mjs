@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, liveString, liveObject,
-  quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, serviceLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
+  quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, webSessionLabel, authorityLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
 const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
 const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
 
@@ -40,14 +40,16 @@ test("derived metric quality follows degraded source records",()=>{
   assert.equal(combinedQuality(record(100),null),"UNINITIALIZED");
 });
 test("group health does not imply sensor validity or authorize TEST",()=>{
-  assert.equal(groupLabel(view(record(45),record(null,"UNKNOWN"))),"LIVE · OS");
+  assert.equal(groupLabel(view(record(45))),"LIVE · OS");
+  for(const missing of [null,record(null,"UNKNOWN"),record(null,"INVALID"),record(null,"UNAVAILABLE"),record(42,"VALID","TEST")])
+    assert.equal(groupLabel(view(record(45),missing)),"PARTIAL · OS");
+  assert.notEqual(groupLabel({...view(record(45)),status:"UNAVAILABLE"}),"LIVE · OS");
   assert.equal(groupLabel(view(record(null,"UNKNOWN"))),"UNKNOWN · OS");
   assert.equal(groupLabel(view(record(45,"STALE"))),"STALE · last sample");
   assert.equal(groupLabel(view(record(45,"SIGNAL_LOST"))),"SIGNAL_LOST · last sample");
   assert.equal(groupLabel(view(record(82,"VALID","TEST"))),"WAITING FOR DATA");
   assert.equal(groupLabel({...view(),status:"AUTH_REQUIRED"}),"AUTH REQUIRED");
-  assert.equal(serviceLabel(view(record(45))),"Preview · reachable");
-  assert.equal(serviceLabel(view(record(45,"SIGNAL_LOST"))),"SIGNAL_LOST · last sample");
+
 });
 test("received timestamp never substituted with measurement or publication",()=>{
   const r={...record(45),measurement_time:"2000-01-01",publication_time:"2026-01-01"};
@@ -87,4 +89,19 @@ test("network profile uses verified LIVE only and distinguishes pending/recovery
   assert.deepEqual(networkProfile(record({active:"standalone",confirmed:"development",phase:"PENDING"})),{label:"Standalone · Pending confirmation",tone:"yellow"});
   for(const r of [record({active:"standalone",confirmed:"development",phase:"STABLE"}),record({active:"standalone",confirmed:"standalone",phase:"STABLE"},"STALE"),record({active:"standalone",confirmed:"standalone",phase:"STABLE"},"VALID","TEST")])
     assert.deepEqual(networkProfile(r),{label:"Unavailable",tone:"gray"});
+});
+
+test("session endpoint and authority evidence are independent from OS telemetry",()=>{
+  assert.equal(webSessionLabel({state:"AUTHENTICATED"}),"Session endpoint reachable");
+  assert.equal(webSessionLabel({state:"UNAVAILABLE"}),"Session endpoint unavailable");
+  const session={role:"INSPECTOR",confirmedAccess:true,logoutRequested:false};
+  const control={connected:true,view:{state:"FREE"},lost:false,failure:null};
+  assert.equal(authorityLabel(session,control),"Logical authority observed");
+  assert.equal(authorityLabel({...session,role:"OBSERVER"},control),"Not exposed to Observer");
+  assert.equal(authorityLabel({...session,logoutRequested:true},control),"Unavailable");
+  assert.equal(authorityLabel(session,{...control,view:null}),"Not confirmed");
+  assert.equal(authorityLabel(session,{...control,lost:true,connected:false,failure:"AUTHORITY_UNAVAILABLE"}),"Unavailable · AUTHORITY_UNAVAILABLE");
+});
+test("group receipt is the oldest actual received time, not iteration order",()=>{
+  assert.equal(groupReceivedTime(view(record(1,"VALID","LIVE",{received_time:"2026-12-26T14:12:52Z"}),record(2,"VALID","LIVE",{received_time:"2026-12-26T14:12:47Z"}))),"2026-12-26T14:12:47Z");
 });

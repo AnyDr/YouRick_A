@@ -12,6 +12,15 @@ const live=(r:DataRecord|null|undefined)=>r?.source==="LIVE" && r.provenance!=="
 const freshNumber=(r:DataRecord|null|undefined):r is DataRecord&{value:number}=>
   live(r)&&r?.validity==="VALID"&&typeof r.value==="number"&&Number.isFinite(r.value)&&r.value>=0;
 
+// statvfs: available excludes blocks not available to the service identity.
+export function rootCapacity(storage:Records) {
+  const records=[storage["system.storage.total"],storage["system.storage.free"],storage["system.storage.used"]];
+  if(!records.every(freshNumber))return null;
+  const [total,available,used]=records.map(r=>r.value);
+  if(total<=0||available>total||used>total-available)return null;
+  return {total,available,used,unavailable:total-available-used};
+}
+
 export function startupIndicators(session:SessionSnapshot,link:LinkSnapshot,computing:Records,storage:Records) {
   let cpu=UNKNOWN_INDICATOR, radio=UNKNOWN_INDICATOR, disk=UNKNOWN_INDICATOR;
   if(session.logoutRequested)return {cpu,radio,disk};
@@ -53,8 +62,7 @@ export function startupIndicators(session:SessionSnapshot,link:LinkSnapshot,comp
     else if(records.some(r=>live(r)&&r?.validity==="UNAVAILABLE"))
       disk=indicator("unavailable","Root filesystem telemetry unavailable; write readiness unknown");
     else if(records.every(freshNumber)){
-      const [total,free,used]=records.map(r=>r.value);
-      disk=total>0&&free<=total&&used<=total&&free+used<=total?
+      disk=rootCapacity(storage)?
         indicator("confirmed","Root filesystem capacity observed; SSD health and inspection write readiness unknown"):
         indicator("invalid","Inconsistent root filesystem capacity; write readiness unknown");
     }

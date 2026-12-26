@@ -1,4 +1,6 @@
 import type { DataRecord, Validity } from "../../store/webStateStore";
+import type { SessionSnapshot } from "../../services/previewSession";
+import type { ControlSnapshot } from "../../services/controlChannel";
 import type { LiveGroupView } from "../../store/DataRuntimeProvider";
 
 export const COMPUTING_IDS = [
@@ -39,7 +41,8 @@ export function groupLabel(view:LiveGroupView):string {
   const records=Object.values(view.records).filter(r=>r?.source==="LIVE");
   if(records.some(r=>r?.validity==="SIGNAL_LOST"))return "SIGNAL_LOST · last sample";
   if(records.some(r=>r?.validity==="STALE"))return "STALE · last sample";
-  if(records.some(r=>r?.validity==="VALID"))return "LIVE · OS";
+  if(view.status==="READY"&&records.some(r=>r?.validity==="VALID"))
+    return Object.values(view.records).every(r=>quality(r)==="VALID")?"LIVE · OS":"PARTIAL · OS";
   if(records.some(r=>r?.validity==="INVALID"))return "INVALID · OS";
   if (records.length) return "UNKNOWN · OS";
   // Keep the last sync failure visible during its bounded retry, avoiding a
@@ -50,11 +53,19 @@ export function groupLabel(view:LiveGroupView):string {
 export function groupReceivedTime(view:LiveGroupView):string|null {
   // Receipt time from backend, not a physical measurement timestamp.
   const times=Object.values(view.records).map(r=>r?.source==="LIVE"?r.received_time:null).filter((t):t is string=>typeof t==="string");
-  return times.length?times[0]:null;
+  return times.length?times.reduce((oldest,t)=>Date.parse(t)<Date.parse(oldest)?t:oldest):null;
 }
-export function serviceLabel(view:LiveGroupView):string {
-  const label=groupLabel(view);
-  return label==="LIVE · OS"?"Preview · reachable":label;
+// These are observed application paths, not process health or readiness.
+export function webSessionLabel(session:SessionSnapshot):string {
+  if(session.state==="AUTHENTICATED"||session.state==="AUTH_REQUIRED"||session.state==="LOCAL_PREVIEW")
+    return "Session endpoint reachable";
+  return session.state==="CHECKING"?"Checking session":"Session endpoint unavailable";
+}
+export function authorityLabel(session:SessionSnapshot,control:ControlSnapshot):string {
+  if(session.role==="OBSERVER")return "Not exposed to Observer";
+  if(!session.confirmedAccess||session.logoutRequested)return "Unavailable";
+  if(control.connected&&control.view&&!control.lost&&!control.failure)return "Logical authority observed";
+  return control.failure?"Unavailable · "+control.failure:"Not confirmed";
 }
 export function liveObject(r:DataRecord|null|undefined):Readonly<Record<string,unknown>>|null {
   const v=liveValue(r);return v!==null&&typeof v==="object"&&!Array.isArray(v)?v as Readonly<Record<string,unknown>>:null;

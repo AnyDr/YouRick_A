@@ -34,7 +34,7 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
     { title:"Navigation", tab:"Navigation", detail:"LiDAR · IMU · Odometry" },
     { title:"Peripherals", tab:"Peripherals", detail:"ESP32 · PTZ · Lighting" },
     { title:"Network", tab:"Network", detail:"Development Web connection" },
-    { title:"Storage", tab:"Computing", detail:fieldText(gib(liveNumber(free))+" free",quality(free)), status:groupLabel(storage) },
+    { title:"Storage", tab:"Computing", detail:fieldText(gib(liveNumber(free))+" available",quality(free)), status:groupLabel(storage) },
     { title:"YAS Audio", tab:"Peripherals", detail:"Playback service" },
   ];
   return <>
@@ -180,14 +180,14 @@ export function NetworkPanel() {
   const wifi=observed.find(i=>i.wireless);
   const browser=navigator.platform || "Unknown";
   return <>
-    <Source name="Linux network interfaces · State stream" view={view}/>
+    <Source name="Robot network profile / interfaces · State stream" view={view}/>
     <div className={"system-grid"+(groupLabel(view)!=="LIVE · OS"?" stale-grid":"")}>
-      <Card title="External · Wi-Fi"><Metrics rows={[["Network Profile",<strong className={"network-mode network-mode-"+profile.tone}>{profile.label}</strong>],["Adapter",wifi?.name],["OS link state",wifi?.state?.toUpperCase()],["IPv4",wifi?.ipv4],"SSID / band",["RSSI (dBm)",<TestReadout id="network.wifi.rssi" showUnit={false}/>],"Link quality","PHY link rate (Mbps)"]}/></Card>
+      <Card title="Robot · Wi-Fi"><Metrics rows={[["Network Profile",<strong className={"network-mode network-mode-"+profile.tone}>{profile.label}</strong>],["Adapter",fieldText(wifi?.name??dash,quality(record))],["OS link state",fieldText(wifi?.state?.toUpperCase()??dash,quality(record))],["IPv4",fieldText(wifi?.ipv4??dash,quality(record))]]}/></Card>
       <Card title="External · Application transport"><Metrics rows={[["Transport",window.location.protocol==="https:"?"WSS":"WS · loopback"],["State link",link.status],["State synchronization",status],["Session",sessionState.state],["State link attempts",link.attempts],["Link failure",link.failure??dash],["Telemetry request time","N/A · pushed State"],"Video / command latency",["Control lease",control.view?.state??"Unavailable"],["Control failure",control.failure??dash],["Control owner",control.view?.owner_role??"None / unavailable"],["Reserved role",control.view?.reserved_role??dash],["Reservation remaining",control.view?.reservation_seconds!=null?control.view.reservation_seconds+" s":dash]]}/></Card>
       <Card title="Internal · Robot interfaces"><Metrics rows={["DJI CAN","ESP32 UART","PTZ UART","Pi Zero 01 / 02","LiDAR Ethernet","YBMS"]}/>
-        {observed.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{i.state?.toUpperCase() ?? dash} · {i.ipv4 ?? dash}</Metric>)}
+        {observed.filter(i=>!i.wireless).map(i=><Metric key={i.name} label={"OS · "+i.name}>{fieldText((i.state?.toUpperCase()??dash)+" · "+(i.ipv4??dash),quality(record))}</Metric>)}
       </Card>
-      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.15-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery"]}/></Card>
+      <Card title="Operator Terminal"><Metrics rows={[["Browser-reported platform",browser],["HUD version","0.1.15-dev"],["Viewport",viewport+" CSS px"],["Touch points",navigator.maxTouchPoints],["Internet","Not required"],"Remote battery","SSID / band",["RSSI (dBm)",<TestReadout id="network.wifi.rssi" showUnit={false}/>],"Link quality","PHY link rate (Mbps)"]}/></Card>
     </div>
   </>;
 }

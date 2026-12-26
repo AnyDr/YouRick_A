@@ -1,12 +1,14 @@
-import { useLiveGroup, type LiveGroupView } from "../../store/DataRuntimeProvider";
+import { useDataRuntime, useLiveGroup, type LiveGroupView } from "../../store/DataRuntimeProvider";
 import { Card, Metric, Gauge, fmt, gib, difference, elapsed, Source } from "./StatusWidgets";
-import { COMPUTING_IDS, STORAGE_IDS, liveNumber, liveString, liveObject, quality, combinedQuality, fieldText, serviceLabel } from "./livePresentation";
+import { COMPUTING_IDS, STORAGE_IDS, liveNumber, liveString, liveObject, quality, combinedQuality, fieldText, groupLabel, webSessionLabel, authorityLabel } from "./livePresentation";
+
+import { rootCapacity } from "../startup/startupStatus";
 
 export function ComputingScreen() {
   const computing=useLiveGroup("computing",COMPUTING_IDS,1000);
   const storage=useLiveGroup("storage",STORAGE_IDS,5000);
   const c=computing.records,s=storage.records;
-  const n=(id:string)=>liveNumber(c[id]),sn=(id:string)=>liveNumber(s[id]);
+  const n=(id:string)=>liveNumber(c[id]);
   const cpu=c["system.cpu.utilization"],coreRecord=c["system.cpu.cores"];
   const coreData=liveObject(coreRecord);
   const cores=Object.keys(coreData??{}).filter(key=>/^cpu[0-9]+$/.test(key)).sort((a,b)=>Number(a.slice(3))-Number(b.slice(3)));
@@ -14,7 +16,7 @@ export function ComputingScreen() {
   const ramUsed=difference(ramTotal,ramFree),swapUsed=difference(n("system.memory.swap.total"),n("system.memory.swap.free"));
   const ramQuality=combinedQuality(c["system.memory.total"],c["system.memory.available"]);
   const swapQuality=combinedQuality(c["system.memory.swap.total"],c["system.memory.swap.free"]);
-  const storageTotal=sn("system.storage.total"),storageUsed=sn("system.storage.used");
+  const capacity=storage.status==="READY"?rootCapacity(s):null;
   const text=(id:string,value:string)=>fieldText(value,quality(c[id]));
   const load=liveObject(c["system.cpu.load_average"])?.["1m"];
   return <>
@@ -42,10 +44,17 @@ export function ComputingScreen() {
       </Card>
       <Card title="Storage">
         <Source name="Linux filesystem" view={storage}/>
-        <Gauge label="System filesystem" value={storageTotal&&storageUsed!==null?100*storageUsed/storageTotal:null} quality={combinedQuality(s["system.storage.total"],s["system.storage.used"])}/>
-        <Metric label="Free / total">{fieldText(gib(sn("system.storage.free"))+" / "+gib(storageTotal),combinedQuality(s["system.storage.free"],s["system.storage.total"]))}</Metric>
-        <Metric label="Data volume">Not configured</Metric>
-        <Metric label="NVMe SMART">Not available</Metric>
+        {capacity?<div className="storage-capacity">
+          <div className="storage-capacity-heading"><span>System filesystem</span><strong>{gib(capacity.total)}</strong></div>
+          <div className="storage-capacity-track" aria-hidden="true">
+            {(["used","unavailable","available"] as const).map(key=><span key={key} data-capacity={key} style={{width:100*capacity[key]/capacity.total+"%"}}/>)}
+          </div>
+          <div className="storage-capacity-legend">
+            {([["used","Used"],["unavailable","Reserved / unavailable"],["available","Available"]] as const).map(([key,label])=><span key={key}><i data-capacity={key} aria-hidden="true"/>{label} {gib(capacity[key])}</span>)}
+          </div>
+        </div>:<Metric label="System filesystem">{storage.status==="READY"&&combinedQuality(...STORAGE_IDS.map(id=>s[id]))==="VALID"?"Invalid capacity":"Capacity not confirmed"}</Metric>}
+        <Metric label="Data volume">Not integrated</Metric>
+        <Metric label="NVMe SMART">Not monitored</Metric>
         <Metric label="Pending saves / exports"/>
       </Card>
       <ServiceMonitor view={computing}/>
@@ -54,9 +63,14 @@ export function ComputingScreen() {
 }
 
 export function ServiceMonitor({view}:{view:LiveGroupView}) {
+  const {sessionState,link,control}=useDataRuntime();
   return <Card title="Service Monitor" className="span-full">
-    <Metric label="Web Backend">{serviceLabel(view)}</Metric>
-    <Metric label="SDH / SCH / SSM / SRM">Not integrated</Metric>
-    <Metric label="Motion / Vision / Navigation">Not integrated</Metric>
+    <Metric label="Web Backend">{webSessionLabel(sessionState)}</Metric>
+    <Metric label="Web · State transport">{link.status} · {view.status}</Metric>
+    <Metric label="SDH / System Monitor · OS telemetry">{groupLabel(view)}</Metric>
+    <Metric label="SCH · Control">{authorityLabel(sessionState,control)}</Metric>
+    <Metric label="SSM / SRM">Not integrated</Metric>
+    <Metric label="Motion / Vision / Navigation">Operational integration pending</Metric>
+    <p className="muted compact">Application-path observations only · Process health not monitored</p>
   </Card>;
 }
