@@ -1,0 +1,285 @@
+"""Finite trusted lifecycle hooks; logical-only SCH, no production cutover."""
+from dataclasses import dataclass
+import grp
+import json
+import os
+from pathlib import Path
+import pwd
+import stat
+import sys
+import tempfile
+import time
+from uuid import UUID, uuid4
+
+INSTALL = Path("/usr/local/libexec/yorik-sch")
+RUN = Path("/run/yorik-sch")
+PORT = 18443
+ORIGIN = f"https://127.0.0.1:{PORT}"
+
+
+def require(ok, label):
+    if not ok:
+        raise RuntimeError(label)
+
+
+def directory(path, uid, gid, mode):
+    info = path.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == uid and info.st_gid == gid
+            and stat.S_IMODE(info.st_mode) == mode, f"Unexpected directory: {path}")
+
+
+def no_process(uid, proc=Path("/proc")):
+    for entry in proc.iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            status = (entry / "status").read_bytes()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        line = next((v for v in status.splitlines() if v.startswith(b"Uid:")), b"")
+        uids = [int(x) for x in line.split()[1:]]
+        require(len(uids) == 4 and uid not in uids, "Previous service UID still present or unverified")
+
+
+@dataclass(frozen=True)
+class Identities:
+    sch_uid: int
+    sch_gid: int
+    web_uid: int
+    web_gid: int
+    admin_gid: int
+    sdh_uid: int
+    reader_gid: int
+
+    @classmethod
+    def load(cls):
+        sch, web, sdh = (pwd.getpwnam(x) for x in ("yorik-sch", "yorik-web", "yorik-sdh"))
+        sch_g, web_g, admin, read = (grp.getgrnam(x) for x in
+            ("yorik-sch", "yorik-web", "yorik-sch-admin", "yorik-sdh-read"))
+        gids = (sch_g.gr_gid, web_g.gr_gid, admin.gr_gid, read.gr_gid)
+        uids = (sch.pw_uid, web.pw_uid, sdh.pw_uid)
+        require(min(*gids, *uids) > 0 and len(set(gids)) == 4 and len(set(uids)) == 3,
+                "Overlapping capability identities")
+        require((sch.pw_gid, web.pw_gid) == gids[:2], "Unexpected primary groups")
+        require(all(p.pw_dir == "/nonexistent" and p.pw_shell == "/usr/sbin/nologin"
+                    for p in (sch, web)), "Unexpected service account")
+        require(not any(g.gr_mem for g in (sch_g, web_g, admin)), "Unexpected group members")
+        for p in pwd.getpwall():
+            if p.pw_gid in gids[:3]:
+                require(p.pw_name in (sch.pw_name, web.pw_name), "Unrelated primary group")
+        for g in grp.getgrall():
+            require(not (set(g.gr_mem) & {sch.pw_name, web.pw_name}), "Unexpected supplementary group")
+        return cls(sch.pw_uid, gids[0], web.pw_uid, gids[1], gids[2], sdh.pw_uid, gids[3])
+
+
+def ident(value):
+    require(type(value) is str and UUID(value).version == 4 and str(UUID(value)) == value,
+            "Invalid canonical UUID4")
+    return value
+
+
+def transition(client, state, action):
+    """One mutating exchange and at most one status-only reconciliation."""
+    require(action in ("activate", "retire") and state.active == (action == "retire"),
+            "Unexpected prior adapter state")
+    try:
+        result = getattr(client, action)(state)
+    except Exception:
+        result = client.status(state.generation)
+    require(result.generation == state.generation, "SCH generation changed")
+    if action == "activate":
+        require(result.active and not result.fault and result.instance != state.instance,
+                "Activation unconfirmed")
+        ident(result.instance)
+    else:
+        require(not result.active and not result.fault and result.instance == state.instance,
+                "Retirement unconfirmed")
+    return result
+
+
+class Runtime:
+    def __init__(self, ids, run=RUN, install=INSTALL):
+        self.ids, self.run, self.install = ids, run, install
+        self.cmd = run/"web/cmd.sock"
+        self.lifecycle = run/"admin/lifecycle.sock"
+
+    def layout(self):
+        directory(self.run, 0, 0, 0o755)
+        directory(self.run/"private", self.ids.sch_uid, self.ids.sch_gid, 0o700)
+        directory(self.run/"web", self.ids.sch_uid, self.ids.web_gid, 0o2750)
+        directory(self.run/"admin", self.ids.sch_uid, self.ids.admin_gid, 0o2750)
+
+    def root(self):
+        require(os.getresuid() == (0, 0, 0), "Trusted root hook required")
+        self.layout()
+
+    def actor(self, uid, gid, groups):
+        require(os.getresuid() == (uid,)*3 and os.getresgid() == (gid,)*3
+                and set(os.getgroups()) | {gid} == set(groups), "Unexpected process credentials")
+        self.layout()
+
+    def write(self, name, body, gid):
+        fd, tmp = tempfile.mkstemp(prefix=".grant-", dir=self.run)
+        try:
+            with os.fdopen(fd, "w") as stream:
+                os.fchown(stream.fileno(), 0, gid)
+                os.fchmod(stream.fileno(), 0o640)
+                json.dump(body, stream)
+            os.replace(tmp, self.run/name)
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+
+    def read(self, name, gid):
+        fd = os.open(self.run/name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_gid == gid
+                    and stat.S_IMODE(info.st_mode) == 0o640, "Invalid grant permissions")
+            blob = stream.read(4097)
+        require(len(blob) <= 4096, "Grant oversized")
+        return json.loads(blob)
+
+    def admin(self):
+        from libraries.sch.client import LifecycleClient
+        from libraries.ycl.transport import SharedAccess
+        instance = ident(self.read("admin.json", self.ids.sch_gid))
+        return LifecycleClient(self.lifecycle, instance, SharedAccess(self.ids.sch_uid, self.ids.admin_gid))
+
+    def status(self, seconds=6):
+        end = time.monotonic()+seconds
+        last = None
+        while time.monotonic() < end:
+            try:
+                return self.admin().status()
+            except Exception as error:
+                last = error
+                time.sleep(.15)
+        raise RuntimeError("SCH status unavailable") from last
+
+    def grant(self):
+        record = self.read("web.json", self.ids.web_gid)
+        require(isinstance(record, dict) and set(record) == {"generation", "instance"}, "Invalid grant")
+        return {k: ident(v) for k, v in record.items()}
+
+    def sch_prepare(self):
+        self.root()
+        no_process(self.ids.sch_uid)
+        self.write("admin.json", str(uuid4()), self.ids.sch_gid)
+
+    def sch(self):
+        self.actor(self.ids.sch_uid, self.ids.sch_gid, {self.ids.sch_gid})
+        from libraries.ycl.transport import reconcile_stale_endpoint, SharedAccess
+        for name in ("protect.sock", "exec.sock", "protect-exec.sock"):
+            reconcile_stale_endpoint(self.run/"private"/name)
+        for path, group in ((self.cmd, self.ids.web_gid), (self.lifecycle, self.ids.admin_gid)):
+            reconcile_stale_endpoint(path, access=SharedAccess(self.ids.sch_uid, group))
+        instance = ident(self.read("admin.json", self.ids.sch_gid))
+        binary = self.install/"bin/yorik_sch"
+        os.execv(binary, [str(binary), "--logical-only", str(self.run), str(self.ids.web_gid),
+                         str(self.ids.admin_gid), instance])
+
+    def sch_ready(self):
+        self.root()
+        state = self.status()
+        require(not state.active and not state.instance and not state.fault, "SCH cold start not empty")
+        print("SCH_SERVICE_READY", state.generation, flush=True)
+
+    def web_prepare(self):
+        self.root()
+        no_process(self.ids.web_uid)
+        state = self.status()
+        if state.active:
+            state = transition(self.admin(), state, "retire")
+        state = transition(self.admin(), state, "activate")
+        self.write("web.json", {"generation": state.generation, "instance": state.instance}, self.ids.web_gid)
+        print("SCH_WEB_GRANT_READY", state.generation, flush=True)
+
+    def web(self):
+        self.actor(self.ids.web_uid, self.ids.web_gid, {self.ids.web_gid, self.ids.reader_gid})
+        grant = self.grant()
+        # Explicit environment: never inherit legacy endpoints, credential path,
+        # PYTHONPATH, power/network enable flags or owner home.
+        os.environ.clear()
+        os.environ.update({
+            "PATH": "/usr/bin:/bin", "HOME": str(self.install/"qualification/home"),
+            "YORIK_PREVIEW_ORIGIN": ORIGIN, "YORIK_PREVIEW_NETWORK": "127.0.0.0/8",
+            "YORIK_SCH_SOCKET": str(self.cmd), "YORIK_SCH_GENERATION": grant["generation"],
+            "YORIK_SCH_ADAPTER_INSTANCE": grant["instance"],
+            "YORIK_SCH_OWNER_UID": str(self.ids.sch_uid), "YORIK_SCH_WEB_GID": str(self.ids.web_gid),
+            "YORIK_DATA_SOURCE": "SDH", "YORIK_SDH_ROOT": "/run/yorik-core/ipc",
+            "YORIK_SDH_UID": str(self.ids.sdh_uid), "YORIK_SDH_READ_GID": str(self.ids.reader_gid),
+        })
+        sys.path[:0] = [str(self.install/"deps"), str(self.install/"web/backend")]
+        from app.serve import main
+        sys.argv = ["app.serve", "--host", "127.0.0.1", "--port", str(PORT),
+                    "--ssl-certfile", str(self.install/"qualification/server.pem"),
+                    "--ssl-keyfile", str(self.install/"qualification/server.key")]
+        main()
+
+    def web_ready(self):
+        self.root()
+        import ssl
+        from urllib.request import build_opener, HTTPSHandler, ProxyHandler
+        grant = self.grant()
+        context = ssl.create_default_context(cafile=str(self.install/"qualification/server.pem"))
+        opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context))
+        end = time.monotonic()+8
+        last = None
+        while time.monotonic() < end:
+            try:
+                with opener.open(ORIGIN+"/api/v1/development/session", timeout=1) as response:
+                    body = json.load(response)
+                state = self.admin().status(grant["generation"])
+                require(body["state"] == "AUTH_REQUIRED" and body["hardware_dispatch"] is False
+                        and state.active and not state.fault and state.instance == grant["instance"],
+                        "Web readiness mismatch")
+                print("SCH_WEB_SERVICE_READY", state.generation, flush=True)
+                return
+            except Exception as error:
+                last = error
+                time.sleep(.2)
+        raise RuntimeError("Dedicated HTTPS readiness unconfirmed") from last
+
+    def web_stopped(self):
+        self.root()
+        no_process(self.ids.web_uid)
+        try:
+            state = self.status(seconds=2)
+        except RuntimeError:
+            print("SCH_WEB_RETIRE_DEFERRED: SCH unavailable; no process; next activation fenced", flush=True)
+            return
+        try:
+            grant = self.grant()
+        except FileNotFoundError:
+            # Failed activation before grant persistence. No old Web UID.
+            grant = None
+        if state.active:
+            require(grant is None or (state.generation, state.instance) ==
+                    (grant["generation"], grant["instance"]), "Different active grant; not retired")
+            transition(self.admin(), state, "retire")
+        (self.run/"web.json").unlink(missing_ok=True)
+        print("SCH_WEB_GRANT_RETIRED", flush=True)
+
+    def inspect(self):
+        self.root()
+        state = self.status()
+        return dict(generation=state.generation, instance=state.instance, active=state.active, fault=state.fault)
+
+
+def main():
+    require(Path(__file__).resolve().parent == INSTALL, "Installed runtime required")
+    sys.path[:0] = [str(INSTALL), str(INSTALL/"generated")]
+    runtime = Runtime(Identities.load())
+    actions = {"sch-prepare": runtime.sch_prepare, "sch": runtime.sch, "sch-ready": runtime.sch_ready,
+               "web-prepare": runtime.web_prepare, "web": runtime.web, "web-ready": runtime.web_ready,
+               "web-stopped": runtime.web_stopped, "inspect": lambda: print(json.dumps(runtime.inspect()))}
+    require(len(sys.argv) == 2 and sys.argv[1] in actions, "Unknown runtime action")
+    actions[sys.argv[1]]()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print("SCH_RUNTIME_FAILED:", type(error).__name__, str(error), file=sys.stderr, flush=True)
+        sys.exit(1)

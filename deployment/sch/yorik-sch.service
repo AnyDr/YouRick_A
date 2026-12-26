@@ -1,0 +1,22 @@
+[Unit]
+Description=YORIK-A System Command Hub (logical ownership only)
+After=systemd-tmpfiles-setup.service
+StartLimitIntervalSec=60s
+StartLimitBurst=6
+
+[Service]
+Type=exec
+User=yorik-sch
+Group=yorik-sch
+ExecStartPre=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-sch/runtime.py sch-prepare
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/yorik-sch/runtime.py sch
+ExecStartPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-sch/runtime.py sch-ready
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=15s
+TimeoutStopSec=10s
+KillMode=control-group
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateDevices=yes
+UMask=0077

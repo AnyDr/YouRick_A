@@ -1,0 +1,26 @@
+[Unit]
+Description=YORIK-A dedicated Web identity qualification (loopback only)
+BindsTo=yorik-sch.service
+After=yorik-sch.service yorik-sdh.service
+PartOf=yorik-sch.service
+StartLimitIntervalSec=60s
+StartLimitBurst=6
+
+[Service]
+Type=exec
+User=yorik-web
+Group=yorik-web
+SupplementaryGroups=yorik-sdh-read
+ExecStartPre=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-sch/runtime.py web-prepare
+ExecStart=/usr/bin/python3 -I -S -B /usr/local/libexec/yorik-sch/runtime.py web
+ExecStartPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-sch/runtime.py web-ready
+ExecStopPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-sch/runtime.py web-stopped
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=20s
+TimeoutStopSec=15s
+KillMode=control-group
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateDevices=yes
+UMask=0077

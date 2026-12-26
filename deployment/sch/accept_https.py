@@ -1,0 +1,170 @@
+"""Real HTTPS/WSS qualification against the fixed loopback service only.
+
+Run as the original non-root developer; disposable PINs supplied on stdin.
+Reuses existing wire test client, not ASGI mocks or camera hardware.
+"""
+import asyncio
+from contextlib import AsyncExitStack
+import json
+from pathlib import Path
+import ssl
+import sys
+import time
+from uuid import uuid4
+
+from websockets.asyncio.client import connect
+from websockets.exceptions import InvalidStatus
+from accept_media_https import Client, SESSION, check
+from accept_capture_wss import Wire, state_sync, drain
+from app.protocol import CONTROL_SERVER_TYPES, STATE_SERVER_TYPES
+
+ORIGIN = "https://127.0.0.1:18443"
+CERT = "/usr/local/libexec/yorik-sch/qualification/server.pem"
+MAINT = "/api/v1/development/maintenance"
+NETWORK = "/api/v1/development/network-management"
+
+
+def lease(view):
+    return {key: view[key] for key in ("generation", "lease_id")}
+
+
+async def scenario(pins):
+    context = ssl.create_default_context(cafile=CERT)
+    inspector = Client(ORIGIN, context)
+    observers = [Client(ORIGIN, context) for _ in range(3)]
+    newcomer = Client(ORIGIN, context)
+    async def req(client, suffix="", post=None, status=200, headers=None):
+        return await asyncio.to_thread(client.json, SESSION+suffix, post=post, status=status, headers=headers)
+    async def admit(client, suffix, role, post):
+        v = await req(client, suffix, post)
+        check(v["role"] == role and v["hardware_dispatch"] is False, "Unexpected session admission")
+    async def open_wire(stack, client, channel):
+        ws = await stack.enter_async_context(connect(ORIGIN.replace("https:", "wss:")+"/ws/v1/"+channel,
+            ssl=context, origin=ORIGIN, additional_headers={"Cookie": client.cookie()},
+            open_timeout=4, close_timeout=1, proxy=None))
+        return Wire(ws, STATE_SERVER_TYPES if channel=="state" else CONTROL_SERVER_TYPES)
+    tasks = []
+    pulse_stop = asyncio.Event()
+    async def pulse_loop(control, held):
+        seq = 0
+        while not pulse_stop.is_set():
+            seq += 1
+            reply = await control.exchange("control.heartbeat", {**lease(held), "sequence":seq}, "control.snapshot")
+            check(reply["accepted"] and reply["owned"] and lease(reply)==lease(held), "Inspector heartbeat failed")
+            await asyncio.sleep(.2)
+    async def bind(stack, client):
+        state = await open_wire(stack, client, "state")
+        await state_sync(state)
+        tasks.append(asyncio.create_task(drain(state)))
+        control = await open_wire(stack, client, "control")
+        await control.hello("control.hello")
+        view = await control.exchange("control.bind", {"state_stream": state.stream}, "control.snapshot")
+        return control, view
+    # Wait for the real SDH sample, not the Web startup HTTP alone.
+    await admit(inspector, "/login", "INSPECTOR", {"pin": pins["inspector"]})
+    end = time.monotonic()+12
+    while time.monotonic()<end:
+        response = await asyncio.to_thread(inspector.open, "/api/v1/development/data/snapshot/computing")
+        with response:
+            if response.code == 503:
+                await asyncio.sleep(.2)
+                continue
+            check(response.code == 200, "Unexpected SDH HTTP response")
+            body = json.load(response)
+        cpu = next(r for r in body["records"] if r["id"]=="system.cpu.utilization")
+        if cpu["validity"]=="VALID" and cpu["source"]=="LIVE" and cpu["value"] is not None:
+            break
+        await asyncio.sleep(.2)
+    else:
+        raise RuntimeError("Real SDH state unavailable")
+    async with AsyncExitStack() as stack:
+        try:
+            ic, held = await bind(stack, inspector)
+            check(held["owned"] and held["owner_role"]=="INSPECTOR", "Inspector lease missing")
+            pulse = asyncio.create_task(pulse_loop(ic, held))
+            tasks.append(pulse)
+            # PIN verification rate limit is real; wait rather than bypass it.
+            await asyncio.sleep(2.1)
+            dup = await req(newcomer, "/login", {"pin": pins["inspector"]}, status=409)
+            check(dup["state"]=="INSPECTOR_OCCUPIED", "Duplicate Inspector admitted")
+            for c in observers:
+                await admit(c, "/observe", "OBSERVER", {})
+            check((await req(newcomer, "/observe", {}, status=409))["state"]=="OBSERVER_LIMIT",
+                  "Observer limit not enforced")
+            old_cookie = observers[0].cookie()
+            try:
+                async with connect(ORIGIN.replace("https:", "wss:")+"/ws/v1/control", ssl=context,
+                                   origin=ORIGIN, additional_headers={"Cookie": old_cookie},
+                                   open_timeout=4, close_timeout=1, proxy=None) as ws:
+                    # Server may accept handshake then immediately close 1008.
+                    from websockets.exceptions import ConnectionClosed
+                    try:
+                        await asyncio.wait_for(ws.recv(), 3)
+                    except ConnectionClosed as error:
+                        check(error.rcvd is not None and error.rcvd.code==1008, "Unexpected Observer close")
+                    else:
+                        raise AssertionError("Observer Control admitted")
+            except InvalidStatus as error:
+                check(error.response.status_code==403, "Unexpected Observer handshake status")
+            developer = observers.pop(0)
+            await admit(developer, "/developer", "DEVELOPER", {"pin": pins["developer"]})
+            check((await req(Client(ORIGIN, context), headers={"Cookie":old_cookie}))["state"]=="AUTH_REQUIRED",
+                  "Old role cookie still valid")
+            await admit(newcomer, "/observe", "OBSERVER", {})
+            observers.append(newcomer)
+            # Three actual read-only State peers in addition to two controllers.
+            for c in observers:
+                w = await open_wire(stack, c, "state")
+                await w.hello("state.hello")
+                await w.send("state.subscribe", {"group":"computing", "interval_ms":1000})
+                ack = sample = False
+                while not (ack and sample):
+                    m = await w.receive()
+                    if m["payload"].get("group")=="computing":
+                        ack |= m["type"]=="state.subscription"
+                        if m["type"]=="state.snapshot":
+                            sample = any(r["id"]=="system.cpu.utilization" and r["source"]=="LIVE"
+                                         and r["validity"]=="VALID" for r in m["payload"]["records"])
+                tasks.append(asyncio.create_task(drain(w)))
+            dc, dv = await bind(stack, developer)
+            check(not dv["owned"] and dv["owner_role"]=="INSPECTOR", "Elevation took control")
+            pulse_stop.set()
+            await pulse
+            tasks.remove(pulse)
+            now = await ic.exchange("control.status", {}, "control.snapshot")
+            check(now["owned"] and lease(now)==lease(held), "Inspector lease changed during elevation")
+            take = await dc.exchange("control.take", {"generation":dv["generation"]}, "control.snapshot")
+            check(take["owned"] and take["owner_role"]=="DEVELOPER" and lease(take)!=lease(held),
+                  "Explicit takeover failed")
+            check(not (await ic.exchange("control.heartbeat", {**lease(held), "sequence":999}, "control.snapshot"))["accepted"],
+                  "Old lease still accepted")
+            result = await dc.exchange("control.request",
+                {"request_id":str(uuid4()), "command_id":"camera.capture", **lease(take)}, "control.receipt")
+            check(result["state"]=="REJECTED" and result["error_code"]=="CAPTURE_UNAVAILABLE", "Capture not gated")
+            # Read-only tests: deny before dispatch. Invalid action values also
+            # ensure no physical command even if an unexpected adapter is loaded.
+            for path, body in ((MAINT+"/power", {"action":"qualification-invalid", **lease(take)}),
+                               (NETWORK+"/switch", {"profile":"qualification-invalid"}),
+                               (NETWORK+"/confirm", {"id":"qualification-invalid"})):
+                v = await asyncio.to_thread(developer.json, path, post=body, status=403)
+                check(v["state"]=="FORBIDDEN", "Direct OS route not disabled")
+            released = await dc.exchange("control.release", lease(take), "control.snapshot")
+            check(released["accepted"] and not released["owned"], "Developer release failed")
+            restored = await ic.exchange("control.status", {}, "control.snapshot")
+            check(restored["owned"] and restored["lease_id"]!=held["lease_id"], "Inspector not restored")
+            check((await req(developer, "/logout", {}))["state"]=="AUTH_REQUIRED", "Logout not confirmed")
+            print("FIVE_HTTPS_SESSIONS_LIVE_SDH_TAKE_RELEASE_AND_DENIAL PASS", flush=True)
+            # Leave one authenticated cookie for the parent restart fence.
+            return inspector.cookie()
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
+if __name__=="__main__":
+    import os
+    check(os.getuid()!=0 and len(sys.argv)==2, "Nonroot qualification client required")
+    result = asyncio.run(asyncio.wait_for(scenario(json.load(sys.stdin)), 50))
+    # Private pipe only; caller removes the cookie from output.
+    Path(sys.argv[1]).write_text(result)

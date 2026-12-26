@@ -1,0 +1,49 @@
+#include "service.hpp"
+
+#include <charconv>
+#include <csignal>
+#include <iostream>
+#include <string_view>
+#include <stdexcept>
+#include <unistd.h>
+
+namespace {
+volatile std::sig_atomic_t running = 1;
+void stop(int) { running = 0; }
+
+gid_t group(const char* argument) {
+    const std::string_view value(argument);
+    gid_t gid{};
+    const auto parsed = std::from_chars(value.data(), value.data()+value.size(), gid);
+    if (!gid || parsed.ec != std::errc{} || parsed.ptr != value.data()+value.size())
+        throw std::invalid_argument("Invalid capability group");
+    return gid;
+}
+}
+
+int main(int argc, char** argv) {
+    using namespace yorik;
+    try {
+        if (argc != 6 || std::string_view(argv[1]) != "--logical-only" ||
+            getuid() == 0 || getuid() != geteuid() || getgid() != getegid())
+            throw std::invalid_argument("Usage: yorik_sch --logical-only RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE (nonroot)");
+        const std::filesystem::path root(argv[2]);
+        const auto web = group(argv[3]), admin = group(argv[4]);
+        if (web == admin || web == getgid() || admin == getgid())
+            throw std::invalid_argument("Distinct SCH capabilities required");
+        std::signal(SIGTERM, stop);
+        std::signal(SIGINT, stop);
+        sch::Service service(root/"private",
+            {ycl::uuid4(), ycl::uuid4(), ycl::uuid4(), ycl::uuid4()}, {}, 0,
+            sch::NativeOwnershipConfig{root/"web/cmd.sock", {geteuid(), web},
+                sch::AdapterSupervisor{root/"admin/lifecycle.sock", {geteuid(), admin}, argv[5]}});
+        std::cout << "SCH_LOGICAL_READY TEST\n" << std::flush;
+        while (running) service.step();
+        service.close();
+        std::cout << "SCH_LOGICAL_CLEAN_STOP\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "SCH_LOGICAL_FAILED: " << e.what() << '\n';
+        return 1;
+    }
+}

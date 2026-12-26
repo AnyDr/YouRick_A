@@ -1,0 +1,4 @@
+d /run/yorik-sch 0755 root root -
+d /run/yorik-sch/private 0700 yorik-sch yorik-sch -
+d /run/yorik-sch/web 2750 yorik-sch yorik-web -
+d /run/yorik-sch/admin 2750 yorik-sch yorik-sch-admin -
