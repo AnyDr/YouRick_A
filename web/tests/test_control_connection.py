@@ -76,40 +76,24 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         await self.hello(peer)
         return state,peer,await self.send(peer,"control.bind",{"state_stream":stream})
 
-    async def test_capture_receipt_nonblocking_and_original_authority_epoch(self):
-        from app.gateways.capture_gateway import CaptureGateway
-        from test_capture_gateway import Bridge, uid, until
-        from pathlib import Path
-        bridge = Bridge()
-        path = Path.home().resolve() / "yorik-vision-control-test" / "worker.sock"
-        gateway = CaptureGateway(path, media_root=path.parent / "storage", bridge_factory=lambda _: bridge)
-        self.addAsyncCleanup(gateway.close)
-        blocked = asyncio.Event()
-        async def probe(origin):
-            return await blocked.wait()
-        self.controls.capture = gateway
-        self.controls.network_local_idle = lambda: True
-        self.controls.network_probe = probe
+    async def test_retired_capture_rejected_even_with_held_legacy_lease(self):
+        from uuid import uuid4
         token = self.token(Role.INSPECTOR)
         state, peer, held = await self.bind(token, Role.INSPECTOR)
-        payload = {"command_id": "camera.capture", "request_id": uid(),
+        self.assertTrue(held["owned"])
+        rid = str(uuid4())
+        payload = {"command_id": "camera.capture", "request_id": rid,
                    "generation": held["generation"], "lease_id": held["lease_id"],
                    "camera_id": "CAM01", "preset_id": "L09_BENCH", "preset_revision": 1}
-        async def request(data):
-            await peer.incoming.put({"type": "websocket.receive", "text": encode_message(
-                "control.request", data, stream_id=peer.stream)})
-            reply = await self.message(peer)
-            self.assertEqual(reply["type"], "control.receipt")
-            return reply["payload"]
-        self.assertEqual((await request(payload))["state"], "RECEIVED")
+        await peer.incoming.put({"type":"websocket.receive", "text":encode_message(
+            "control.request", payload, stream_id=peer.stream)})
+        reply = await self.message(peer)
+        self.assertEqual(reply["type"], "control.receipt")
+        self.assertEqual(reply["payload"]["request_id"],rid)
+        self.assertEqual(reply["payload"]["state"],"REJECTED")
+        self.assertEqual(reply["payload"]["error_code"],"CAPTURE_UNAVAILABLE")
         self.assertTrue((await self.send(peer, "control.heartbeat",
                        {"generation": held["generation"], "lease_id": held["lease_id"], "sequence": 1}))["accepted"])
-        self.assertEqual((await request({**payload, "request_id": uid(), "lease_id": uid().replace("-", "")}))
-                         ["error_code"], "AUTHORITY_DENIED")
-        blocked.set()
-        await until(lambda: not gateway._active())
-        self.assertEqual((await gateway.query(payload["request_id"])).state, "COMPLETED")
-        self.assertEqual(bridge.calls.count("start"), 1)
         await peer.disconnect()
         await state.disconnect()
 
@@ -197,3 +181,19 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(view["lease_id"],held["lease_id"])
         await peer.disconnect()
         await state.disconnect()
+
+
+class DispatchConfigurationTests(unittest.TestCase):
+    def test_old_environment_cannot_enable_direct_capture(self):
+        import subprocess
+        import sys
+        env={key:value for key,value in os.environ.items() if not key.startswith("YORIK_")}
+        env.update(YORIK_VISION_SOCKET="/nonexistent/worker.sock",
+                   YORIK_MEDIA_ROOT="/nonexistent/storage",
+                   YORIK_PREVIEW_ISOLATED_POWER="1", YORIK_PREVIEW_NETWORK_MANAGEMENT="1")
+        result=subprocess.run([sys.executable,"-B","-c",
+            "from app import main; "
+            "assert not main.capture_gateway.enabled; "
+            "assert not hasattr(main.control_connections, 'capture')"],
+            env=env,capture_output=True,text=True,timeout=10)
+        self.assertEqual(result.returncode,0,result.stderr)

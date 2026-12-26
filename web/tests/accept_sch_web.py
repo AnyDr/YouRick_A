@@ -135,11 +135,10 @@ async def scenario(req):
 
     heartbeat = None
     stop = asyncio.Event()
-    # Actual production dispatch functions are instrumented; reaching either
-    # fails the acceptance even if OS permission would have rejected it.
+    # Direct dispatch functions were removed. Fence any accidental async OS
+    # process creation while exercising actual Web routes.
     with patch.object(main, "get_data_gateway", return_value=gateway), \
-         patch("app.sessions.maintenance.request_os_power", new_callable=AsyncMock) as power, \
-         patch("app.sessions.network_management.start_worker", new_callable=AsyncMock) as network:
+         patch("asyncio.create_subprocess_exec", new_callable=AsyncMock) as spawn:
         async with main.app.router.lifespan_context(main.app):
             try:
                 it = await admit("/login", "INSPECTOR", {"pin": "111111"})
@@ -212,7 +211,7 @@ async def scenario(req):
                                   {"profile": "standalone"}))[0] == 403, "network switch gated")
                 check((await http(main.NETWORK_MANAGEMENT_PATH + "/confirm", dt,
                                   {"id": str(uuid4())}))[0] == 403, "network confirm gated")
-                power.assert_not_awaited(); network.assert_not_awaited()
+                spawn.assert_not_awaited()
                 rel = await exchange(dev_control, "control.release", lease(take))
                 check(rel["accepted"] and not rel["owned"], "developer release")
                 restored = await exchange(ins_control, "control.status", {})

@@ -1,18 +1,13 @@
-"""D.3.4: explicit single CAM01 BENCH capture via deployed HTTPS/WSS.
+"""D.3.4 legacy direct BENCH capture helpers retained for isolated contract tests.
 
-No service launch, configuration change, hardware API, power/network dispatch,
-new request retry, or credentials on disk. A matching request UUID may be
-replayed only AFTER durable completion. Run interactively on the isolated Pi.
+The on-device CLI is retired pending the SCH-authorized R04 path.
 """
-import argparse
 import asyncio
-import getpass
 import json
 import os
 from pathlib import Path
 import ssl
 import subprocess
-import sys
 import time
 
 from websockets.asyncio.client import connect
@@ -278,57 +273,7 @@ async def run(origin, ca, root, rid, pin):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", required=True, type=Path)
-    parser.add_argument("--request-id", required=True)
-    parser.add_argument("--worker-pid", required=True, type=int)
-    parser.add_argument("--ca", type=Path, default=Path.home()/".local/share/yorik-pki/ca.pem")
-    args = parser.parse_args()
-    root = private_root(args.root)
-    check(uuid4_id(args.request_id) and args.worker_pid > 1 and sys.stdin.isatty(), "Invalid ID/PID or noninteractive test")
-    check(args.ca.is_file(), "Existing CA unavailable")
-    before, origin, data = service_sample()
-    validate_origin(origin)
-    check(data == str(root/"storage"), "Wrong Web media root")
-    check_web_socket(before["pid"], root)
-    check(index_snapshot(root/"storage", ())[0][1] == "ACTIVE"
-          and index_snapshot(root/"storage", ())[3] == EMPTY, "Use a fresh, empty active catalogue; never retry on failure")
-    initial_worker = worker_status(root)
-    pin = getpass.getpass("Inspector PIN: ")
-    check(len(pin) == 6 and pin.isascii() and pin.isdecimal(), "Invalid PIN format, no request made")
-    sample, current_origin, current_data = service_sample()
-    check((sample["pid"], sample["start_ticks"], current_origin, current_data)
-          == (before["pid"], before["start_ticks"], origin, data), "Web changed while waiting for PIN")
-    check(worker_status(root) == initial_worker and index_snapshot(root/"storage", ())[3] == EMPTY,
-          "Worker or catalogue changed while waiting for PIN")
-    before = sample
-    cmdline = (Path("/proc") / str(args.worker_pid) / "cmdline").read_bytes().split(b"\0")
-    check(b"vision.worker" in cmdline and b"--bench-capture" in cmdline
-          and os.fsencode(root) in cmdline, "Worker PID does not match the isolated bench process")
-    worker_before = process_sample(args.worker_pid)
-    resource_before = resources()
-    print(f"CAPTURE_REQUEST_ID: {args.request_id} (never retry with a new ID on failure)", flush=True)
-    report = asyncio.run(run(origin, args.ca, root, args.request_id, pin))
-    check(report["capture_metadata"]["capture_metadata_check"]["missing_fields"] == [],
-          "Required physical capture metadata unavailable")
-    after, end_origin, end_data = service_sample()
-    worker_after = process_sample(args.worker_pid)
-    end_worker = worker_status(root)
-    check((after["pid"], after["start_ticks"], end_origin, end_data) ==
-          (before["pid"], before["start_ticks"], origin, data), "Web changed during acceptance")
-    check(worker_before["start_ticks"] == worker_after["start_ticks"]
-          and end_worker["generation"] == initial_worker["generation"], "Worker restarted")
-    check(end_worker["camera_state"] == "CAMERA_READY" and end_worker["owns_device"] is True,
-          "Expected observed native camera owner after capture")
-    check_web_socket(after["pid"], root)
-    report.update(result="CAM01_WSS_CAPTURE_PASS", root=str(root), web_before=before, web_after=after,
-                  worker_before=worker_before, worker_after=worker_after,
-                  worker_status_before=initial_worker, worker_status_after=end_worker,
-                  resources_before=resource_before, resources_after=resources(),
-                  limitations=["Pi self-client, not HUD or tablet Wi-Fi", "one L09 capture and exact replay",
-                               "Worker still running; clean shutdown checked separately",
-                               "no physical motion, light, power or network command"])
-    print(json.dumps(report, indent=2, allow_nan=False))
+    raise SystemExit("RETIRED: direct Web BENCH capture path removed; use approved R04 acceptance after SCH/Storage integration.")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""HUD development preview; no robot interfaces. Isolated OS maintenance opt-in."""
+"""HUD development preview; no direct physical command dispatch."""
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
@@ -77,18 +77,13 @@ native_ownership = NativeOwnership.from_environment()
 state_connections = StateConnections()
 maintenance = DeveloperMaintenance()
 network_management = NetworkManagement()
-capture_gateway = CaptureGateway(None if native_ownership is not None else os.environ.get("YORIK_VISION_SOCKET"), media_root=os.environ.get("YORIK_MEDIA_ROOT"))
+# Direct BENCH command/query handoff is retired. R03/R04 define the
+# authorized execution and durable read path; stale environment cannot enable it.
+capture_gateway = CaptureGateway(None, media_root=None)
 preview_gateway = PreviewGateway(os.environ.get("YORIK_PREVIEW_SOCKET"),
                                  capture_socket=os.environ.get("YORIK_VISION_SOCKET"))
-# Default disabled preserves existing Power/Network behavior including tests.
-if capture_gateway.enabled:
-    maintenance.capture_gate = network_management.capture_gate = capture_gateway
-control_connections = ControlConnections(state_connections, lambda: maintenance.power_state is None,
-                                         capture=capture_gateway,
-                                         network_local_idle=network_management.capture_local_idle,
-                                         network_probe=network_management.capture_probe)
+control_connections = ControlConnections(state_connections, lambda: True)
 access = PreviewAccess(recovery_ready=control_connections.recovery_ready, native=native_ownership)
-maintenance.control_ready = control_connections.ready
 SESSION_PATH = "/api/v1/development/session"
 MAINTENANCE_PATH = "/api/v1/development/maintenance"
 NETWORK_MANAGEMENT_PATH = "/api/v1/development/network-management"
@@ -201,12 +196,12 @@ async def network_management_status(request: Request):
 
 @app.post(NETWORK_MANAGEMENT_PATH + "/switch")
 async def network_management_switch(request: Request):
-    return await network_management.action(request, access, "switch", power_pending=lambda: maintenance.power_state is not None)
+    return await network_management.action(request, access, "switch")
 
 
 @app.post(NETWORK_MANAGEMENT_PATH + "/confirm")
 async def network_management_confirm(request: Request):
-    return await network_management.action(request, access, "confirm", power_pending=lambda: maintenance.power_state is not None)
+    return await network_management.action(request, access, "confirm")
 
 
 @app.get("/api/v1/development/status")

@@ -1,14 +1,11 @@
-"""D.4: recover the settled D.3.4 receipt through HTTPS, without capture.
-Only session login/logout mutate Web session state; all media/status requests
-are GET. Run on the isolated Pi with the existing catalogue and a new Worker.
+"""D.4 legacy settled receipt recovery helpers retained for isolated contract tests.
+
+The on-device CLI is retired pending the SCH-authorized R04 path.
 """
-import argparse
-import getpass
 import json
 import os
 from pathlib import Path
 import ssl
-import sys
 import time
 
 from accept_capture_wss import (ONE, STATUS, check_web_socket, private_root,
@@ -124,23 +121,7 @@ def accept(root, pid, ca, reference, pin):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", required=True, type=Path)
-    parser.add_argument("--worker-pid", required=True, type=int)
-    parser.add_argument("--ca", type=Path, default=Path.home()/".local/share/yorik-pki/ca.pem")
-    args = parser.parse_args()
-    root = private_root(args.root)
-    check(root == Path.home()/"yorik-vision-d34-6YghrR" and args.worker_pid > 1
-          and sys.stdin.isatty() and args.ca.is_file(), "Use existing isolated D.3.4 fixture interactively")
-    report = Path(str(root)+".wss.log").read_text()
-    reference = json.loads(report[report.index("{"):])
-    check(reference["result"] == "CAM01_WSS_CAPTURE_PASS" and reference["root"] == str(root)
-          and reference["receipt"]["request_id"] == REQUEST
-          and reference["receipt"]["state"] == "COMPLETED"
-          and reference["catalogue_counts"] == ONE, "Invalid D.3.4 reference")
-    pin = getpass.getpass("Inspector PIN: ")
-    check(len(pin) == 6 and pin.isascii() and pin.isdecimal(), "Invalid PIN format")
-    print(json.dumps(accept(root, args.worker_pid, args.ca, reference, pin), indent=2, allow_nan=False))
+    raise SystemExit("RETIRED: direct Web BENCH capture path removed; use approved R04 acceptance after SCH/Storage integration.")
 
 
 if __name__ == "__main__":

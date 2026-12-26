@@ -220,11 +220,8 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
     async def test_developer_auth_independent_from_power_opt_in(self):
         token = self.token((await self.access.observe(self.request())),Role.OBSERVER)
         dev = self.token(await self.elevate(token),Role.DEVELOPER)
-        self.assertFalse(self.maintenance.enabled(self.access))
-        with patch("app.sessions.maintenance.request_os_power",new_callable=AsyncMock) as dispatch:
-            response = await self.maintenance.power(self.request({"action":"reboot"},token=dev),self.access)
-            self.assertEqual(response.status_code,403)
-            dispatch.assert_not_awaited()
+        response = await self.maintenance.power(self.request({"action":"reboot"},token=dev),self.access)
+        self.assertEqual(response.status_code,403)
 
     async def test_concurrent_inspector_login_single_admission(self):
         results = await asyncio.gather(*(self.access.login(self.request({"pin":"111111"})) for _ in range(5)))
@@ -286,6 +283,9 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             status,body,_=await call("GET",root,token=observer)
             self.assertEqual((status,body["state"],body["storage_available"]),(200,"AUTH_REQUIRED",True))
             self.assertEqual((await call("GET",main.MAINTENANCE_PATH,token=dev))[1]["state"],"DISABLED")
+            for token in (inspector,dev):
+                for path, data in (("/authorize", {"pin":"222222"}), ("/power", {"action":"reboot"})):
+                    self.assertEqual((await call("POST",main.MAINTENANCE_PATH+path,token=token,data=data))[0],403)
             self.assertEqual((await call("POST",root+"/logout",token=dev))[0],200)
 
     async def test_ownership_explicit_initial_admission_and_no_role_inference(self):
