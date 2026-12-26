@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
+import {delimiter} from "node:path";
 import {decodeRestMessage, decodeStateMessage, encodeStateRequest, advanceStateSequence,
   ProtocolError, MAX_MESSAGE_BYTES, MAX_DELTA_BYTES, MAX_STATE_REQUEST_BYTES}
   from "../frontend/src/services/stateProtocol.ts";
@@ -139,10 +140,10 @@ test("actual Python encoder and browser codec interoperate in both directions",{
   ];
   const child=spawnSync(process.env.YORIK_TEST_PYTHON||"python3",["-B","-c",`
 import json, sys
-from app.gateways.data_gateway import DataGateway
+from sdh_fixture import fixture_gateway
 from app.protocol import encode_message, decode_message, STATE_CLIENT_TYPES, STATE_SERVER_TYPES, ProtocolError
 from app.sessions.subscriptions import SubscriptionPlan
-gateway = DataGateway()
+gateway = fixture_gateway()
 registry = gateway.registry_payload()
 plan = SubscriptionPlan(registry["groups"])
 input_data = json.load(sys.stdin)
@@ -166,7 +167,7 @@ print(json.dumps({
  "ack": encode_message("state.subscription", ack[0], stream_id="s1", seq=2),
  "snapshot": encode_message("state.snapshot", gateway.snapshot("test"), stream_id="s1", seq=3)
 }))
-`],{env:{...process.env,PYTHONPATH:backend},input:JSON.stringify({requests:requests.map(r=>encodeStateRequest("s1",r)),invalids}),
+`],{env:{...process.env,PYTHONPATH:[backend,fileURLToPath(new URL(".",import.meta.url))].join(delimiter)},input:JSON.stringify({requests:requests.map(r=>encodeStateRequest("s1",r)),invalids}),
     encoding:"utf8",timeout:10000});
   assert.ifError(child.error); assert.equal(child.status,0,child.stderr);
   const raw=JSON.parse(child.stdout);

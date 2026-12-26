@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from app.gateways.data_gateway import DataGateway
+from sdh_fixture import fixture_gateway
 from app.protocol import CONTROL_SERVER_TYPES, decode_message, encode_message
 from app.sessions.control import ControlConnections
 from app.sessions.preview import PreviewAccess, Role, Session
@@ -63,7 +63,7 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
 
     async def bind(self,token,role):
         # Actual State socket emits all allowed baseline groups, not a forged client flag.
-        state=SocketPeer(token=token).start(self.state,self.access,lambda:DataGateway())
+        state=SocketPeer(token=token).start(self.state,self.access,lambda:fixture_gateway())
         self.peers.append(state)
         stream=(await state.hello())["stream_id"]
         for group,interval in (("test",None),("computing",60000),("storage",60000),("network",60000)):

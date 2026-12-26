@@ -37,10 +37,6 @@ def by_id(body):
     return {r["id"]: r for r in body["records"]}
 
 
-def forbidden():
-    raise AssertionError("Unexpected second acquisition source")
-
-
 class Source:
     def __init__(self):
         self.now = 1_000_000_000
@@ -60,7 +56,6 @@ class ProjectionTests(unittest.TestCase):
             return {"active": "development", "confirmed": "development", "phase": "STABLE"}
 
         self.gateway = DataGateway(sdh_consumer=self.source, profile_reader=profile,
-            computing_reader=forbidden, storage_reader=forbidden, network_reader=forbidden,
             clock=lambda: self.source.now, wall_clock=lambda: datetime.fromisoformat(BASE))
 
     def test_initial_unavailable_no_fallback_profile_independent(self):
@@ -236,22 +231,21 @@ class ThreadTests(unittest.TestCase):
         self.assertFalse(available)
 
 
-class ExplicitModeTests(unittest.TestCase):
-    def test_sdh_selection_no_raw_os_routes_and_lifecycle(self):
+class SdhOnlyTests(unittest.TestCase):
+    def test_single_sdh_source_no_raw_os_routes_and_lifecycle(self):
         from app import main
         source = Source()
         source.start, source.close = unittest.mock.Mock(), unittest.mock.Mock()
         with (patch.dict(os.environ, {"YORIK_DATA_SOURCE":"SDH"}),
               patch.object(main, "_gateway", None), patch.object(main, "_gateway_attempted", False),
-              patch("app.gateways.sdh_consumer.configured_consumer", return_value=source) as factory,
-              patch.object(main, "snapshot", side_effect=AssertionError("legacy OS reader")),
-              patch.object(main, "network_snapshot", side_effect=AssertionError("legacy network reader"))):
+              patch("app.gateways.sdh_consumer.configured_consumer", return_value=source) as factory):
             gateway = main.get_data_gateway()
             self.assertIs(gateway, main.get_data_gateway())
             factory.assert_called_once()
             source.start.assert_called_once()
-            self.assertEqual(main.development_computing().status_code, 503)
-            self.assertEqual(main.development_network().status_code, 503)
+            routes = {route.path for route in main.app.routes}
+            self.assertNotIn("/api/v1/development/computing", routes)
+            self.assertNotIn("/api/v1/development/network", routes)
             self.assertEqual(len(gateway.registry_payload()["registry"]["parameters"]), len(load_registry().entries))
             with self.assertRaises(DataUnavailable):
                 gateway.snapshot("computing")
@@ -259,7 +253,7 @@ class ExplicitModeTests(unittest.TestCase):
             source.close.assert_called_once()
             self.assertIsNone(main._gateway)
 
-    def test_missing_sdh_dependency_does_not_select_legacy(self):
+    def test_missing_sdh_dependency_fails_closed(self):
         from app import main
         with (patch.dict(os.environ, {"YORIK_DATA_SOURCE":"SDH"}),
               patch.object(main, "_gateway", None), patch.object(main, "_gateway_attempted", False),
@@ -268,7 +262,14 @@ class ExplicitModeTests(unittest.TestCase):
                 with self.assertRaises(DataUnavailable):
                     main.get_data_gateway()
             self.assertIsNone(main._gateway)
-            self.assertEqual(main.development_computing().status_code, 503)
+            with self.assertRaises(DataUnavailable):
+                main.get_data_gateway()
+
+
+    def test_obsolete_source_marker_rejected(self):
+        from app.gateways.sdh_consumer import configured_consumer
+        with self.assertRaisesRegex(ValueError, "SDH required"):
+            configured_consumer(load_registry(), SDH_PRODUCERS, {"YORIK_DATA_SOURCE": "LEGACY"})
 
 
 try:

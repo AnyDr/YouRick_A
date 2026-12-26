@@ -1,3 +1,4 @@
+import {delimiter} from "node:path";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -320,12 +321,15 @@ test("real loopback HTTP Backend Gateway → native fetch → Store", {timeout:1
 import socket
 import uvicorn
 from app.main import app
+from unittest.mock import patch
+from sdh_fixture import FixtureSdh
+patch("app.gateways.sdh_consumer.configured_consumer", side_effect=lambda *_: FixtureSdh()).start()
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 sock.bind(("127.0.0.1", 0))
 sock.listen(16)
 print(sock.getsockname()[1], flush=True)
 uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", log_level="error", lifespan="off")).run(sockets=[sock])
-`],{env:{...process.env,PYTHONPATH:backend,YORIK_PREVIEW_ORIGIN:""},stdio:["ignore","pipe","pipe"]});
+`],{env:{...process.env,PYTHONPATH:[backend,fileURLToPath(new URL(".",import.meta.url))].join(delimiter),YORIK_PREVIEW_ORIGIN:""},stdio:["ignore","pipe","pipe"]});
   let errors="",transport;
   child.stderr.on("data",chunk=>{errors=(errors+chunk).slice(-4096);});
   const exit=once(child,"exit");

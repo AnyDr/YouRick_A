@@ -44,8 +44,9 @@ async def reader():
     check(os.getuid() == os.geteuid() != 0 and not os.getgroups(), "reader isolation")
     check(os.getgid() == int(os.environ["YORIK_SDH_READ_GID"]), "reader GID")
     gateway = main.get_data_gateway()
-    check(main.development_computing().status_code == main.development_network().status_code == 503,
-          "legacy OS path still active")
+    routes = {route.path for route in main.app.routes}
+    check(not ({"/api/v1/development/computing", "/api/v1/development/network"} & routes),
+          "legacy OS path still mounted")
     pool = StateConnections()
     controls = ControlConnections(pool, lambda: True)
     access = PreviewAccess(recovery_ready=controls.recovery_ready)

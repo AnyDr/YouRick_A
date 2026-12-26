@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 from fastapi import Request, WebSocket
 
-from app.gateways.data_gateway import DataGateway, DataUnavailable
+from app.gateways.data_gateway import DataUnavailable
+from sdh_fixture import fixture_gateway
 from app.protocol import ErrorCode, MAX_STATE_REQUEST_BYTES, ProtocolError, STATE_SERVER_TYPES, decode_message, encode_message
 from app.sessions.preview import COOKIE, PreviewAccess, Role, Session
 from app.sessions.state import MAX_STATE_CONNECTIONS, MAX_STATE_REQUESTS_PER_SECOND, StateConnections, StateRequestWindow
@@ -111,7 +112,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.access.host = HOST
         self.access.network = ipaddress.IPv4Network("192.168.10.0/24")
         self.pool = StateConnections()
-        self.gateway = DataGateway()
+        self.gateway = fixture_gateway()
         self.peers = []
 
     async def asyncTearDown(self):

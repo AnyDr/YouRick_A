@@ -179,7 +179,9 @@ class SdhConsumer:
 
 
 def configured_consumer(registry, producers, environ):
-    """Explicit local read endpoint; imports wire dependencies only in SDH mode."""
+    """Explicit local read endpoint; imports wire dependencies when the reader is configured."""
+    if environ.get("YORIK_DATA_SOURCE", "SDH") != "SDH":
+        raise ValueError("Unsupported data source; SDH required")
     from libraries.sdh.client import SnapshotClient, MAX_PUBLICATION_AGE_NS
     from libraries.ycl.transport import SharedAccess
     import sdh_state_v1_pb2 as wire

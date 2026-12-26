@@ -165,7 +165,8 @@ class PreviewGatewayTests(unittest.TestCase):
             async def close(self):
                 calls.append("capture_close")
         async def run():
-            with patch.object(main, "preview_gateway", Preview()), patch.object(main, "capture_gateway", Capture()):
+            with patch.object(main, "preview_gateway", Preview()), patch.object(main, "capture_gateway", Capture()), \
+                    patch.object(main, "get_data_gateway"), patch.object(main, "close_data_gateway"):
                 async with main.lifespan(main.app):
                     calls.append("running")
         with self.assertRaisesRegex(RuntimeError, "close fault"):

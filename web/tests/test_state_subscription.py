@@ -1,14 +1,14 @@
 """Canonical group policy and atomic subscription plan checks."""
 import unittest
 
-from app.gateways.data_gateway import DataGateway
+from sdh_fixture import fixture_gateway
 from app.protocol import ErrorCode, ProtocolError
 from app.sessions.subscriptions import MAX_INTERVAL_MS, SubscriptionPlan
 
 
 class SubscriptionTests(unittest.TestCase):
     def setUp(self):
-        self.plan = SubscriptionPlan(DataGateway().registry_payload()["groups"])
+        self.plan = SubscriptionPlan(fixture_gateway().registry_payload()["groups"])
 
     def subscribe(self, group, interval, **extra):
         return self.plan.change("state.subscribe", {"group": group, "interval_ms": interval, **extra})
@@ -131,7 +131,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(entry.resync_request_id, "boundary")
 
     def test_separate_plans_and_snapshot_copy(self):
-        other = SubscriptionPlan(DataGateway().registry_payload()["groups"])
+        other = SubscriptionPlan(fixture_gateway().registry_payload()["groups"])
         self.subscribe("computing", 1200)
         copied = self.plan.snapshot()
         copied.clear()

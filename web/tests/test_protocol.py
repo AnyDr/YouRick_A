@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from app.data_registry import MAX_SAFE_INTEGER
-from app.gateways.data_gateway import DataGateway
+from sdh_fixture import fixture_gateway
 from app.protocol import (ErrorCode, MAX_DELTA_BYTES, MAX_MESSAGE_BYTES, MAX_STATE_REQUEST_BYTES, ProtocolError,
                           REST_TYPES, STATE_CLIENT_TYPES, STATE_SERVER_TYPES, decode_message,
                           encode_message, error_body, read_boot_id, valid_id)
@@ -18,7 +18,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(error.exception.code, code)
 
     def test_rest_registry_preserves_canonical_gateway_payload(self):
-        payload = DataGateway().registry_payload()
+        payload = fixture_gateway().registry_payload()
         raw = decode_message(encode_message("rest.registry", payload), allowed_types=REST_TYPES)
         self.assertEqual(raw, {"version": "1.0", "type": "rest.registry", "payload": payload})
         self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 40)

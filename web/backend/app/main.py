@@ -10,8 +10,6 @@ from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.api.computing import snapshot
-from app.api.network import snapshot as network_snapshot
 from app.sessions.preview import PreviewAccess, Role
 from app.sessions.permissions import observer_rest_allowed, registry_view, snapshot_view
 from app.sessions.maintenance import DeveloperMaintenance
@@ -31,11 +29,10 @@ from vision.capture_authority import uuid4_id
 async def lifespan(_app):
     try:
         preview_gateway.start()
-        if data_source_mode() != "LEGACY":
-            try:
-                get_data_gateway()  # starts reader; never waits for SDH readiness
-            except DataUnavailable:
-                pass  # diagnostic source failure must not stop Web startup
+        try:
+            get_data_gateway()  # starts reader; never waits for SDH readiness
+        except DataUnavailable:
+            pass  # diagnostic source failure must not stop Web startup
         yield
     finally:
         try:
@@ -195,28 +192,10 @@ async def development_status():
     )
 
 
-@app.get("/api/v1/development/computing")
-def development_computing():
-    if data_source_mode() != "LEGACY":
-        return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
-    return JSONResponse(snapshot(), headers={"Cache-Control": "no-store"})
-
-
-@app.get("/api/v1/development/network")
-def development_network():
-    if data_source_mode() != "LEGACY":
-        return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
-    return JSONResponse(network_snapshot(), headers={"Cache-Control": "no-store"})
-
-
 # Lazy one-time initialization: invalid fixture/registry disables only the new API.
 _gateway_lock = Lock()
 _gateway_attempted = False
 _gateway: DataGateway | None = None
-
-
-def data_source_mode():
-    return os.environ.get("YORIK_DATA_SOURCE", "LEGACY")
 
 
 def close_data_gateway():
@@ -234,16 +213,10 @@ def get_data_gateway():
         if not _gateway_attempted:
             _gateway_attempted = True
             try:
-                mode = data_source_mode()
-                if mode == "LEGACY":
-                    gateway = DataGateway()
-                elif mode == "SDH":
-                    from app.gateways.sdh_consumer import configured_consumer
-                    registry = load_registry()
-                    gateway = DataGateway(registry=registry, sdh_consumer=configured_consumer(
-                        registry, SDH_PRODUCERS, os.environ))
-                else:
-                    raise ValueError("Unknown YORIK_DATA_SOURCE")
+                from app.gateways.sdh_consumer import configured_consumer
+                registry = load_registry()
+                gateway = DataGateway(registry=registry, sdh_consumer=configured_consumer(
+                    registry, SDH_PRODUCERS, os.environ))
                 gateway.start()
                 _gateway = gateway
             except Exception:

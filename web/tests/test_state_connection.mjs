@@ -1,3 +1,4 @@
+import {delimiter} from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {registerHooks} from "node:module";
@@ -234,6 +235,9 @@ test("native WebSocket lifecycle against actual loopback Backend",{timeout:15000
   const child=spawn(process.env.YORIK_TEST_PYTHON||"python3",["-B","-u","-c",`
 import socket, uvicorn
 from app.main import app
+from unittest.mock import patch
+from sdh_fixture import FixtureSdh
+patch("app.gateways.sdh_consumer.configured_consumer", side_effect=lambda *_: FixtureSdh()).start()
 from app.sessions.bounded_transport import BoundedStateProtocol
 sock = socket.socket()
 sock.bind(("127.0.0.1",0))
@@ -241,7 +245,7 @@ sock.listen(16)
 print(sock.getsockname()[1],flush=True)
 uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="off",
     ws=BoundedStateProtocol,ws_max_size=4096,ws_per_message_deflate=False)).run(sockets=[sock])
-`],{env:{...process.env,PYTHONPATH:backend,YORIK_PREVIEW_ORIGIN:""},stdio:["ignore","pipe","pipe"]});
+`],{env:{...process.env,PYTHONPATH:[backend,fileURLToPath(new URL(".",import.meta.url))].join(delimiter),YORIK_PREVIEW_ORIGIN:""},stdio:["ignore","pipe","pipe"]});
   let errors="", connection, timer;
   child.stderr.on("data",chunk=>{errors=(errors+chunk).slice(-4096);});
   const exit=once(child,"exit");

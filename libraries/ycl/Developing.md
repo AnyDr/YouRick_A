@@ -187,3 +187,5 @@ Owner approved the local IPC access boundary under §19.H/I. C++ LocalRouter/Loc
 ### R02.B.4.2.B/C — supervised shared endpoint reconciliation
 
 The existing explicit Linux stale endpoint reconciliation accepts shared access only for the endpoint owner's real/effective UID, validates the protected directory/ancestors and socket permissions/ACL, and rechecks before unlink under the existing lock, kernel registration and inactive probe fences. Read/write group members cannot reconcile, and ordinary shared client connect still requires an existing verified socket. No implicit unlink, transport or wire contract change. Added three policy regression tests; full target YCL regression and operational SDH SIGKILL/rebind acceptance pending.
+
+Target follow-up at `4bbc6ae`: 60/60 Python YCL tests PASS in each interpreter (system and Web). Real systemd SDH SIGKILL recovered all four shared endpoints with REMOVED_STALE, followed by new SDH/Monitor epochs and LIVE data; subsequent clean restart found endpoints ABSENT. No YCL changes in the Web cleanup.

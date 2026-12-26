@@ -14,6 +14,7 @@ from app.sessions.ownership import ControlOwnership, OwnershipState
 from test_control_lease import ManualClock
 from app.sessions.state import StateConnections
 from test_state_connection import SocketPeer
+from sdh_fixture import fixture_gateway
 
 HOST = "192.168.10.2:8000"
 ORIGIN = "https://" + HOST
@@ -134,7 +135,8 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             status = next(e["status"] for e in sent if e["type"]=="http.response.start")
             body = json.loads(b"".join(e.get("body",b"") for e in sent if e["type"]=="http.response.body"))
             return status, body
-        with patch.object(main,"access",self.access), patch.object(main,"maintenance",self.maintenance):
+        with patch.object(main,"access",self.access), patch.object(main,"maintenance",self.maintenance), \
+                patch.object(main, "get_data_gateway", return_value=fixture_gateway()):
             self.assertEqual((await call(main.SESSION_PATH))[0],200)
             status, registry = await call(main.REGISTRY_PATH)
             self.assertEqual(status,200)
@@ -158,10 +160,9 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.maintenance.power(self.request({"action":"reboot"},token=token),self.access)).status_code,403)
 
     async def test_observer_wss_rejects_test_and_elevation_replaces_projection(self):
-        from app.gateways.data_gateway import DataGateway
         from app.protocol import encode_message
         token = self.token(self.access.observe(self.request()),Role.OBSERVER)
-        gateway, pool = DataGateway(), StateConnections()
+        gateway, pool = fixture_gateway(), StateConnections()
         peer=SocketPeer(token=token).start(pool,self.access,lambda:gateway)
         try:
             hello=await peer.hello()
@@ -227,10 +228,9 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.access.sessions),1)
 
     async def test_elevation_closes_old_wss_and_new_cookie_reconnects(self):
-        from app.gateways.data_gateway import DataGateway
         token = self.token(await self.login(),Role.INSPECTOR)
         pool = StateConnections()
-        gateway = DataGateway()
+        gateway = fixture_gateway()
         peer=SocketPeer(token=token).start(pool,self.access,lambda:gateway)
         try:
             hello=await peer.hello()

@@ -59,7 +59,7 @@ Owner checkpoints: [M1 Core Integration](../04_Core_Integration/Developing.md), 
 
 ### R02 — Implement minimum common command/state/mission core (P0)
 
-R01 direction approved by owner on 26 December 2026: original architecture is authoritative. Sub-blocks, in order (only R02.A implementation currently approved):
+R01 direction approved by owner on 26 December 2026: original architecture is authoritative. Sub-blocks, in order (see current checkpoint below; each subsequent implementation requires owner approval):
 
 | Sub-block | Scope |
 |---|---|
@@ -202,4 +202,4 @@ Each finding has one primary implementation work package for tracking; some need
 - Consider deferring measured noncritical optimizations (e.g. VIS-026–028, VIS-047), fixture cleanup outside live paths and broader handover deduplication (VIS-046) only with explicit owner disposition, evidence and revisit trigger. Never remove verified durability, auth, freshness or integrity checks for a benchmark alone.
 - Record results against audit IDs and AT01–20 with revision, environment, commands, conditions, measured result, failures, dependencies, and remaining restrictions. No claim of implementation merely because a plan is written. Do not update old PASS statements to inflate scope.
 
-**Next step:** R02.A C++17 and C++/Python YCL interoperability. Detailed state/command contracts for R02.B–F remain subject to review and approval before each implementation block. Return to camera code only when the necessary core and storage gates allow R04. 
+**Current checkpoint:** R02.A accepted; R02.B native SDH/System Monitor, YCL cross-language/identity boundaries and deployed Web SDH cutover verified. Duplicate Web OS acquisition removed by owner approval; final cleanup target regression/build/HUD verification pending before R02.B closure. See [Core Integration](../04_Core_Integration/Developing.md) and [Web](../../../web/Developing.md). R02.C Command Registry/SCH is the next design/implementation dependency, followed by R02.D–F and R03; each requires approved contracts and scope. No Vision audit finding is closed solely by systemic infrastructure. Return to camera code only when the necessary core and storage gates allow R04. 

@@ -1,4 +1,8 @@
-"""B.1 isolated native HTTPS MJPEG five-viewer acceptance. Existing Web service untouched."""
+"""B.1 isolated native HTTPS MJPEG five-viewer acceptance.
+
+State/Control use an explicit synthetic SDH view in the loopback test process;
+real SDH IPC is qualified separately. The existing Web service is untouched.
+"""
 import argparse
 import asyncio
 from contextlib import ExitStack
@@ -235,7 +239,7 @@ def main():
         env = {k: v for k, v in os.environ.items() if not k.startswith("YORIK_")}
         env.update(YORIK_PREVIEW_ORIGIN=ORIGIN, YORIK_PREVIEW_NETWORK="127.0.0.0/8",
                    YORIK_PREVIEW_SOCKET=str(root/"preview.sock"))
-        web = subprocess.Popen([sys.executable, "-B", "-m", "app.serve", "--host", "127.0.0.1",
+        web = subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("sdh_fixture.py")), "--host", "127.0.0.1",
                                 "--port", str(PORT), "--ssl-certfile", str(cert), "--ssl-keyfile", str(key)],
                                env=env, stdout=stack.enter_context(log_web.open("x")), stderr=subprocess.STDOUT)
         stack.callback(stop, web, log_web)
@@ -290,7 +294,7 @@ def main():
     check((before["pid"], before["start_ticks"], origin, media) ==
           (after["pid"], after["start_ticks"], end_origin, end_media), "Existing Web service changed")
     print(json.dumps({"result": "BENCH_HTTPS_PREVIEW_PASS", "root": str(root),
-                      "existing_web_unchanged": True, **report}, indent=2, allow_nan=False))
+                      "existing_web_unchanged": True, "state_source": "ISOLATED_SYNTHETIC_SDH", **report}, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

@@ -151,8 +151,8 @@ env = dict(entry.split(b"=", 1) for entry in Path(f"/proc/{pid}/environ").read_b
            if b"=" in entry)
 def value(key):
     return env.get(key.encode(), b"").decode()
-if value("YORIK_DATA_SOURCE") not in ("", "LEGACY"):
-    raise SystemExit("STOP: existing non-legacy data source; inspect current deployment")
+if value("YORIK_DATA_SOURCE"):
+    raise SystemExit("STOP: existing data source marker; inspect current deployment")
 if any(value(key) for key in ("YORIK_SDH_ROOT", "YORIK_SDH_UID", "YORIK_SDH_READ_GID",
                              "YORIK_VISION_SOCKET", "YORIK_PREVIEW_SOCKET")):
     raise SystemExit("STOP: existing SDH or active Vision endpoint; resolve first")

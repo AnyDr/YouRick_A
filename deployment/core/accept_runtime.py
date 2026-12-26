@@ -65,7 +65,7 @@ def main():
     require(web[0] == "active" and web[1] > 0, "Web must be active")
     env = dict(item.split(b"=", 1) for item in Path(f"/proc/{web[1]}/environ").read_bytes().split(b"\0")
                if b"=" in item)
-    require(env.get(b"YORIK_DATA_SOURCE", b"") in (b"", b"LEGACY"),
+    require(not env.get(b"YORIK_SDH_ROOT") and env.get(b"YORIK_DATA_SOURCE", b"") != b"SDH",
             "Run failure injections before Web cutover")
     checks = []
 
@@ -76,6 +76,10 @@ def main():
 
     first, sdh_pid, monitor_pid = wait_ready(runtime, lambda *_: True)
     passed("INSTALLED_NATIVE_IDENTITIES_AND_LIVE_DATA")
+    # Deliberate independent fault scenarios must not inherit consumed starts
+    # from installation or a previously successful test. No production policy
+    # is changed; never clear a failure to turn a failed scenario into PASS.
+    systemctl("reset-failed", SDH, MONITOR)
     systemctl("stop", MONITOR)
     stopped = runtime.inspect()
     require(state(MONITOR) == ("inactive", 0) and not stopped["active"] and not stopped["observed"]
@@ -98,6 +102,7 @@ def main():
         r["generation"] != third["generation"] and fresh_epochs(third, r)
         and s != sdh_pid and m != monitor3)
     passed("SDH_SIGKILL_RECOVERY")
+    systemctl("reset-failed", SDH, MONITOR)
     systemctl("restart", SDH)
     wait_ready(runtime, lambda r, s, m:
         r["generation"] != fourth["generation"] and fresh_epochs(fourth, r)
