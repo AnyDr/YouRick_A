@@ -832,3 +832,7 @@ Pi `a9b55a6`: unified regression runner selected the explicit Web venv; Python 3
 ### R02.D.2.C.1 — dedicated Web identity qualification (staged)
 
 Separate loopback-only service under `yorik-web` with root-staged dependencies/code, disposable TLS/PINs and explicit fresh native SCH grant; live SDH read-only capability, no owner home or legacy dispatch endpoints. Existing operational Web untouched until verified cutover. Actual HTTPS/WSS qualification includes five role sessions, live SDH, handover/credential fences, noninteractive Polkit checks and service restarts. See [SCH scope and remaining gates](../core/sch/Developing.md#r02d2c1--installed-logical-sch-and-dedicated-web-qualification-staged). Qualification does not establish tablet rendering or production authority. Do not retain both services operationally; no legacy fallback in native mode.
+
+### R02.D.2.C.1 — target acceptance
+
+Pi `c5e8a9f`: native build, CTest 2/2, Runtime 9/9 and frontend production build PASS. Installed dedicated Web identity/DAC and four Polkit noninteractive checks (all rc=2) PASS; five HTTPS/WSS sessions, live SDH, take/release and direct-dispatch denial, Web crash/stop-start and SCH generation fence with explicit recovery all PASS. Qualification result confirms unchanged existing service PIDs, no hardware commands or physical execution. The qualification units are stopped; actual operator network/credentials/HUD, automatic recovery and old writer removal remain C.2 gates. See [SCH target evidence](../core/sch/Developing.md#r02d2c1-target-evidence).
