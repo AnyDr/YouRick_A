@@ -6,15 +6,15 @@ export const RELEASE_GRACE_MS = 3000;
 export interface GroupDefinition {
   readonly id: string;
   /** Fastest permitted interval, supplied by the confirmed source/group contract. */
-  readonly minIntervalMs: number;
+  readonly minIntervalMs: number | null;
   /** Bound configured by the owning application; no implicit unlimited subscriptions. */
   readonly maxConsumers: number;
 }
 export type SubscriptionChange =
-  | { readonly type: "subscribe" | "update"; readonly group: string; readonly intervalMs: number }
+  | { readonly type: "subscribe" | "update"; readonly group: string; readonly intervalMs: number | null }
   | { readonly type: "unsubscribe"; readonly group: string };
 export interface SubscriptionHandle {
-  update(requestedIntervalMs: number): void;
+  update(requestedIntervalMs: number | null): void;
   release(): void;
 }
 type Timer = ReturnType<typeof setTimeout>;
@@ -28,12 +28,12 @@ const defaultTimers: TimerDriver = {
 };
 interface Consumer {
   readonly category: SubscriptionClass;
-  requestedIntervalMs: number;
+  requestedIntervalMs: number | null;
 }
 interface GroupState {
   readonly definition: GroupDefinition;
   readonly consumers: Map<symbol, Consumer>;
-  activeIntervalMs: number | null;
+  activeIntervalMs: number | null | undefined;
   timer: Timer | null;
   releaseToken: symbol | null;
 }
@@ -58,11 +58,11 @@ export class SubscriptionManager {
     for (const definition of groups) {
       if (typeof definition.id !== "string" || !definition.id.trim() ||
           definition.id !== definition.id.trim() || this.#groups.has(definition.id) ||
-          !positiveInteger(definition.minIntervalMs) || !positiveInteger(definition.maxConsumers))
+          (definition.minIntervalMs !== null && !positiveInteger(definition.minIntervalMs)) || !positiveInteger(definition.maxConsumers))
         throw new Error("Invalid or duplicate subscription group");
       this.#groups.set(definition.id, {
         definition: Object.freeze({ ...definition }), consumers: new Map(),
-        activeIntervalMs: null, timer: null, releaseToken: null
+        activeIntervalMs: undefined, timer: null, releaseToken: null
       });
     }
   }
@@ -85,23 +85,23 @@ export class SubscriptionManager {
     if (!group.consumers.size) return;
     let fastest = Infinity;
     for (const consumer of group.consumers.values())
-      fastest = Math.min(fastest, consumer.requestedIntervalMs);
-    const intervalMs = Math.max(fastest, group.definition.minIntervalMs);
+      if (consumer.requestedIntervalMs !== null) fastest = Math.min(fastest, consumer.requestedIntervalMs);
+    const intervalMs = group.definition.minIntervalMs === null ? null : Math.max(fastest, group.definition.minIntervalMs);
     const previous = group.activeIntervalMs;
     if (previous === intervalMs) return;
     group.activeIntervalMs = intervalMs;
-    this.#emit({ type: previous === null ? "subscribe" : "update", group: group.definition.id, intervalMs });
+    this.#emit({ type: previous === undefined ? "subscribe" : "update", group: group.definition.id, intervalMs });
   }
 
   #deactivate(group: GroupState): void {
     this.#cancelRelease(group);
-    if (group.activeIntervalMs === null) return;
-    group.activeIntervalMs = null;
+    if (group.activeIntervalMs === undefined) return;
+    group.activeIntervalMs = undefined;
     this.#emit({ type: "unsubscribe", group: group.definition.id });
   }
 
   #scheduleRelease(group: GroupState): void {
-    if (group.releaseToken !== null || group.activeIntervalMs === null) return;
+    if (group.releaseToken !== null || group.activeIntervalMs === undefined) return;
     const token = Symbol("release");
     group.releaseToken = token;
     try {
@@ -120,9 +120,9 @@ export class SubscriptionManager {
     }
   }
 
-  acquire(groupId: string, category: SubscriptionClass, requestedIntervalMs: number): SubscriptionHandle {
+  acquire(groupId: string, category: SubscriptionClass, requestedIntervalMs: number | null): SubscriptionHandle {
     const group = this.#groups.get(groupId);
-    if (!group || !CLASSES.has(category) || !positiveInteger(requestedIntervalMs))
+    if (!group || !CLASSES.has(category) || (group.definition.minIntervalMs === null ? requestedIntervalMs !== null : requestedIntervalMs === null || !positiveInteger(requestedIntervalMs)))
       throw new Error("Unknown group or invalid subscription request");
     if (group.consumers.size >= group.definition.maxConsumers)
       throw new Error("Subscription consumer limit reached: " + groupId);
@@ -132,10 +132,10 @@ export class SubscriptionManager {
     group.consumers.set(token, consumer);
     this.#reconcile(group);
     return Object.freeze({
-      update: (intervalMs: number) => {
+      update: (intervalMs: number | null) => {
         if (this.#groups.get(groupId) !== group || !group.consumers.has(token))
           throw new Error("Inactive subscription handle");
-        if (!positiveInteger(intervalMs)) throw new Error("Invalid requested interval");
+        if (group.definition.minIntervalMs === null ? intervalMs !== null : intervalMs === null || !positiveInteger(intervalMs)) throw new Error("Invalid requested interval");
         consumer.requestedIntervalMs = intervalMs;
         this.#reconcile(group);
       },
@@ -167,10 +167,10 @@ export class SubscriptionManager {
   }
 
   /** Desired active plan, including grace-period subscriptions. Not server ACKs. */
-  getPlan(): readonly Readonly<{ group: string; intervalMs: number }>[] {
+  getPlan(): readonly Readonly<{ group: string; intervalMs: number | null }>[] {
     const plan = [];
     for (const group of this.#groups.values()) {
-      if (group.activeIntervalMs !== null)
+      if (group.activeIntervalMs !== undefined)
         plan.push(Object.freeze({ group: group.definition.id, intervalMs: group.activeIntervalMs }));
     }
     return Object.freeze(plan);
@@ -180,7 +180,7 @@ export class SubscriptionManager {
     let activeGroups = 0, consumers = 0, releaseTimers = 0;
     const byClass: Record<SubscriptionClass, number> = { Core: 0, Operational: 0, Screen: 0, Extended: 0 };
     for (const group of this.#groups.values()) {
-      if (group.activeIntervalMs !== null) activeGroups++;
+      if (group.activeIntervalMs !== undefined) activeGroups++;
       if (group.releaseToken !== null) releaseTimers++;
       consumers += group.consumers.size;
       for (const consumer of group.consumers.values()) byClass[consumer.category]++;

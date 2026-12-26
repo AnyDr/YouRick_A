@@ -117,7 +117,7 @@ async def state_sync(state, *, include_test=True, include_program=False):
     await state.hello("state.hello")
     groups = (("computing", 60000), ("storage", 60000), ("network", 60000))
     if include_program:
-        groups += (("program", 60000),)
+        groups += (("program", None),)
     if include_test:
         groups = (("test", None),) + groups
     for group, interval in groups:
@@ -139,10 +139,15 @@ async def state_sync(state, *, include_test=True, include_program=False):
     return snapshots
 
 
-async def drain(state):
+async def drain(state, on_message=None):
     while True:
-        check((await state.receive())["type"] in ("state.heartbeat", "state.snapshot", "state.delta"),
+        message = await state.receive()
+        check(message["type"] in ("state.heartbeat", "state.snapshot", "state.delta", "state.event"),
               "State connection degraded")
+        if message["type"] == "state.event":
+            check(message["payload"].get("event") == "SOURCE_FRESHNESS", "Unknown State event")
+        if on_message is not None:
+            on_message(message)
 
 
 async def heartbeat(control, lease):

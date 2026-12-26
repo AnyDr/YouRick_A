@@ -5,12 +5,12 @@ import type { DataRegistry, DataRecord, SourceAssignments, WebStateStore } from 
 
 export const MAX_TIMER_MS = 2147483647;
 type Timer = ReturnType<typeof setTimeout>;
-export type Group = { id: string; mode: "PERIODIC" | "STATIC"; interval_ms: number | null; data_ids: string[] };
+export type Group = { id: string; mode: "PERIODIC" | "STATIC" | "ON_CHANGE"; interval_ms: number | null; data_ids: string[] };
 export type RegistryResponse = { preview_generation: string; registry: DataRegistry;
   assignments: SourceAssignments; groups: Group[] };
 type Snapshot = { preview_generation: string; registry_revision: number; group: string;
   sample_sequence: number; records: DataRecord[] };
-type GroupState = { group: Group; sequence: number; requestMs: number | null };
+type GroupState = { group: Group; sequence: number; requestMs: number | null; wireRecords: DataRecord[] | null };
 export class ResyncRequired extends Error {}
 export const positive = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -25,15 +25,17 @@ export function parseRegistry(body: unknown): RegistryResponse {
   for (const g of raw.groups) {
     if (!object(g) || typeof g.id !== "string" || !/^[a-z][a-z0-9_]*$/.test(g.id) ||
         names.has(g.id) || !Array.isArray(g.data_ids) || !g.data_ids.length ||
-        (g.mode !== "STATIC" && g.mode !== "PERIODIC") ||
-        (g.mode === "STATIC" ? g.interval_ms !== null : !positive(g.interval_ms) || g.interval_ms > MAX_TIMER_MS))
+        (g.mode !== "STATIC" && g.mode !== "PERIODIC" && g.mode !== "ON_CHANGE") ||
+        (g.mode !== "PERIODIC" ? g.interval_ms !== null : !positive(g.interval_ms) || g.interval_ms > MAX_TIMER_MS))
       throw new Error("Invalid group definition");
     names.add(g.id);
     for (const id of g.data_ids) {
       const entry = entries.get(id);
       if (!entry || ids.has(id) || raw.assignments[id] !== (g.mode === "STATIC" ? "TEST" : "LIVE") ||
           (g.mode === "PERIODIC" && (entry.update_policy !== "PERIODIC" ||
-            entry.update_interval_ms !== g.interval_ms || !positive(entry.freshness_limit_ms))))
+            entry.update_interval_ms !== g.interval_ms || !positive(entry.freshness_limit_ms))) ||
+          (g.mode === "ON_CHANGE" && (entry.update_policy !== "ON_CHANGE" ||
+            entry.update_interval_ms !== null || !positive(entry.freshness_limit_ms))))
         throw new Error("Invalid group membership");
       ids.add(id);
     }
@@ -77,7 +79,7 @@ export class DataSynchronization {
     for (const e of raw.registry.parameters)
       if (e.freshness_limit_ms !== null) this.#limits.set(e.id, e.freshness_limit_ms);
     for (const group of raw.groups)
-      this.#groups.set(group.id, {group: {...group, data_ids: [...group.data_ids]}, sequence: 0, requestMs: null});
+      this.#groups.set(group.id, {group: {...group, data_ids: [...group.data_ids]}, sequence: 0, requestMs: null, wireRecords: null});
   }
   reset(): void {
     this.#epoch++;
@@ -136,7 +138,7 @@ export class DataSynchronization {
     const records = s.records.map(r => {
       // LIVE assignment does not imply that a producer has published a sample.
       // Only a genuinely empty UNINITIALIZED LIVE record may have no source.
-      const emptyLive = p.group.mode === "PERIODIC" && r?.source === null &&
+      const emptyLive = p.group.mode !== "STATIC" && r?.source === null &&
         r.validity === "UNINITIALIZED" && r.value === null && r.producer === null &&
         r.provenance === null && r.measurement_time === null && r.received_time === null &&
         r.age_ms === null && r.received_age_ms === null;
@@ -164,10 +166,34 @@ export class DataSynchronization {
     catch (error) { p.requestMs = previousMs; throw error; }
     if (epoch !== this.#epoch) return false;
     p.sequence = s.sample_sequence;
+    if (p.group.mode === "ON_CHANGE") p.wireRecords = s.records;
     for (const id of p.group.data_ids) this.#deadlines.delete(id);
     for (const [id, deadline] of proposed) this.#deadlines.set(id, deadline);
     this.#scheduleFreshness();
     return true;
+  }
+
+  acceptFreshness(group: string, body: Record<string, unknown>): boolean {
+    const p = this.#groups.get(group);
+    if (!p || p.group.mode !== "ON_CHANGE" || !p.wireRecords ||
+        body.event !== "SOURCE_FRESHNESS" || !Array.isArray(body.records) ||
+        body.records.length !== p.wireRecords.length) throw new Error("Invalid source freshness event");
+    const keys = ["id","measurement_time","received_time","publication_time","age_ms","received_age_ms"];
+    const metadata = new Map<string, Record<string, unknown>>();
+    for (const r of body.records) {
+      if (!object(r) || typeof r.id !== "string" || metadata.has(r.id) ||
+          Object.keys(r).length !== keys.length || keys.some(k=>!Object.hasOwn(r,k)))
+        throw new Error("Invalid freshness metadata");
+      metadata.set(r.id,r);
+    }
+    const records = p.wireRecords.map(old => {
+      const current = metadata.get(old.id);
+      if (!current || old.source !== "LIVE" || old.validity !== "VALID" ||
+          (current.received_time === old.received_time && current.measurement_time === old.measurement_time))
+        throw new Error("No new producer evidence");
+      return {...old,...current};
+    });
+    return this.accept(group,{...body,records},null);
   }
 
   markLost(group: string): void {

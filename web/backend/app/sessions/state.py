@@ -2,6 +2,7 @@
 import asyncio
 from collections import deque
 from collections.abc import Callable
+from threading import Lock
 from uuid import uuid4
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -33,6 +34,32 @@ class StateRequestWindow:
         if len(self._received) >= MAX_STATE_REQUESTS_PER_SECOND:
             raise ProtocolError(ErrorCode.RATE_LIMITED)
         self._received.append(now)
+
+
+class ChangeWake:
+    """Coalesce cross-thread notifications into one loop wake, never a queue."""
+    def __init__(self, loop):
+        self.loop = loop
+        self.event = asyncio.Event()
+        self.lock = Lock()
+        self.queued = False
+
+    def notify(self):
+        with self.lock:
+            if not self.queued:
+                self.queued = True
+                self.loop.call_soon_threadsafe(self._wake)
+
+    def _wake(self):
+        with self.lock:
+            self.queued = False
+        self.event.set()
+
+
+def semantic_records(records):
+    return [{key: record[key] for key in
+             ("id", "value", "validity", "source", "producer", "provenance")}
+            for record in records]
 
 
 class StateConnections:
@@ -93,7 +120,10 @@ class StateConnections:
         stream_id = uuid4().hex
         self._active[key] = stream_id
         receive: asyncio.Task | None = None
-        pending: tuple[str, ActiveSubscription, asyncio.Task, float] | None = None
+        pending: dict[str, tuple[ActiveSubscription, asyncio.Task, float]] = {}
+        watches = {}
+        wakes = {}
+        dirty = set()
         loop = asyncio.get_running_loop()
         sequence = 0
         last_sent = loop.time()
@@ -115,7 +145,8 @@ class StateConnections:
             groups = registry_view(gateway.registry_payload(), role)["groups"]
             plan = SubscriptionPlan(groups)
             required = {group["id"] for group in groups}
-            periodic = {group["id"] for group in groups if group["mode"] == "PERIODIC"}
+            live = {group["id"] for group in groups if group["mode"] != "STATIC"}
+            event_groups = {group["id"] for group in groups if group["mode"] == "ON_CHANGE"}
             settled: set[str] = set()
 
             def settle(group: str) -> None:
@@ -137,23 +168,25 @@ class StateConnections:
                 await self._close(socket, 1008)
                 return
 
+            for group in event_groups:
+                wake = ChangeWake(loop)
+                watches[group] = (wake, gateway.watch(group, wake.notify))
+                wakes[group] = asyncio.create_task(wake.event.wait())
             receive = asyncio.create_task(socket.receive())
             while self._authorized(socket, access):
                 now = loop.time()
-                due = plan.next_due()
-                if pending is None and due is not None and due[1].due_at <= now:
+                due = plan.next_due(pending)
+                while due is not None and due[1].due_at <= now:
                     group, entry = due
-                    pending = (group, entry, self._read(gateway, group), now + SAMPLE_WAIT_SECONDS)
+                    pending[group] = (entry, self._read(gateway, group), now + SAMPLE_WAIT_SECONDS)
+                    due = plan.next_due(pending)
 
-                waiters = {receive}
+                waiters = {receive, *wakes.values(), *(item[1] for item in pending.values())}
                 timeout = min(SESSION_CHECK_SECONDS, max(0, last_sent + HEARTBEAT_SECONDS - now))
-                if pending is not None:
-                    waiters.add(pending[2])
-                    timeout = min(timeout, max(0, pending[3] - now))
-                elif due is not None:
+                if pending:
+                    timeout = min(timeout, *(max(0, item[2] - now) for item in pending.values()))
+                if due is not None:
                     timeout = min(timeout, max(0, due[1].due_at - now))
-                # Socket receive and source-read completion are independent events.
-                # Never hold a completed sample until the heartbeat deadline.
                 done, _ = await asyncio.wait(waiters, timeout=timeout,
                                              return_when=asyncio.FIRST_COMPLETED)
                 if not self._authorized(socket, access):
@@ -194,12 +227,11 @@ class StateConnections:
                         break
                     receive = asyncio.create_task(socket.receive())
 
-                if pending is not None:
-                    group, entry, task, deadline = pending
+                for group, (entry, task, deadline) in list(pending.items()):
                     if not plan.is_current(group, entry):
-                        pending = None
+                        del pending[group]
                     elif task.done() or loop.time() >= deadline:
-                        pending = None
+                        del pending[group]
                         entry.attempted(loop.time())
                         resync_id = entry.resync_request_id
                         # A timed-out read can finish only in the shared bounded
@@ -222,8 +254,26 @@ class StateConnections:
                                 kind = "state.snapshot" if entry.snapshot_required or entry.sample_sequence == 0 else "state.delta"
                                 view = snapshot_view(body, role)
                                 payload = view if resync_id is None else {**view, "request_id": resync_id}
+                                semantic = semantic_records(view["records"])
+                                receipts = {r["id"]: (r["received_time"], r["measurement_time"])
+                                            for r in view["records"]}
+                                if (group in event_groups and kind == "state.delta" and entry.error is None
+                                        and entry.semantic == semantic
+                                        and entry.receipts is not None
+                                        and all(entry.receipts.get(key) != value for key, value in receipts.items())
+                                        and all(record["validity"] == "VALID" and record["source"] == "LIVE"
+                                                for record in view["records"])):
+                                    # Independent producer liveness evidence, not a repeated state value.
+                                    kind = "state.event"
+                                    payload = {**view, "event": "SOURCE_FRESHNESS", "records": [
+                                        {key: record[key] for key in ("id", "measurement_time", "received_time",
+                                            "publication_time", "age_ms", "received_age_ms")}
+                                        for record in view["records"]]}
                                 if not await send(kind, payload):
-                                    break
+                                    await self._close(socket, close_code)
+                                    return
+                                entry.semantic = semantic
+                                entry.receipts = receipts
                                 if kind == "state.snapshot":
                                     settle(group)
                                 entry.sample_sequence = sample_sequence
@@ -236,13 +286,25 @@ class StateConnections:
                                     ErrorCode.DATA_UNAVAILABLE)
                             if entry.error != code or resync_id is not None:
                                 if not await send("state.error", {**error_body(code, resync_id), "group": group}):
-                                    break
+                                    await self._close(socket, close_code)
+                                    return
                                 entry.error = code
-                                if group in periodic:
+                                if group in live:
                                     settle(group)
                             # This correlated attempt has ended; periodic
                             # recovery still owes a Snapshot with a newer sample.
                             entry.resync_request_id = None
+
+                for group, task in list(wakes.items()):
+                    if task.done():
+                        wake, _ = watches[group]
+                        wake.event.clear()
+                        wakes[group] = asyncio.create_task(wake.event.wait())
+                        dirty.add(group)
+                for group in list(dirty):
+                    if group not in pending:
+                        plan.changed(group, loop.time())
+                        dirty.remove(group)
 
                 # Prefer eligible ACK/data/error. An idle heartbeat uses the
                 # same ordered sender, including while a source read is pending.
@@ -259,9 +321,12 @@ class StateConnections:
             pass
         finally:
             try:
-                if receive is not None:
-                    receive.cancel()
-                    await asyncio.gather(receive, return_exceptions=True)
+                for _, remove in watches.values():
+                    remove()
+                tasks = [*wakes.values(), *([receive] if receive is not None else [])]
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
             finally:
                 self._ready.pop(key, None)
                 self._active.pop(key, None)

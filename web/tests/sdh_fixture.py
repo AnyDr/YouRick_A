@@ -45,6 +45,19 @@ class FixtureSdh:
         self.values = deepcopy(VALUES)
         self.available = True
         self.closed = False
+        self.watchers = set()
+        self.program_receipt = None
+
+    def watch(self, ids, notify):
+        self.watchers.add(notify)
+        return lambda: self.watchers.remove(notify)
+
+    def publish_program(self, value, *, available=True):
+        self.values["robot.program.status"] = value
+        self.available = available
+        self.program_receipt = (self.clock(), utc_now().isoformat())
+        for notify in list(self.watchers):
+            notify()
 
     def start(self):
         pass
@@ -72,6 +85,10 @@ class FixtureSdh:
                 "measurement_time": None, "received_time": timestamp,
                 "publication_time": timestamp, "age_ms": None, "received_age_ms": 0,
             }
+        if self.program_receipt is not None:
+            ns, stamp = self.program_receipt
+            records["robot.program.status"].update(received_time=stamp,
+                received_age_ms=max(0, publication_ns-ns)//1_000_000)
         return Frame("isolated-sdh-fixture", tick+1, publication_ns, records), self.available and not self.closed, now
 
 

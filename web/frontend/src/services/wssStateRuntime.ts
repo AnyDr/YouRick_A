@@ -70,7 +70,7 @@ export class WssStateRuntime {
       registryInFlight:Number(this.#request!==null),timer:Number(this.#timer!==null)};
   }
   getGroupRequestMs(group: string): number | null { return this.#data.getGroupRequestMs(group); }
-  acquire(group: string,category: SubscriptionClass,intervalMs: number): SubscriptionHandle {
+  acquire(group: string,category: SubscriptionClass,intervalMs: number | null): SubscriptionHandle {
     // Existing handles survive outage; once established, allow screens to change
     // demand offline. New context has no handle until synchronized.
     if (!this.#manager || !this.#contextReady)
@@ -186,8 +186,8 @@ export class WssStateRuntime {
         this.#data.initialize(raw);
         if(!this.#current(stream,epoch))return;
         this.#identity=hello;
-        this.#manager=new SubscriptionManager(this.#data.getGroups().filter(g=>g.mode==="PERIODIC")
-          .map(g=>({id:g.id,minIntervalMs:g.interval_ms!,maxConsumers:this.#options.maxConsumers})),
+        this.#manager=new SubscriptionManager(this.#data.getGroups().filter(g=>g.mode!=="STATIC")
+          .map(g=>({id:g.id,minIntervalMs:g.interval_ms,maxConsumers:this.#options.maxConsumers})),
           ()=>this.#adapter?.reconcile(),this.#timers);
       }
       this.#request=null;stage="SUBSCRIPTION";

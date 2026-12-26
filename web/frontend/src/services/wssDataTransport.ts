@@ -59,8 +59,8 @@ export class WssDataTransport {
     this.#contextVersion = data.contextVersion;
     for (const group of data.getGroups()) this.#groups.set(group.id, group);
     this.#ownsManager = !options.manager;
-    this.#manager = options.manager ?? new SubscriptionManager([...this.#groups.values()].filter(g => g.mode === "PERIODIC")
-      .map(g => ({id:g.id,minIntervalMs:g.interval_ms!,maxConsumers:options.maxConsumers})),
+    this.#manager = options.manager ?? new SubscriptionManager([...this.#groups.values()].filter(g => g.mode !== "STATIC")
+      .map(g => ({id:g.id,minIntervalMs:g.interval_ms,maxConsumers:options.maxConsumers})),
       () => this.#pump(), this.#timers);
   }
   get status(): Status { return this.#status; }
@@ -69,7 +69,7 @@ export class WssDataTransport {
     return {confirmedGroups:this.#confirmed.size, pending:Number(this.#pending !== null),
       timer:Number(this.#timer !== null), resyncPending:this.#resync?.waiting.size ?? 0, ...this.#manager.getStats()};
   }
-  acquire(group: string, category: SubscriptionClass, intervalMs: number): SubscriptionHandle {
+  acquire(group: string, category: SubscriptionClass, intervalMs: number | null): SubscriptionHandle {
     if (this.#status !== "READY") throw new Error("State data not synchronized");
     return this.#manager.acquire(group, category, intervalMs);
   }
@@ -132,7 +132,7 @@ export class WssDataTransport {
     if (this.#ownsManager) this.#manager.reset();
     if (wasActive) for (const group of this.#groups.values()) {
       if (this.#status !== status || this.#data.contextVersion !== this.#contextVersion) break;
-      if (group.mode === "PERIODIC") this.#data.markLost(group.id);
+      if (group.mode !== "STATIC") this.#data.markLost(group.id);
     }
     if (this.#status === status) this.#setStatus(status);
   }
@@ -180,20 +180,20 @@ export class WssDataTransport {
         if (!c.snapshotSeen) { this.#arm(c.snapshotDeadline!); return; }
       }
     }
-    const wanted = new Map<string, number>();
+    const wanted = new Map<string, number | null>();
     for (const item of this.#manager.getPlan())
-      wanted.set(item.group,Math.min(item.intervalMs,MAX_TIMER_MS));
+      wanted.set(item.group,item.intervalMs === null ? null : Math.min(item.intervalMs,MAX_TIMER_MS));
     // One temporary bootstrap scope per stream, determined by the authorized
     // Registry, not HUD navigation or a hard-coded list of subsystems. Existing
     // consumers keep their rates; unneeded groups use their registered interval.
     // Once READY, reconcile only actual demand; no permanent background polling.
     if (this.#status === "SYNCING" && this.#options.initialLiveSnapshot)
       for (const group of this.#groups.values())
-        if (group.mode === "PERIODIC" && !wanted.has(group.id))
-          wanted.set(group.id,Math.min(group.interval_ms!,MAX_TIMER_MS));
+        if (group.mode !== "STATIC" && !wanted.has(group.id))
+          wanted.set(group.id,group.interval_ms === null ? null : Math.min(group.interval_ms,MAX_TIMER_MS));
     // Remove obsolete groups first. Only the current plan matters, never history.
     for (const [group,c] of this.#confirmed)
-      if (c.interval !== null && !wanted.has(group)) { this.#dispatch(group,false,null); return; }
+      if (this.#groups.get(group)?.mode !== "STATIC" && !wanted.has(group)) { this.#dispatch(group,false,null); return; }
     for (const [group,interval] of wanted)
       if (this.#confirmed.get(group)?.interval !== interval) { this.#dispatch(group,true,interval); return; }
     if (this.#status === "SYNCING" && [...wanted.keys()].every(group => {
@@ -228,7 +228,7 @@ export class WssDataTransport {
       switch (message.type) {
         case "state.hello": case "state.heartbeat": return;
         case "state.subscription": this.#ack(message.payload); break;
-        case "state.snapshot": case "state.delta": this.#sample(message); break;
+        case "state.snapshot": case "state.delta": case "state.event": this.#sample(message); break;
         case "state.error": this.#error(message.payload); break;
         default: this.#fail("PROTOCOL");
       }
@@ -243,7 +243,7 @@ export class WssDataTransport {
     if (pending.active) {
       const previous = this.#confirmed.get(pending.group);
       this.#confirmed.set(pending.group,{interval:pending.interval,snapshotSeen:previous?.snapshotSeen ?? false,
-        sourceUnavailable:previous?.sourceUnavailable ?? false, snapshotDeadline:pending.interval === null && !previous?.snapshotSeen ? this.#now()+STATIC_SNAPSHOT_TIMEOUT_MS : null});
+        sourceUnavailable:previous?.sourceUnavailable ?? false, snapshotDeadline:this.#groups.get(pending.group)?.mode === "STATIC" && !previous?.snapshotSeen ? this.#now()+STATIC_SNAPSHOT_TIMEOUT_MS : null});
     } else { this.#confirmed.delete(pending.group); this.#resolved(pending.group); }
     this.#pump();
   }
@@ -254,19 +254,19 @@ export class WssDataTransport {
     if (correlated && (message.type !== "state.snapshot" || p.request_id !== this.#resync?.requestId ||
         !this.#resync?.waiting.has(group))) { this.#fail("PROTOCOL"); return; }
     const c = this.#confirmed.get(group);
-    if (!c || (message.type === "state.delta" && (!c.snapshotSeen || c.interval === null))) {
+    if (!c || (message.type !== "state.snapshot" && (!c.snapshotSeen || this.#groups.get(group)?.mode === "STATIC"))) {
       this.#fail("PROTOCOL"); return;
     }
     const previous = this.#data.getSampleSequence(group);
     if (message.type === "state.snapshot" && typeof p.sample_sequence === "number" &&
         p.sample_sequence < previous) { this.#fail("PROTOCOL"); return; }
-    const accepted = this.#data.accept(group,p,null);
+    const accepted = message.type === "state.event" ? this.#data.acceptFreshness(group,p) : this.#data.accept(group,p,null);
     if (!this.#active()) return; // A Store listener may stop the owning context.
     if (!this.#current()) { this.#fail("LINK_LOST"); return; }
     // New activation may receive an already-known cached LIVE sample; the
     // stream baseline exists but shared freshness/cursor must not revive it.
     if (message.type === "state.snapshot") {
-      if (c.interval === null && !c.snapshotSeen && !accepted && previous === 0) { this.#fail("SOURCE"); return; }
+      if (this.#groups.get(group)?.mode === "STATIC" && !c.snapshotSeen && !accepted && previous === 0) { this.#fail("SOURCE"); return; }
       c.snapshotSeen = true; c.snapshotDeadline = null;
     }
     if (accepted) c.sourceUnavailable = false;
@@ -284,7 +284,7 @@ export class WssDataTransport {
     }
     const group = this.#confirmed.get(p.group);
     if (!group) { this.#fail("PROTOCOL"); return; }
-    if (group.interval === null) { this.#fail("SOURCE"); return; }
+    if (this.#groups.get(p.group)?.mode === "STATIC") { this.#fail("SOURCE"); return; }
     group.sourceUnavailable = true;
     this.#data.markLost(p.group);
     if (correlated) this.#resolved(p.group);

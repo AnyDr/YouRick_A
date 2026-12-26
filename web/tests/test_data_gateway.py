@@ -113,7 +113,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual({k for k,v in payload["assignments"].items() if v == "LIVE"}, LIVE_IDS)
         self.assertEqual(payload["assignments"]["robot.program.status"],"LIVE")
         self.assertEqual([(g["id"],g["interval_ms"],len(g["data_ids"])) for g in payload["groups"]],
-                         [("computing",1000,12),("storage",5000,3),("network",1000,2),("program",1000,1),("test",None,24)])
+                         [("computing",1000,12),("storage",5000,3),("network",1000,2),("program",None,1),("test",None,24)])
         self.assertEqual(self.gateway.snapshot("test")["preview_generation"], payload["preview_generation"])
         self.assertEqual(self.gateway.snapshot("test")["registry_revision"], payload["registry"]["registry_revision"])
         self.assertNotEqual(fixture_gateway().generation, self.gateway.generation)

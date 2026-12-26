@@ -192,6 +192,7 @@ export class DataTransport {
     const p = this.#groups.get(change.group);
     if (!p) return;
     if (change.type === "unsubscribe") { this.#cancel(p); return; }
+    if (change.intervalMs === null) throw new Error("Event group requires WSS");
     p.interval = Math.min(change.intervalMs, MAX_TIMER_MS);
     if (p.timer !== null) this.#timers.cancel(p.timer);
     p.timer = null;

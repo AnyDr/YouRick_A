@@ -10,6 +10,7 @@ from uuid import uuid4
 from app.api.network import profile_status
 from app.data_registry import DataRegistry, SCHEMA_VERSION, load_registry
 from app.data_state import DataRecord, Provenance, Source, Validity, make_record
+from app.gateways.sdh_consumer import evidence_key
 
 LOG = logging.getLogger(__name__)
 LIVE_GROUPS = MappingProxyType({
@@ -42,7 +43,8 @@ class UnknownGroup(ValueError):
 
 @dataclass
 class GroupCache:
-    interval_ms: int
+    interval_ms: int | None
+    mode: str
     lock: Lock = field(default_factory=Lock)
     records: tuple[DataRecord, ...] | None = None
     last_attempt_ns: int | None = None
@@ -84,16 +86,25 @@ class DataGateway:
         for group, ids in LIVE_GROUPS.items():
             entries = [self.registry.entries[data_id] for data_id in ids]
             intervals = {entry["update_interval_ms"] for entry in entries}
-            if (len(intervals) != 1 or None in intervals
-                    or any(entry["update_policy"] != "PERIODIC" for entry in entries)):
-                raise ValueError("Preview LIVE group requires one periodic update interval: " + group)
-            self._groups[group] = GroupCache(intervals.pop())
+            modes = {entry["update_policy"] for entry in entries}
+            if len(modes) != 1 or len(intervals) != 1:
+                raise ValueError("Mixed LIVE group policy: " + group)
+            mode, interval = modes.pop(), intervals.pop()
+            if not ((mode == "PERIODIC" and interval is not None) or
+                    (mode == "ON_CHANGE" and interval is None)):
+                raise ValueError("Unsupported LIVE group policy: " + group)
+            self._groups[group] = GroupCache(interval, mode)
         self._assignments = {
             data_id: ("LIVE" if data_id in LIVE_IDS else None)
             for data_id in self.registry.entries
         }
         self._sdh = sdh_consumer
         self._profile_reader = profile_reader or profile_status
+
+    def watch(self, group, notify):
+        if self._groups[group].mode != "ON_CHANGE":
+            raise ValueError("Not an event-driven group")
+        return self._sdh.watch(LIVE_GROUPS[group], notify)
 
     def start(self):
         self._sdh.start()
@@ -111,7 +122,7 @@ class DataGateway:
             },
             "assignments": dict(self._assignments),
             "groups": [
-                {"id": group, "mode": "PERIODIC", "interval_ms": state.interval_ms,
+                {"id": group, "mode": state.mode, "interval_ms": state.interval_ms,
                  "data_ids": list(LIVE_GROUPS[group])}
                 for group, state in self._groups.items()
             ],
@@ -180,6 +191,9 @@ class DataGateway:
             # advances it. The source receipt/publication times remain intact.
             key = (None if frame is None else (frame.generation, frame.version, frame.publication_ns),
                    available, cache.last_attempt_ns, tuple(r["validity"] for r in records))
+            if cache.mode == "ON_CHANGE":
+                key = (evidence_key(frame, LIVE_GROUPS[group], available),
+                       tuple(r["validity"] for r in records))
             if key != cache.sdh_key:
                 cache.sample_sequence += 1
                 cache.sdh_key = key

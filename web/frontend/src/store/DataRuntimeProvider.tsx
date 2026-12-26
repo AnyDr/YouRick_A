@@ -66,7 +66,7 @@ export type LiveGroupView = {
 const EMPTY: Readonly<Record<string,DataRecord|null>> = Object.freeze({});
 // Only visible consumers subscribe. One store listener per selected ID; the
 // immutable composite snapshot changes solely when a selected record changes.
-export function useLiveGroup(group: string, ids: readonly string[], interval: number, enabled=true): LiveGroupView {
+export function useLiveGroup(group: string, ids: readonly string[], interval: number | null, enabled=true): LiveGroupView {
   const store = useWebStateStore();
   const {transport,status,revision,demandAvailable,syncFailure} = useDataRuntime();
   useEffect(() => {

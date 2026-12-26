@@ -60,20 +60,20 @@ class FakeSocket{
   close(){this.closed++;this.readyState=2;}
   finish(){this.readyState=3;this.onclose?.({code:1006});}
 }
-function setup(options={}){
+function setup(options={},registryBody=raw){
   const time=clock(),store=new WebStateStore(),data=new DataSynchronization(store,time.now,time),sockets=[];
   let transport,seq=1;
   const connection=new StateConnection({origin:"https://robot.local",now:time.now,timers:time,
     createSocket(){const s=new FakeSocket();sockets.push(s);return s;},
     onState:s=>transport?.onLinkState(s),onMessage:m=>transport?.receive(m)});
   connection.start();const socket=sockets[0];socket.open();socket.message(env("state.hello",hello,seq));
-  data.initialize(parseRegistry(raw));
+  data.initialize(parseRegistry(registryBody));
   transport=new WssDataTransport(connection,data,{maxConsumers:8,now:time.now,timers:time,...options});
   const message=(type,payload)=>socket.message(env(type,payload,++seq));
   const ack=(request=socket.sent.at(-1),overrides={})=>{
     const {group,request_id,interval_ms}=request.payload;
     message("state.subscription",{group,request_id,active:request.type==="state.subscribe",
-      mode:groups.find(g=>g.id===group).mode,interval_ms:interval_ms??null,...overrides});
+      mode:registryBody.groups.find(g=>g.id===group).mode,interval_ms:interval_ms??null,...overrides});
   };
   const advance=ms=>{while(ms>=1000){time.advance(1000);message("state.heartbeat",{});ms-=1000;}time.advance(ms);};
   const stop=()=>{transport.stop();connection.stop();data.reset();socket.finish();};
@@ -82,6 +82,32 @@ function setup(options={}){
     ready(){ack();message("state.snapshot",snapshot("test"));assert.equal(transport.status,"READY");},
     subscribe(group="computing",rate=1000){const handle=transport.acquire(group,"Screen",rate);time.advance(100);ack();return handle;}};
 }
+
+test("Program event group receives state change and independent source evidence, never timed polling",()=>{
+  const id="robot.program.status", group={id:"program",mode:"ON_CHANGE",interval_ms:null,data_ids:[id]};
+  const s=setup({}, {...raw,assignments:{...assignments,[id]:"LIVE"},groups:[...groups,group]});
+  s.ready();
+  assert.throws(()=>s.transport.acquire("program","Screen",1000));
+  const handle=s.transport.acquire("program","Screen",null); s.time.advance(100);
+  assert.equal(s.socket.sent.at(-1).payload.interval_ms,null); s.ack();
+  const base={preview_generation:"gen1",registry_revision:registry.registry_revision,group:"program",sample_sequence:1};
+  const r={id,value:{mode:"MAN",program:"IDLE"},source:"LIVE",validity:"VALID",provenance:"REPORTED",
+    producer:"robot.logic.program",measurement_time:null,received_time:"2026-12-26T14:00:00Z",
+    publication_time:"2026-12-26T14:00:00Z",age_ms:null,received_age_ms:0};
+  s.message("state.snapshot",{...base,records:[r]});
+  const sent=s.socket.sent.length;
+  s.advance(2000); assert.equal(s.socket.sent.length,sent);
+  const event={...base,event:"SOURCE_FRESHNESS",sample_sequence:2,records:[{id,measurement_time:null,
+    received_time:"2026-12-26T14:00:02Z",publication_time:"2026-12-26T14:00:02Z",age_ms:null,received_age_ms:0}]};
+  s.message("state.event",event);
+  s.advance(2000);assert.equal(s.store.getData(id).validity,"VALID");assert.equal(s.store.getData(id).value.mode,"MAN");
+  s.advance(1000);assert.equal(s.store.getData(id).validity,"STALE");
+  s.message("state.delta",{...base,sample_sequence:3,records:[{...r,value:{mode:"AUTO",program:"IDLE"},
+    received_time:"2026-12-26T14:00:05Z"}]});
+  assert.equal(s.store.getData(id).validity,"VALID");assert.equal(s.store.getData(id).value.mode,"AUTO");
+  handle.release();s.advance(3000);assert.equal(s.socket.sent.at(-1).type,"state.unsubscribe");s.ack();
+  s.stop();
+});
 
 test("static ACK is not synchronization; only static Snapshot permits LIVE demand",()=>{
   const s=setup();assert.equal(s.socket.sent.length,1);assert.deepEqual(s.socket.sent[0].payload,{group:"test",interval_ms:null,request_id:"sub-1"});
@@ -231,7 +257,7 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     transport=new WssDataTransport(connection,data,{maxConsumers:8});transport.start();
     await waitFor(()=>transport.status==="READY","static sync");assert.equal(store.getStats().records,0);
     connection.markOperational();
-    const handles=data.getGroups().filter(g=>g.mode==="PERIODIC").map(g=>transport.acquire(g.id,"Screen",g.interval_ms));
+    const handles=data.getGroups().filter(g=>g.mode!=="STATIC").map(g=>transport.acquire(g.id,"Screen",g.interval_ms));
     await waitFor(()=>store.getStats().records===18&&deltas>0,"18 LIVE and newer Delta");
     assert.equal(store.getData(TEST),null);assert.equal(store.getData(CPU).source,"LIVE");
     assert.equal(transport.getStats().confirmedGroups,4);assert.equal(data.getGroupRequestMs("computing"),null);
@@ -252,7 +278,7 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     assert.equal(sessionOwner.snapshot.state,"LOCAL_PREVIEW");
     assert.equal(runtimeStore.getStats().records,18);
     assert.equal(runtime.getStats().subscriptions.consumers,0);
-    const runtimeHandles=[...groups.filter(g=>g.mode==="PERIODIC"),{id:"program",interval_ms:1000}].map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
+    const runtimeHandles=[...groups.filter(g=>g.mode==="PERIODIC"),{id:"program",interval_ms:null}].map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
     await waitFor(()=>runtimeStore.getStats().records===18,"runtime 18 LIVE IDs");
     assert.equal(runtimeStore.getData(TEST),null);assert.equal(runtimeStore.getData(CPU).source,"LIVE");
     assert.equal(sessionOwner.checkNow(),true);assert.equal(sessionOwner.snapshot.workAllowed,false);

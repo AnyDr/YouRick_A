@@ -16,6 +16,8 @@ class ActiveSubscription:
     error: ErrorCode | None = None
     snapshot_required: bool = False
     resync_request_id: str | None = None
+    semantic: list[dict] | None = None
+    receipts: dict[str, tuple] | None = None
 
     def attempted(self, now: float) -> None:
         self.due_at = None if self.interval_ms is None else now + self.interval_ms / 1000
@@ -31,9 +33,14 @@ class SubscriptionPlan:
     def snapshot(self) -> dict[str, int | None]:
         return {group: entry.interval_ms for group, entry in self._active.items()}
 
-    def next_due(self) -> tuple[str, ActiveSubscription] | None:
-        return min(((group, entry) for group, entry in self._active.items() if entry.due_at is not None),
+    def next_due(self, exclude=()) -> tuple[str, ActiveSubscription] | None:
+        return min(((group, entry) for group, entry in self._active.items() if entry.due_at is not None and group not in exclude),
                    key=lambda item: item[1].due_at, default=None)
+
+    def changed(self, group: str, now: float) -> None:
+        entry = self._active.get(group)
+        if entry is not None and self._groups[group]["mode"] == "ON_CHANGE":
+            entry.due_at = now
 
     def is_current(self, group: str, entry: ActiveSubscription) -> bool:
         return self._active.get(group) is entry
@@ -72,7 +79,7 @@ class SubscriptionPlan:
             if "interval_ms" not in payload:
                 raise ProtocolError(ErrorCode.INVALID_REQUEST)
             requested = payload["interval_ms"]
-            if mode == "STATIC":
+            if mode in ("STATIC", "ON_CHANGE"):
                 if requested is not None:
                     raise ProtocolError(ErrorCode.INVALID_REQUEST)
             elif mode == "PERIODIC":

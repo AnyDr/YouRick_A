@@ -5,6 +5,7 @@ Reuses existing wire test client, not ASGI mocks or camera hardware.
 """
 import asyncio
 from contextlib import AsyncExitStack
+from collections import deque
 import json
 import os
 import subprocess
@@ -47,9 +48,14 @@ async def scenario(pins, origin, cert):
         return Wire(ws, STATE_SERVER_TYPES if channel=="state" else CONTROL_SERVER_TYPES)
     tasks = []
     browser_states = []
+    program_events = deque(maxlen=32)
+    def observe_program(message):
+        body = message["payload"]
+        if body.get("group") == "program":
+            program_events.append((time.monotonic(), message))
     async def record_state(client, snapshots):
         registry = await asyncio.to_thread(client.json, "/api/v1/registry")
-        check(registry["payload"]["registry"]["registry_revision"]==6, "Operational registry mismatch")
+        check(registry["payload"]["registry"]["registry_revision"]==7, "Operational registry mismatch")
         sample = next(r for snapshot in snapshots if snapshot["group"]=="computing"
                       for r in snapshot["records"] if r["id"]=="system.safety.status")
         value = sample["value"]
@@ -90,7 +96,7 @@ async def scenario(pins, origin, cert):
             reply = await control.exchange("control.heartbeat", {**lease(held), "sequence":seq}, "control.snapshot")
             check(reply["accepted"] and reply["owned"] and lease(reply)==lease(held), "Inspector heartbeat failed")
             await asyncio.sleep(.2)
-    async def bind(stack, client):
+    async def bind(stack, client, on_message=None):
         state = await open_wire(stack, client, "state")
         snapshots = await state_sync(state, include_test=False, include_program=True)
         record=next(r for snapshot in snapshots if snapshot["group"]=="program" for r in snapshot["records"])
@@ -98,7 +104,7 @@ async def scenario(pins, origin, cert):
               record["producer"]=="robot.logic.program" and record["value"]["namespace"]=="LIVE",
               "Actual program WSS state missing")
         await record_state(client, snapshots)
-        tasks.append(asyncio.create_task(drain(state)))
+        tasks.append(asyncio.create_task(drain(state, on_message)))
         control = await open_wire(stack, client, "control")
         await control.hello("control.hello")
         view = await control.exchange("control.bind", {"state_stream": state.stream}, "control.snapshot")
@@ -130,15 +136,42 @@ async def scenario(pins, origin, cert):
     print("OPERATIONAL_SSM_HTTP_PROJECTION PASS",flush=True)
     async with AsyncExitStack() as stack:
         try:
-            ic, held = await bind(stack, inspector)
+            ic, held = await bind(stack, inspector, observe_program)
             check(held["owned"] and held["owner_role"]=="INSPECTOR", "Inspector lease missing")
             pulse = asyncio.create_task(pulse_loop(ic, held))
             tasks.append(pulse)
             before = await program_state(inspector)
             target = "AUTO" if before["mode"]=="MAN" else "MAN"
-            await change_mode(inspector,held,target)
-            await change_mode(inspector,held,before["mode"])
+            delays = []
+            for mode in (target,before["mode"]):
+                started = time.monotonic()
+                payload = await change_mode(inspector,held,mode)
+                deadline = started + 1.5
+                while time.monotonic() < deadline:
+                    match = next((stamp for stamp,m in program_events if stamp >= started and
+                        m["type"] == "state.delta" and
+                        m["payload"]["records"][0]["value"]["revision"] == payload["revision"]+1 and
+                        m["payload"]["records"][0]["value"]["mode"] == mode), None)
+                    if match is not None:
+                        delays.append(round((match-started)*1000,3))
+                        break
+                    await asyncio.sleep(.02)
+                else:
+                    raise AssertionError("Program change not delivered within 1.5 s")
+            stable = time.monotonic()
+            await asyncio.sleep(6.5)
+            events = [(stamp,m) for stamp,m in program_events if stamp >= stable]
+            check(len(events)>=5 and all(m["type"]=="state.event" and
+                  m["payload"]["records"][0].keys()=={"id","measurement_time","received_time",
+                      "publication_time","age_ms","received_age_ms"} for _,m in events),
+                  "Stable Program must deliver freshness only")
+            ages = [m["payload"]["records"][0] for _,m in events]
+            gaps = [(events[i+1][0]-events[i][0])*1000 for i in range(len(events)-1)]
+            check(all((r["age_ms"] if r["age_ms"] is not None else r["received_age_ms"])+gap<3000
+                      for r,gap in zip(ages,gaps)), "Program freshness deadline crossed")
             print("INSPECTOR_MODE_SCH_SDH_ROUNDTRIP PASS",flush=True)
+            print("PROGRAM_ON_CHANGE_WSS_PASS",json.dumps({"mode_change_ms":delays,
+                  "freshness_events":len(events),"max_gap_ms":round(max(gaps),3)}),flush=True)
             # PIN verification rate limit is real; wait rather than bypass it.
             await asyncio.sleep(2.1)
             dup = await req(newcomer, "/login", {"pin": pins["inspector"]}, status=409)

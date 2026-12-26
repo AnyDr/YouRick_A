@@ -144,6 +144,36 @@ class ProjectionTests(unittest.TestCase):
 
 
 class ThreadTests(unittest.TestCase):
+    def test_watch_ignores_aggregate_publication_and_notifies_source_evidence(self):
+        source = SdhConsumer(None, None, max_age_ns=2_500_000_000)
+        notifications = []
+        program = "robot.program.status"
+        remove = source.watch((program,), lambda: notifications.append(True))
+        def publish(value, connected=True):
+            with source._lock:
+                source._frame, source._connected = value, connected
+                source._notify_locked()
+        first = frame()
+        publish(first)
+        self.assertEqual(len(notifications), 1)
+        unrelated = frame(version=2, ns=2_000_000_000)
+        unrelated.records[CPU]["value"] = 42.0
+        publish(unrelated)
+        self.assertEqual(len(notifications), 1)
+        # Construct a separate frame, as the real projector always does.
+        from copy import deepcopy
+        source_frame = frame(version=3, ns=3_000_000_000)
+        source_frame.records[program] = deepcopy(unrelated.records[program])
+        source_frame.records[program].update(value={"mode":"MAN"}, validity="VALID", source="LIVE",
+            producer=SDH_PRODUCERS[program], provenance="REPORTED", received_time=BASE)
+        publish(source_frame)
+        self.assertEqual(len(notifications), 2)
+        publish(source_frame, False)
+        self.assertEqual(len(notifications), 3)
+        remove()
+        publish(source_frame)
+        self.assertEqual(len(notifications), 3)
+
     @expected_logs("app.gateways.sdh_consumer", ("WARNING", "SDH read unavailable: RuntimeError"))
     def test_single_owner_reconnect_and_bounded_close(self):
         fail = Event()

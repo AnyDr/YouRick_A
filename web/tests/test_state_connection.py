@@ -143,7 +143,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((hello["version"], hello["type"], hello["seq"]), ("1.0", "state.hello", 1))
         payload = hello["payload"]
         self.assertEqual(payload["preview_generation"], self.gateway.generation)
-        self.assertEqual(payload["registry_revision"], 6)
+        self.assertEqual(payload["registry_revision"], 7)
         self.assertIsNone(payload["robot_id"])
         self.assertFalse(payload["hardware_dispatch"])
         self.assertEqual(payload["mode"], "DEVELOPMENT")
@@ -294,7 +294,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["group"], group)
             self.assertEqual(len(payload["records"]), count)
             self.assertEqual(payload["preview_generation"], self.gateway.generation)
-            self.assertEqual(payload["registry_revision"], 6)
+            self.assertEqual(payload["registry_revision"], 7)
             self.assertTrue(all(r["source"] == ("TEST" if group == "test" else "LIVE") for r in payload["records"]))
             ids.update(r["id"] for r in payload["records"])
             ack = await peer.reply(encode_message("state.unsubscribe", {"group": group}, stream_id=stream))
@@ -339,6 +339,44 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(delta["payload"]["records"]), 2)
             self.assertGreaterEqual(calls, 3)
         await peer.disconnect()
+
+    async def test_program_on_change_without_periodic_delivery(self):
+        peer = self.peer(token=self.token())
+        stream = (await peer.hello())["stream_id"]
+        source = self.gateway._sdh
+        man = {"mode":"MAN", "program":"IDLE", "revision":1}
+        auto = {**man,"mode":"AUTO","revision":2}
+        source.publish_program(man)
+        ack = await peer.reply(encode_message("state.subscribe", {"group":"program","interval_ms":None},
+                                             stream_id=stream))
+        self.assertEqual(ack["payload"]["mode"], "ON_CHANGE")
+        initial = await peer.next_message(timeout=.35)
+        self.assertEqual(initial["payload"]["records"][0]["value"], man)
+        with patch.object(self.gateway, "snapshot", wraps=self.gateway.snapshot) as read:
+            with self.assertRaises(TimeoutError):
+                await peer.next_message(timeout=1.2) # heartbeat alone does not read Program
+            read.assert_not_called()
+            await asyncio.to_thread(source.publish_program, auto)
+            delta = await peer.next_message(timeout=.35)
+            self.assertEqual((delta["type"], delta["payload"]["records"][0]["value"]), ("state.delta", auto))
+            await asyncio.to_thread(source.publish_program, auto)
+            evidence = await peer.next_message(timeout=.35)
+            self.assertEqual((evidence["type"], evidence["payload"]["event"]), ("state.event", "SOURCE_FRESHNESS"))
+            self.assertNotIn("value", evidence["payload"]["records"][0])
+            await asyncio.to_thread(source.publish_program, auto, available=False)
+            loss = await peer.next_message(timeout=.35)
+            self.assertEqual(loss["payload"]["records"][0]["validity"], "SIGNAL_LOST")
+            await asyncio.to_thread(source.publish_program, auto)
+            recovery = await peer.next_message(timeout=.35)
+            self.assertEqual(recovery["payload"]["records"][0]["validity"], "VALID")
+            await peer.reply(encode_message("state.unsubscribe", {"group":"program"}, stream_id=stream))
+            read.reset_mock()
+            await asyncio.to_thread(source.publish_program, man)
+            with self.assertRaises(TimeoutError):
+                await peer.next_message(timeout=.2)
+            read.assert_not_called()
+        await peer.disconnect()
+        self.assertFalse(source.watchers)
 
     async def test_group_failure_isolated_and_recovers(self):
         peer = self.peer(token=self.token())

@@ -103,6 +103,16 @@ def project_snapshot(snapshot, registry, producers, wire):
     return Frame(snapshot.generation, snapshot.version, snapshot.publication_monotonic_ns, records)
 
 
+def evidence_key(frame, ids, connected):
+    # Age and aggregate publication time are NOT new source evidence.
+    return (connected, None if frame is None else frame.generation,
+            () if frame is None else tuple(
+                tuple(frame.records[data_id][key] for key in
+                      ("value", "validity", "source", "producer", "provenance",
+                       "measurement_time", "received_time"))
+                for data_id in ids))
+
+
 class SdhConsumer:
     """One bounded reader, latest frame only, no command/lifecycle endpoints."""
 
@@ -112,6 +122,24 @@ class SdhConsumer:
         self._lock, self._stop = Lock(), Event()
         self._frame, self._connected = None, False
         self._thread = None
+        self._watchers = {}
+
+    def watch(self, ids, notify):
+        """One bounded notification per actual source change; callback must not block."""
+        token = object()
+        with self._lock:
+            self._watchers[token] = (tuple(ids), notify, evidence_key(self._frame, ids, self._connected))
+        def remove():
+            with self._lock:
+                self._watchers.pop(token, None)
+        return remove
+
+    def _notify_locked(self):
+        for token, (ids, notify, previous) in self._watchers.items():
+            current = evidence_key(self._frame, ids, self._connected)
+            if current != previous:
+                self._watchers[token] = (ids, notify, current)
+                notify()
 
     def start(self):
         with self._lock:
@@ -124,6 +152,7 @@ class SdhConsumer:
         self._stop.set()
         with self._lock:
             self._connected = False
+            self._notify_locked()
             thread = self._thread
         if thread is not None:
             thread.join(3.0)  # 200 ms poll + bounded 1 s read-only sync + cleanup
@@ -157,6 +186,7 @@ class SdhConsumer:
                                 frame.generation == old.generation and frame.version < old.version):
                             raise ValueError("SDH publication regression")
                         self._frame, self._connected = frame, True
+                        self._notify_locked()
                     if failed:
                         LOG.info("SDH read recovered")
                     failed = False
@@ -168,6 +198,7 @@ class SdhConsumer:
             finally:
                 with self._lock:
                     self._connected = False
+                    self._notify_locked()
                 if client is not None:
                     try:
                         client.close()

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "registry_revision": 6,
+  "registry_revision": 7,
   "parameters": [
     {
       "id": "system.safety.status",
@@ -458,8 +458,8 @@
       "owner": "robot.logic",
       "type": "object",
       "unit": null,
-      "update_policy": "PERIODIC",
-      "update_interval_ms": 1000,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
       "freshness_limit_ms": 3000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1

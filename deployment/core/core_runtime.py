@@ -189,8 +189,8 @@ class Runtime:
         registry = json.loads((install / "data_registry.json").read_text())
         self.revision = registry["registry_revision"]
         self.all_ids = {entry["id"] for entry in registry["parameters"]}
-        require(self.revision==6 and {"system.safety.status", "robot.program.status"} <= self.all_ids,
-                "Operational Core requires Data Registry revision 6")
+        require(self.revision==7 and {"system.safety.status", "robot.program.status"} <= self.all_ids,
+                "Operational Core requires Data Registry revision 7")
         self.producer_ids = {entry["id"]: ("system.monitor.storage" if entry["id"].startswith("system.storage.")
                              else "system.monitor.computing") for entry in registry["parameters"]
                              if entry["owner"] == "system.computing"}
