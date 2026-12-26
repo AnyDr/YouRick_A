@@ -29,6 +29,7 @@ from vision.capture_authority import uuid4_id
 @asynccontextmanager
 async def lifespan(_app):
     native_watch = None
+    _app.state.native_failed = False
     try:
         if access.native is not None:
             await access.native.start()
@@ -62,7 +63,9 @@ async def watch_native(native):
             await asyncio.sleep(1)
             await native.snapshot()
     except NativeUnavailable:
-        return  # access rejects all cookies; only supervisor can recover.
+        pass
+    # Loss or retirement is permanent for this process. No session/grant replay.
+    app.state.native_failed = True
 
 
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None,

@@ -6,7 +6,8 @@ from app.sessions.network_management import read_status
 def profile_status():
     """Only the verified active/confirmed identities, never management metadata."""
     origin = os.environ.get("YORIK_PREVIEW_ORIGIN")
-    if os.environ.get("YORIK_PREVIEW_NETWORK_MANAGEMENT") != "1" or not origin:
+    if not origin or not (os.environ.get("YORIK_SCH_REQUIRED") == "1"
+                           or os.environ.get("YORIK_PREVIEW_NETWORK_MANAGEMENT") == "1"):
         return None
     try:
         state = read_status(origin)

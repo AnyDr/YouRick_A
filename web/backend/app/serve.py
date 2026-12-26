@@ -1,10 +1,28 @@
 """Explicit, single-worker HTTPS Preview launch with bounded State transport."""
 import argparse
+import asyncio
+import os
 
 import uvicorn
 
 from app.protocol import MAX_STATE_REQUEST_BYTES
 from app.sessions.bounded_transport import BoundedStateProtocol
+
+
+async def serve_required(server, app):
+    """Retire the process on loss of its native grant; systemd owns restart."""
+    async def watch():
+        while not getattr(app.state, "native_failed", False):
+            await asyncio.sleep(.1)
+        server.should_exit = True
+    monitor = asyncio.create_task(watch())
+    try:
+        await server.serve()
+    finally:
+        monitor.cancel()
+        await asyncio.gather(monitor, return_exceptions=True)
+    if getattr(app.state, "native_failed", False) or not server.started:
+        raise SystemExit(1)
 
 
 def main():
@@ -14,12 +32,17 @@ def main():
     parser.add_argument("--ssl-certfile", required=True)
     parser.add_argument("--ssl-keyfile", required=True)
     args = parser.parse_args()
-    uvicorn.run(
-        "app.main:app", host=args.host, port=args.port,
+    options = dict(host=args.host, port=args.port,
         ssl_certfile=args.ssl_certfile, ssl_keyfile=args.ssl_keyfile,
         proxy_headers=False, workers=1, ws=BoundedStateProtocol,
         ws_max_size=MAX_STATE_REQUEST_BYTES, ws_per_message_deflate=False, limit_concurrency=32,
     )
+    if os.environ.get("YORIK_SCH_REQUIRED") == "1":
+        from app.main import app
+        server = uvicorn.Server(uvicorn.Config(app, timeout_graceful_shutdown=5, **options))
+        asyncio.run(serve_required(server, app))
+    else:
+        uvicorn.run("app.main:app", **options)
 
 
 if __name__ == "__main__":

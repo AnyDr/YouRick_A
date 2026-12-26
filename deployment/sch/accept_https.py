@@ -1,4 +1,4 @@
-"""Real HTTPS/WSS qualification against the fixed loopback service only.
+"""Real HTTPS/WSS qualification or operational authority acceptance.
 
 Run as the original non-root developer; disposable PINs supplied on stdin.
 Reuses existing wire test client, not ASGI mocks or camera hardware.
@@ -28,19 +28,19 @@ def lease(view):
     return {key: view[key] for key in ("generation", "lease_id")}
 
 
-async def scenario(pins):
-    context = ssl.create_default_context(cafile=CERT)
-    inspector = Client(ORIGIN, context)
-    observers = [Client(ORIGIN, context) for _ in range(3)]
-    newcomer = Client(ORIGIN, context)
+async def scenario(pins, origin=ORIGIN, cert=CERT, operational=False):
+    context = ssl.create_default_context(cafile=cert)
+    inspector = Client(origin, context)
+    observers = [Client(origin, context) for _ in range(3)]
+    newcomer = Client(origin, context)
     async def req(client, suffix="", post=None, status=200, headers=None):
         return await asyncio.to_thread(client.json, SESSION+suffix, post=post, status=status, headers=headers)
     async def admit(client, suffix, role, post):
         v = await req(client, suffix, post)
         check(v["role"] == role and v["hardware_dispatch"] is False, "Unexpected session admission")
     async def open_wire(stack, client, channel):
-        ws = await stack.enter_async_context(connect(ORIGIN.replace("https:", "wss:")+"/ws/v1/"+channel,
-            ssl=context, origin=ORIGIN, additional_headers={"Cookie": client.cookie()},
+        ws = await stack.enter_async_context(connect(origin.replace("https:", "wss:")+"/ws/v1/"+channel,
+            ssl=context, origin=origin, additional_headers={"Cookie": client.cookie()},
             open_timeout=4, close_timeout=1, proxy=None))
         return Wire(ws, STATE_SERVER_TYPES if channel=="state" else CONTROL_SERVER_TYPES)
     tasks = []
@@ -93,8 +93,8 @@ async def scenario(pins):
                   "Observer limit not enforced")
             old_cookie = observers[0].cookie()
             try:
-                async with connect(ORIGIN.replace("https:", "wss:")+"/ws/v1/control", ssl=context,
-                                   origin=ORIGIN, additional_headers={"Cookie": old_cookie},
+                async with connect(origin.replace("https:", "wss:")+"/ws/v1/control", ssl=context,
+                                   origin=origin, additional_headers={"Cookie": old_cookie},
                                    open_timeout=4, close_timeout=1, proxy=None) as ws:
                     # Server may accept handshake then immediately close 1008.
                     from websockets.exceptions import ConnectionClosed
@@ -108,7 +108,7 @@ async def scenario(pins):
                 check(error.response.status_code==403, "Unexpected Observer handshake status")
             developer = observers.pop(0)
             await admit(developer, "/developer", "DEVELOPER", {"pin": pins["developer"]})
-            check((await req(Client(ORIGIN, context), headers={"Cookie":old_cookie}))["state"]=="AUTH_REQUIRED",
+            check((await req(Client(origin, context), headers={"Cookie":old_cookie}))["state"]=="AUTH_REQUIRED",
                   "Old role cookie still valid")
             await admit(newcomer, "/observe", "OBSERVER", {})
             observers.append(newcomer)
@@ -141,6 +141,14 @@ async def scenario(pins):
             result = await dc.exchange("control.request",
                 {"request_id":str(uuid4()), "command_id":"camera.capture", **lease(take)}, "control.receipt")
             check(result["state"]=="REJECTED" and result["error_code"]=="CAPTURE_UNAVAILABLE", "Capture not gated")
+            if operational:
+                profile = await asyncio.to_thread(developer.json, NETWORK)
+                check(profile["state"]=="READY" and profile["command_enabled"] is False
+                      and profile["current"]==profile["confirmed"] and profile["pending"] is None,
+                      "Operational Network Profile read-only projection unavailable")
+                for c in (inspector, *observers):
+                    await asyncio.to_thread(c.json, NETWORK, status=403)
+                print("NETWORK_PROFILE_READ_ONLY_PASS", flush=True)
             # Read-only tests: deny before dispatch. Invalid action values also
             # ensure no physical command even if an unexpected adapter is loaded.
             for path, body in ((MAINT+"/power", {"action":"qualification-invalid", **lease(take)}),
@@ -164,7 +172,9 @@ async def scenario(pins):
 
 if __name__=="__main__":
     import os
-    check(os.getuid()!=0 and len(sys.argv)==2, "Nonroot qualification client required")
-    result = asyncio.run(asyncio.wait_for(scenario(json.load(sys.stdin)), 50))
+    check(os.getuid()!=0 and len(sys.argv) in (2,4), "Nonroot HTTPS client required")
+    operational = len(sys.argv)==4
+    args = (sys.argv[2], sys.argv[3], True) if operational else ()
+    result = asyncio.run(asyncio.wait_for(scenario(json.load(sys.stdin), *args), 50))
     # Private pipe only; caller removes the cookie from output.
     Path(sys.argv[1]).write_text(result)

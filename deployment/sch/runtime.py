@@ -1,6 +1,7 @@
-"""Finite trusted lifecycle hooks; logical-only SCH, no production cutover."""
+"""Finite trusted lifecycle hooks; SCH logical authority and dedicated Web."""
 from dataclasses import dataclass
 import grp
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,28 @@ INSTALL = Path("/usr/local/libexec/yorik-sch")
 RUN = Path("/run/yorik-sch")
 PORT = 18443
 ORIGIN = f"https://127.0.0.1:{PORT}"
+CREDENTIALS = Path("/etc/yorik-web/credentials")
+SERVICE_CREDENTIALS = Path("/run/credentials/yorik-web.service")
+NETWORK_KEYS = ("YORIK_PREVIEW_HOST", "YORIK_PREVIEW_ORIGIN", "YORIK_PREVIEW_NETWORK")
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    host: str
+    origin: str
+    network: str
+
+    @classmethod
+    def parse(cls, env):
+        host, origin, subnet = (env[k] for k in NETWORK_KEYS)
+        ip = ipaddress.IPv4Address(host)
+        network = ipaddress.IPv4Network(subnet)
+        require(str(ip) == host and str(network) == subnet and
+                network.is_private and ip in network and not ip.is_loopback and
+                not ip.is_multicast and not ip.is_unspecified and
+                ip not in (network.network_address, network.broadcast_address) and
+                origin == f"https://{host}:8000", "Invalid operational HTTPS endpoint")
+        return cls(host, origin, subnet)
 
 
 def require(ok, label):
@@ -194,40 +217,55 @@ class Runtime:
         self.write("web.json", {"generation": state.generation, "instance": state.instance}, self.ids.web_gid)
         print("SCH_WEB_GRANT_READY", state.generation, flush=True)
 
-    def web(self):
+    def web(self, operational=False):
         self.actor(self.ids.web_uid, self.ids.web_gid, {self.ids.web_gid, self.ids.reader_gid})
         grant = self.grant()
+        if operational:
+            endpoint = Endpoint.parse(os.environ)
+            require(os.environ.get("CREDENTIALS_DIRECTORY") == str(SERVICE_CREDENTIALS),
+                    "Systemd Web credentials required")
+            credential_dir = SERVICE_CREDENTIALS
+            for name in ("server.pem", "server.key", "preview-pin.json", "developer-pin.json"):
+                require((credential_dir/name).is_file() and os.access(credential_dir/name, os.R_OK),
+                        "Missing service credential: "+name)
+        else:
+            endpoint = Endpoint("127.0.0.1", ORIGIN, "127.0.0.0/8")
+            credential_dir = self.install/"qualification"
         # Explicit environment: never inherit legacy endpoints, credential path,
         # PYTHONPATH, power/network enable flags or owner home.
         os.environ.clear()
         os.environ.update({
-            "PATH": "/usr/bin:/bin", "HOME": str(self.install/"qualification/home"),
-            "YORIK_PREVIEW_ORIGIN": ORIGIN, "YORIK_PREVIEW_NETWORK": "127.0.0.0/8",
+            "PATH": "/usr/bin:/bin", "HOME": "/nonexistent" if operational else str(self.install/"qualification/home"),
+            "YORIK_PREVIEW_ORIGIN": endpoint.origin, "YORIK_PREVIEW_NETWORK": endpoint.network,
             "YORIK_SCH_SOCKET": str(self.cmd), "YORIK_SCH_GENERATION": grant["generation"],
             "YORIK_SCH_ADAPTER_INSTANCE": grant["instance"],
             "YORIK_SCH_OWNER_UID": str(self.ids.sch_uid), "YORIK_SCH_WEB_GID": str(self.ids.web_gid),
             "YORIK_DATA_SOURCE": "SDH", "YORIK_SDH_ROOT": "/run/yorik-core/ipc",
             "YORIK_SDH_UID": str(self.ids.sdh_uid), "YORIK_SDH_READ_GID": str(self.ids.reader_gid),
         })
+        if operational:
+            os.environ.update({"YORIK_SCH_REQUIRED": "1", "CREDENTIALS_DIRECTORY": str(credential_dir)})
         sys.path[:0] = [str(self.install/"deps"), str(self.install/"web/backend")]
         from app.serve import main
-        sys.argv = ["app.serve", "--host", "127.0.0.1", "--port", str(PORT),
-                    "--ssl-certfile", str(self.install/"qualification/server.pem"),
-                    "--ssl-keyfile", str(self.install/"qualification/server.key")]
+        sys.argv = ["app.serve", "--host", endpoint.host, "--port", "8000" if operational else str(PORT),
+                    "--ssl-certfile", str(credential_dir/"server.pem"),
+                    "--ssl-keyfile", str(credential_dir/"server.key")]
         main()
 
-    def web_ready(self):
+    def web_ready(self, operational=False):
         self.root()
         import ssl
         from urllib.request import build_opener, HTTPSHandler, ProxyHandler
         grant = self.grant()
-        context = ssl.create_default_context(cafile=str(self.install/"qualification/server.pem"))
+        origin = Endpoint.parse(os.environ).origin if operational else ORIGIN
+        ca = CREDENTIALS/"ca.pem" if operational else self.install/"qualification/server.pem"
+        context = ssl.create_default_context(cafile=str(ca))
         opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context))
         end = time.monotonic()+8
         last = None
         while time.monotonic() < end:
             try:
-                with opener.open(ORIGIN+"/api/v1/development/session", timeout=1) as response:
+                with opener.open(origin+"/api/v1/development/session", timeout=1) as response:
                     body = json.load(response)
                 state = self.admin().status(grant["generation"])
                 require(body["state"] == "AUTH_REQUIRED" and body["hardware_dispatch"] is False
@@ -272,6 +310,8 @@ def main():
     runtime = Runtime(Identities.load())
     actions = {"sch-prepare": runtime.sch_prepare, "sch": runtime.sch, "sch-ready": runtime.sch_ready,
                "web-prepare": runtime.web_prepare, "web": runtime.web, "web-ready": runtime.web_ready,
+               "web-operational": lambda: runtime.web(operational=True),
+               "web-operational-ready": lambda: runtime.web_ready(operational=True),
                "web-stopped": runtime.web_stopped, "inspect": lambda: print(json.dumps(runtime.inspect()))}
     require(len(sys.argv) == 2 and sys.argv[1] in actions, "Unknown runtime action")
     actions[sys.argv[1]]()

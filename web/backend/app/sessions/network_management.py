@@ -166,13 +166,18 @@ class NetworkManagement:
                     and access.allows_transport(request))
 
     def status(self, request: Request, access: PreviewAccess):
-        if not self.authorized(request, access):
+        can_command = self.authorized(request, access)
+        can_read = (os.environ.get("YORIK_SCH_REQUIRED") == "1" and access.native is not None
+                    and access.origin and access.role(request) == Role.DEVELOPER
+                    and access.allows_transport(request))
+        if not (can_command or can_read):
             return access.response("FORBIDDEN", 403)
         try:
             state = read_status(access.origin)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
             return access.response("NETWORK_UNAVAILABLE", 503)
-        return JSONResponse({"state": "READY", "hardware_dispatch": False, **state})
+        return JSONResponse({"state": "READY", "hardware_dispatch": False,
+                             "command_enabled": can_command, **state})
 
     async def action(self, request: Request, access: PreviewAccess, kind, *, power_pending=False):
         if not self.authorized(request, access) or not access.post_allowed(request):

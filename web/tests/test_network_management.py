@@ -112,6 +112,23 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
             self.write(projection(pending=waiting()))
             self.assertFalse(await self.adapter.capture_probe(ORIGIN))
 
+    async def test_operational_native_status_without_direct_commands(self):
+        self.access.native = Mock(available=True)
+        self.adapter.enabled = False
+        with patch.dict(os.environ, {"YORIK_SCH_REQUIRED":"1","YORIK_PREVIEW_ORIGIN":ORIGIN,
+                                    "YORIK_PREVIEW_NETWORK_MANAGEMENT":"0"}):
+            from app.api.network import profile_status
+            self.assertEqual(profile_status()["active"], "development")
+            response = self.adapter.status(self.request(),self.access)
+            self.assertEqual(response.status_code,200)
+            self.assertIs(json.loads(response.body)["command_enabled"],False)
+            for role in (Role.INSPECTOR,Role.OBSERVER):
+                self.assertEqual(self.adapter.status(self.request(role=role),self.access).status_code,403)
+            for kind,body in (("switch",{"profile":"standalone"}),("confirm",{"id":ID})):
+                response=await self.adapter.action(self.request(body),self.access,kind)
+                self.assertEqual(response.status_code,403)
+            self.worker.assert_not_awaited()
+
     async def test_roles_and_origin(self):
         for role in (None, Role.INSPECTOR, Role.OBSERVER):
             req=self.request({"profile":"standalone"},role)

@@ -20,3 +20,6 @@ NoNewPrivileges=yes
 ProtectHome=yes
 PrivateDevices=yes
 UMask=0077
+
+[Install]
+WantedBy=multi-user.target

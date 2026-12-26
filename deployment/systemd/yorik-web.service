@@ -1,25 +1,34 @@
 [Unit]
-Description=YORIK-A read-only Web HUD Preview
-Wants=network-online.target
-After=network-online.target
+Description=YORIK-A dedicated Web HUD (SCH logical authority)
+Requires=yorik-network-boot.service
+Wants=yorik-sch.service yorik-sdh.service network-online.target
+After=yorik-network-boot.service yorik-sch.service yorik-sdh.service network-online.target
+PartOf=yorik-sch.service
 StartLimitIntervalSec=120s
 StartLimitBurst=12
 
 [Service]
 Type=exec
-User=yorick
-WorkingDirectory=/home/yorick/YouRick_A
-Environment=PYTHONPATH=web/backend
+User=yorik-web
+Group=yorik-web
+SupplementaryGroups=yorik-sdh-read
 EnvironmentFile=/etc/yorik-web/preview.env
-ExecStartPre=/usr/bin/test -n ${YORIK_PREVIEW_HOST}
-ExecStartPre=/usr/bin/test -n ${YORIK_PREVIEW_ORIGIN}
-ExecStartPre=/usr/bin/test -n ${YORIK_PREVIEW_NETWORK}
-ExecStartPre=/usr/bin/test -r /home/yorick/YouRick_A/web/frontend/dist/index.html
-ExecStart=/home/yorick/.local/venvs/yorik-web/bin/python -B -m app.serve --host ${YORIK_PREVIEW_HOST} --port 8000 --ssl-certfile /home/yorick/.local/share/yorik-pki/server.pem --ssl-keyfile /home/yorick/.local/share/yorik-pki/server.key
+LoadCredential=server.pem:/etc/yorik-web/credentials/server.pem
+LoadCredential=server.key:/etc/yorik-web/credentials/server.key
+LoadCredential=preview-pin.json:/etc/yorik-web/credentials/preview-pin.json
+LoadCredential=developer-pin.json:/etc/yorik-web/credentials/developer-pin.json
+ExecStartPre=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-sch/runtime.py web-prepare
+ExecStart=/usr/bin/python3 -I -S -B /usr/local/libexec/yorik-sch/runtime.py web-operational
+ExecStartPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-sch/runtime.py web-operational-ready
+ExecStopPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-sch/runtime.py web-stopped
 Restart=on-failure
-RestartSec=5s
-TimeoutStopSec=30s
-NoNewPrivileges=true
+RestartSec=3s
+TimeoutStartSec=20s
+TimeoutStopSec=15s
+KillMode=control-group
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateDevices=yes
 UMask=0077
 
 [Install]

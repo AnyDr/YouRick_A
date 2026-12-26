@@ -23,7 +23,9 @@ from fastapi import Request, WebSocket
 from fastapi.responses import JSONResponse
 
 COOKIE = "__Host-yorik_preview"
-PIN_FILE = Path.home() / ".local/share/yorik-web/preview-pin.json"
+PIN_FILE = (Path(os.environ["CREDENTIALS_DIRECTORY"])/"preview-pin.json"
+            if os.environ.get("YORIK_SCH_REQUIRED") == "1"
+            else Path.home()/".local/share/yorik-web/preview-pin.json")
 ITERATIONS = 600_000
 SESSION_SECONDS = 8 * 60 * 60
 DEVELOPER_PIN_FILE = PIN_FILE.with_name("developer-pin.json")
@@ -177,6 +179,9 @@ class PreviewAccess:
         self._rotation_cancelled = False
         self.inspector_pin = PinGate()
         self.developer_pin = PinGate()
+        required = os.environ.get("YORIK_SCH_REQUIRED") == "1"
+        if required and (native is None or not self.origin):
+            raise RuntimeError("Operational native authority and HTTPS required")
         if not self.origin:
             return  # Preserve the loopback-only desktop development path.
         parsed = urlsplit(self.origin)
@@ -195,6 +200,8 @@ class PreviewAccess:
         try:
             self.developer_pin.verifier = read_verifier(DEVELOPER_PIN_FILE)
         except (OSError, ValueError, TypeError, KeyError):
+            if required:
+                raise RuntimeError("Operational Developer verifier unavailable")
             LOG.warning("Developer authorization unavailable: invalid or missing local verifier")
 
     def _allows_transport(self, connection: Request | WebSocket, secure_scheme: str) -> bool:

@@ -5,7 +5,7 @@ const PROFILES=["development","standalone","office"] as const;
 type Profile=typeof PROFILES[number];
 const LABEL:Record<Profile,string>={development:"Development",standalone:"Standalone",office:"Office"};
 type Pending={id:string;target:Profile;phase:string;remaining_seconds:number};
-type Status={state:"READY";hardware_dispatch:false;profiles:Record<Profile,boolean>;origins:Partial<Record<Profile,string>>;
+type Status={state:"READY";hardware_dispatch:false;command_enabled:boolean;profiles:Record<Profile,boolean>;origins:Partial<Record<Profile,string>>;
   current:Profile;confirmed:Profile|null;recovery:Profile|null;pending:Pending|null};
 function profile(value:unknown):value is Profile{return typeof value==="string"&&PROFILES.some(p=>p===value);}
 function origin(value:unknown):value is string{
@@ -23,7 +23,7 @@ function parseStatus(raw:unknown):Status{
   if(p!==null&&(!p||!profile(p.target)||!/^([0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12})$/.test(p.id)||
     !["switching","awaiting_confirmation","rollback_requested","rolling_back","rollback_failed"].includes(p.phase)||
     !Number.isInteger(p.remaining_seconds)||p.remaining_seconds<0||p.remaining_seconds>300))throw Error("Invalid transaction");
-  return v;
+  return {...v,command_enabled:v.command_enabled===true};
 }
 
 export function NetworkProfilePanel(){
@@ -61,9 +61,9 @@ export function NetworkProfilePanel(){
   },[]);
   const pending=status?.pending??null;
   const target=pending?.target??selected??status?.current??null;
-  const canApply=!!status&&!!target&&status.profiles[target]&&!pending&&!sending&&!waiting&&
+  const canApply=!!status?.command_enabled&&!!target&&status.profiles[target]&&!pending&&!sending&&!waiting&&
     (target!==status.current||status.recovery===target);
-  const canConfirm=!!status&&!!pending&&pending.phase==="awaiting_confirmation"&&pending.target===status.current&&
+  const canConfirm=!!status?.command_enabled&&!!pending&&pending.phase==="awaiting_confirmation"&&pending.target===status.current&&
     pending.remaining_seconds>0&&!sending&&!waiting;
   const seconds=pending?.remaining_seconds;
   const countdown=seconds===undefined?"--:--":
@@ -115,10 +115,10 @@ export function NetworkProfilePanel(){
       <div><small>Active profile</small><strong>{status?LABEL[status.current]:loading?"Checking…":"Unavailable"}</strong></div>
       <div><small>Confirmed</small><strong>{status?.confirmed?LABEL[status.confirmed]:"—"}</strong></div>
     </div>
-    {status?.recovery&&<p className="settings-note">Temporary recovery connection. Select and confirm a profile to retain it.</p>}
+    {status?.command_enabled&&status?.recovery&&<p className="settings-note">Temporary recovery connection. Select and confirm a profile to retain it.</p>}
     <div className="network-profile-options" role="radiogroup" aria-label="Network profile">
       {PROFILES.map(p=><label key={p} className={"network-profile-option"+(target===p?" selected":"")}>
-        <input type="radio" name="yorik-network-profile" checked={target===p} disabled={!status||!status.profiles[p]||!!pending||sending||!!waiting}
+        <input type="radio" name="yorik-network-profile" checked={target===p} disabled={!status?.command_enabled||!status.profiles[p]||!!pending||sending||!!waiting}
           onChange={()=>{setSelected(p);setMessage("");}}/>
         <span><strong>{LABEL[p]}</strong><small>{p==="development"?"Existing development Wi-Fi":p==="standalone"?"YORIK-A · Direct terminal connection":status?.profiles.office?"Configured office Wi-Fi":"Not configured"}</small></span>
       </label>)}
@@ -134,13 +134,14 @@ export function NetworkProfilePanel(){
           <strong aria-label={seconds===undefined?"Countdown unavailable":countdown}>{countdown}</strong>
         </div>
       </div>
-      {pending&&pending.phase==="awaiting_confirmation"&&<p className="network-profile-confirm-hint">Confirm now to keep {LABEL[pending.target]}. Otherwise the previous network will be restored.</p>}
+      {status?.command_enabled&&pending&&pending.phase==="awaiting_confirmation"&&<p className="network-profile-confirm-hint">Confirm now to keep {LABEL[pending.target]}. Otherwise the previous network will be restored.</p>}
       <div className="network-profile-actions">
         <button type="button" disabled={!canApply} onClick={()=>void send("switch")}>Apply Network Profile</button>
         <button type="button" className="network-profile-confirm" disabled={!canConfirm} onClick={()=>void send("confirm")}>Confirm Network Profile</button>
       </div>
     </div>
-    {!pending&&<p className="settings-note">Join the target Wi-Fi, reopen the HUD and log in as Developer. Return here and select Confirm Network Profile within 5 minutes.</p>}
+    {status&&!status.command_enabled&&<p className="settings-note">Network changes unavailable until SCH maintenance admission is implemented.</p>}
+    {status?.command_enabled&&!pending&&<p className="settings-note">Join the target Wi-Fi, reopen the HUD and log in as Developer. Return here and select Confirm Network Profile within 5 minutes.</p>}
     {target&&status?.origins[target]&&<p className="network-profile-address">{status.origins[target]}</p>}
     {message&&<p className="settings-note" role="status">{message}</p>}
     {!status&&!loading&&<p className="settings-note" role="status">{statusIssue || "Network status unavailable."} Confirmation disabled.</p>}

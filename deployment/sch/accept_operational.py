@@ -1,0 +1,171 @@
+"""Operational acceptance against existing HTTPS endpoint; no physical actions."""
+import getpass
+import json
+from http.cookies import SimpleCookie
+import os
+from pathlib import Path
+import ssl
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.request import build_opener, HTTPSHandler, ProxyHandler, Request
+from uuid import uuid4
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from cutover import BASE, WEB, SCH, QUAL, ENV, endpoint_env, properties, ENGINE
+from accept_runtime import command, systemctl, state, wait_for, verify_identity
+from runtime import CREDENTIALS, Endpoint, INSTALL, Identities, Runtime, require
+
+
+def main():
+    require(os.getuid()==0 and (len(sys.argv)==3 or
+            len(sys.argv)==4 and sys.argv[3]=="--boot-check"),
+            "sudo accept_operational.py WEB_PYTHON GENERATED [--boot-check]")
+    boot_check = len(sys.argv)==4
+    original_uid, original_gid = int(os.environ["SUDO_UID"]), int(os.environ["SUDO_GID"])
+    require(original_uid>0, "Original nonroot developer required")
+    repo = HERE.parents[1]
+    ids = Identities.load()
+    runtime = Runtime(ids)
+    endpoint = Endpoint.parse(endpoint_env(ENV.read_text()))
+    origin = endpoint.origin
+    context = ssl.create_default_context(cafile=str(CREDENTIALS/"ca.pem"))
+    opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context))
+    base = {n:state(n) for n in BASE}
+    require(all(v[0]=="active" for v in base.values()), "Unrelated dependency not ready")
+    for unit in (SCH, WEB):
+        require(systemctl("is-enabled",unit).strip()=="enabled", "Cold start not enabled")
+    require(properties(QUAL,"LoadState")["LoadState"]=="not-found", "Qualification unit still installed")
+    def running():
+        if state(WEB)[0]!="active" or state(SCH)[0]!="active":
+            return None
+        r = runtime.inspect()
+        return r if r["active"] and not r["fault"] else None
+    def session(cookie):
+        with opener.open(Request(origin+"/api/v1/development/session",headers={"Cookie":cookie}),timeout=2) as r:
+            return json.load(r)
+    def observer():
+        req = Request(origin+"/api/v1/development/session/observe",data=b"{}",
+                      headers={"Origin":origin,"Content-Type":"application/json"})
+        with opener.open(req,timeout=2) as response:
+            jar = SimpleCookie(response.headers["Set-Cookie"])
+            require(json.load(response)["role"]=="OBSERVER", "Observer admission failed")
+            return "__Host-yorik_preview="+jar["__Host-yorik_preview"].value
+    def lost(cookie):
+        try:
+            return session(cookie)["state"]=="AUTH_REQUIRED"
+        except OSError:
+            return True
+
+    first = wait_for(running)
+    sp, wp = state(SCH)[1], state(WEB)[1]
+    verify_identity(sp,ids.sch_uid,ids.sch_gid,{ids.sch_gid})
+    verify_identity(wp,ids.web_uid,ids.web_gid,{ids.web_gid,ids.reader_gid})
+    with opener.open(origin+"/",timeout=2) as response:
+        require(response.read(1024*1024)==(INSTALL/"web/frontend/dist/index.html").read_bytes(),
+                "Wrong HUD build")
+    # Exact pre-cutover leaf must still be served (TLS verification already
+    # validates the unchanged CA and address).
+    with (CREDENTIALS/"server.pem").open() as f:
+        leaf = ssl.PEM_cert_to_DER_cert(f.read())
+    import socket
+    with socket.create_connection((endpoint.host,8000),timeout=2) as raw:
+        with context.wrap_socket(raw,server_hostname=endpoint.host) as tls:
+            require(tls.getpeercert(binary_form=True)==leaf,"Wrong TLS leaf")
+    code = """import os
+assert os.access('/run/yorik-sch/web/cmd.sock',os.W_OK)
+assert not os.access('/run/yorik-sch/admin/lifecycle.sock',os.W_OK)
+assert not os.access('/run/yorik-sch/private',os.X_OK)
+assert not os.access('/run/yorik-core/ipc/admin',os.X_OK)
+assert not os.access('/run/yorik-core/ipc/system',os.X_OK)
+assert not os.access('/home/yorick/.local/share/yorik-pki',os.X_OK)
+assert not os.access('/etc/yorik-web/credentials',os.X_OK)
+assert not os.access('/run/yorik-sch/web.json',os.W_OK)
+assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
+"""
+    command("/usr/bin/python3","-I","-B","-c",code,user=ids.web_uid,group=ids.web_gid,
+            extra_groups=[ids.reader_gid])
+    print("OPERATIONAL_HTTPS_IDENTITY_DAC PASS",flush=True)
+    ticks = Path(f"/proc/{wp}/stat").read_text().rsplit(")",1)[1].split()[19]
+    subject = f"{wp},{ticks},{ids.web_uid}"
+    for args in [(f"org.freedesktop.login1.{action}",) for action in
+                 ("reboot","power-off","reboot-multiple-sessions","power-off-multiple-sessions")]+[
+                 ("org.freedesktop.systemd1.manage-units","--detail","verb","start","--detail","unit",unit)
+                 for unit in ("yorik-network-switch@standalone.service",f"yorik-network-confirm@{uuid4()}.service")]:
+        result = subprocess.run(["pkcheck","--process",subject,"--action-id",*args],timeout=5,capture_output=True)
+        require(result.returncode in (1,2), "Polkit denial unconfirmed: "+args[0])
+    print("OPERATIONAL_POLKIT_DENIAL PASS",flush=True)
+    boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    if boot_check:
+        require(session("")["state"]=="AUTH_REQUIRED","Unauthenticated boot session admitted")
+        command("/usr/bin/python3","-E","-B",str(ENGINE),"check",stdout=subprocess.PIPE)
+        projection = json.loads(Path("/run/yorik-network-ui/status.json").read_text())
+        require(projection["boot_id"]==boot_id and projection["origin"]==origin
+                and projection["current"] is not None, "Current-boot network projection missing")
+        require(all(state(n)==value for n,value in base.items()), "Unrelated services changed")
+        print(json.dumps({"result":"SCH_OPERATIONAL_BOOT_CHECK_PASS","boot_id":boot_id,
+                          "generation":first["generation"],"hardware_commands":False}),flush=True)
+        return
+    pins = {name:getpass.getpass(label+" PIN: ") for name,label in
+            (("inspector","Inspector"),("developer","Developer"))}
+    require(all(len(v)==6 and v.isascii() and v.isdecimal() for v in pins.values()),"Invalid PIN format")
+    with tempfile.TemporaryDirectory(prefix="yorik-sch-client-") as work:
+        folder = Path(work)
+        os.chown(folder,original_uid,original_gid)
+        ca = folder/"ca.pem"
+        ca.write_bytes((CREDENTIALS/"ca.pem").read_bytes())
+        os.chown(ca,original_uid,original_gid)
+        ca.chmod(0o600)
+        output = folder/"cookie"
+        env = {"PATH":"/usr/bin:/bin","PYTHONPATH":":".join(map(str,
+            (repo,repo/"web/backend",repo/"web/tests",repo/"tests",Path(sys.argv[2]).resolve())))}
+        subprocess.run([sys.argv[1],"-B",str(HERE/"accept_https.py"),str(output),origin,str(ca)],
+                       cwd=repo,input=json.dumps(pins),text=True,check=True,timeout=65,
+                       user=original_uid,group=original_gid,extra_groups=[],env=env)
+        del pins
+        with os.fdopen(os.open(output,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)) as f:
+            cookie = f.read(1025)
+        require(0<len(cookie)<=1024 and cookie.startswith("__Host-yorik_preview="),"Missing test session")
+    require(session(cookie).get("role")=="INSPECTOR","Prior Inspector cookie missing")
+    systemctl("kill","-s","SIGKILL","--kill-whom=main",WEB)
+    second=wait_for(lambda:(r:=running()) and r["generation"]==first["generation"]
+                    and r["instance"]!=first["instance"] and state(WEB)[1]!=wp and r)
+    require(session(cookie)["state"]=="AUTH_REQUIRED","Old Web cookie survived")
+    print("WEB_SIGKILL_AUTO_NEW_GRANT PASS",flush=True)
+
+    systemctl("stop",WEB)
+    require(not runtime.inspect()["active"],"Adapter not retired")
+    time.sleep(5)
+    require(state(WEB)==("inactive",0),"Explicit Web stop not respected")
+    systemctl("start",WEB)
+    third=wait_for(running)
+    require(third["instance"]!=second["instance"],"Old adapter reused")
+    print("MANUAL_WEB_STOP_START_PASS",flush=True)
+
+    cookie=observer()
+    wp=state(WEB)[1]
+    systemctl("kill","-s","SIGKILL","--kill-whom=main",SCH)
+    wait_for(lambda:lost(cookie),seconds=8)
+    # No explicit Web recovery: this must be automatic, with new grant and PID.
+    fourth=wait_for(lambda:(r:=running()) and r["generation"]!=third["generation"]
+                    and r["instance"]!=third["instance"] and state(WEB)[1]!=wp and state(SCH)[1]!=sp and r,
+                    seconds=45)
+    require(session(cookie)["state"]=="AUTH_REQUIRED","Old SCH cookie survived")
+    cookie=observer()
+    print("SCH_SIGKILL_AUTO_GENERATION_RECOVERY PASS",flush=True)
+
+    systemctl("restart",SCH)
+    fifth=wait_for(lambda:(r:=running()) and r["generation"]!=fourth["generation"]
+                   and r["instance"]!=fourth["instance"] and r,seconds=45)
+    require(session(cookie)["state"]=="AUTH_REQUIRED","Cookie survived ordered restart")
+    print("SCH_ORDERED_RESTART PASS",flush=True)
+    command("/usr/bin/python3","-E","-B",str(ENGINE),"check",stdout=subprocess.PIPE)
+    require(all(state(n)==value for n,value in base.items()),"Unrelated services changed")
+    print(json.dumps({"result":"SCH_OPERATIONAL_HTTPS_PASS","cold_boot_tested":False,"boot_id":boot_id,
+                      "hardware_commands":False,"physical_execution_enabled":False}),flush=True)
+
+
+if __name__=="__main__":
+    main()

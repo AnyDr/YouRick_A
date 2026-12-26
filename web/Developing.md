@@ -836,3 +836,8 @@ Separate loopback-only service under `yorik-web` with root-staged dependencies/c
 ### R02.D.2.C.1 — target acceptance
 
 Pi `c5e8a9f`: native build, CTest 2/2, Runtime 9/9 and frontend production build PASS. Installed dedicated Web identity/DAC and four Polkit noninteractive checks (all rc=2) PASS; five HTTPS/WSS sessions, live SDH, take/release and direct-dispatch denial, Web crash/stop-start and SCH generation fence with explicit recovery all PASS. Qualification result confirms unchanged existing service PIDs, no hardware commands or physical execution. The qualification units are stopped; actual operator network/credentials/HUD, automatic recovery and old writer removal remain C.2 gates. See [SCH target evidence](../core/sch/Developing.md#r02d2c1-target-evidence).
+
+
+### R02.D.2.C.2 — operational Web cutover (staged)
+
+[Scope and acceptance](../core/sch/Developing.md#r02d2c2--operational-logical-sch-cutover-staged). Existing operator HTTPS endpoint and PIN verifiers migrate unchanged to dedicated Web/systemd credentials; immutable runtime outside owner HOME; required native SCH, finite process recovery, no local ownership fallback. Remove installed direct power/network grants and legacy runtime flags; existing network identity read-only, writes and BENCH capture/preview/media disabled until approved admission. Original certificate renewal/PIN provisioning in HOME is no longer live; the new root credential store requires separately approved promotion lifecycle. Qualification artifacts restricted pending final cleanup. Pi cutover, actual terminal HUD, full regression, automatic recovery and cold boot not yet verified.

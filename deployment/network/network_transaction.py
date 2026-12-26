@@ -22,7 +22,7 @@ from verify_isolation import verify_live
 PROFILES = ("development", "standalone", "office")
 ENV_KEYS = ("YORIK_PREVIEW_HOST", "YORIK_PREVIEW_ORIGIN", "YORIK_PREVIEW_NETWORK")
 ENV_FILE = Path("/etc/yorik-web/preview.env")
-PKI = Path("/home/yorick/.local/share/yorik-pki")
+PKI = Path("/etc/yorik-web/credentials")
 STATE_DIR = Path("/var/lib/yorik-network")
 TIMER = "yorik-network-rollback.timer"
 ROLLBACK = "yorik-network-rollback.service"
@@ -253,7 +253,7 @@ class System:
         nmcli("--wait", "25", "connection", "up", "uuid", self.configured(name), "ifname", DEVICE)
 
     def start_hud(self):
-        systemctl("start", HUD, timeout=15)
+        systemctl("start", HUD, timeout=30)
 
     def health(self, endpoint):
         """Local verified TLS + public Preview info only, not terminal authority."""
