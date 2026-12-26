@@ -33,6 +33,10 @@ struct SafetyIngress {
     std::filesystem::path path;
     ycl::SharedAccess access;
 };
+struct LogicIngress {
+    std::filesystem::path path;
+    ycl::SharedAccess access;
+};
 class Service {
 public:
     // Nonblocking local snapshot only; no RPC, device I/O or waiting here.
@@ -40,13 +44,14 @@ public:
     Service(const std::filesystem::path&, Bindings, AuthorityReader,
             std::uint32_t test_result_timeout_ms = 0,
             std::optional<NativeOwnershipConfig> native = std::nullopt,
-            std::optional<SafetyIngress> safety = std::nullopt);
+            std::optional<SafetyIngress> safety = std::nullopt,
+            std::optional<LogicIngress> logic = std::nullopt);
     Service(const Service&) = delete;
     Service& operator=(const Service&) = delete;
     void step();
     void close();
 private:
-    enum class Channel { Cmd, Protect, Exec, ProtectExec, Admin, Safety };
+    enum class Channel { Cmd, Protect, Exec, ProtectExec, Admin, Safety, Logic };
     const Bindings bindings_;
     const AuthorityReader authority_;
     const std::string generation_;
@@ -54,6 +59,12 @@ private:
     std::optional<Ownership> ownership_;
     const std::optional<AdapterSupervisor> supervisor_;
     const std::optional<SafetyIngress> safety_config_;
+    const std::optional<LogicIngress> logic_config_;
+    std::unique_ptr<ycl::LocalRouter> logic_router_;
+    std::string logic_instance_;
+    bool logic_active_ = false;
+    Ns logic_observed_ = 0, logic_sequence_ = 0;
+    bool logic_ready(Ns now) const;
     SafetyFence safety_;
     std::string safety_instance_;
     bool safety_active_ = false;

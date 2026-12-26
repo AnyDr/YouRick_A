@@ -9,7 +9,7 @@ import unittest
 from uuid import uuid4
 
 import sch_command_v1_pb2 as wire
-from libraries.sch.client import AdapterGrant, AsyncOwnershipClient, PENDING_LIMIT, SafetyLifecycleClient, SafetyGrant
+from libraries.sch.client import AdapterGrant, AsyncOwnershipClient, PENDING_LIMIT, SafetyLifecycleClient, SafetyGrant, LogicLifecycleClient, LogicGrant
 from libraries.ycl.protocol import ProtocolError
 from libraries.ycl.transport import SharedAccess
 
@@ -171,6 +171,49 @@ class SafetyLifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(ProtocolError, "SEND_TIMEOUT"):
             self.client.activate(old)
         self.assertEqual(len(self.calls), 2)
+
+
+class LogicLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.client = LogicLifecycleClient('/unused/lifecycle.sock', uid(), SharedAccess(1, 2))
+        self.generation, self.instance = uid(), uid()
+        self.active = self.ready = False
+        self.calls = []
+        self.client._peer.exchange = self.exchange
+
+    def exchange(self, field, payload, reply_field, generation):
+        self.calls.append((field, payload.action, payload.expected_instance, generation))
+        return wire.Reply(header={"worker_generation": self.generation},
+                          logic_status=wire.LogicStatus(instance=self.instance,
+                                                       active=self.active, ready=self.ready))
+
+    def test_real_lifecycle_generation_and_readiness(self):
+        self.assertEqual(self.client._peer.namespace, "LIVE")
+        prior = self.client.status()
+        self.assertEqual(prior, LogicGrant(self.generation, self.instance, False, False))
+        self.instance = uid()
+        self.active = True
+        grant = self.client.activate(prior)
+        self.assertEqual(self.calls[-1], ("logic_lifecycle", wire.ADAPTER_ACTIVATE,
+                                         prior.instance, prior.generation))
+        self.assertFalse(grant.ready)
+        self.ready = True
+        self.assertTrue(self.client.status(grant.generation).ready)
+        self.active = self.ready = False
+        self.assertFalse(self.client.retire(grant).active)
+
+    def test_invalid_activation_and_no_retry(self):
+        prior = self.client.status()
+        self.active = self.ready = True
+        with self.assertRaisesRegex(ProtocolError, "INVALID_LOGIC_ACTIVATION"):
+            self.client.activate(prior)
+        def lost(*args):
+            self.calls.append(args)
+            raise ProtocolError("SEND_TIMEOUT")
+        self.client._peer.exchange = lost
+        with self.assertRaisesRegex(ProtocolError, "SEND_TIMEOUT"):
+            self.client.activate(prior)
+        self.assertEqual(len(self.calls), 3)
 
 
 if __name__ == '__main__':

@@ -42,6 +42,9 @@ enum Outcome {
   TEST_COMPLETED = 1;
   TEST_FAILED = 2;
   TEST_CANCELLED = 3;
+  LOGICAL_COMPLETED = 4;
+  LOGICAL_FAILED = 5;
+  LOGICAL_CANCELLED = 6;
 }
 enum ProgramAction {
   PROGRAM_ACTION_UNSPECIFIED = 0;
@@ -52,8 +55,8 @@ enum ProgramAction {
   PROGRAM_RESUME = 5;
   PROGRAM_FINISH = 6;
 }
-message ProgramTransition { ProgramAction action = 1; uint64 expected_revision = 2; }
-// Read-only logical TEST guard for the configured executor, not a permit.
+message ProgramTransition { ProgramAction action = 1; uint64 expected_revision = 2; string expected_logic_instance = 3; }
+// Read-only logical guard for the configured executor, not a permit.
 message ProgramGuardQuery {}
 message ProgramGuard { bool allowed = 1; Context context = 2; uint64 expires_monotonic_ns = 3; }
 message Submit {
@@ -81,7 +84,7 @@ message OperationRef {
 message Report {
   OperationRef operation = 1;
   Outcome outcome = 2;
-  string reason = 3; // only TEST program result
+  string reason = 3; // program result
 }
 message RegistryRequest {}
 message DiagnosticsRequest {}
@@ -188,6 +191,11 @@ message SafetyStatus {
   string instance = 1;
   bool active = 2;
 }
+// Dedicated supervisor lifecycle and acknowledged SDH-publication heartbeat.
+message LogicLifecycle { AdapterAction action = 1; string expected_instance = 2; }
+message LogicStatus { string instance = 1; bool active = 2; bool ready = 3; }
+message LogicPulse { uint64 sequence = 1; uint64 observed_monotonic_ns = 2; }
+message LogicReceipt { uint64 sequence = 1; }
 message Request {
   yorik.ycl.v1.RequestHeader header = 1;
   oneof payload {
@@ -206,6 +214,8 @@ message Request {
     SafetyRestriction safety_restriction = 14;
     SafetyLifecycle safety_lifecycle = 15;
     ProgramGuardQuery program_guard = 16;
+    LogicLifecycle logic_lifecycle = 17;
+    LogicPulse logic_pulse = 18;
   }
 }
 message Operation {
@@ -227,6 +237,8 @@ message Operation {
   uint64 result_by_monotonic_ns = 13;
   uint64 updated_monotonic_ns = 14;
   bool test_confirmation = 15;
+  bool operational_logic = 17;
+  bool logical_confirmation = 18;
 }
 message Result {
   string code = 1;
@@ -235,6 +247,7 @@ message Result {
   // Only the first successful Begin reply; never returned by status or replay.
   // TEST executor checks its local monotonic clock before acting.
   uint64 test_permit_until_monotonic_ns = 4;
+  uint64 logical_permit_until_monotonic_ns = 5;
 }
 message Registry {
   uint32 revision = 1;
@@ -262,7 +275,7 @@ message Diagnostics {
 message Reply {
   yorik.ycl.v1.ReplyHeader header = 1;
   string error_code = 2;
-  // Required on successful protocol exchanges. Never an operational namespace.
+  // Required on successful protocol exchanges; LIVE only on the operational launcher.
   string namespace_id = 3;
   oneof payload {
     yorik.ycl.v1.HealthReply health = 4;
@@ -274,5 +287,7 @@ message Reply {
     SafetyReceipt safety_receipt = 10;
     SafetyStatus safety_status = 11;
     ProgramGuard program_guard = 12;
+    LogicStatus logic_status = 13;
+    LogicReceipt logic_receipt = 14;
   }
 }

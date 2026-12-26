@@ -71,8 +71,9 @@ std::string Core::authority_error(const Operation& op, const Authority& a, Ns no
         (a.role != Role::Inspector && a.role != Role::Developer)) return "AUTHORITY_DENIED";
     if (op.program) {
         if (op.operational_logic)
-            return a.logic_ready && !a.test_logic_ready ? "" : "LOGIC_UNAVAILABLE";
-        return a.test_logic_ready && !a.logic_ready ? "" : "TEST_LOGIC_UNAVAILABLE";
+            return a.logic_ready && !a.test_logic_ready && !a.logic_instance.empty() &&
+                op.program->expected_instance==a.logic_instance ? "" : "LOGIC_UNAVAILABLE";
+        return a.test_logic_ready && !a.logic_ready && op.program->expected_instance.empty() ? "" : "TEST_LOGIC_UNAVAILABLE";
     }
     if (!a.manual) return "MODE_DENIED";
     if (!a.capture_ready || !(capture == a.ready_profile)) return "CAPABILITY_UNAVAILABLE";
@@ -119,6 +120,15 @@ void Core::advance(const Authority& a, Ns now) {
     }
     advance_protection(now);
 }
+void Core::retire_logic(const std::string& instance, Ns) {
+    // Trusted supervisor has confirmed process absence. Preserve an uncertain
+    // old result, never replay it; its stopped logical owner cannot mutate again.
+    if (active_) {
+        auto& op=ledger_.at(*active_);
+        if (op.operational_logic && op.executor==instance && op.state==State::Uncertain)
+            active_.reset();
+    }
+}
 void Core::advance_protection(Ns now) {
     for (auto& stop : stops_) if (stop) update(*stop, Authority{}, now);
 }
@@ -141,7 +151,7 @@ Result Core::submit_program(const std::string& request, const std::string& comma
         static_cast<unsigned>(program.action)>static_cast<unsigned>(ProgramAction::Finish)) return deny("INVALID_COMMAND");
     Operation op;
     op.request_id=request; op.command_id=command; op.context=context; op.program=program; op.start_by=start_by;
-    op.operational_logic=a.logic_ready;
+    op.operational_logic=a.logic_ready || !program.expected_instance.empty();
     return admit(std::move(op),a,now);
 }
 Result Core::admit(Operation op,const Authority& a,Ns now) {

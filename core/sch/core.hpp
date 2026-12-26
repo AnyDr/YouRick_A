@@ -38,8 +38,9 @@ enum class ProgramAction { SelectMan, SelectAuto, Start, Pause, Resume, Finish }
 struct ProgramTransition {
     ProgramAction action;
     std::uint64_t expected_revision;
+    std::string expected_instance{};
     bool operator==(const ProgramTransition& rhs) const {
-        return action==rhs.action && expected_revision==rhs.expected_revision;
+        return action==rhs.action && expected_revision==rhs.expected_revision && expected_instance==rhs.expected_instance;
     }
 };
 // Supplied by the native SCH ownership state or the isolated R02.C TEST
@@ -52,6 +53,7 @@ struct Authority {
     Capture ready_profile;
     bool safety_allows_capture = false; // only an explicit TEST fixture may allow in R02.E.2
     bool test_logic_ready = false; // isolated logical fixture, never physical permission
+    std::string logic_instance{};
     bool logic_ready = false; // authenticated real logical executor, never physical permission
 };
 struct Operation {
@@ -106,6 +108,7 @@ public:
                   const std::string& executor, Outcome, Ns now, const std::string& reason = {},
                   Confirmation confirmation = Confirmation::Test);
     void advance(const Authority&, Ns now);
+    void retire_logic(const std::string& instance, Ns now);
     void advance_protection(Ns now);
     Diagnostics diagnostics() const;
 private:

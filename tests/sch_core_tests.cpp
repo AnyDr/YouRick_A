@@ -248,10 +248,10 @@ void program_test() {
 }
 void operational_program_test() {
     Fixture f;
-    auto real=authority; real.logic_ready=true;
+    auto real=authority; real.logic_ready=true; real.logic_instance="logic-instance";
     real.capture_ready=false; real.safety_allows_capture=false; // unrelated hardware unavailable
     auto both=real; both.test_logic_ready=true;
-    const ProgramTransition cmd{ProgramAction::SelectAuto,1};
+    const ProgramTransition cmd{ProgramAction::SelectAuto,1,real.logic_instance};
     auto submit=[&](const Authority& auth) {
         return f.core.submit_program("actual",registry::program_id,ctx,cmd,start_by,auth,base);
     };
@@ -269,12 +269,26 @@ void operational_program_test() {
     check(report(Outcome::Completed,"OK").replay,"real logical replay");
     check(report(Outcome::Failed,"MISSING").code=="RESULT_CONFLICT","real conflicting report denied");
     auto fixture=authority;fixture.test_logic_ready=true;
-    check(submit(fixture).code=="REQUEST_CONFLICT","no cross-domain replay");
+    check(submit(fixture).code=="LOGIC_UNAVAILABLE","no cross-domain replay");
+    check(f.core.submit_program("actual",registry::program_id,ctx,{ProgramAction::SelectAuto,1},start_by,fixture,base).code
+          =="REQUEST_CONFLICT","fixture cannot replay operational request");
     check(f.submit("physical",real).code=="CAPABILITY_UNAVAILABLE","no capture capability invented");
     Fixture g;
     check(g.core.submit_program("p",registry::program_id,ctx,cmd,start_by,real,base).code=="OK","real queued");
     auto pending=g.claim(base,real);
     check(g.begin(pending,base,fixture).permit_until==0,"cannot substitute TEST authority at Begin");
+    Fixture h;
+    check(h.core.submit_program("old",registry::program_id,ctx,cmd,start_by,real,base).code=="OK","old epoch admitted");
+    auto old=h.core.claim(Lane::Normal,real.logic_instance,real,base).operation;
+    check(h.core.begin(Lane::Normal,old->request_id,old->operation_id,real.logic_instance,real,base).permit_until>base,"old begin");
+    auto unavailable=real;unavailable.logic_ready=false;
+    h.core.advance(unavailable,base);
+    check(h.core.status(Lane::Normal,"old").operation->state==State::Uncertain,"old result uncertain");
+    h.core.retire_logic(real.logic_instance,base);
+    auto next=real;next.logic_instance="new-logic-instance";
+    check(h.core.submit_program("stale",registry::program_id,ctx,cmd,start_by,next,base).code=="LOGIC_UNAVAILABLE","old state revision epoch refused");
+    check(h.core.submit_program("new",registry::program_id,ctx,{ProgramAction::SelectAuto,1,next.logic_instance},start_by,next,base).code=="OK","new epoch admission");
+    check(h.core.claim(Lane::Normal,next.logic_instance,next,base).code=="OK","old uncertain operation cannot block fresh stopped logical process");
 }
 } // namespace
 int main() {

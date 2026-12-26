@@ -11,8 +11,8 @@ void stop(int) { running = 0; }
 }
 int main(int argc, char** argv) {
     using namespace yorik;
-    if ((argc != 6 && argc != 7) || std::string(argv[1]) != "--local") {
-        std::cerr << "Usage: yorik_sdh --local ROOT READ_GID ADMIN_GID SYSTEM_GID [SSM_GID]\n";
+    if ((argc != 6 && argc != 7 && argc != 8) || std::string(argv[1]) != "--local") {
+        std::cerr << "Usage: yorik_sdh --local ROOT READ_GID ADMIN_GID SYSTEM_GID [SSM_GID [LOGIC_GID]]\n";
         return 2;
     }
     try {
@@ -26,9 +26,13 @@ int main(int argc, char** argv) {
         // Producer; the admin activation issues new epochs before launch.
         auto bindings = system_monitor::bindings(groups, {ycl::uuid4(), ycl::uuid4(), ycl::uuid4()});
         sdh::Service::Access access{sdh::local_identity(argv[3]), sdh::local_identity(argv[4]), {system}};
-        if (argc == 7) {
+        if (argc >= 7) {
             bindings.push_back({"system.safety","system.safety.monitor",ycl::uuid4(),sdh::Source::Live,{"system.safety.status"}});
             access.writers.push_back({"safety",sdh::local_identity(argv[6]),{"system.safety.monitor"}});
+        }
+        if (argc == 8) {
+            bindings.push_back({"robot.logic","robot.logic.program",ycl::uuid4(),sdh::Source::Live,{"robot.program.status"}});
+            access.writers.push_back({"logic",sdh::local_identity(argv[7]),{"robot.logic.program"}});
         }
         sdh::Service service(argv[2], bindings, access);
         std::cout << "SDH_LOCAL_READY\n" << std::flush;

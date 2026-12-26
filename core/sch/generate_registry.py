@@ -65,13 +65,14 @@ def render(path):
         "id": "program.transition", "schema_version": 1, "target": "robot.logic",
         "type": "DISCRETE_ACTION", "parameters": {
             "action": {"type": "enum", "values": ["SELECT_MAN", "SELECT_AUTO", "START", "PAUSE", "RESUME", "FINISH"]},
-            "expected_revision": {"type": "uint64", "minimum": 1, "maximum": 9007199254740991}},
+            "expected_revision": {"type": "uint64", "minimum": 1, "maximum": 9007199254740991},
+            "expected_logic_instance": {"type": "uuid"}},
         "allowed_sources": ["OPERATOR"], "allowed_roles": ["INSPECTOR", "DEVELOPER"],
         "allowed_modes": ["MAN", "AUTO"], "lease_required": True,
-        "required_capabilities": ["robot.logic.test"],
-        "preconditions": ["CURRENT_AUTHORITY", "ISOLATED_TEST", "NO_PROTECTIVE_INHIBIT"],
+        "required_capabilities": ["robot.logic"],
+        "preconditions": ["CURRENT_AUTHORITY", "TARGET_READY", "NO_PROTECTIVE_INHIBIT"],
         "priority": "P2", "execution_policy": "BOUNDED_FIFO", "admission_window_ms": 5000,
-        "execution_timeout_ms": 5000, "confirmation_policy": "TEST_LOGIC_RESULT"}, "program policy")
+        "execution_timeout_ms": 5000, "confirmation_policy": "LOGICAL_STATE_RESULT"}, "program policy")
     require(type(program["parameters"]["expected_revision"]["minimum"]) is int and
             type(program["parameters"]["expected_revision"]["maximum"]) is int, "program revision type")
     params = capture["parameters"]

@@ -61,7 +61,9 @@ v1::State wire_state(State value) {
 void encode(const Result& value, v1::Result* out) {
     out->set_code(value.code);
     out->set_replay(value.replay);
-    out->set_test_permit_until_monotonic_ns(value.permit_until);
+    if (value.operation && value.operation->operational_logic)
+        out->set_logical_permit_until_monotonic_ns(value.permit_until);
+    else out->set_test_permit_until_monotonic_ns(value.permit_until);
     if (!value.operation) return;
     const auto& op = *value.operation;
     auto* p = out->mutable_operation();
@@ -72,6 +74,7 @@ void encode(const Result& value, v1::Result* out) {
         auto* program=p->mutable_program();
         program->set_action(static_cast<v1::ProgramAction>(static_cast<int>(op.program->action)+1));
         program->set_expected_revision(op.program->expected_revision);
+        program->set_expected_logic_instance(op.program->expected_instance);
     } else if (op.lane == Lane::Normal) {
         auto* c = p->mutable_capture();
         c->set_camera_id(op.capture.camera); c->set_preset_id(op.capture.preset);
@@ -82,6 +85,8 @@ void encode(const Result& value, v1::Result* out) {
     p->set_dispatched_monotonic_ns(op.dispatched); p->set_started_monotonic_ns(op.started);
     p->set_result_by_monotonic_ns(op.result_by); p->set_updated_monotonic_ns(op.updated);
     p->set_test_confirmation(op.test_confirmation);
+    p->set_operational_logic(op.operational_logic);
+    p->set_logical_confirmation(op.logical_confirmation);
 }
 bool valid_ref(const v1::OperationRef& r) {
     return ycl::valid_id(r.request_id()) && ycl::valid_id(r.operation_id());
@@ -148,12 +153,12 @@ void encode_ownership(const OwnershipView& v, const std::string& code, bool logi
 
 Service::Service(const std::filesystem::path& root, Bindings bindings, AuthorityReader reader,
                  std::uint32_t timeout, std::optional<NativeOwnershipConfig> native,
-                 std::optional<SafetyIngress> safety)
+                 std::optional<SafetyIngress> safety, std::optional<LogicIngress> logic)
     : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
       generation_(ycl::uuid4()), core_(ycl::uuid4, timeout),
       ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4) : std::nullopt),
       supervisor_(validate_supervisor(native, bindings_)),
-      safety_config_(std::move(safety)),
+      safety_config_(std::move(safety)), logic_config_(std::move(logic)),
       cmd_(native ? native->command_path : root / "cmd.sock",
            native ? std::optional<ycl::SharedAccess>(native->web_access) : std::nullopt),
       protect_(root / "protect.sock"), exec_(root / "exec.sock"),
@@ -170,6 +175,18 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
             throw std::invalid_argument("Invalid SSM capability");
         safety_router_ = std::make_unique<ycl::LocalRouter>(s.path,s.access);
     }
+    if (logic_config_) {
+        const auto& l=*logic_config_;
+        if (!supervisor_ || !native || !safety_config_ ||
+            l.access.owner!=native->web_access.owner || !l.access.group ||
+            l.access.group==native->web_access.group || l.access.group==supervisor_->access.group ||
+            l.access.group==safety_config_->access.group ||
+            l.path.parent_path()==root || l.path.parent_path()==native->command_path.parent_path() ||
+            l.path.parent_path()==supervisor_->lifecycle_path.parent_path() ||
+            l.path.parent_path()==safety_config_->path.parent_path())
+            throw std::invalid_argument("Invalid Robot Logic capability");
+        logic_router_=std::make_unique<ycl::LocalRouter>(l.path,l.access);
+    }
     if (supervisor_)
         admin_ = std::make_unique<ycl::LocalRouter>(supervisor_->lifecycle_path, supervisor_->access);
 }
@@ -180,10 +197,16 @@ void Service::reconcile_ownership() {
     ownership_->advance(ycl::monotonic_ns());
 }
 
+bool Service::logic_ready(Ns now) const {
+    return logic_active_ && logic_observed_ && now>=logic_observed_ && now-logic_observed_<3000000000ULL;
+}
+
 Authority Service::read_authority() {
     if (ownership_) {
         reconcile_ownership();
         auto a = ownership_->authority(ycl::monotonic_ns());
+        a.logic_ready=logic_ready(ycl::monotonic_ns());
+        a.logic_instance=logic_instance_;
         // Explicit TEST qualification, never a physical permit. R02.E/F must
         // supply independent protection and actual readiness before actuation.
         if (!supervisor_ && a.role != Role::None) {
@@ -205,7 +228,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         if (result != ycl::v1::OK) {
             ++protocol_rejected_;
             reply.clear_payload(); reply.clear_namespace_id(); reply.set_error_code(error);
-        } else reply.set_namespace_id("TEST");
+        } else reply.set_namespace_id(logic_config_ ? "LIVE" : "TEST");
         return reply;
     };
     if (code != ycl::v1::OK) return finish(code);
@@ -214,7 +237,8 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         return finish(ycl::v1::INVALID_REQUEST, "ADAPTER_INACTIVE");
     if (ch == Channel::Safety && !safety_active_)
         return finish(ycl::v1::INVALID_REQUEST, "SSM_INACTIVE");
-    const auto& source = ch == Channel::Safety ? safety_instance_ :
+    if (ch==Channel::Logic && !logic_active_) return finish(ycl::v1::INVALID_REQUEST,"LOGIC_INACTIVE");
+    const auto& source = ch==Channel::Logic ? logic_instance_ : ch == Channel::Safety ? safety_instance_ :
                          ch == Channel::Admin ? supervisor_->instance :
                          ch == Channel::Cmd ? (supervisor_ ? adapter_instance_ : bindings_.operator_instance) :
                          ch == Channel::Protect ? bindings_.protection_instance :
@@ -277,6 +301,30 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         status->set_active(safety_active_);
         return finish(ycl::v1::OK);
     }
+    if (ch==Channel::Admin && req.has_logic_lifecycle()) {
+        if (!logic_config_) return finish(ycl::v1::INVALID_REQUEST,"LOGIC_NOT_CONFIGURED");
+        now=ycl::monotonic_ns();
+        if (now>=h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
+        const auto& a=req.logic_lifecycle();
+        if (a.action()==v1::ADAPTER_STATUS) {
+            if (!a.expected_instance().empty()) return finish(ycl::v1::INVALID_REQUEST,"INVALID_STATUS_QUERY");
+        } else {
+            if (!h.has_expected_worker_generation() || a.expected_instance()!=logic_instance_)
+                return finish(ycl::v1::INVALID_REQUEST,"LOGIC_INSTANCE_FENCE");
+            // Retirement is a trusted supervisor assertion that the old process has stopped.
+            if (a.action()==v1::ADAPTER_ACTIVATE && !logic_active_) {
+                logic_instance_=ycl::uuid4(); logic_active_=true;
+            } else if (a.action()==v1::ADAPTER_RETIRE && logic_active_) {
+                logic_active_=false;
+            } else return finish(ycl::v1::INVALID_REQUEST,"LOGIC_TRANSITION_DENIED");
+            logic_observed_=logic_sequence_=0;
+            core_.advance(read_authority(),now);
+            if (!logic_active_) core_.retire_logic(logic_instance_,now);
+        }
+        auto* status=reply.mutable_logic_status();
+        status->set_instance(logic_instance_); status->set_active(logic_active_); status->set_ready(logic_ready(now));
+        return finish(ycl::v1::OK);
+    }
     if (req.has_health()) {
         reply.mutable_health();
         return finish(ycl::v1::OK);
@@ -295,13 +343,28 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         reply.mutable_safety_receipt()->set_sequence(r.sequence());
         return finish(ycl::v1::OK);
     }
-    // R02.D.2 isolated logical-only mode: no fake readiness, execution permit
-    // or protection simulation on the supervised instance. R02.E/F gates
-    // actual protective/readiness integration and physical command admission.
-    if (supervisor_ && (ch != Channel::Cmd ||
-        !(req.has_ownership_event() || req.has_ownership_query() ||
-          req.has_registry() || req.has_diagnostics())))
-        return finish(ycl::v1::INVALID_REQUEST, "LOGICAL_ONLY");
+    if (ch==Channel::Logic && req.has_logic_pulse()) {
+        now=ycl::monotonic_ns();
+        const auto& p=req.logic_pulse();
+        if (now>=h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
+        if ((logic_observed_ && !logic_ready(now)) || !p.sequence() || p.sequence()<=logic_sequence_ ||
+            !p.observed_monotonic_ns() || p.observed_monotonic_ns()<=logic_observed_ ||
+            p.observed_monotonic_ns()>now || now-p.observed_monotonic_ns()>=3000000000ULL)
+            return finish(ycl::v1::INVALID_REQUEST,"LOGIC_PULSE_FENCE");
+        logic_sequence_=p.sequence(); logic_observed_=p.observed_monotonic_ns();
+        reply.mutable_logic_receipt()->set_sequence(logic_sequence_);
+        return finish(ycl::v1::OK);
+    }
+    // Real logical program only. Physical commands require their separately
+    // implemented executors and applicable restrictions, never a fixture.
+    if (supervisor_) {
+        const bool cmd_ok=ch==Channel::Cmd && (req.has_ownership_event() || req.has_ownership_query() ||
+            req.has_registry() || req.has_diagnostics() ||
+            (logic_config_ && ((req.has_submit() && req.submit().has_program()) || req.has_lookup())));
+        const bool logic_ok=ch==Channel::Logic && (req.has_program_guard() || req.has_claim() ||
+            req.has_begin() || req.has_report());
+        if (!cmd_ok && !logic_ok) return finish(ycl::v1::INVALID_REQUEST,"LOGICAL_ONLY");
+    }
     const bool protective = ch == Channel::Protect || ch == Channel::ProtectExec;
     // No lease or authority-provider dependency for the protective lanes.
     const auto authority = protective ? Authority{} : read_authority();
@@ -346,10 +409,13 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
         const Context context{s.context().session_id(),s.context().lease_id(),s.context().epoch()};
         if (s.has_program()) {
+            if ((logic_config_ && !ycl::valid_id(s.program().expected_logic_instance())) ||
+                (!logic_config_ && !s.program().expected_logic_instance().empty()))
+                return finish(ycl::v1::INVALID_REQUEST,"INVALID_LOGIC_INSTANCE");
             if (s.program().action()<v1::SELECT_MAN || s.program().action()>v1::PROGRAM_FINISH)
                 return finish(ycl::v1::INVALID_REQUEST,"INVALID_PROGRAM_ACTION");
             encode(core_.submit_program(s.request_id(),s.command_id(),context,
-                {static_cast<ProgramAction>(s.program().action()-1),s.program().expected_revision()},
+                {static_cast<ProgramAction>(s.program().action()-1),s.program().expected_revision(),s.program().expected_logic_instance()},
                 s.start_by_monotonic_ns(),authority,now),reply.mutable_result());
         } else {
             encode(core_.submit(s.request_id(),s.command_id(),context,
@@ -372,12 +438,12 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
         encode(core_.status(ch == Channel::Cmd ? Lane::Normal : Lane::Protective,
                             req.lookup().request_id()), reply.mutable_result());
-    } else if (ch == Channel::Exec || ch == Channel::ProtectExec) {
-        const auto lane = ch == Channel::Exec ? Lane::Normal : Lane::Protective;
-        if (ch == Channel::Exec && req.has_program_guard()) {
+    } else if (ch == Channel::Exec || ch == Channel::ProtectExec || ch==Channel::Logic) {
+        const auto lane = ch == Channel::ProtectExec ? Lane::Protective : Lane::Normal;
+        if ((ch == Channel::Exec || ch==Channel::Logic) && req.has_program_guard()) {
             const auto d=core_.diagnostics();
             auto* guard=reply.mutable_program_guard();
-            const bool allowed=authority.test_logic_ready && now<authority.expires &&
+            const bool allowed=(ch==Channel::Logic ? authority.logic_ready : authority.test_logic_ready) && now<authority.expires &&
                 (authority.role==Role::Inspector||authority.role==Role::Developer) &&
                 !d.protective_latched;
             guard->set_allowed(allowed);
@@ -394,14 +460,20 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         } else if (req.has_report() && req.report().has_operation() && valid_ref(req.report().operation())) {
             const auto& r = req.report();
             Outcome outcome;
+            Confirmation confirmation=Confirmation::Test;
             switch (r.outcome()) {
             case v1::TEST_COMPLETED: outcome = Outcome::Completed; break;
             case v1::TEST_FAILED: outcome = Outcome::Failed; break;
             case v1::TEST_CANCELLED: outcome = Outcome::Cancelled; break;
+            case v1::LOGICAL_COMPLETED: outcome=Outcome::Completed; confirmation=Confirmation::Logical; break;
+            case v1::LOGICAL_FAILED: outcome=Outcome::Failed; confirmation=Confirmation::Logical; break;
+            case v1::LOGICAL_CANCELLED: outcome=Outcome::Cancelled; confirmation=Confirmation::Logical; break;
             default: return finish(ycl::v1::INVALID_REQUEST, "INVALID_OUTCOME");
             }
+            if ((ch==Channel::Logic)!=(confirmation==Confirmation::Logical))
+                return finish(ycl::v1::INVALID_REQUEST,"CONFIRMATION_DOMAIN_MISMATCH");
             encode(core_.report(lane, r.operation().request_id(), r.operation().operation_id(),
-                                source, outcome, now, r.reason()), reply.mutable_result());
+                                source, outcome, now, r.reason(),confirmation), reply.mutable_result());
         } else return finish(ycl::v1::INVALID_REQUEST, "ENDPOINT_PAYLOAD_DENIED");
     } else return finish(ycl::v1::INVALID_REQUEST, "ENDPOINT_PAYLOAD_DENIED");
     return finish(ycl::v1::OK);
@@ -445,8 +517,10 @@ void Service::step() {
     if (admin_) serve(*admin_, Channel::Admin, 0);
     serve(cmd_, Channel::Cmd, 0);
     serve(exec_, Channel::Exec, 0);
+    if (logic_router_) serve(*logic_router_,Channel::Logic,0);
 }
 void Service::close() {
+    if (logic_router_) logic_router_->close();
     if (safety_router_) safety_router_->close();
     if (admin_) admin_->close();
     protect_exec_.close(); exec_.close(); protect_.close(); cmd_.close();

@@ -31,9 +31,12 @@ class AdapterGrant:
 
 
 class _Peer:
-    def __init__(self, path, source, access):
+    def __init__(self, path, source, access, *, namespace="TEST"):
         if not isinstance(access, SharedAccess) or not _valid_id(source):
             raise ValueError("explicit SCH capability and instance required")
+        if namespace not in ("TEST", "LIVE"):
+            raise ValueError("explicit SCH namespace required")
+        self.namespace = namespace
         self.path, self.source, self.access = Path(path), source, access
 
     def request(self, field, payload, generation):
@@ -54,7 +57,7 @@ class _Peer:
         validate_reply_header(reply.header, req.header)
         if reply.header.result != transport_wire.OK:
             raise ProtocolError(reply.error_code or transport_wire.ResultCode.Name(reply.header.result))
-        if (reply.namespace_id != "TEST" or reply.error_code or
+        if (reply.namespace_id != self.namespace or reply.error_code or
                 reply.WhichOneof("payload") != reply_field):
             raise ProtocolError("INVALID_SCH_REPLY")
         return reply
@@ -62,8 +65,8 @@ class _Peer:
 
 class LifecycleClient:
     """Trusted supervisor only. A timeout is resolved by explicit status, not retry."""
-    def __init__(self, path, source, access):
-        self._peer = _Peer(path, source, access)
+    def __init__(self, path, source, access, *, namespace="TEST"):
+        self._peer = _Peer(path, source, access, namespace=namespace)
 
     def _call(self, action, previous=None, generation=None):
         expected = "" if previous is None else previous.instance
@@ -107,8 +110,8 @@ class SafetyGrant:
 
 class SafetyLifecycleClient:
     """Same trusted supervisor channel; no mutation retry or generation adoption."""
-    def __init__(self, path, source, access):
-        self._peer = _Peer(path, source, access)
+    def __init__(self, path, source, access, *, namespace="TEST"):
+        self._peer = _Peer(path, source, access, namespace=namespace)
 
     def _call(self, action, previous=None, generation=None):
         r = self._peer.exchange("safety_lifecycle",
@@ -142,6 +145,50 @@ class SafetyLifecycleClient:
 
 
 @dataclass(frozen=True)
+class LogicGrant:
+    generation: str
+    instance: str
+    active: bool
+    ready: bool
+
+
+class LogicLifecycleClient:
+    """Trusted supervisor for the real Robot Logic process, not a command client."""
+    def __init__(self, path, source, access):
+        self._peer = _Peer(path, source, access, namespace="LIVE")
+
+    def _call(self, action, previous=None, generation=None):
+        reply = self._peer.exchange("logic_lifecycle",
+            wire.LogicLifecycle(action=action, expected_instance=previous.instance if previous else ""),
+            "logic_status", previous.generation if previous else generation)
+        status = reply.logic_status
+        if ((status.instance and not _valid_id(status.instance)) or
+                (status.active and not status.instance) or (status.ready and not status.active)):
+            raise ProtocolError("INVALID_LOGIC_STATUS")
+        result = LogicGrant(reply.header.worker_generation, status.instance, status.active, status.ready)
+        if previous is not None:
+            if action == wire.ADAPTER_ACTIVATE:
+                if not result.active or result.ready or result.instance == previous.instance:
+                    raise ProtocolError("INVALID_LOGIC_ACTIVATION")
+            elif result.active or result.ready or result.instance != previous.instance:
+                raise ProtocolError("INVALID_LOGIC_RETIREMENT")
+        return result
+
+    def status(self, generation=None):
+        return self._call(wire.ADAPTER_STATUS, generation=generation)
+
+    def activate(self, previous):
+        if previous.active:
+            raise ValueError("retire former Robot Logic process first")
+        return self._call(wire.ADAPTER_ACTIVATE, previous)
+
+    def retire(self, previous):
+        if not previous.active:
+            raise ValueError("no active Robot Logic process")
+        return self._call(wire.ADAPTER_RETIRE, previous)
+
+
+@dataclass(frozen=True)
 class EventResult:
     snapshot: wire.OwnershipSnapshot
     reconciled: bool
@@ -154,10 +201,10 @@ class AsyncOwnershipClient:
     retire locally, stop sending events, and require trusted process retirement.
     SCH's own warning/lease/expiry continues independently.
     """
-    def __init__(self, path, grant, access):
+    def __init__(self, path, grant, access, *, namespace="TEST"):
         if not grant.active or grant.fault or not _valid_id(grant.generation):
             raise ValueError("fresh supervisor grant required")
-        self._peer = _Peer(path, grant.instance, access)
+        self._peer = _Peer(path, grant.instance, access, namespace=namespace)
         self._generation = grant.generation
         self._loop = asyncio.get_running_loop()
         self._lock = asyncio.Lock()
