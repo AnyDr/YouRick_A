@@ -533,3 +533,7 @@ Owner accepted at target source baseline 49f8a77: complete build/test command ra
 ### R02.B.1 — System Data Hub RAM core
 
 Owner approved §19.F first slice. Added independent C++17 core with generated canonical revision-4 Registry, typed/bounded values, configured producer ownership, atomic group updates, sequence/generation, LIVE/TEST separation, monotonic freshness, explicit loss/restart, immutable-relative-to-store snapshots. [SDH handover](../core/sdh/Developing.md). Current Web/Python contracts unchanged; existing pure Python validator reused only during generation, no runtime dependency. Executor generator 6/6 PASS and C++17 syntax-only PASS; target build/7 native groups and Web registry/state regression pending. No IPC, uploader, live producer acquisition or systemd changes; R02.B.2 not authorized.
+
+### R02.B.1 — target acceptance
+
+Owner accepted source 51636dc after Pi CTest 1/1 PASS (seven groups in the single executable), generator 6/6, Web registry 10/10, state 16/16 and active Web service. Individual native group output not supplied; no hardware acquisition or deployed SDH. R02.B.2 isolated YCL receiver, snapshot request and PUB/SUB approved; real producers and Web integration remain gated.

@@ -1,6 +1,6 @@
 # System Data Hub — R02.B.1 core
 
-26 December 2026 · Owner approved R02.B.1 under §19.F and the [remediation plan](../../docs/Build_Development/05_Vision/RemediationPlan.md). Isolated C++17 RAM core only; no deployed service, IPC, actual producer acquisition or Web changes. R02.B.2 requires separate approval and target acceptance of this slice.
+26 December 2026 · Owner approved R02.B.1 under §19.F and the [remediation plan](../../docs/Build_Development/05_Vision/RemediationPlan.md). Isolated C++17 RAM core only; no deployed service, IPC, actual producer acquisition or Web changes. R02.B.1 target acceptance confirmed by owner; R02.B.2 separately approved.
 
 ## Registry and state
 
@@ -15,4 +15,4 @@
 ## Verification
 
 - Executor: generated from canonical JSON; Python [generation tests](../../tests/test_sdh_registry_generator.py) **6/6 PASS**, actual C++17 translation units and test source syntax-only with g++ 14.2 `-Wall -Wextra -Wpedantic -Werror` PASS. No executable build or native test run in executor (owner builds/tests on Pi).
-- Target acceptance (pending): out-of-tree CMake build and [native tests](../../tests/sdh_core_tests.cpp) **7 groups**: all 40 registered IDs, strict values/bounds, owner and atomic batch/sequence, freshness/clock/snapshot immutability, independent groups, signal loss/restart, explicit TEST/validity/thread isolation. Run Python generator checks and existing Web registry/state regressions. Confirm active Web service and no new service. Code is not operational SDH yet; no hardware commands or acquisition enabled.
+- Target acceptance (accepted by owner, source 51636dc): out-of-tree CMake build and [native tests](../../tests/sdh_core_tests.cpp) **7 groups**: all 40 registered IDs, strict values/bounds, owner and atomic batch/sequence, freshness/clock/snapshot immutability, independent groups, signal loss/restart, explicit TEST/validity/thread isolation. Owner supplied successful CTest 1/1 (all seven groups in the executable), generator 6/6, Web registry 10/10 and state 16/16, active Web service. Full build/test block completed by owner; individual native group output not supplied. No new service installed by this slice. Code is not operational SDH yet; no hardware commands or acquisition enabled.
