@@ -63,6 +63,17 @@ async def scenario(pins, origin, cert):
               and sample["producer"]=="system.safety.monitor" and isinstance(value,dict)
               and value["health"]=="UNKNOWN" and value["physical_execution_allowed"] is False
               and value["sch_ack"] is True, "Operational WSS SSM projection missing")
+        profile = next(r for snapshot in snapshots if snapshot["group"]=="network_profile"
+                       for r in snapshot["records"] if r["id"]=="network.profile")
+        value = profile["value"]
+        check(profile["source"]=="LIVE" and profile["validity"]=="VALID"
+              and profile["producer"]=="network.management.profile"
+              and isinstance(value,dict)
+              and set(value)=={"active","confirmed","phase","status_revision"}
+              and value["phase"]=="STABLE" and value["active"]==value["confirmed"]
+              and value["active"] in ("development","standalone","office")
+              and isinstance(value["status_revision"],str) and bool(value["status_revision"]),
+              "Operational SDH profile projection missing")
         browser_states.append({"registry":registry["payload"], "snapshots":snapshots})
     async def program_state(client):
         sample = (await asyncio.to_thread(client.json, PROGRAM_STATE))["records"][0]
@@ -235,9 +246,17 @@ async def scenario(pins, origin, cert):
             check(profile["state"]=="READY" and profile["command_enabled"] is False
                   and profile["current"]==profile["confirmed"] and profile["pending"] is None,
                   "Operational Network Profile read-only projection unavailable")
+            # Developer was the last peer synchronized. Match its public SDH
+            # revision against protected details from the same stable root view.
+            public = next(r["value"] for snapshot in browser_states[-1]["snapshots"]
+                          if snapshot["group"]=="network_profile" for r in snapshot["records"])
+            check(profile["status_revision"]==public["status_revision"]
+                  and profile["current"]==public["active"] and profile["confirmed"]==public["confirmed"],
+                  "Protected details do not match SDH profile evidence")
             for c in (inspector, *observers):
                 await asyncio.to_thread(c.json, NETWORK, status=403)
             print("NETWORK_PROFILE_READ_ONLY_PASS", flush=True)
+            print("NETWORK_PROFILE_SDH_DETAILS_REVISION_PASS", flush=True)
             maintenance = await asyncio.to_thread(developer.json, MAINT)
             check(maintenance["state"]=="DISABLED" and maintenance["hardware_dispatch"] is False,
                   "Native maintenance capability incorrectly enabled")
