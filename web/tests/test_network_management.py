@@ -66,8 +66,17 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
         p = patch.dict(os.environ, {"YORIK_SCH_REQUIRED":"1"})
         p.start(); self.addCleanup(p.stop)
 
+    @staticmethod
+    def write_fixture(path, raw):
+        # The real root publisher fchmods every new file to 0644 before
+        # publishing it. Do the same; never depend on the caller's umask.
+        with path.open("wb") as file:
+            file.write(raw)
+            file.flush()
+            os.fchmod(file.fileno(), 0o644)
+
     def write(self, data):
-        self.file.write_text(json.dumps(data))
+        self.write_fixture(self.file, json.dumps(data).encode("utf-8"))
 
     def request(self, data=None, role=Role.DEVELOPER, origin=ORIGIN, duplicate=False):
         headers = [(b"host", HOST.encode()), (b"content-type", b"application/json")]
@@ -98,17 +107,20 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code,403)
 
     async def test_open_file_revision_correlates_details_and_rejects_unsafe_sources(self):
-        first = json.loads(self.adapter.status(self.request(),self.access).body)["status_revision"]
+        initial = self.adapter.status(self.request(),self.access)
+        self.assertEqual(initial.status_code, 200)
+        self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)
+        first = json.loads(initial.body)["status_revision"]
         self.assertEqual(first, api.status_revision(self.file.stat()))
         self.assertEqual(first, json.loads(self.adapter.status(self.request(),self.access).body)["status_revision"])
         # Root publishes by replacing the file; same content can still have a new revision.
         replacement = self.file.with_name("next.json")
-        replacement.write_bytes(self.file.read_bytes())
+        self.write_fixture(replacement, self.file.read_bytes())
         replacement.replace(self.file)
         second = json.loads(self.adapter.status(self.request(),self.access).body)["status_revision"]
         self.assertNotEqual(first, second)
         # Replacement between read and pathname identity check must fail closed.
-        replacement.write_bytes(self.file.read_bytes())
+        self.write_fixture(replacement, self.file.read_bytes())
         original_stat = os.stat
         def replace_before_check(path, *args, **kwargs):
             if kwargs.get("dir_fd") is not None and path == self.file.name:
@@ -116,8 +128,9 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
             return original_stat(path, *args, **kwargs)
         with patch.object(api.os, "stat", side_effect=replace_before_check):
             self.assertEqual(self.adapter.status(self.request(),self.access).status_code,503)
-        self.file.chmod(0o666)
-        self.assertEqual(self.adapter.status(self.request(),self.access).status_code,503)
+        for unsafe in (0o664, 0o646, 0o666):
+            self.file.chmod(unsafe)
+            self.assertEqual(self.adapter.status(self.request(),self.access).status_code,503)
         self.file.chmod(0o644)
         self.file.rename(replacement)
         self.file.symlink_to(replacement)

@@ -950,3 +950,6 @@ Owner Raspberry Pi console output following the pinned `605773b` source test com
 ### R02.G.2.C.1 — protected Network details correlation (staged)
 
 Existing Developer-only details reader returns non-sensitive status_revision from the same bounded root-owned file descriptor as the native adapter. Reject unsafe permissions, symlink, oversized view or concurrent replacement; retain existing boot/origin/role/action denial. Registry 7 projection remains its existing three fields; new native adapter is test-linked only to qualify cross-language parsing/revision before the coherent Registry 8 producer/consumer update. Existing dashboard REST polling not yet removed. Local 45 focused Network/DataGateway/role tests PASS; target native and Python parity pending, no deployed change. Owner approved TRANSITION with active null; do not present previous profile as verified current.
+
+
+R02.G.2.C.1 target halted after native CTest 3/3 PASS because five Web checks failed at unsafe fixture creation. Same failure reproduced locally under umask 0002 (0664). Test-only correction explicitly fchmods fixtures/replacements to publisher's 0644; retain independent negative group/other-write and replacement checks. Local 45/45 each under umask 0002, 0022 and 0077. Production reader/role/Network behavior unchanged; target Python and parity pending.

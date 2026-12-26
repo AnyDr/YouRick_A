@@ -34,8 +34,14 @@ def fixture(binary):
                                  "pending": {"id": BOOT, "target": "development", "phase": "switching",
                                              "deadline": 1200, "boot": BOOT}}):
                 candidate = path.with_name("next.json")
-                candidate.write_text(json.dumps(item))
+                # Match the production root publisher, including the mode on
+                # every atomic replacement, independent of the test umask.
+                with candidate.open("w", encoding="utf-8") as file:
+                    json.dump(item, file)
+                    file.flush()
+                    os.fchmod(file.fileno(), 0o644)
                 candidate.replace(path)
+                check(path.stat().st_mode & 0o777 == 0o644, "Fixture mode mismatch")
                 raw, revision = api.read_status_file()
                 check(json.loads(raw) == item, "root view did not match fixture")
                 check(native(binary, "--fixture", path, BOOT, 1000) == revision,
