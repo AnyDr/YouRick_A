@@ -31,6 +31,40 @@ def lease(view):
     return {key: view[key] for key in ("generation", "lease_id")}
 
 
+def required_record(snapshots, group, data_id):
+    values = [r for snapshot in snapshots if snapshot["group"] == group
+              for r in snapshot["records"] if r["id"] == data_id]
+    check(len(values) == 1, f"Expected exactly one {group}/{data_id} record; got {len(values)}")
+    return values[0]
+
+
+async def http_startup_ready(client):
+    # Registry 8 separates Computing and Safety delivery. A bounded acceptance
+    # read checks each independently; it does not change runtime acquisition.
+    snapshots = []
+    for group in ("computing", "safety"):
+        response = await asyncio.to_thread(client.open, "/api/v1/development/data/snapshot/"+group)
+        with response:
+            if response.code == 503:
+                return False
+            check(response.code == 200, f"Unexpected {group} SDH HTTP response: {response.code}")
+            body = json.load(response)
+        check(body["group"] == group and body["registry_revision"] == 8,
+              f"Unexpected {group} snapshot contract")
+        snapshots.append(body)
+    check(snapshots[0]["preview_generation"] == snapshots[1]["preview_generation"],
+          "Web generation changed during startup evidence")
+    cpu = required_record(snapshots, "computing", "system.cpu.utilization")
+    safety = required_record(snapshots, "safety", "system.safety.status")
+    return (cpu["validity"]=="VALID" and cpu["source"]=="LIVE" and cpu["value"] is not None
+            and safety["source"]=="LIVE" and safety["validity"]=="VALID"
+            and safety["producer"]=="system.safety.monitor"
+            and isinstance(safety["value"],dict)
+            and safety["value"]["health"]=="UNKNOWN"
+            and safety["value"]["physical_execution_allowed"] is False
+            and safety["value"]["sch_ack"] is True)
+
+
 async def scenario(pins, origin, cert):
     context = ssl.create_default_context(cafile=cert)
     inspector = Client(origin, context)
@@ -56,15 +90,13 @@ async def scenario(pins, origin, cert):
     async def record_state(client, snapshots):
         registry = await asyncio.to_thread(client.json, "/api/v1/registry")
         check(registry["payload"]["registry"]["registry_revision"]==8, "Operational registry mismatch")
-        sample = next(r for snapshot in snapshots if snapshot["group"]=="safety"
-                      for r in snapshot["records"] if r["id"]=="system.safety.status")
+        sample = required_record(snapshots, "safety", "system.safety.status")
         value = sample["value"]
         check(sample["source"]=="LIVE" and sample["validity"]=="VALID"
               and sample["producer"]=="system.safety.monitor" and isinstance(value,dict)
               and value["health"]=="UNKNOWN" and value["physical_execution_allowed"] is False
               and value["sch_ack"] is True, "Operational WSS SSM projection missing")
-        profile = next(r for snapshot in snapshots if snapshot["group"]=="network_profile"
-                       for r in snapshot["records"] if r["id"]=="network.profile")
+        profile = required_record(snapshots, "network_profile", "network.profile")
         value = profile["value"]
         check(profile["source"]=="LIVE" and profile["validity"]=="VALID"
               and profile["producer"]=="network.management.profile"
@@ -110,7 +142,7 @@ async def scenario(pins, origin, cert):
     async def bind(stack, client, on_message=None):
         state = await open_wire(stack, client, "state")
         snapshots = await state_sync(state, include_test=False, include_program=True)
-        record=next(r for snapshot in snapshots if snapshot["group"]=="program" for r in snapshot["records"])
+        record = required_record(snapshots, "program", "robot.program.status")
         check(record["source"]=="LIVE" and record["validity"]=="VALID" and
               record["producer"]=="robot.logic.program" and record["value"]["namespace"]=="LIVE",
               "Actual program WSS state missing")
@@ -124,22 +156,7 @@ async def scenario(pins, origin, cert):
     await admit(inspector, "/login", "INSPECTOR", {"pin": pins["inspector"]})
     end = time.monotonic()+12
     while time.monotonic()<end:
-        response = await asyncio.to_thread(inspector.open, "/api/v1/development/data/snapshot/computing")
-        with response:
-            if response.code == 503:
-                await asyncio.sleep(.2)
-                continue
-            check(response.code == 200, "Unexpected SDH HTTP response")
-            body = json.load(response)
-        cpu = next(r for r in body["records"] if r["id"]=="system.cpu.utilization")
-        safety = next(r for r in body["records"] if r["id"]=="system.safety.status")
-        if (cpu["validity"]=="VALID" and cpu["source"]=="LIVE" and cpu["value"] is not None
-                and safety["source"]=="LIVE" and safety["validity"]=="VALID"
-                and safety["producer"]=="system.safety.monitor"
-                and isinstance(safety["value"],dict)
-                and safety["value"]["health"]=="UNKNOWN"
-                and safety["value"]["physical_execution_allowed"] is False
-                and safety["value"]["sch_ack"] is True):
+        if await http_startup_ready(inspector):
             break
         await asyncio.sleep(.2)
     else:
@@ -248,8 +265,8 @@ async def scenario(pins, origin, cert):
                   "Operational Network Profile read-only projection unavailable")
             # Developer was the last peer synchronized. Match its public SDH
             # revision against protected details from the same stable root view.
-            public = next(r["value"] for snapshot in browser_states[-1]["snapshots"]
-                          if snapshot["group"]=="network_profile" for r in snapshot["records"])
+            public = required_record(browser_states[-1]["snapshots"],
+                                     "network_profile", "network.profile")["value"]
             check(profile["status_revision"]==public["status_revision"]
                   and profile["current"]==public["active"] and profile["confirmed"]==public["confirmed"],
                   "Protected details do not match SDH profile evidence")
