@@ -77,3 +77,5 @@ Pi `1cc8d61`: confirmed `/run` mounted `noexec` and `/var/tmp` on exec-enabled r
 
 
 **R02.D.2.C.2 operational acceptance PASS:** Pi `9579955` backend 355/355, actual dedicated HTTPS identity/DAC and Polkit denial, five sessions/live SDH, ownership handover and read-only Network status, automatic Web/SCH recovery and ordered SCH restart PASS. All four services active. ERR-005 closed. Cold boot/HUD and obsolete legacy code cleanup remain open; physical execution disabled. R02.D overall and next gates remain open.
+
+**R02.D.2.C.2 reboot startup acceptance PASS:** Pi `994e7e1`, distinct boot ID, operational boot-check with dedicated HTTPS/DAC, Polkit denial and current Network status; all four services active. Actual HUD acceptance and approved legacy cleanup still required; no physical authority.

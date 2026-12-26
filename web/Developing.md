@@ -851,3 +851,7 @@ Pi `1d1efc9` backend 348/348, frontend 185/185 and production build PASS; cutove
 ### R02.D.2.C.2 — target operational acceptance
 
 Pi `9579955`: 355/355 backend PASS; dedicated Web started with unchanged actual PIN/TLS, actual HTTPS identity/DAC, noninteractive Polkit denial, Network Profile read-only, five sessions/live SDH/take-release/denial, automatic recovery on Web and SCH SIGKILL, explicit stop/start and ordered SCH restart PASS. `SCH_OPERATIONAL_HTTPS_PASS`; SCH/SDH/Monitor/Web active; no hardware commands/physical execution. ERR-005 closed. Cold boot and actual desktop/tablet HUD pending. Obsolete implementation cleanup remains separately gated.
+
+### R02.D.2.C.2 — boot-check PASS
+
+Pi `994e7e1`: new boot ID, dedicated operational HTTPS identity/DAC, noninteractive Polkit denial and current-boot Network status PASS. SCH/SDH/Monitor/Web active; hardware_commands=false. Actual desktop/iPad HUD verification remains outstanding.
