@@ -911,3 +911,5 @@ R02.D.3.B.3 target evidence: Pi `80c46fe` exact qualification retirement and ope
 
 Registry revision 5: independent `system.safety.status` projected through the existing Computing subscription cadence, no additional WSS channel. SYS, Overview and Computing Service Monitor display UNKNOWN and restriction ACK/cause only from current LIVE SSM-owned evidence. Observer is read-only. No positive safety or physical authority inferred from OS coverage. Full Node.js regression 195/195 and focused Python 109 run (2 skipped) passed. Actual Pi native acceptance and production frontend build pending. Do not update installed Web alone: SDH/Monitor/Web registry revisions must move together with SCH/SSM lifecycle.
 
+
+R02.E.2 target evidence: Pi `7374a68` backend 318/318 (88.499 s), frontend 195/195 (18.955 s), TypeScript/Vite production build PASS (232 ms Vite). Two asyncio slow-task diagnostics (0.101 s and 0.182 s) without test failure. Native SSM integration passed separately; installed Web unchanged and active. Revision 5 runtime migration, actual authenticated HTTPS and tablet projection acceptance pending.

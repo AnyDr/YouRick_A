@@ -178,3 +178,7 @@ Pi `80c46fe`: deployment regression 23/23, exact qualification inventory verifie
 
 Optional separate SCH Linux capability `safety/restrictions.sock`, independent of Web and supervisor channels. Additive protobuf deny-only `SafetyRestriction`/receipt; strict monotonic/sequence/generation/instance fences. Diagnostics expose last fresh cause or SSM_UNAVAILABLE. Capture admission/begin use the explicit safety flag (false by default; only the pre-existing isolated TEST qualification may set true). Supervised logical mode still admits no physical commands; no source of positive permission or clear of protection added. Local strict C++17 core and ownership tests passed; target native IPC qualification pending. Operational SSM grant rotation and restart handling require coordinated deployment; fixed instance in this isolated launcher is not a permanent lifecycle solution.
 
+
+### R02.E.2 — target isolated acceptance
+
+Pi `7374a68`: SCH CTest 2/2 and native SCH IPC 6/6 PASS; actual distinct-capability SSM integration, fresh restriction ACK and expiry/no authority PASS. Clean SCH stop, no physical execution or persistent changes. Operational grant rotation/restart/recovery still pending; no positive safety permission or physical protection qualified.

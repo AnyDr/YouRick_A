@@ -19,3 +19,7 @@ Native `yorik_ssm` is a distinct nonroot process: read-only SDH snapshot, dedica
 
 Local strict C++17 SDH (8 groups), SCH (8 groups), Ownership (9 groups), SSM assessment, focused Python (109 run, 2 skipped), and full Node.js regression (195/195) passed; native Protobuf/YCL build and real-identity `accept_ssm_integration.py` on Pi pending. Physical thresholds, protective executor, operational grant recovery, target HUD verification and hardware readiness remain open. No Vision audit finding closed.
 
+
+### R02.E.2 — target isolated acceptance (26 December 2026)
+
+Pi `7374a68`: native SSM/SDH, SCH and Monitor builds PASS, CTest 2/2 in each build. Real-identity SSM/SDH/SCH integration PASS (cold start/capability fences, LIVE publication/restriction ACK, silence expiry/no authority). SSM, Monitor, SCH and SDH clean stop. SDH accepted 13 publications, zero rejected, uncorrelatable, skipped or unavailable replies; no rebind failures. SCH IPC regression 6/6 PASS; Web backend 318/318, frontend 195/195, production build PASS. Existing four operational services active. No hardware commands, persistent configuration changes or physical execution. R02.E.2 isolated target gate passed; operational lifecycle, coordinated Registry 5 rollout, restart/recovery and actual HUD remain open. No qualified physical protection or Vision finding closure.
