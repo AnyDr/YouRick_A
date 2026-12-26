@@ -1,8 +1,9 @@
-"""Isolated native SDH/Monitor -> actual Web gateway and five ASGI State peers.
+"""Isolated native SDH/Monitor/SCH -> actual Web gateways and five ASGI State peers.
 
 Run via sudo using the Web venv, with generated contracts on PYTHONPATH.
-The Web child runs as the invoking non-root user with only the temporary read
-GID; no live socket, TLS service, account database, archive or hardware action.
+The Web child runs as the invoking non-root user with separate temporary
+SCH Web and SDH read capabilities, mirroring operational group separation.
+No live socket, TLS service, account database, archive or hardware action.
 """
 import argparse
 import asyncio
@@ -11,14 +12,13 @@ import ipaddress
 import json
 import os
 from pathlib import Path
-import pwd
-import secrets
 import select
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from uuid import uuid4
 
 def check(ok, label):
     if not ok:
@@ -36,27 +36,27 @@ async def reader():
     from app import main
     from app.gateways.data_gateway import DataUnavailable
     from app.protocol import CONTROL_SERVER_TYPES, decode_message, encode_message
-    from app.sessions.control import ControlConnections
     from app.sessions.permissions import registry_view
-    from app.sessions.preview import PreviewAccess, Role, Session
-    from app.sessions.state import StateConnections
+    from app.sessions.preview import Role
     from test_state_connection import SocketPeer, HOST, ORIGIN
 
-    check(os.getuid() == os.geteuid() != 0 and not os.getgroups(), "reader isolation")
-    check(os.getgid() == int(os.environ["YORIK_SDH_READ_GID"]), "reader GID")
+    check(os.getuid() == os.geteuid() != 0 and os.getgid() == os.getegid(), "reader isolation")
+    check(os.getgid() == int(os.environ["YORIK_SCH_WEB_GID"]) and
+          set(os.getgroups()) == {int(os.environ["YORIK_SDH_READ_GID"])}, "Web capability groups")
     gateway = main.get_data_gateway()
     routes = {route.path for route in main.app.routes}
     check(not ({"/api/v1/development/computing", "/api/v1/development/network"} & routes),
           "legacy OS path still mounted")
-    pool = StateConnections()
-    controls = ControlConnections(pool, lambda: True)
-    access = PreviewAccess(recovery_ready=controls.recovery_ready)
+    pool, controls, access = main.state_connections, main.control_connections, main.access
+    check(access.native is not None and getattr(access, "ownership", None) is None,
+          "native SCH grant required; no parallel owner")
     access.origin, access.host = ORIGIN, HOST
     access.network = ipaddress.IPv4Network("192.168.10.0/24")
     peers = []
     control = None
     status_task = None
     cpu = "system.cpu.utilization"
+    heartbeat_count = 0
 
     def record(body):
         return next(r for r in body["records"] if r["id"] == cpu)
@@ -97,13 +97,16 @@ async def reader():
         return msg["payload"]
 
     async def status_loop(generation, lease_id):
+        nonlocal heartbeat_count
         sequence = 0
         while True:
             sequence += 1
             result = await control_exchange("control.heartbeat",
                 {"generation":generation,"lease_id":lease_id,"sequence":sequence})
-            check(result["accepted"] and result["generation"] == generation and result["lease_id"] == lease_id,
+            check(result["accepted"] and result["owned"] and result["generation"] == generation
+                  and result["lease_id"] == lease_id and not result["hardware_dispatch"],
                   "SDH changed logical control authority")
+            heartbeat_count += 1
             await asyncio.sleep(.35)
 
     async def phase(validity, name, previous=None):
@@ -113,11 +116,18 @@ async def reader():
                   "Web sequence regression")
         check(all((record(b)["value"] is None) == (validity == "UNINITIALIZED") for b in bodies),
               "unexpected CPU value")
-        check(status_task is None or not status_task.done(), "control status failed")
+        # Prove at least one actual native ACK after the phase was observed,
+        # rather than merely that the heartbeat coroutine has not stopped.
+        before_count = heartbeat_count
+        deadline = time.monotonic() + 2
+        while heartbeat_count == before_count:
+            check(not status_task.done() and time.monotonic() < deadline, "native heartbeat missing in " + name)
+            await asyncio.sleep(.02)
         print(name, flush=True)
         return bodies
 
     try:
+        await access.native.start()
         # CPU needs two actual samples; no synthetic producer or fallback.
         deadline = time.monotonic()+12
         while time.monotonic()<deadline:
@@ -130,9 +140,19 @@ async def reader():
         else:
             raise AssertionError("Initial actual CPU data unavailable")
         roles = [Role.INSPECTOR, Role.DEVELOPER] + [Role.OBSERVER]*3
-        tokens = [secrets.token_urlsafe(32) for _ in roles]
-        for token, role in zip(tokens, roles):
-            access.sessions[token] = Session(role, time.monotonic()+120)
+        async def issue(role, previous=None):
+            # PIN/session HTTP acceptance is covered separately. This fixture
+            # uses the real credential publication path, including native ACK.
+            deadline = access.sessions[previous].expires if previous else time.monotonic()+120
+            response = await access._issue(role, "AUTHENTICATED", expires=deadline, previous=previous)
+            check(response.status_code == 200 and "set-cookie" in response.headers, "native session admission")
+            return response.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
+
+        inspector = await issue(Role.INSPECTOR)
+        observer = await issue(Role.OBSERVER)
+        developer = await issue(Role.DEVELOPER, previous=observer)
+        tokens = [inspector, developer] + [await issue(Role.OBSERVER) for _ in range(3)]
+        for token in tokens:
             peers.append(SocketPeer(token=token).start(pool, access, lambda: gateway))
         await asyncio.gather(*(p.hello() for p in peers))
         await asyncio.gather(*(subscribe(p, "computing") for p in peers))
@@ -146,7 +166,7 @@ async def reader():
         control.stream = hello["stream_id"]
         check(hello["type"] == "control.hello" and not hello["payload"]["hardware_dispatch"], "control hello")
         held = await control_exchange("control.bind", {"state_stream":peers[0].stream})
-        check(held["lease_id"] is not None, "control lease absent")
+        check(held["owned"] and held["owner_role"] == "INSPECTOR" and held["lease_id"], "native control lease absent")
         status_task = asyncio.create_task(status_loop(held["generation"],held["lease_id"]))
         before = await phase("VALID","LIVE_READY")
         lost = await phase("SIGNAL_LOST","LOSS_READY",before)
@@ -176,24 +196,29 @@ async def reader():
             if not peer.task.done():
                 peer.task.cancel()
                 await asyncio.gather(peer.task, return_exceptions=True)
+        access.native.retire()
         gateway.close()
 
 
 def supervisor(args):
     from accept_sdh_authority import child, ready, stop_clean, unused_ids, REV, PRODUCERS
     from libraries.sdh.lifecycle import LifecycleClient
+    from libraries.sch.client import LifecycleClient as SCHLifecycleClient
     from libraries.ycl.transport import SharedAccess
 
     check(os.geteuid() == 0, "sudo supervisor required")
     reader_uid = int(os.environ.get("SUDO_UID","0"))
     check(reader_uid > 0, "invoke through sudo from the Web user")
-    sdh_uid, monitor_uid, sdh_gid, monitor_gid, reader_gid, admin_gid = unused_ids(6)
+    for binary in (args.sdh, args.monitor, args.sch, args.node):
+        check(binary.is_absolute() and binary.is_file() and os.access(binary, os.X_OK),
+              "explicit executable required: " + str(binary))
+    sdh_uid, monitor_uid, sdh_gid, monitor_gid, reader_gid, admin_gid, sch_uid, sch_gid, web_gid, sch_admin_gid = unused_ids(10)
     with (tempfile.TemporaryDirectory(prefix="yr-sdh-web-", dir="/run") as work,
           tempfile.TemporaryDirectory(prefix="yr-sdh-web-bin-", dir="/var/tmp") as bins):
         root, binroot = Path(work), Path(bins)
         root.chmod(0o755)
         binroot.chmod(0o755)
-        for src, dst in ((args.sdh, binroot/"sdh"),(args.monitor,binroot/"monitor")):
+        for src, dst in ((args.sdh, binroot/"sdh"),(args.monitor,binroot/"monitor"),(args.sch,binroot/"sch")):
             shutil.copyfile(src,dst)
             dst.chmod(0o755)
         ipc = root/"ipc"
@@ -211,16 +236,41 @@ def supervisor(args):
             state = admin.activate(admin.status("system"))
             return ("--local",ipc,sdh_uid,monitor_gid,state.sdh_generation,
                     *(dict(state.epochs)[p] for p in PRODUCERS))
+        sch_root = root/"sch"
+        sch_root.mkdir(mode=0o755)
+        sch_root.chmod(0o755)
+        for name, gid, mode in (("private", sch_gid, 0o700), ("web", web_gid, 0o2750),
+                                ("admin", sch_admin_gid, 0o2750)):
+            path = sch_root/name
+            path.mkdir()
+            os.chown(path, sch_uid, gid)
+            path.chmod(mode)
+        sch_socket, lifecycle = sch_root/"web/cmd.sock", sch_root/"admin/lifecycle.sock"
+        admin_instance = str(uuid4())
+        sch_admin = SCHLifecycleClient(lifecycle, admin_instance, SharedAccess(sch_uid, sch_admin_gid))
+        home = root/"web-home"
+        home.mkdir()
+        os.chown(home, reader_uid, web_gid)
+        home.chmod(0o700)
         with ExitStack() as stack:
+            sch = stack.enter_context(child(binroot/"sch",sch_uid,sch_gid,
+                "--logical-only",sch_root,web_gid,sch_admin_gid,admin_instance))
+            ready(sch,[sch_socket,lifecycle],"SCH_LOGICAL_READY")
+            cold = sch_admin.status()
+            check(not cold.active and not cold.instance and not cold.fault, "SCH cold start")
+            grant = sch_admin.activate(cold)
             sdh = stack.enter_context(child(binroot/"sdh",sdh_uid,sdh_gid,*cmd))
             ready(sdh,paths,"SDH_LOCAL_READY")
             monitor = stack.enter_context(child(binroot/"monitor",monitor_uid,monitor_gid,*monitor_command()))
-            env = {"PATH":"/usr/bin:/bin","HOME":pwd.getpwuid(reader_uid).pw_dir,
+            env = {"PATH":"/usr/bin:/bin","HOME":str(home),
                    "PYTHONPATH":os.environ["PYTHONPATH"],"YORIK_DATA_SOURCE":"SDH",
                    "YORIK_SDH_ROOT":str(ipc),"YORIK_SDH_UID":str(sdh_uid),
-                   "YORIK_SDH_READ_GID":str(reader_gid),"LC_ALL":"C","YORIK_TEST_NODE":str(args.node)}
+                   "YORIK_SDH_READ_GID":str(reader_gid),"LC_ALL":"C","YORIK_TEST_NODE":str(args.node),
+                   "YORIK_SCH_SOCKET":str(sch_socket),"YORIK_SCH_GENERATION":grant.generation,
+                   "YORIK_SCH_ADAPTER_INSTANCE":grant.instance,"YORIK_SCH_OWNER_UID":str(sch_uid),
+                   "YORIK_SCH_WEB_GID":str(web_gid)}
             with subprocess.Popen([sys.executable,"-B",str(Path(__file__).resolve()),"--reader"],
-                  user=reader_uid, group=reader_gid, extra_groups=(), close_fds=True,
+                  user=reader_uid, group=web_gid, extra_groups=(reader_gid,), close_fds=True,
                   env=env, text=True, stdout=subprocess.PIPE) as web:
                 try:
                     marker(web,"LIVE_READY")
@@ -241,7 +291,15 @@ def supervisor(args):
                     if web.poll() is None:
                         web.kill()
                         web.wait(timeout=5)
-    print(json.dumps({"result":"SDH_WEB_GATEWAY_PASS","state_peers":5,"control_heartbeat_during_loss":True,"browser_contract":True,
+            # Retire only after the Web process has exited; no session replay.
+            current = sch_admin.status(grant.generation)
+            check(current.active and current.instance == grant.instance and not current.fault,
+                  "SCH generation/grant changed during SDH recovery")
+            retired = sch_admin.retire(current)
+            check(not retired.active and not retired.fault, "SCH retirement")
+            stop_clean(sch,"SCH_LOGICAL_CLEAN_STOP")
+    print(json.dumps({"result":"SDH_WEB_GATEWAY_PASS","state_peers":5,"control_heartbeat_during_loss":True,
+                      "native_sch":True,"browser_contract":True,
                       "persistent_configuration_changed":False,"hardware_commands":False},indent=2))
 
 
@@ -250,11 +308,12 @@ if __name__ == "__main__":
     parser.add_argument("--reader",action="store_true")
     parser.add_argument("--sdh",type=Path)
     parser.add_argument("--monitor",type=Path)
+    parser.add_argument("--sch",type=Path)
     parser.add_argument("--node",type=Path)
     args = parser.parse_args()
     if args.reader:
         asyncio.run(reader())
     else:
-        check(args.sdh and args.monitor and args.node and args.node.is_absolute() and args.node.is_file(),
+        check(args.sdh and args.monitor and args.sch and args.node and args.node.is_absolute() and args.node.is_file(),
               "Native binaries and explicit Node executable required")
         supervisor(args)
