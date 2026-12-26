@@ -4,7 +4,7 @@ import test from "node:test";
 import { WebStateStore } from "../frontend/src/store/webStateStore.ts";
 
 const registry = JSON.parse(readFileSync(new URL("../../contracts/data_registry.json", import.meta.url), "utf8"));
-const fixture = JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json", import.meta.url), "utf8"));
+const fixture = JSON.parse(readFileSync(new URL("./test_data.json", import.meta.url), "utf8"));
 const assignments = Object.fromEntries(registry.parameters.map(entry => [
   entry.id, entry.id==="robot.program.status" ? null : Object.hasOwn(fixture.values, entry.id) ? "TEST" : "LIVE"
 ]));

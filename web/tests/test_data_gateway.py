@@ -59,6 +59,21 @@ class GatewayTests(unittest.TestCase):
             raise self.profile
         return self.profile
 
+    def test_production_gateway_never_assigns_or_publishes_fixture(self):
+        gateway = DataGateway(sdh_consumer=self.source, profile_reader=self.read_profile,
+                              clock=self.clock.now, wall_clock=self.clock.utc)
+        payload = gateway.registry_payload()
+        self.assertEqual(payload["assignments"],
+                         {i: "LIVE" if i in LIVE_IDS else None for i in gateway.registry.entries})
+        self.assertEqual({group["id"] for group in payload["groups"]},
+                         {"computing", "storage", "network"})
+        for available in (True, False):
+            self.source.available = available
+            with self.assertRaises(UnknownGroup):
+                gateway.snapshot("test")
+            self.assertTrue(all(r["source"] != "TEST"
+                                for r in gateway.snapshot("computing")["records"]))
+
     def test_explicit_source_required(self):
         with self.assertRaisesRegex(ValueError, "Explicit SDH"):
             DataGateway(sdh_consumer=None)
@@ -188,14 +203,14 @@ class GatewayHTTPTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(headers["Cache-Control"],"no-store")
         self.assertEqual(len(registry["registry"]["parameters"]),42)
-        for group,count in (("computing",12),("storage",3),("network",2),("test",24)):
+        for group,count in (("computing",12),("storage",3),("network",2)):
             status, data, _=self.get("/data/snapshot/"+group)
             self.assertEqual(status,200)
             self.assertEqual(len(data["records"]),count)
             self.assertEqual(data["sample_sequence"],1)
             self.assertEqual(data["preview_generation"],registry["preview_generation"])
             self.assertEqual(data["registry_revision"],registry["registry"]["registry_revision"])
-            self.assertTrue(all(r["source"]==("TEST" if group=="test" else "LIVE") for r in data["records"]))
+            self.assertTrue(all(r["source"]=="LIVE" for r in data["records"]))
         time.sleep(1.1)
         status,data,_=self.get("/data/snapshot/computing")
         self.assertEqual(status,200)
@@ -209,6 +224,7 @@ class GatewayHTTPTests(unittest.TestCase):
         self.assertEqual(self.get("/computing")[0],404)
         self.assertEqual(self.get("/network")[0],404)
         self.assertEqual(self.get("/data/snapshot/no_such_group")[0],404)
+        self.assertEqual(self.get("/data/snapshot/test")[0],404)
         self.assertEqual(self.get("/data/registry","POST")[0],403)
 
     def test_versioned_info_is_minimal_and_independent_of_gateway(self):
@@ -239,7 +255,8 @@ class GatewayHTTPTests(unittest.TestCase):
         self.assertEqual(raw["payload"], legacy)
         self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 42)
         self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 17)
-        self.assertEqual(list(raw["payload"]["assignments"].values()).count("TEST"), 24)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count("TEST"), 0)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count(None), 25)
 
     def test_versioned_routes_require_authorized_transport(self):
         access = self.main.access
@@ -410,9 +427,11 @@ class GatewayHTTPTests(unittest.TestCase):
                             return received
                         self.assertEqual(received["payload"], {})
 
+                network_sequence = None
                 for kind, payload, expected_type, interval in (
                     ("state.subscribe", {"group": "storage", "interval_ms": 100}, "state.subscription", 5000),
-                    ("state.subscribe", {"group": "test", "interval_ms": None}, "state.subscription", None),
+                    ("state.subscribe", {"group": "network", "interval_ms": 60000}, "state.subscription", 60000),
+                    ("state.subscribe", {"group": "test", "interval_ms": None}, "state.error", None),
                     ("state.unsubscribe", {"group": "storage"}, "state.subscription", None),
                     ("state.subscribe", {"group": "unknown", "interval_ms": 100}, "state.error", None),
                 ):
@@ -426,14 +445,17 @@ class GatewayHTTPTests(unittest.TestCase):
                             snapshot = await next_data()
                             self.assertEqual((snapshot["type"], snapshot["seq"], snapshot["payload"]["group"]),
                                              ("state.snapshot", seq, payload["group"]))
+                            if payload["group"] == "network":
+                                network_sequence = snapshot["payload"]["sample_sequence"]
                     else:
                         self.assertEqual(received["payload"]["error"]["code"], "UNKNOWN_DATA_GROUP")
 
                 await ws.send(encode_message("state.resync", {"request_id": "loopback-sync"}, stream_id=stream))
                 resynced = await next_data()
                 self.assertEqual((resynced["type"], resynced["payload"]["group"],
-                                  resynced["payload"]["sample_sequence"], resynced["payload"]["request_id"]),
-                                 ("state.snapshot", "test", 1, "loopback-sync"))
+                                  resynced["payload"]["request_id"]),
+                                 ("state.snapshot", "network", "loopback-sync"))
+                self.assertGreaterEqual(resynced["payload"]["sample_sequence"], network_sequence)
 
         asyncio.run(run())
 
@@ -455,7 +477,7 @@ class GatewayHTTPTests(unittest.TestCase):
                 async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
                     hello = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
                     self.assertIsNone(ws.response.headers.get("Sec-WebSocket-Extensions"))
-                    base = encode_message("state.unsubscribe", {"group": "test"}, stream_id=hello["stream_id"])
+                    base = encode_message("state.unsubscribe", {"group": "network"}, stream_id=hello["stream_id"])
                     exact = base + " " * (MAX_STATE_REQUEST_BYTES - len(base.encode("utf-8")))
                     await ws.send([exact[:2000], exact[2000:]] if fragmented else exact)
                     reply = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
@@ -482,7 +504,7 @@ class GatewayHTTPTests(unittest.TestCase):
             self.assertEqual(self.main.state_connections.active_count, 0)
             async with websockets.connect(uri, origin=origin, proxy=None, open_timeout=3) as ws:
                 hello = decode_message(await asyncio.wait_for(ws.recv(), 3), allowed_types=STATE_SERVER_TYPES)
-                text = encode_message("state.unsubscribe", {"group": "test"}, stream_id=hello["stream_id"])
+                text = encode_message("state.unsubscribe", {"group": "network"}, stream_id=hello["stream_id"])
                 try:
                     for _ in range(100):
                         await ws.send(text)

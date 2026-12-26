@@ -239,7 +239,7 @@ async def run(origin, ca, root, rid, pin):
                       proxy=None, open_timeout=5, close_timeout=2, max_size=512*1024, compression=None)
         async with connect("wss://" + origin.removeprefix("https://") + "/ws/v1/state", **kwargs) as ss:
             state = Wire(ss, STATE_SERVER_TYPES)
-            await state_sync(state)
+            await state_sync(state, include_test=False)
             async with connect("wss://" + origin.removeprefix("https://") + "/ws/v1/control", **kwargs) as cs:
                 control = Wire(cs, CONTROL_SERVER_TYPES)
                 await control.hello("control.hello")

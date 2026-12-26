@@ -97,3 +97,8 @@ Pi `44204f9`: 45/45 selected deployment/registry tests, four native builds, CTes
 ### R02.F.1 / R02.F.2 — staged, 26 December 2026
 
 Independent C++17 Robot Logic FSM and isolated SCH/SDH executor staged, per final D02.B. Registry 6 / Command Registry 2 staged without deployment. See [Robot Logic development](../../../core/robot_logic/Developing.md). No actual mission, physical permission or durable closure. Native Pi IPC/full Web regression pending; R02.F.3 remains separately gated.
+
+
+### R02.F.3 — revised operational direction (26 December 2026)
+
+Owner requires actual runtime state, not synthetic TEST telemetry, and real command execution when the corresponding subsystem, binding, executor, authority and relevant interlocks are available. Absence of unrelated hardware must not globally inhibit an otherwise valid command. Isolated automated tests are retained. R02.F.1/F.2 Pi native acceptance passed; Web fixture assertion failed on staged unassigned Robot Logic ID and is corrected. The first implementation removes the Web static TEST publication and moves fixtures to test-only code. Installed Registry 5 remains unchanged. Next: native Robot Logic's dedicated supervised SDH publisher and SCH executor lifecycle, command-specific real SSM restrictions and outcome reporting; replace HUD local Program simulation with that contract. Do not reuse the TEST fixture flag as operational authority; actual mission creation/closure and physical command support require their implemented owners. Coordinated Registry 6 deployment and real hardware acceptance remain pending.

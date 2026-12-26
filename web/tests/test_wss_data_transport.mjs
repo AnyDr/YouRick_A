@@ -26,7 +26,7 @@ const {WssStateRuntime}=await import("../frontend/src/services/wssStateRuntime.t
 hook.deregister();
 
 const registry=JSON.parse(readFileSync(new URL("../../contracts/data_registry.json",import.meta.url),"utf8"));
-const fixtures=JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json",import.meta.url),"utf8")).values;
+const fixtures=JSON.parse(readFileSync(new URL("./test_data.json",import.meta.url),"utf8")).values;
 const assignments=Object.fromEntries(registry.parameters.map(e=>[e.id,e.id==="robot.program.status"?null:Object.prototype.hasOwnProperty.call(fixtures,e.id)?"TEST":"LIVE"]));
 const groups=[
   {id:"computing",mode:"PERIODIC",interval_ms:1000,data_ids:registry.parameters.filter(e=>assignments[e.id]==="LIVE"&&e.id.startsWith("system.")&&!e.id.startsWith("system.storage.")).map(e=>e.id)},
@@ -194,7 +194,7 @@ test("correlated rejection and socket send failure cannot leave a pending subscr
   assert.equal(s.connection.snapshot.failure,"SOCKET_ERROR");assert.equal(s.socket.closed,1);s.stop();
 });
 
-test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, 41 assigned IDs",{timeout:35000},async()=>{
+test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, 17 LIVE IDs",{timeout:35000},async()=>{
   const backend=fileURLToPath(new URL("../backend",import.meta.url));
   const child=spawn(webTestPython(),["-B","-u","-c",`
 import socket, uvicorn
@@ -229,17 +229,17 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     const result=await fetch(origin+"/api/v1/registry");assert.equal(result.status,200);
     data.initialize(parseRegistry(decodeRestMessage(await result.text(),"rest.registry").payload));
     transport=new WssDataTransport(connection,data,{maxConsumers:8});transport.start();
-    await waitFor(()=>transport.status==="READY","static sync");assert.equal(store.getStats().records,24);
+    await waitFor(()=>transport.status==="READY","static sync");assert.equal(store.getStats().records,0);
     connection.markOperational();
     const handles=data.getGroups().filter(g=>g.mode==="PERIODIC").map(g=>transport.acquire(g.id,"Screen",g.interval_ms));
-    await waitFor(()=>store.getStats().records===41&&deltas>0,"41 assigned and newer Delta");
-    assert.equal(store.getData(TEST).source,"TEST");assert.equal(store.getData(CPU).source,"LIVE");
-    assert.equal(transport.getStats().confirmedGroups,4);assert.equal(data.getGroupRequestMs("computing"),null);
+    await waitFor(()=>store.getStats().records===17&&deltas>0,"17 LIVE and newer Delta");
+    assert.equal(store.getData(TEST),null);assert.equal(store.getData(CPU).source,"LIVE");
+    assert.equal(transport.getStats().confirmedGroups,3);assert.equal(data.getGroupRequestMs("computing"),null);
     await new Promise(r=>setTimeout(r,110));
     assert.equal(transport.requestResync(),true);
     await waitFor(()=>transport.getStats().resyncPending===0&&transport.status==="READY","correlated Resync");
     handles.forEach(h=>h.release());
-    await waitFor(()=>transport.getStats().confirmedGroups===1&&transport.getStats().pending===0,"unsubscribe ACKs");
+    await waitFor(()=>transport.getStats().confirmedGroups===0&&transport.getStats().pending===0,"unsubscribe ACKs");
     transport.stop();connection.stop();data.reset();
     const runtimeStore=new WebStateStore(),nativeSockets=[],requests=[];
     const nativeFetch=(path,init)=>{requests.push(path);return fetch(origin+path,init);};
@@ -250,11 +250,11 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     sessionOwner.start();assert.equal(sessionOwner.snapshot.workAllowed,false);
     await waitFor(()=>sessionOwner.snapshot.workAllowed,"session + runtime ready");
     assert.equal(sessionOwner.snapshot.state,"LOCAL_PREVIEW");
-    assert.equal(runtimeStore.getStats().records,41);
+    assert.equal(runtimeStore.getStats().records,17);
     assert.equal(runtime.getStats().subscriptions.consumers,0);
     const runtimeHandles=groups.filter(g=>g.mode==="PERIODIC").map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
-    await waitFor(()=>runtimeStore.getStats().records===41,"runtime 41 assigned IDs");
-    assert.equal(runtimeStore.getData(TEST).source,"TEST");assert.equal(runtimeStore.getData(CPU).source,"LIVE");
+    await waitFor(()=>runtimeStore.getStats().records===17,"runtime 17 LIVE IDs");
+    assert.equal(runtimeStore.getData(TEST),null);assert.equal(runtimeStore.getData(CPU).source,"LIVE");
     assert.equal(sessionOwner.checkNow(),true);assert.equal(sessionOwner.snapshot.workAllowed,false);
     await waitFor(()=>sessionOwner.snapshot.workAllowed,"fresh return confirmation");
     const first=runtime.link.streamId,version=runtime.revision;

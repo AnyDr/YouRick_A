@@ -10,7 +10,6 @@ from uuid import uuid4
 from app.api.network import profile_status
 from app.data_registry import DataRegistry, SCHEMA_VERSION, load_registry
 from app.data_state import DataRecord, Provenance, Source, Validity, make_record
-from app.test_fixture import load_test_fixture
 
 LOG = logging.getLogger(__name__)
 LIVE_GROUPS = MappingProxyType({
@@ -70,7 +69,7 @@ def normalize_profile(value):
 class DataGateway:
     """One instance per preview process; consume SDH without local OS acquisition."""
     def __init__(
-        self, *, sdh_consumer, registry: DataRegistry | None = None, fixture_path=None,
+        self, *, sdh_consumer, registry: DataRegistry | None = None,
         clock=monotonic_ns, wall_clock=utc_now, profile_reader=None,
     ):
         if sdh_consumer is None:
@@ -87,10 +86,8 @@ class DataGateway:
                     or any(entry["update_policy"] != "PERIODIC" for entry in entries)):
                 raise ValueError("Preview LIVE group requires one periodic update interval: " + group)
             self._groups[group] = GroupCache(intervals.pop())
-        options = {} if fixture_path is None else {"path": fixture_path}
-        self._fixture = load_test_fixture(self.registry, live_ids=LIVE_IDS, **options)
         self._assignments = {
-            data_id: ("LIVE" if data_id in LIVE_IDS else "TEST" if data_id in self._fixture else None)
+            data_id: ("LIVE" if data_id in LIVE_IDS else None)
             for data_id in self.registry.entries
         }
         self._sdh = sdh_consumer
@@ -115,7 +112,7 @@ class DataGateway:
                 {"id": group, "mode": "PERIODIC", "interval_ms": state.interval_ms,
                  "data_ids": list(LIVE_GROUPS[group])}
                 for group, state in self._groups.items()
-            ] + [{"id": "test", "mode": "STATIC", "interval_ms": None, "data_ids": list(self._fixture)}],
+            ],
         }
 
     def _record(self, data_id, value, provenance, producer, ns, received, validity=None):
@@ -187,12 +184,7 @@ class DataGateway:
             return cache.sample_sequence, records
 
     def snapshot(self, group):
-        if group == "test":
-            sequence = 1  # Static fixture has one sample per generation.
-            now, published = self._clock(), self._wall_clock()
-            records = [r.snapshot(self.registry, now_ns=now, publication_time=published)
-                       for r in self._fixture.values()]
-        elif group in self._groups:
+        if group in self._groups:
             sequence, records = self._sdh_snapshot(group)
         else:
             raise UnknownGroup(group)

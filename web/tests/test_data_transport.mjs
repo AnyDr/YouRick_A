@@ -17,7 +17,7 @@ const {DataTransport} = await import("../frontend/src/services/dataTransport.ts"
 hooks.deregister();
 
 const registry = JSON.parse(readFileSync(new URL("../../contracts/data_registry.json", import.meta.url), "utf8"));
-const fixtures = JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json", import.meta.url), "utf8")).values;
+const fixtures = JSON.parse(readFileSync(new URL("./test_data.json", import.meta.url), "utf8")).values;
 const assignments = Object.fromEntries(registry.parameters.map(e => [e.id, e.id==="robot.program.status" ? null : Object.hasOwn(fixtures,e.id) ? "TEST" : "LIVE"]));
 const groups = [
   {id:"computing",mode:"PERIODIC",interval_ms:1000,data_ids:registry.parameters.filter(e => assignments[e.id]==="LIVE" && e.id.startsWith("system.") && !e.id.startsWith("system.storage.")).map(e=>e.id)},
@@ -358,10 +358,10 @@ uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", log_level="error", lifespan
     };
     transport.start();await waitFor(()=>transport.status==="READY");
     for(const g of groups.filter(g=>g.mode==="PERIODIC"))transport.acquire(g.id,"Screen",g.interval_ms);
-    await waitFor(()=>store.getStats().records===41);
+    await waitFor(()=>store.getStats().records===17);
     await waitFor(()=>store.getData("system.cpu.utilization")?.validity==="VALID");
     assert.equal(store.getData("system.memory.total").validity,"VALID");
-    assert.equal(store.getData(TEST).source,"TEST");
+    assert.equal(store.getData(TEST),null);
     assert.equal(store.getData("network.interfaces").source,"LIVE");
   } finally {
     clearTimeout(timer);

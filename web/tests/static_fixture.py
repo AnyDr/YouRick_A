@@ -8,7 +8,7 @@ from typing import Mapping
 from app.data_registry import DataRegistry, reject_constant, unique_object
 from app.data_state import DataRecord, Provenance, Source, Validity, make_record
 
-FIXTURE_PATH = Path(__file__).resolve().parent / "config" / "test_data.json"
+FIXTURE_PATH = Path(__file__).resolve().parent / "test_data.json"
 FIXTURE_SCHEMA_VERSION = 1
 
 

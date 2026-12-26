@@ -3,8 +3,9 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from time import monotonic_ns
 
-from app.gateways.data_gateway import DataGateway, SDH_PRODUCERS
+from app.gateways.data_gateway import DataGateway, LIVE_IDS, SDH_PRODUCERS
 from app.gateways.sdh_consumer import Frame
+from static_fixture import load_test_fixture
 
 VALUES = {
     "system.safety.status": None,
@@ -73,11 +74,35 @@ class FixtureSdh:
         return Frame("isolated-sdh-fixture", tick+1, publication_ns, records), self.available and not self.closed, now
 
 
+class FixtureDataGateway(DataGateway):
+    """Static protocol samples exist only in the isolated test harness."""
+    def __init__(self, *, fixture_path=None, **kwargs):
+        super().__init__(**kwargs)
+        options = {} if fixture_path is None else {"path": fixture_path}
+        self._fixture = load_test_fixture(self.registry, live_ids=LIVE_IDS, **options)
+
+    def registry_payload(self):
+        payload = super().registry_payload()
+        payload["assignments"].update({data_id: "TEST" for data_id in self._fixture})
+        payload["groups"].append({"id": "test", "mode": "STATIC", "interval_ms": None,
+                                  "data_ids": list(self._fixture)})
+        return payload
+
+    def snapshot(self, group):
+        if group != "test":
+            return super().snapshot(group)
+        now, published = self._clock(), self._wall_clock()
+        return {"preview_generation": self.generation, "registry_revision": self.registry.revision,
+                "group": group, "sample_sequence": 1,
+                "records": [r.snapshot(self.registry, now_ns=now, publication_time=published)
+                            for r in self._fixture.values()]}
+
+
 def fixture_gateway(*, clock=monotonic_ns, wall_clock=utc_now, source=None,
                     profile_reader=profile, **kwargs):
     if source is None:
         source = FixtureSdh(clock=clock, wall_clock=wall_clock)
-    return DataGateway(sdh_consumer=source, clock=clock, wall_clock=wall_clock,
+    return FixtureDataGateway(sdh_consumer=source, clock=clock, wall_clock=wall_clock,
                        profile_reader=profile_reader, **kwargs)
 
 

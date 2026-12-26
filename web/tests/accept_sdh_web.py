@@ -156,7 +156,10 @@ async def reader():
             peers.append(SocketPeer(token=token).start(pool, access, lambda: gateway))
         await asyncio.gather(*(p.hello() for p in peers))
         await asyncio.gather(*(subscribe(p, "computing") for p in peers))
-        for group in ("storage","network","test"):
+        registry = gateway.registry_payload()
+        check("TEST" not in registry["assignments"].values()
+              and all(group["id"] != "test" for group in registry["groups"]), "runtime publishes fixture")
+        for group in ("storage","network"):
             await subscribe(peers[0], group)
         check(pool.active_count == 5 and pool.synchronized(tokens[0], peers[0].stream), "five State peers")
         control = SocketPeer(token=tokens[0])

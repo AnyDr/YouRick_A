@@ -37,7 +37,7 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
   const lease=control.view;
   const action=control.action;
   const actionPending=action?.phase==="pending";
-  const fixtureCount=dataStatus==="READY"&&registry?Object.values(registry.assignments).filter(source=>source==="TEST").length:null;
+  const unassignedCount=dataStatus==="READY"&&registry?Object.values(registry.assignments).filter(source=>source===null).length:null;
   const running=mission.program==="RUN";
   useLayoutEffect(()=>{if(content.current)content.current.scrollTop=positions.current[tab]??0;},[tab]);
   function chooseTab(next:DeveloperTab){if(content.current)positions.current[tab]=content.current.scrollTop;onTab(next);}
@@ -88,7 +88,7 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
           <p className="settings-note">Reference candidates only. Actual registered parameters, permitted limits and revisions are not available.</p>
           <div className="settings-actions developer-config-actions"><button type="button" disabled>Discard</button><button type="button" disabled>Apply</button></div>
         </Panel>
-        <Panel title="TEST Data"><Metric label="Source">Backend static fixture · TEST</Metric><Metric label="Fixture data">{fixtureCount===null?"Unavailable":fixtureCount+" records · TEST"}</Metric><small className="settings-note">No automatic LIVE substitution or runtime fixture editor.</small></Panel>
+        <Panel title="Data Registry"><Metric label="Unassigned Data IDs">{unassignedCount===null?"Unavailable":unassignedCount}</Metric><small className="settings-note">Unassigned data has no operational source.</small></Panel>
       </div>}
       {tab==="System"&&<div className="settings-grid">
         <Panel title="Developer PIN"><div className="settings-stack">{["Current PIN","New PIN","Repeat new PIN"].map(x=><label className="settings-field" key={x}><span>{x}</span><input type="password" disabled value="" readOnly placeholder="Unavailable"/></label>)}</div><button type="button" disabled>Change PIN</button><small className="settings-note">PIN change is not implemented.</small></Panel>

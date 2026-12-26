@@ -90,7 +90,8 @@ def stage_web(root):
         shutil.copytree(ROOT / name, root / name,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     for name in ("web/tests/accept_sch_web.py", "web/tests/test_state_connection.py",
-                 "web/tests/sdh_fixture.py", "contracts/data_registry.json"):
+                 "web/tests/sdh_fixture.py", "web/tests/static_fixture.py",
+                 "web/tests/test_data.json", "contracts/data_registry.json"):
         dst = root / name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, dst)

@@ -8,10 +8,10 @@ const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries
 
 test("HUD mappings cover exactly 17 LIVE IDs in canonical registry",()=>{
   const registry=JSON.parse(readFileSync(new URL("../../contracts/data_registry.json",import.meta.url),"utf8"));
-  const fixture=JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json",import.meta.url),"utf8"));
+  const fixture=JSON.parse(readFileSync(new URL("./test_data.json",import.meta.url),"utf8"));
   const ids=[...COMPUTING_IDS,...STORAGE_IDS,...NETWORK_IDS,...SAFETY_IDS];
   assert.equal(new Set(ids).size,17);
-  assert.deepEqual(ids.slice().sort(),registry.parameters.filter(e=>!Object.hasOwn(fixture.values,e.id)).map(e=>e.id).sort());
+  assert.deepEqual(ids.slice().sort(),registry.parameters.filter(e=>e.id!=="robot.program.status"&&!Object.hasOwn(fixture.values,e.id)).map(e=>e.id).sort());
 });
 test("zero and null differ; never read TEST as LIVE",()=>{
   assert.equal(liveNumber(record(0)),0);

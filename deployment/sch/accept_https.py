@@ -66,7 +66,7 @@ async def scenario(pins, origin, cert):
             await asyncio.sleep(.2)
     async def bind(stack, client):
         state = await open_wire(stack, client, "state")
-        await record_state(client, await state_sync(state))
+        await record_state(client, await state_sync(state, include_test=False))
         tasks.append(asyncio.create_task(drain(state)))
         control = await open_wire(stack, client, "control")
         await control.hello("control.hello")

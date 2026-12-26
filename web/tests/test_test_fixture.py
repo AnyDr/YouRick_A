@@ -6,7 +6,7 @@ import unittest
 
 from app.data_registry import load_registry
 from app.data_state import Provenance, Source, Validity
-from app.test_fixture import load_test_fixture
+from static_fixture import load_test_fixture
 
 # Known LIVE assignments for the isolated preview contract test. The actual
 # gateway must pass its complete configured assignment set even during outages.
@@ -65,7 +65,7 @@ class TestFixtureTests(unittest.TestCase):
         self.assertEqual({key: record.value for key, record in records.items()}, APPROVED_VALUES)
         self.assertTrue(set(records).isdisjoint(OS_LIVE_IDS))
         self.assertGreaterEqual(self.registry.revision, 2)
-        self.assertEqual(set(self.registry.entries), OS_LIVE_IDS | set(records))
+        self.assertEqual(set(self.registry.entries) - OS_LIVE_IDS - set(records), {"robot.program.status"})
 
     def test_every_record_explicitly_fixture(self):
         records = load_test_fixture(self.registry, live_ids=OS_LIVE_IDS)
