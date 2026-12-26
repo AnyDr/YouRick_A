@@ -59,6 +59,8 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
         self.file = Path(self.temp.name) / "status.json"
         p = patch.object(api, "STATUS", self.file)
         p.start(); self.addCleanup(p.stop)
+        owner = patch.object(api, "STATUS_OWNER", os.getuid())
+        owner.start(); self.addCleanup(owner.stop)
         self.write(projection())
         self.access.native = Mock(available=True)
         p = patch.dict(os.environ, {"YORIK_SCH_REQUIRED":"1"})
@@ -94,6 +96,34 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
             for kind,body in (("switch",{"profile":"standalone"}),("confirm",{"id":ID})):
                 response=await self.adapter.action(self.request(body),self.access,kind)
                 self.assertEqual(response.status_code,403)
+
+    async def test_open_file_revision_correlates_details_and_rejects_unsafe_sources(self):
+        first = json.loads(self.adapter.status(self.request(),self.access).body)["status_revision"]
+        self.assertEqual(first, api.status_revision(self.file.stat()))
+        self.assertEqual(first, json.loads(self.adapter.status(self.request(),self.access).body)["status_revision"])
+        # Root publishes by replacing the file; same content can still have a new revision.
+        replacement = self.file.with_name("next.json")
+        replacement.write_bytes(self.file.read_bytes())
+        replacement.replace(self.file)
+        second = json.loads(self.adapter.status(self.request(),self.access).body)["status_revision"]
+        self.assertNotEqual(first, second)
+        # Replacement between read and pathname identity check must fail closed.
+        replacement.write_bytes(self.file.read_bytes())
+        original_stat = os.stat
+        def replace_before_check(path, *args, **kwargs):
+            if kwargs.get("dir_fd") is not None and path == self.file.name:
+                os.replace(replacement, self.file)
+            return original_stat(path, *args, **kwargs)
+        with patch.object(api.os, "stat", side_effect=replace_before_check):
+            self.assertEqual(self.adapter.status(self.request(),self.access).status_code,503)
+        self.file.chmod(0o666)
+        self.assertEqual(self.adapter.status(self.request(),self.access).status_code,503)
+        self.file.chmod(0o644)
+        self.file.rename(replacement)
+        self.file.symlink_to(replacement)
+        self.assertEqual(self.adapter.status(self.request(),self.access).status_code,503)
+        self.file.unlink()
+        self.assertEqual(self.adapter.status(self.request(),self.access).status_code,503)
 
     async def test_roles_and_origin(self):
         for role in (None, Role.INSPECTOR, Role.OBSERVER):

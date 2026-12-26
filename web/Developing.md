@@ -945,3 +945,8 @@ Conformance TD-04/06: Observer read-only authorization now explicitly allows its
 ### R02.G.2.B — isolated target acceptance PASS (26 December 2026)
 
 Owner Raspberry Pi console output following the pinned `605773b` source test command: Protobuf generation, full Web backend 324/324 (48.119 s), Node frontend 200/200 (10.138 s), TypeScript/Vite production build (240 ms), all six existing services active, final R02.G.2.B ISOLATED ACCEPTANCE PASS. One asyncio slow-task diagnostic (0.191 s) did not fail a check; Vite outDir warning expected for the external isolated temp build directory. No installed exchange in this test, so Registry 7/Command Registry 4 remain operational and the G2.A/B changes are source-qualified only. Next coordinated Registry 8 source/acceptance; actual operational delivery/latency and Network protection non-regression remain open.
+
+
+### R02.G.2.C.1 — protected Network details correlation (staged)
+
+Existing Developer-only details reader returns non-sensitive status_revision from the same bounded root-owned file descriptor as the native adapter. Reject unsafe permissions, symlink, oversized view or concurrent replacement; retain existing boot/origin/role/action denial. Registry 7 projection remains its existing three fields; new native adapter is test-linked only to qualify cross-language parsing/revision before the coherent Registry 8 producer/consumer update. Existing dashboard REST polling not yet removed. Local 45 focused Network/DataGateway/role tests PASS; target native and Python parity pending, no deployed change. Owner approved TRANSITION with active null; do not present previous profile as verified current.

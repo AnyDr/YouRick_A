@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import time
+import stat
 import uuid
 
 from fastapi import Request
@@ -13,6 +14,7 @@ from fastapi.responses import JSONResponse
 from app.sessions.preview import PreviewAccess, Role
 
 STATUS = Path("/run/yorik-network-ui/status.json")
+STATUS_OWNER = 0
 PROFILES = ("development", "standalone", "office")
 PHASES = ("switching", "awaiting_confirmation", "rollback_requested", "rolling_back", "rollback_failed")
 
@@ -33,12 +35,50 @@ def transaction_id(value):
         return False
 
 
+def status_revision(st):
+    # Same exact open-file metadata as the native Monitor adapter. This is
+    # a correlation token, not a credential, transaction ID or permission.
+    values = (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+    if any(v < 0 or v >= 1 << 64 for v in values):
+        raise ValueError("Invalid network status file version")
+    return "-".join(format(v, "x") for v in values)
+
+
+def read_status_file():
+    """Bounded read of root's view; refuse symlinks, writable paths and races."""
+    def trusted(st, directory=False):
+        return ((stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode))
+                and st.st_uid == STATUS_OWNER and not st.st_mode & (stat.S_IWGRP | stat.S_IWOTH))
+
+    directory = os.open(STATUS.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    try:
+        if not trusted(os.fstat(directory), directory=True):
+            raise ValueError("Unsafe network status directory")
+        fd = os.open(STATUS.name, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK,
+                     dir_fd=directory)
+        try:
+            before = os.fstat(fd)
+            if not trusted(before) or not 0 <= before.st_size <= 8192:
+                raise ValueError("Unsafe or oversized network status")
+            with os.fdopen(fd, "rb", closefd=False) as file:
+                raw = file.read(8193)
+            after = os.fstat(fd)
+            entry = os.stat(STATUS.name, dir_fd=directory, follow_symlinks=False)
+            version = status_revision(before)
+            if (not trusted(after) or not trusted(entry) or
+                    status_revision(after) != version or status_revision(entry) != version or
+                    len(raw) != before.st_size):
+                raise ValueError("Network status replaced during read")
+            return raw, version
+        finally:
+            os.close(fd)
+    finally:
+        os.close(directory)
+
+
 def read_status(origin):
     """Read only root's redacted view; reject mismatched boot/origin or malformed state."""
-    with STATUS.open("rb") as file:
-        raw = file.read(8193)
-    if len(raw) > 8192:
-        raise ValueError("Oversized network status")
+    raw, version = read_status_file()
     data = json.loads(raw)
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     if data["boot_id"] != boot or data["origin"] != origin or not valid_origin(origin):
@@ -66,7 +106,7 @@ def read_status(origin):
         pending = {"id": pending["id"], "target": target, "phase": phase,
                    "remaining_seconds": max(0, min(300, math.ceil(deadline - time.monotonic())))}
     return {"profiles": profiles, "origins": origins, "current": current,
-            "confirmed": confirmed, "recovery": recovery, "pending": pending}
+            "confirmed": confirmed, "recovery": recovery, "pending": pending, "status_revision": version}
 
 
 class NetworkManagement:
