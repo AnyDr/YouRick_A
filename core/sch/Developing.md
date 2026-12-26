@@ -194,3 +194,5 @@ Pi `b8fa159`: SCH native build and CTest 2/2 PASS; client 9/9, native SCH IPC 6/
 ### R02.E.3.B — operational safety capability (staged)
 
 SCH startup now binds the distinct safety restriction endpoint and verifies empty Web and SSM grants. Existing trusted admin channel supervises SSM; no Web write or admin capability, no allow or physical dispatch. SSM hook independently fences both SDH and SCH generations, including retirement after hub loss. Installed SCH SIGKILL and ordered restart acceptance now also requires fresh SSM instance and SDH epoch. Native source unchanged since `b8fa159`; local hook tests passed; target installation/recovery pending.
+
+R02.E.3.B target evidence: Pi `44204f9` coordinated deployment and installed SSM runtime acceptance PASS; HTTPS five-session role/lease, browser contract, Web restart and SCH SIGKILL/ordered restart with fresh SSM grant/epoch PASS. Five services active; no hardware commands. Owner confirms requested boot/HUD checks; raw new-boot output not supplied. R02.F Robot Logic is next, physical execution remains disabled.
