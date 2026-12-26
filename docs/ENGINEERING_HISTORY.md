@@ -537,3 +537,7 @@ Owner approved §19.F first slice. Added independent C++17 core with generated c
 ### R02.B.1 — target acceptance
 
 Owner accepted source 51636dc after Pi CTest 1/1 PASS (seven groups in the single executable), generator 6/6, Web registry 10/10, state 16/16 and active Web service. Individual native group output not supplied; no hardware acquisition or deployed SDH. R02.B.2 isolated YCL receiver, snapshot request and PUB/SUB approved; real producers and Web integration remain gated.
+
+### R02.B.2 — isolated SDH local transport implementation
+
+Owner approved local C++ SDH data receiver, snapshot request and ZMQ PUB/SUB under §19.F. Added typed Protobuf contract, three private YCL endpoints, static binding and generation/sequence fence, bounded aggregate snapshot admission, periodic expiry and repeated full announcements, reference Python read-side resync and isolated acceptance launcher. Same-UID cooperative trust only; no deployed SDH, real producers, Web integration or hardware. Existing RAM StateStore/registry unchanged. Executor core/header syntax, generator 6/6, Web registry 10/10, state 16/16, Python syntax PASS; new native/proto build and wire tests pending Pi. [SDH handover](../core/sdh/Developing.md). R02.B.3 remains separately gated.

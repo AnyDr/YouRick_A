@@ -1,0 +1,99 @@
+syntax = "proto3";
+package yorik.sdh.v1;
+
+import "ycl_transport_v1.proto";
+
+// Local Pi IPC. A value's integer, floating-point, boolean and null
+// representations are distinct. Repeated entries permit duplicate-key rejection.
+message Value {
+  oneof kind {
+    bool null_value = 1; // must be true
+    bool boolean = 2;
+    sint64 integer = 3;
+    double real = 4;
+    string text = 5;
+    Array array = 6;
+    Object object = 7;
+  }
+}
+message Array { repeated Value items = 1; }
+message Entry { string key = 1; Value value = 2; }
+message Object { repeated Entry entries = 1; }
+
+enum Validity {
+  VALIDITY_UNSPECIFIED = 0;
+  VALID = 1;
+  STALE = 2;
+  SIGNAL_LOST = 3;
+  UNKNOWN = 4;
+  INVALID = 5;
+  UNAVAILABLE = 6;
+  UNINITIALIZED = 7;
+}
+enum Source { SOURCE_UNSPECIFIED = 0; LIVE = 1; TEST = 2; }
+enum Provenance {
+  PROVENANCE_UNSPECIFIED = 0;
+  MEASURED = 1;
+  CALCULATED = 2;
+  REPORTED = 3;
+  CONFIRMED_APPLIED = 4;
+  FIXTURE = 5;
+}
+message Sample {
+  string id = 1;
+  Value value = 2; // absence allowed only according to validity
+  Validity validity = 3;
+  Provenance provenance = 4;
+  optional sfixed64 measurement_utc_ns = 5;
+  // Same boot/host CLOCK_MONOTONIC only, omitted if measurement age is unknown.
+  optional fixed64 measurement_monotonic_ns = 6;
+}
+message Publication {
+  uint64 registry_revision = 1;
+  uint64 sequence = 2;
+  repeated Sample samples = 3;
+}
+message SnapshotRequest { uint64 registry_revision = 1; }
+message Request {
+  yorik.ycl.v1.RequestHeader header = 1;
+  oneof payload {
+    SnapshotRequest snapshot = 2;
+    Publication publication = 3;
+  }
+}
+message Record {
+  string id = 1;
+  Value value = 2;
+  Validity validity = 3;
+  Source source = 4;
+  Provenance provenance = 5;
+  string producer = 6;
+  string producer_generation = 7;
+  optional fixed64 producer_sequence = 8;
+  optional sfixed64 measurement_utc_ns = 9;
+  optional sfixed64 received_utc_ns = 10;
+  optional fixed64 age_ms = 11;
+  optional fixed64 received_age_ms = 12;
+}
+message Snapshot {
+  uint32 schema_version = 1;
+  uint64 registry_revision = 2;
+  string generation = 3;
+  fixed64 version = 4;
+  sfixed64 publication_utc_ns = 5;
+  repeated Record records = 6;
+  Source store_mode = 7;
+  fixed64 publication_monotonic_ns = 8; // local boot only; never remote wall time
+}
+message PublicationReceipt {
+  fixed64 version = 1;
+  uint64 skipped_sequences = 2;
+}
+message Reply {
+  yorik.ycl.v1.ReplyHeader header = 1;
+  oneof payload {
+    Snapshot snapshot = 2;
+    PublicationReceipt receipt = 3;
+  }
+  string error_code = 4;
+}

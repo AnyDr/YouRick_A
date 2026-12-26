@@ -19,9 +19,31 @@ set_target_properties(yorik_sdh_core PROPERTIES CXX_EXTENSIONS OFF)
 target_include_directories(yorik_sdh_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
                                                "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(yorik_sdh_core PUBLIC Threads::Threads)
-# Core tests only; no service, socket, telemetry acquisition or hardware.
+# In-memory regression target (independent of IPC).
 add_executable(sdh_core_tests "${ROOT}/tests/sdh_core_tests.cpp")
 target_link_libraries(sdh_core_tests PRIVATE yorik_sdh_core)
 set_target_properties(sdh_core_tests PROPERTIES CXX_EXTENSIONS OFF)
 enable_testing()
 add_test(NAME sdh_core COMMAND sdh_core_tests)
+
+option(YORIK_SDH_WITH_YCL "Build local SDH IPC and isolated probe" ON)
+if(YORIK_SDH_WITH_YCL)
+    find_package(Protobuf REQUIRED)
+    add_subdirectory("${ROOT}/libraries/ycl/cpp" "${CMAKE_CURRENT_BINARY_DIR}/ycl" EXCLUDE_FROM_ALL)
+    set(SDH_PROTO "${ROOT}/contracts/sdh/v1/sdh_state_v1.proto")
+    set(YCL_PROTO "${ROOT}/contracts/ycl/v1/ycl_transport_v1.proto")
+    add_custom_command(
+        OUTPUT sdh_state_v1.pb.cc sdh_state_v1.pb.h
+        COMMAND protobuf::protoc
+            --proto_path=${ROOT}/contracts/sdh/v1
+            --proto_path=${ROOT}/contracts/ycl/v1
+            --cpp_out=${CMAKE_CURRENT_BINARY_DIR} "${SDH_PROTO}"
+        DEPENDS "${SDH_PROTO}" "${YCL_PROTO}" protobuf::protoc
+        VERBATIM)
+    add_library(yorik_sdh_service STATIC service.cpp sdh_state_v1.pb.cc sdh_state_v1.pb.h)
+    target_link_libraries(yorik_sdh_service PUBLIC yorik_sdh_core yorik_ycl_cpp)
+    set_target_properties(yorik_sdh_service PROPERTIES CXX_EXTENSIONS OFF)
+    add_executable(sdh_ipc_probe "${ROOT}/tests/sdh_ipc_probe.cpp")
+    target_link_libraries(sdh_ipc_probe PRIVATE yorik_sdh_service)
+    set_target_properties(sdh_ipc_probe PROPERTIES CXX_EXTENSIONS OFF)
+endif()

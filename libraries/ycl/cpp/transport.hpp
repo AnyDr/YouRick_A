@@ -42,6 +42,19 @@ private:
     std::unique_ptr<detail::Endpoint> endpoint_;
 };
 
+// Single-frame best-effort PUB; success is not a delivery acknowledgement.
+class LocalPublisher {
+public:
+    explicit LocalPublisher(const std::filesystem::path&);
+    ~LocalPublisher();
+    LocalPublisher(const LocalPublisher&) = delete;
+    LocalPublisher& operator=(const LocalPublisher&) = delete;
+    void publish(const std::string&);
+    void close();
+private:
+    std::unique_ptr<detail::Endpoint> endpoint_;
+};
+
 class LocalDealer {
 public:
     explicit LocalDealer(const std::filesystem::path&);

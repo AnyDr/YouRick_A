@@ -130,12 +130,14 @@ public:
             set_option(socket_, ZMQ_RCVHWM, hwm);
             set_option(socket_, ZMQ_MAXMSGSIZE, static_cast<std::int64_t>(max_message_bytes));
             const auto address = "ipc://" + path_.string();
-            if (kind == ZMQ_ROUTER) {
+            if (kind == ZMQ_ROUTER || kind == ZMQ_PUB) {
                 acquire_lock();
                 struct stat info{};
                 if (inspect(path_, info)) throw Error("ENDPOINT_EXISTS");
-                set_option(socket_, ZMQ_ROUTER_MANDATORY, 1);
-                set_option(socket_, ZMQ_ROUTER_HANDOVER, 0);
+                if (kind == ZMQ_ROUTER) {
+                    set_option(socket_, ZMQ_ROUTER_MANDATORY, 1);
+                    set_option(socket_, ZMQ_ROUTER_HANDOVER, 0);
+                }
                 checked(zmq_bind(socket_, address.c_str()));
                 if (!inspect(path_, identity_) || !S_ISSOCK(identity_.st_mode) || !owned(identity_))
                     throw Error("ENDPOINT_CHANGED");
@@ -310,6 +312,21 @@ void LocalRouter::reply(const RoutedMessage& request, const std::string& data) {
     } catch (const NativeError&) {
         close();
         throw Error("SEND_FAILED");
+    }
+}
+
+LocalPublisher::LocalPublisher(const std::filesystem::path& path)
+    : endpoint_(std::make_unique<detail::Endpoint>(path, ZMQ_PUB)) {}
+LocalPublisher::~LocalPublisher() = default;
+void LocalPublisher::close() { endpoint_->close(); }
+void LocalPublisher::publish(const std::string& data) {
+    endpoint_->check();
+    validate_payload(data);
+    try {
+        endpoint_->send(data, 0);
+    } catch (const NativeError&) {
+        close();
+        throw Error("PUBLISH_FAILED");
     }
 }
 

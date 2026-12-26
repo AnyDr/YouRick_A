@@ -175,3 +175,7 @@ retired client confirmed. Explicit reconciliation CLI wall 151.844 ms
 status exchanges 0.149942/0.160145/0.276940 ms min/median/max.
 D.1.4 target transport PASS in isolated local scope, no long-run,
 production service or physical fault claim. V05.D.1 complete.
+
+## R02.B.2 — local single-frame PUB/SUB (target pending)
+
+Added C++ `LocalPublisher` on the same bound Endpoint ownership path as ROUTER (private directory, lock, no stale takeover, own-node cleanup); Python `LocalSubscriber` reuses the bounded socket and single-frame read. PUB nonblocking best effort, HWM 4 per peer, max 64 KiB, LINGER 0; successful send does not prove delivery, no implicit ACK or retransmission. SDH owns version/generation, full-state announcements, application resync and expiry; transport does not own state, authentication or critical event policy. No changes to existing ROUTER/DEALER wire contract; existing native bidirectional acceptance and 57-test regressions must be rerun on Pi in both Python runtimes. See [SDH handover](../../core/sdh/Developing.md).

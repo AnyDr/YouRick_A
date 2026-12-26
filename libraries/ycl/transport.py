@@ -374,3 +374,27 @@ class LocalDealer(_Socket):
         except zmq.ZMQError as exc:
             self.close()
             raise TransportError("EXCHANGE_FAILED", "socket retired") from exc
+
+
+class LocalSubscriber(_Socket):
+    """Bounded single-frame PUB/SUB receiver. No delivery or freshness guarantee."""
+
+    def __init__(self, path):
+        super().__init__(path, zmq.SUB)
+        try:
+            self._socket.setsockopt(zmq.SUBSCRIBE, b"")
+            self._socket.connect("ipc://" + str(self.path))
+        except BaseException:
+            self.close()
+            raise
+
+    def receive(self, timeout_ms=1000):
+        self._check()
+        try:
+            if not self._socket.poll(_timeout(timeout_ms, zero=True), zmq.POLLIN):
+                return None
+            (data,) = self._read(1)
+            return _payload(data, self._max_message_bytes)
+        except zmq.ZMQError as exc:
+            self.close()
+            raise TransportError("RECEIVE_FAILED", "socket retired") from exc
