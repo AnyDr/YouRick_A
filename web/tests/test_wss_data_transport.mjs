@@ -194,7 +194,7 @@ test("correlated rejection and socket send failure cannot leave a pending subscr
   assert.equal(s.connection.snapshot.failure,"SOCKET_ERROR");assert.equal(s.socket.closed,1);s.stop();
 });
 
-test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, all 40 IDs",{timeout:35000},async()=>{
+test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, all 41 IDs",{timeout:35000},async()=>{
   const backend=fileURLToPath(new URL("../backend",import.meta.url));
   const child=spawn(webTestPython(),["-B","-u","-c",`
 import socket, uvicorn
@@ -232,7 +232,7 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     await waitFor(()=>transport.status==="READY","static sync");assert.equal(store.getStats().records,24);
     connection.markOperational();
     const handles=data.getGroups().filter(g=>g.mode==="PERIODIC").map(g=>transport.acquire(g.id,"Screen",g.interval_ms));
-    await waitFor(()=>store.getStats().records===40&&deltas>0,"all 40 and newer Delta");
+    await waitFor(()=>store.getStats().records===41&&deltas>0,"all 41 and newer Delta");
     assert.equal(store.getData(TEST).source,"TEST");assert.equal(store.getData(CPU).source,"LIVE");
     assert.equal(transport.getStats().confirmedGroups,4);assert.equal(data.getGroupRequestMs("computing"),null);
     await new Promise(r=>setTimeout(r,110));
@@ -250,10 +250,10 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     sessionOwner.start();assert.equal(sessionOwner.snapshot.workAllowed,false);
     await waitFor(()=>sessionOwner.snapshot.workAllowed,"session + runtime ready");
     assert.equal(sessionOwner.snapshot.state,"LOCAL_PREVIEW");
-    assert.equal(runtimeStore.getStats().records,40);
+    assert.equal(runtimeStore.getStats().records,41);
     assert.equal(runtime.getStats().subscriptions.consumers,0);
     const runtimeHandles=groups.filter(g=>g.mode==="PERIODIC").map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
-    await waitFor(()=>runtimeStore.getStats().records===40,"runtime all 40 IDs");
+    await waitFor(()=>runtimeStore.getStats().records===41,"runtime all 41 IDs");
     assert.equal(runtimeStore.getData(TEST).source,"TEST");assert.equal(runtimeStore.getData(CPU).source,"LIVE");
     assert.equal(sessionOwner.checkNow(),true);assert.equal(sessionOwner.snapshot.workAllowed,false);
     await waitFor(()=>sessionOwner.snapshot.workAllowed,"fresh return confirmation");

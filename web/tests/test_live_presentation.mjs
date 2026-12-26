@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, liveString, liveObject,
+import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, liveNumber, liveString, liveObject,
   quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, webSessionLabel, authorityLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
 const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
 const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
 
-test("HUD mappings cover exactly 16 LIVE IDs in canonical registry",()=>{
+test("HUD mappings cover exactly 17 LIVE IDs in canonical registry",()=>{
   const registry=JSON.parse(readFileSync(new URL("../../contracts/data_registry.json",import.meta.url),"utf8"));
   const fixture=JSON.parse(readFileSync(new URL("../backend/app/config/test_data.json",import.meta.url),"utf8"));
-  const ids=[...COMPUTING_IDS,...STORAGE_IDS,...NETWORK_IDS];
-  assert.equal(new Set(ids).size,16);
+  const ids=[...COMPUTING_IDS,...STORAGE_IDS,...NETWORK_IDS,...SAFETY_IDS];
+  assert.equal(new Set(ids).size,17);
   assert.deepEqual(ids.slice().sort(),registry.parameters.filter(e=>!Object.hasOwn(fixture.values,e.id)).map(e=>e.id).sort());
 });
 test("zero and null differ; never read TEST as LIVE",()=>{
@@ -104,4 +104,16 @@ test("session endpoint and authority evidence are independent from OS telemetry"
 });
 test("group receipt is the oldest actual received time, not iteration order",()=>{
   assert.equal(groupReceivedTime(view(record(1,"VALID","LIVE",{received_time:"2026-12-26T14:12:52Z"}),record(2,"VALID","LIVE",{received_time:"2026-12-26T14:12:47Z"}))),"2026-12-26T14:12:47Z");
+});
+
+test("SSM projection cannot infer permission or green from fresh OS observations",()=>{
+  const value={health:"UNKNOWN",coverage:"CURRENT",reason:"HARDWARE_UNQUALIFIED",physical_execution_allowed:false,sch_ack:true};
+  const r=record(value,"VALID","LIVE",{producer:"system.safety.monitor"});
+  assert.equal(safetyPresentation(r,true).denied,true);
+  assert.equal(safetyPresentation(r,true).tone,"gray");
+  for(const sample of [null,{...r,validity:"STALE"},{...r,source:"TEST"},{...r,producer:"other"},{...r,value:{...value,physical_execution_allowed:true}}]){
+    assert.equal(safetyPresentation(sample,true).denied,false);
+    assert.equal(safetyPresentation(sample,true).label,"UNKNOWN");
+  }
+  assert.equal(safetyPresentation(r,false).denied,false);
 });

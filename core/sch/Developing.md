@@ -172,3 +172,9 @@ Removed qualification-only launcher actions, unit and obsolete one-shot installe
 ### R02.D.3.B.3 — target acceptance (26 December 2026)
 
 Pi `80c46fe`: deployment regression 23/23, exact qualification inventory verified, controlled runtime exchange and readiness PASS, inactive qualification directory retired. Actual operational HTTPS acceptance PASS including dedicated identity/DAC, Polkit denial, Network read-only, five sessions, browser contract, automatic Web/SCH recovery and ordered restart. All four services active. Physical execution disabled; no hardware commands; cold boot not repeated. R02.D technical target gate passed, fresh deployment R07 and physical command integration remain separate. R02.E.1 isolated observation accepted; R02.E restrictions/authority integration still open.
+
+
+### R02.E.2 — isolated SSM restriction ingress (staged)
+
+Optional separate SCH Linux capability `safety/restrictions.sock`, independent of Web and supervisor channels. Additive protobuf deny-only `SafetyRestriction`/receipt; strict monotonic/sequence/generation/instance fences. Diagnostics expose last fresh cause or SSM_UNAVAILABLE. Capture admission/begin use the explicit safety flag (false by default; only the pre-existing isolated TEST qualification may set true). Supervised logical mode still admits no physical commands; no source of positive permission or clear of protection added. Local strict C++17 core and ownership tests passed; target native IPC qualification pending. Operational SSM grant rotation and restart handling require coordinated deployment; fixed instance in this isolated launcher is not a permanent lifecycle solution.
+

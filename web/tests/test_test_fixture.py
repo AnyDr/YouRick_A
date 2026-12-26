@@ -11,6 +11,7 @@ from app.test_fixture import load_test_fixture
 # Known LIVE assignments for the isolated preview contract test. The actual
 # gateway must pass its complete configured assignment set even during outages.
 OS_LIVE_IDS = frozenset({
+    "system.safety.status",
     "system.identity.model", "system.uptime", "system.cpu.utilization",
     "system.cpu.cores", "system.cpu.temperature", "system.cpu.load_average",
     "system.cooling.fan_speed", "system.memory.total", "system.memory.available",

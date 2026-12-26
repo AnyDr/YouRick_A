@@ -143,17 +143,32 @@ void encode_ownership(const OwnershipView& v, const std::string& code, bool logi
 } // namespace
 
 Service::Service(const std::filesystem::path& root, Bindings bindings, AuthorityReader reader,
-                 std::uint32_t timeout, std::optional<NativeOwnershipConfig> native)
+                 std::uint32_t timeout, std::optional<NativeOwnershipConfig> native,
+                 std::optional<SafetyIngress> safety)
     : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
       generation_(ycl::uuid4()), core_(ycl::uuid4, timeout),
       ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4) : std::nullopt),
       supervisor_(validate_supervisor(native, bindings_)),
+      safety_config_(std::move(safety)),
       cmd_(native ? native->command_path : root / "cmd.sock",
            native ? std::optional<ycl::SharedAccess>(native->web_access) : std::nullopt),
       protect_(root / "protect.sock"), exec_(root / "exec.sock"),
       protect_exec_(root / "protect-exec.sock") {
     if (static_cast<bool>(authority_) == static_cast<bool>(ownership_))
         throw std::invalid_argument("SCH requires exactly one authority owner");
+    if (safety_config_) {
+        const auto& s=*safety_config_;
+        if (!supervisor_ || !native || !ycl::valid_id(s.instance) ||
+            s.instance == supervisor_->instance || s.instance == bindings_.operator_instance ||
+            s.instance == bindings_.protection_instance || s.instance == bindings_.normal_executor ||
+            s.instance == bindings_.protection_executor ||
+            s.access.owner != native->web_access.owner || s.access.group == native->web_access.group ||
+            s.access.group == supervisor_->access.group || s.access.group == 0 ||
+            s.path.parent_path() == root || s.path.parent_path() == native->command_path.parent_path() ||
+            s.path.parent_path() == supervisor_->lifecycle_path.parent_path())
+            throw std::invalid_argument("Invalid SSM capability");
+        safety_router_ = std::make_unique<ycl::LocalRouter>(s.path,s.access);
+    }
     if (supervisor_)
         admin_ = std::make_unique<ycl::LocalRouter>(supervisor_->lifecycle_path, supervisor_->access);
 }
@@ -171,7 +186,7 @@ Authority Service::read_authority() {
         // Explicit TEST qualification, never a physical permit. R02.E/F must
         // supply independent protection and actual readiness before actuation.
         if (!supervisor_ && a.role != Role::None) {
-            a.manual = true; a.capture_ready = true;
+            a.manual = true; a.capture_ready = true; a.safety_allows_capture = true;
             a.ready_profile = {"CAM01", "TEST_PROFILE", 1};
         }
         return a;
@@ -196,7 +211,8 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     if (!known_fields(req)) return finish(ycl::v1::INVALID_REQUEST, "UNKNOWN_FIELDS");
     if (supervisor_ && ch == Channel::Cmd && !adapter_active_)
         return finish(ycl::v1::INVALID_REQUEST, "ADAPTER_INACTIVE");
-    const auto& source = ch == Channel::Admin ? supervisor_->instance :
+    const auto& source = ch == Channel::Safety ? safety_config_->instance :
+                         ch == Channel::Admin ? supervisor_->instance :
                          ch == Channel::Cmd ? (supervisor_ ? adapter_instance_ : bindings_.operator_instance) :
                          ch == Channel::Protect ? bindings_.protection_instance :
                          ch == Channel::Exec ? bindings_.normal_executor : bindings_.protection_executor;
@@ -237,6 +253,18 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     }
     if (!h.has_expected_worker_generation())
         return finish(ycl::v1::INVALID_REQUEST, "GENERATION_REQUIRED");
+    if (ch == Channel::Safety) {
+        if (!req.has_safety_restriction())
+            return finish(ycl::v1::INVALID_REQUEST,"ENDPOINT_PAYLOAD_DENIED");
+        const auto& r=req.safety_restriction();
+        const auto observed=ycl::monotonic_ns();
+        if (observed >= h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
+        if (!safety_.receive(r.sequence(),r.observed_monotonic_ns(),
+                v1::SafetyRestriction_Cause_Name(r.cause()),observed))
+            return finish(ycl::v1::INVALID_REQUEST,"SAFETY_FENCE");
+        reply.mutable_safety_receipt()->set_sequence(r.sequence());
+        return finish(ycl::v1::OK);
+    }
     // R02.D.2 isolated logical-only mode: no fake readiness, execution permit
     // or protection simulation on the supervised instance. R02.E/F gates
     // actual protective/readiness integration and physical command admission.
@@ -275,6 +303,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         p->set_uncertain(d.uncertain); p->set_overflow(d.overflow);
         p->set_queued(static_cast<std::uint32_t>(d.queued)); p->set_retained(static_cast<std::uint32_t>(d.retained));
         p->set_protective_latched(d.protective_latched); p->set_emergency_latched(d.emergency_latched);
+        p->set_safety_restriction(safety_.status(now));
         p->set_normal_active(d.normal_active); p->set_malformed(malformed_);
         p->set_reply_unavailable(reply_unavailable_); p->set_protocol_rejected(protocol_rejected_);
     } else if (ch == Channel::Cmd && req.has_submit()) {
@@ -359,6 +388,7 @@ void Service::step() {
     // Sole arbitration owner. No blocking on executor activity or transport
     // reply. One message/channel/pass, protection first, bounded idle poll.
     core_.advance_protection(ycl::monotonic_ns());
+    if (safety_router_) serve(*safety_router_,Channel::Safety,0);
     serve(protect_, Channel::Protect, 2);
     serve(protect_exec_, Channel::ProtectExec, 0);
     core_.advance(read_authority(), ycl::monotonic_ns());
@@ -367,6 +397,7 @@ void Service::step() {
     serve(exec_, Channel::Exec, 0);
 }
 void Service::close() {
+    if (safety_router_) safety_router_->close();
     if (admin_) admin_->close();
     protect_exec_.close(); exec_.close(); protect_.close(); cmd_.close();
 }

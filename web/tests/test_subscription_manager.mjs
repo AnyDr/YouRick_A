@@ -205,8 +205,8 @@ test("callback failure leaves inspectable demand and releases cleanly", () => {
 test("registry uses approved visual rates and provisional 3:1 freshness", () => {
   const registry = JSON.parse(readFileSync(new URL("../../contracts/data_registry.json", import.meta.url), "utf8"));
   const entries = new Map(registry.parameters.map(e=>[e.id,e]));
-  assert.equal(registry.registry_revision,4);
-  assert.equal(entries.size,40);
+  assert.equal(registry.registry_revision,5);
+  assert.equal(entries.size,41);
   for (const [interval, ids] of [
     [100,["motion.velocity.x.measured","motion.velocity.y.measured","motion.yaw_rate.measured",
       "navigation.attitude.roll","navigation.attitude.pitch","navigation.attitude.yaw",

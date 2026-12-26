@@ -5,7 +5,7 @@ import type { StatusTab } from "../../screens/system_status/StatusWidgets";
 import { useTestNumber } from "../indicators/TestReadout";
 import { formatTestNumber } from "../indicators/testPresentation";
 
-import { STORAGE_IDS } from "../../screens/system_status/livePresentation";
+import { STORAGE_IDS, SAFETY_IDS, safetyPresentation } from "../../screens/system_status/livePresentation";
 import { startupIndicators } from "../../screens/startup/startupStatus";
 
 type Icon = "wifi" | "battery" | "sys" | "camera" | "memory" | "audio" | "menu";
@@ -39,6 +39,8 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
   const {volume,onVolume}=useContext(AudioDraftContext);
   const {sessionState,link,control}=useDataRuntime();
   const storage=useLiveGroup("storage",STORAGE_IDS,5000,sessionState.workAllowed&&sessionState.role!=="OBSERVER");
+  const safety=useLiveGroup("computing",SAFETY_IDS,1000,sessionState.workAllowed);
+  const sys=safetyPresentation(safety.records[SAFETY_IDS[0]],safety.status==="READY");
   const disk=startupIndicators(sessionState,link,{},storage.records).disk;
   const role=sessionState.role;
   const authority=controlStatus(role,control);
@@ -47,7 +49,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
   function toggleAudio(open:boolean) {setAudioOpen(open);onAudioOpenChange?.(open);}
   if(role==="OBSERVER")return <div className="status-tray compact-tray" aria-label="Observer status tray">
     <div className="tray-group tray-link-group"><button type="button" onClick={()=>onStatus("Network")}><TrayIcon kind="wifi"/><span>Network</span></button></div>
-    <div className="tray-group tray-health-group"><button type="button" onClick={()=>onStatus("Computing")}><TrayIcon kind="memory"/><span>Computing</span></button></div>
+    <div className="tray-group tray-health-group"><button className="tray-sys" type="button" onClick={()=>onStatus("Computing")} aria-label={"System "+sys.label+" · "+sys.detail}><TrayIcon kind="sys"/><span>SYS</span></button><button type="button" onClick={()=>onStatus("Computing")}><TrayIcon kind="memory"/><span>Computing</span></button></div>
     <div className="tray-group tray-operator-group">{onMenu&&<><span className="tray-role">OBSERVER</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/><span>Menu</span></button></>}</div>
   </div>;
   return <>
@@ -62,7 +64,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
         <button onClick={()=>onStatus("Power")} type="button" aria-label="Remote battery charge unknown"><TrayIcon kind="battery"/><span>Remote</span></button>
       </div>
       <div className="tray-group tray-health-group">
-        <button className="tray-sys" onClick={()=>onStatus("Events")} type="button" aria-label="System state unknown"><TrayIcon kind="sys"/><span>SYS</span></button>
+        <button className="tray-sys" onClick={()=>onStatus("Overview")} type="button" aria-label={"System "+sys.label+" · "+sys.detail} title={sys.detail} data-safety-tone={sys.tone}><TrayIcon kind="sys"/><span>SYS</span></button>
         <button onClick={()=>onStatus("Vision")} type="button" aria-label="Camera availability unknown"><TrayIcon kind="camera"/><span>CAM —/5</span></button>
         <button onClick={()=>onStatus("Computing")} type="button" data-filesystem={disk.state} aria-label={disk.detail} title={disk.detail}><TrayIcon kind="memory"/><span>{disk.state==="confirmed"?"MEM · FS":"MEM"}</span></button>
       </div>

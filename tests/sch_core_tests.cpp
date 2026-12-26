@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "safety_fence.hpp"
 #include "registry_generated.hpp"
 
 #include <iostream>
@@ -11,7 +12,7 @@ constexpr Ns ms = 1000000;
 constexpr Ns base = 10000 * ms;
 const Context ctx{"session", "lease", "epoch"};
 const Capture photo{"CAM01", "TEST_PROFILE", 1};
-const Authority authority{ctx, Role::Inspector, base + 100000 * ms, true, true, photo};
+const Authority authority{ctx, Role::Inspector, base + 100000 * ms, true, true, photo, true};
 constexpr Ns start_by = base + 4000 * ms;
 
 void check(bool yes, const char* text) {
@@ -39,6 +40,22 @@ struct Fixture {
         return core.report(op.lane, op.request_id, op.operation_id, executor, outcome, now);
     }
 };
+void safety() {
+    SafetyFence fence;
+    check(std::string(fence.status(base))=="SSM_UNAVAILABLE","cold SSM");
+    check(!fence.receive(1,base+1,"HARDWARE_UNQUALIFIED",base),"future refused");
+    check(!fence.receive(1,base,"ALLOW",base),"allow refused");
+    check(fence.receive(1,base,"HARDWARE_UNQUALIFIED",base),"deny accepted");
+    check(!fence.receive(1,base+1,"SDH_UNAVAILABLE",base+1),"replay refused");
+    check(!fence.receive(2,base,"SDH_UNAVAILABLE",base+1),"old observation refused");
+    check(std::string(fence.status(base+SafetyFence::freshness_ns))=="SSM_UNAVAILABLE","expiry");
+    Fixture f;
+    auto denied=authority; denied.safety_allows_capture=false;
+    check(f.submit("deny",denied).code=="SSM_RESTRICTED","deny admission");
+    check(f.submit("accepted").code=="OK","test authority only");
+    auto op=f.claim();
+    check(f.begin(op,base,denied).code!="OK","deny begin");
+}
 void validation() {
     Fixture f;
     check(f.core.submit("id", "unknown", ctx, photo, start_by, authority, base).code ==
@@ -207,6 +224,7 @@ void protection_timeout() {
 } // namespace
 int main() {
     try {
+        safety(); std::cout << "SSM_DENY_ONLY_FENCE PASS\n";
         validation(); std::cout << "REGISTRY_AUTHORITY_VALIDATION PASS\n";
         lifecycle(); std::cout << "IDEMPOTENT_FIFO_AND_ONE_SHOT_BEGIN PASS\n";
         preexecution_expiry(); std::cout << "DISPATCH_BEGIN_FENCES PASS\n";

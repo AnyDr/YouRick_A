@@ -40,6 +40,7 @@ struct Authority {
     Ns expires = 0;
     bool manual = false, capture_ready = false;
     Capture ready_profile;
+    bool safety_allows_capture = false; // only an explicit TEST fixture may allow in R02.E.2
 };
 struct Operation {
     std::string request_id, operation_id, command_id;

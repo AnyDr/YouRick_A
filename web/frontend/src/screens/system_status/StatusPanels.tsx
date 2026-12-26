@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { LightingSchematic } from "../lighting_control/LightingControl";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { TestReadout } from "../../components/indicators/TestReadout";
-import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile } from "./livePresentation";
+import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation } from "./livePresentation";
 import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
 
 const diagnosticIcons:Record<string,string>={
@@ -23,6 +23,8 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
   const {control}=useDataRuntime();
   const computing=useLiveGroup("computing",COMPUTING_IDS,1000);
   const storage=useLiveGroup("storage",STORAGE_IDS,5000);
+  const safety=useLiveGroup("computing",SAFETY_IDS,1000);
+  const sys=safetyPresentation(safety.records[SAFETY_IDS[0]],safety.status==="READY");
   const c=computing.records,s=storage.records;
   const cpu=c["system.cpu.utilization"],temp=c["system.cpu.temperature"],free=s["system.storage.free"];
   const osStatus=groupLabel(computing);
@@ -38,7 +40,7 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
     { title:"YAS Audio", tab:"Peripherals", detail:"Playback service" },
   ];
   return <>
-    <div className="status-banner"><strong><Unknown>SSM STATUS UNKNOWN</Unknown></strong><span>Robot readiness and protection state not available</span></div>
+    <div className="status-banner"><strong><Unknown>SSM STATUS {sys.label}</Unknown></strong><span>{sys.detail}</span></div>
     <div className="overview-grid">
       {cards.map(card => <button key={card.title} type="button" className="overview-card" onClick={() => onTab(card.tab)}>
         <DiagnosticIcon name={card.title}/><div><strong>{card.title}</strong><span>{card.detail}</span></div><small className={card.status === "LIVE · OS" ? "source-live" : "muted"}>{card.status ?? "UNKNOWN"}</small>
@@ -46,7 +48,7 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
     </div>
     <Card title="Operation permissions">
       <div className="permission-grid">{["MANUAL","AUTO","INSPECT","PTZ","LIGHT","EXPORT"].map(label =>
-        <div key={label}><strong>{label}</strong><Unknown/></div>)}</div>
+        <div key={label}><strong>{label}</strong>{sys.denied&&label!=="EXPORT"?<span>NOT QUALIFIED</span>:<Unknown/>}</div>)}</div>
       <p className="muted compact">Development preview · No physical command dispatch</p>
     </Card>
     <div className="system-source"><span>Control owner: {control.view?.owner_role??dash} · E-STOP: UNKNOWN · Uptime {fieldText(elapsed(liveNumber(c["system.uptime"])),quality(c["system.uptime"]))}</span><strong className={osStatus==="LIVE · OS"?"source-live":"source-stale"}>{osStatus}</strong></div>

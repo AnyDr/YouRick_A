@@ -92,3 +92,19 @@ export function networkProfile(r:DataRecord|null|undefined):{label:string;tone:"
   if(v.phase!=="STABLE"||v.active!==v.confirmed)return unknown;
   return {label,tone:v.active==="standalone"?"green":"blue"};
 }
+
+// Never display cached/TEST safety evidence as current readiness. This first
+// contract is deny-only and cannot represent a qualified GREEN state.
+export const SAFETY_IDS = ["system.safety.status"] as const;
+export function safetyPresentation(record:DataRecord|null|undefined, ready:boolean) {
+  const unknown={label:"UNKNOWN",detail:"SSM observation unavailable",tone:"gray",denied:false} as const;
+  if(!ready||record?.source!=="LIVE"||record.validity!=="VALID"||record.producer!=="system.safety.monitor")return unknown;
+  const v=liveObject(record);
+  if(!v||v.health!=="UNKNOWN"||v.physical_execution_allowed!==false||
+     !["CURRENT","PARTIAL","UNKNOWN"].includes(String(v.coverage))||
+     !["HARDWARE_UNQUALIFIED","OBSERVATIONS_INCOMPLETE","SDH_UNAVAILABLE"].includes(String(v.reason))||
+     typeof v.sch_ack!=="boolean")return unknown;
+  const reason=v.reason==="HARDWARE_UNQUALIFIED"?"Hardware not qualified":
+    v.reason==="OBSERVATIONS_INCOMPLETE"?"OS observations incomplete":"SDH unavailable";
+  return {label:"UNKNOWN",detail:reason+" · SCH "+(v.sch_ack?"restriction ACK":"unconfirmed"),tone:"gray",denied:true} as const;
+}

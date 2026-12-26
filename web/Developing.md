@@ -905,3 +905,9 @@ R02.D.3.B.2 target evidence: Pi `b6dfc0d`: CTest 2/2, real native SCH Ownership/
 Removed obsolete qualification launcher and migrated operational updater/HTTPS acceptance helpers into the active deployment path. Current Web app and frontend are unchanged. Local 23 targeted deployment/registry tests PASS; installed runtime update and actual HTTPS acceptance pending. No new physical execution or camera integration.
 
 R02.D.3.B.3 target evidence: Pi `80c46fe` exact qualification retirement and operational runtime exchange/readiness PASS; actual HTTPS acceptance, five sessions, browser contract and Web/SCH recovery PASS. All four services active; no hardware command or physical execution. App/frontend unchanged; cold boot not repeated. Full tablet visual audit remains deferred until camera integration.
+
+
+### R02.E.2 — SSM diagnostic projection (staged)
+
+Registry revision 5: independent `system.safety.status` projected through the existing Computing subscription cadence, no additional WSS channel. SYS, Overview and Computing Service Monitor display UNKNOWN and restriction ACK/cause only from current LIVE SSM-owned evidence. Observer is read-only. No positive safety or physical authority inferred from OS coverage. Full Node.js regression 195/195 and focused Python 109 run (2 skipped) passed. Actual Pi native acceptance and production frontend build pending. Do not update installed Web alone: SDH/Monitor/Web registry revisions must move together with SCH/SSM lifecycle.
+

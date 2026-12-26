@@ -71,6 +71,7 @@ std::string Core::authority_error(const Context& context, const Capture& capture
         (a.role != Role::Inspector && a.role != Role::Developer)) return "AUTHORITY_DENIED";
     if (!a.manual) return "MODE_DENIED";
     if (!a.capture_ready || !(capture == a.ready_profile)) return "CAPABILITY_UNAVAILABLE";
+    if (!a.safety_allows_capture) return "SSM_RESTRICTED";
     return {};
 }
 void Core::change(Operation& op, State state, const char* reason, Ns now) {

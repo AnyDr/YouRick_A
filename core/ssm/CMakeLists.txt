@@ -12,7 +12,19 @@ target_include_directories(ssm_tests PRIVATE "${ROOT}/core/system_monitor")
 target_link_libraries(ssm_tests PRIVATE yorik_ssm_core)
 add_test(NAME ssm_core COMMAND ssm_tests)
 if(YORIK_SDH_WITH_YCL)
+    find_package(Protobuf REQUIRED)
     add_executable(yorik_ssm_probe main.cpp)
     target_link_libraries(yorik_ssm_probe PRIVATE yorik_ssm_core yorik_sdh_wire)
     set_target_properties(yorik_ssm_probe PROPERTIES CXX_EXTENSIONS OFF)
+    set(SCH_PROTO "${ROOT}/contracts/sch/v1/sch_command_v1.proto")
+    add_custom_command(OUTPUT sch_command_v1.pb.cc sch_command_v1.pb.h
+        COMMAND protobuf::protoc --proto_path=${ROOT}/contracts/sch/v1
+          --proto_path=${ROOT}/contracts/ycl/v1 --cpp_out=${CMAKE_CURRENT_BINARY_DIR} "${SCH_PROTO}"
+        DEPENDS "${SCH_PROTO}" "${ROOT}/contracts/ycl/v1/ycl_transport_v1.proto" protobuf::protoc
+        VERBATIM)
+    add_executable(yorik_ssm service.cpp sch_command_v1.pb.cc sch_command_v1.pb.h)
+    target_include_directories(yorik_ssm PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(yorik_ssm PRIVATE yorik_ssm_core yorik_sdh_wire)
+    add_dependencies(yorik_ssm yorik_sdh_wire yorik_ycl_cpp)
+    set_target_properties(yorik_ssm PROPERTIES CXX_EXTENSIONS OFF)
 endif()

@@ -7,6 +7,7 @@ from app.gateways.data_gateway import DataGateway, SDH_PRODUCERS
 from app.gateways.sdh_consumer import Frame
 
 VALUES = {
+    "system.safety.status": None,
     "system.identity.model": "Isolated SDH test",
     "system.uptime": 10.1,
     "system.cpu.utilization": 33.5,

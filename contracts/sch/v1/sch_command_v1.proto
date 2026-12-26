@@ -151,6 +151,20 @@ message OwnershipSnapshot {
   // Current bound, unwarned logical grant, not proof of hardware/SSM readiness.
   bool logical_authority = 14;
 }
+// Deny-only SSM heartbeat. No allow or clear-latch operation in R02.E.2.
+// The configured Linux capability and supervisor instance fence are mandatory.
+message SafetyRestriction {
+  uint64 sequence = 1;
+  uint64 observed_monotonic_ns = 2;
+  enum Cause {
+    CAUSE_UNSPECIFIED = 0;
+    HARDWARE_UNQUALIFIED = 1;
+    SDH_UNAVAILABLE = 2;
+    OBSERVATIONS_INCOMPLETE = 3;
+  }
+  Cause cause = 3;
+}
+message SafetyReceipt { uint64 sequence = 1; }
 message Request {
   yorik.ycl.v1.RequestHeader header = 1;
   oneof payload {
@@ -166,6 +180,7 @@ message Request {
     OwnershipEvent ownership_event = 11;
     OwnershipQuery ownership_query = 12;
     AdapterLifecycle adapter_lifecycle = 13;
+    SafetyRestriction safety_restriction = 14;
   }
 }
 message Operation {
@@ -216,6 +231,7 @@ message Diagnostics {
   uint64 malformed = 14;
   uint64 reply_unavailable = 15;
   uint64 protocol_rejected = 16;
+  string safety_restriction = 17;
 }
 message Reply {
   yorik.ycl.v1.ReplyHeader header = 1;
@@ -229,5 +245,6 @@ message Reply {
     Result result = 7;
     OwnershipSnapshot ownership = 8;
     AdapterStatus adapter_status = 9;
+    SafetyReceipt safety_receipt = 10;
   }
 }

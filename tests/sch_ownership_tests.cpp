@@ -241,7 +241,7 @@ void command_fence() {
     const Capture profile{"CAM01", "TEST_PROFILE", 1};
     auto authority = [&]() {
         auto a = f.own.authority(f.now);
-        a.manual = true; a.capture_ready = true; a.ready_profile = profile; return a;
+        a.manual = true; a.capture_ready = true; a.ready_profile = profile; a.safety_allows_capture = true; return a;
     };
     auto a = authority();
     auto submit = core.submit("req", registry::capture_id, a.context, profile, f.now + lease_duration, a, f.now);

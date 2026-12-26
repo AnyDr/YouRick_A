@@ -19,13 +19,14 @@ LIVE_GROUPS = MappingProxyType({
         "system.cpu.cores", "system.cpu.temperature", "system.cpu.load_average",
         "system.cooling.fan_speed", "system.memory.total", "system.memory.available",
         "system.memory.swap.total", "system.memory.swap.free",
+        "system.safety.status", # same HUD cadence; independently owned by SSM
     ),
     "storage": ("system.storage.total", "system.storage.free", "system.storage.used"),
     "network": ("network.interfaces", "network.profile"),
 })
 LIVE_IDS = frozenset(data_id for ids in LIVE_GROUPS.values() for data_id in ids)
 SDH_PRODUCERS = MappingProxyType({
-    data_id: "system.monitor." + group
+    data_id: ("system.safety.monitor" if data_id == "system.safety.status" else "system.monitor." + group)
     for group, ids in LIVE_GROUPS.items() for data_id in ids if data_id != "network.profile"
 })
 

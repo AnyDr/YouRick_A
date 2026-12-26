@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
         // No physical capability/provider, no session authority, no systemd:
         // only a fixed expiring TEST context and one qualified fake profile.
         const sch::Authority fixture{ctx, sch::Role::Inspector,
-            ycl::monotonic_ns() + lease_ms * 1000000ULL, true, true, {"CAM01", "TEST_PROFILE", 1}};
+            ycl::monotonic_ns() + lease_ms * 1000000ULL, true, true, {"CAM01", "TEST_PROFILE", 1}, true};
         sch::Service service(root, {argv[3], argv[4], argv[5], argv[6]},
                              [fixture] { return fixture; }, result_ms);
         std::cout << "SCH_IPC_READY TEST\n" << std::flush;

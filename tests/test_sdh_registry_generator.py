@@ -18,12 +18,12 @@ class GeneratorTests(unittest.TestCase):
             path.write_text(json.dumps(doc), encoding="utf-8")
             return render(path)
 
-    def test_canonical_all_40_deterministic(self):
+    def test_canonical_all_41_deterministic(self):
         output = render(self.source)
-        self.assertEqual(self.doc["registry_revision"], 4)
-        self.assertEqual(len(self.doc["parameters"]), 40)
+        self.assertEqual(self.doc["registry_revision"], 5)
+        self.assertEqual(len(self.doc["parameters"]), 41)
         self.assertEqual(output, self.render_doc(self.doc))
-        self.assertIn("revision = 4ULL", output)
+        self.assertIn("revision = 5ULL", output)
         for definition in self.doc["parameters"]:
             self.assertIn(literal(definition["id"]), output)
             self.assertIn(literal(definition["owner"]), output)

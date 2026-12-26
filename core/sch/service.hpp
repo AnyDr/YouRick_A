@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core.hpp"
+#include "safety_fence.hpp"
 #include "ownership.hpp"
 #include "protocol.hpp"
 #include "sch_command_v1.pb.h"
@@ -28,25 +29,34 @@ struct NativeOwnershipConfig {
     // ownership is enabled; no TEST capture/protection execution is admitted.
     std::optional<AdapterSupervisor> supervisor = std::nullopt;
 };
+struct SafetyIngress {
+    std::filesystem::path path;
+    ycl::SharedAccess access;
+    std::string instance;
+};
 class Service {
 public:
     // Nonblocking local snapshot only; no RPC, device I/O or waiting here.
     using AuthorityReader = std::function<Authority()>;
     Service(const std::filesystem::path&, Bindings, AuthorityReader,
             std::uint32_t test_result_timeout_ms = 0,
-            std::optional<NativeOwnershipConfig> native = std::nullopt);
+            std::optional<NativeOwnershipConfig> native = std::nullopt,
+            std::optional<SafetyIngress> safety = std::nullopt);
     Service(const Service&) = delete;
     Service& operator=(const Service&) = delete;
     void step();
     void close();
 private:
-    enum class Channel { Cmd, Protect, Exec, ProtectExec, Admin };
+    enum class Channel { Cmd, Protect, Exec, ProtectExec, Admin, Safety };
     const Bindings bindings_;
     const AuthorityReader authority_;
     const std::string generation_;
     Core core_;
     std::optional<Ownership> ownership_;
     const std::optional<AdapterSupervisor> supervisor_;
+    const std::optional<SafetyIngress> safety_config_;
+    SafetyFence safety_;
+    std::unique_ptr<ycl::LocalRouter> safety_router_;
     std::string adapter_instance_;
     bool adapter_active_ = false;
     ycl::LocalRouter cmd_, protect_, exec_, protect_exec_;

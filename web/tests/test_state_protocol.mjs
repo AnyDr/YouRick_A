@@ -180,8 +180,8 @@ print(json.dumps({
   assert.deepEqual(errors,raw.errors);
   assert.ok(errors.every(code=>code!==null));
   const registry=decode(raw.registry).payload;
-  assert.equal(registry.registry.parameters.length,40);
-  assert.equal(Object.values(registry.assignments).filter(x=>x==="LIVE").length,16);
+  assert.equal(registry.registry.parameters.length,41);
+  assert.equal(Object.values(registry.assignments).filter(x=>x==="LIVE").length,17);
   assert.equal(Object.values(registry.assignments).filter(x=>x==="TEST").length,24);
   assert.equal(decodeStateMessage(raw.ack).payload.request_id,"a");
   const snapshot=decodeStateMessage(raw.snapshot).payload;

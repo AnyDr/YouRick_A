@@ -1,6 +1,6 @@
 import { useDataRuntime, useLiveGroup, type LiveGroupView } from "../../store/DataRuntimeProvider";
 import { Card, Metric, Gauge, fmt, gib, difference, elapsed, Source } from "./StatusWidgets";
-import { COMPUTING_IDS, STORAGE_IDS, liveNumber, liveString, liveObject, quality, combinedQuality, fieldText, groupLabel, webSessionLabel, authorityLabel } from "./livePresentation";
+import { COMPUTING_IDS, STORAGE_IDS, SAFETY_IDS, safetyPresentation, liveNumber, liveString, liveObject, quality, combinedQuality, fieldText, groupLabel, webSessionLabel, authorityLabel } from "./livePresentation";
 
 import { rootCapacity } from "../startup/startupStatus";
 
@@ -64,12 +64,15 @@ export function ComputingScreen() {
 
 export function ServiceMonitor({view}:{view:LiveGroupView}) {
   const {sessionState,link,control}=useDataRuntime();
+  const safety=useLiveGroup("computing",SAFETY_IDS,1000);
+  const ssm=safetyPresentation(safety.records[SAFETY_IDS[0]],safety.status==="READY");
   return <Card title="Service Monitor" className="span-full">
     <Metric label="Web Backend">{webSessionLabel(sessionState)}</Metric>
     <Metric label="Web · State transport">{link.status} · {view.status}</Metric>
     <Metric label="SDH / System Monitor · OS telemetry">{groupLabel(view)}</Metric>
     <Metric label="SCH · Control">{authorityLabel(sessionState,control)}</Metric>
-    <Metric label="SSM / SRM">Not integrated</Metric>
+    <Metric label="SSM">{ssm.label} · {ssm.detail}</Metric>
+    <Metric label="SRM">Not integrated</Metric>
     <Metric label="Motion / Vision / Navigation">Operational integration pending</Metric>
     <p className="muted compact">Application-path observations only · Process health not monitored</p>
   </Card>;
