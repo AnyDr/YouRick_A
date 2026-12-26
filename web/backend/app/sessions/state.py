@@ -45,6 +45,7 @@ class StateConnections:
         # Coalesce simultaneous Gateway calls only while in flight. Gateway owns
         # cached data. A disconnected/slow waiter cannot create extra read jobs.
         self._reads: dict[str, asyncio.Task] = {}
+        self.control_lost = None
 
     @property
     def active_count(self) -> int:
@@ -261,3 +262,5 @@ class StateConnections:
             finally:
                 self._ready.pop(key, None)
                 self._active.pop(key, None)
+                if self.control_lost is not None and key is not None:
+                    await self.control_lost(key, stream_id, access)

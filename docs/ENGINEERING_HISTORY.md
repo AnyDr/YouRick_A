@@ -609,3 +609,8 @@ Owner approved R02.D.2. Pi preflight `9263b88`: Web UID yorick; supplementary SD
 ### R02.D.2.A target evidence
 
 Pi `d4ef040`: native GNU 14.2.0 / Protobuf 3.21.12 / libzmq 4.3.5 Release build PASS; CTest 2/2 (seven Core and six Ownership groups). Both system Python 3.13.5 (pyzmq 26.4.0, libzmq 4.3.5, Protobuf 4.21.12/cpp) and Web venv (pyzmq 27.3.0, libzmq 4.3.5, Protobuf 7.37.1/upb): SCH client 6/6 (0.034 / 0.031 s), supervised/native Ownership IPC 8/8, ordinary SCH IPC 6/6, C++/Python YCL interoperability 6/6 and YCL regression 60/60 (1.069 / 1.067 s). All isolated processes READY/CLEAN_STOP; no hardware commands or persistent configuration changes; deployed SDH, Monitor and Web active. R02.D.2.A target criteria met for the isolated logical-only mode, not actual Web session migration or operational authority. No Vision audit finding closed; R02.D.2 overall remains open.
+
+
+### R02.D.2.B — native Web authority adapter (staged)
+
+Owner approved Observer → Developer without Inspector displacement or auto-takeover, native SCH as sole lease owner, removal of isolated direct Power and Network dispatch at cutover, retention of autonomous Network transactions with Developer-only safe maintenance admission. Added opt-in supervised logical-only Web adapter, credential rotation fencing and actual State/Control lifecycle, failed event fail-closed behavior; direct BENCH Capture disabled in native mode. Local strict C++17 7+7 groups and 84 focused Web tests PASS; new native Web ASGI target acceptance, full regression, dedicated identity/policy deployment and legacy writer removal remain open. No hardware commands, persistent service configuration changes or Vision audit closure. See core/sch/Developing.md for scope and acceptance.

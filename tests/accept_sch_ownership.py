@@ -78,6 +78,26 @@ def stage(root):
         path.chmod(0o755 if path.is_dir() else 0o644)
 
 
+def stage_web(root):
+    # The Web venv and home are private. Copy installed dependencies and
+    # repository code into a disposable root-owned exec-enabled test stage;
+    # copy no PIN, PKI, service environment, media or other user data.
+    import fastapi
+    site = Path(fastapi.__file__).resolve().parent.parent
+    shutil.copytree(site, root / "webdeps",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pth"))
+    for name in ("web/backend/app", "vision", "storage", "libraries/sdh"):
+        shutil.copytree(ROOT / name, root / name,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    for name in ("web/tests/accept_sch_web.py", "web/tests/test_state_connection.py",
+                 "web/tests/sdh_fixture.py", "contracts/data_registry.json"):
+        dst = root / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, dst)
+    for path in root.rglob("*"):
+        path.chmod(0o755 if path.is_dir() else 0o644)
+
+
 class WebPeer(Peer):
     def __init__(self, path, source, owner, gid):
         self.path, self.source, self.generation = path, source, None
@@ -263,7 +283,8 @@ def supervise(req, gid):
             rejected(lambda: client.retire(old), 'ADAPTER_FENCE')
     elif action == 'retire':
         before = AdapterGrant(**req['grant'])
-        check(grant.active and grant.fault and grant.instance == before.instance, 'fault visible to supervisor')
+        check(grant.active and grant.fault == req.get('expect_fault', True) and
+              grant.instance == before.instance, 'current grant/fault visible to supervisor')
         # Inject loss after the native transition has committed. Recovery is a
         # status-only query on the same worker generation, not a second retire.
         exchange = client._peer.exchange
@@ -376,6 +397,11 @@ def probe():
         result = supervise(req, gid)
     elif mode == 'supervised_web':
         result = asyncio.run(async_web(req, gid))
+    elif mode == 'actual_web':
+        for name in ('web/backend', 'web/tests', 'webdeps'):
+            sys.path.append(str(ROOT / name))
+        from accept_sch_web import scenario as web_scenario
+        result = asyncio.run(web_scenario(req))
     elif mode == 'supervised_inactive':
         denial(Path(req['admin']))
         p = WebPeer(cmd, ids[0], req['owner'], gid)
@@ -449,6 +475,7 @@ def probe():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--probe', type=Path, required=True)
+    parser.add_argument('--web-integration', action='store_true', help='also run actual Web ASGI with the Web venv')
     args = parser.parse_args()
     check(os.getuid() == os.geteuid() == 0, 'root supervisor required')
     owner, web, intruder, owner_gid, web_gid, intruder_gid, supervisor, admin_gid = identities(8)
@@ -464,6 +491,8 @@ def main():
         # must be loaded from the same disposable exec-enabled root as the probe.
         staged = binary_root / 'stage'
         stage(staged)
+        if args.web_integration:
+            stage_web(staged)
         private, shared = root / 'sch-private', root / 'web'
         private.mkdir(); os.chown(private, owner, owner_gid); private.chmod(0o700)
         shared.mkdir(); os.chown(shared, owner, web_gid); shared.chmod(0o2750)
@@ -482,7 +511,7 @@ def main():
                 [str(Path(sys.executable).resolve(strict=True)), '-I', '-S', '-B', '-c',
                  'import sys; sys.path[:0] = sys.argv[1:3]; from accept_sch_ownership import probe; probe()',
                  str(staged), str(staged / 'tests')],
-                input=json.dumps(data).encode(), stdout=subprocess.PIPE, check=True, timeout=20,
+                input=json.dumps(data).encode(), stdout=subprocess.PIPE, check=True, timeout=60 if mode == "actual_web" else 20,
                 user=identity[0], group=identity[1], extra_groups=(), cwd=staged, umask=0o077,
                 env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C',
                      'PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION': runtime()[-1]})
@@ -558,6 +587,14 @@ def main():
             check(new['generation'] == grant['generation'], 'same native service')
             run('supervised_web', (web, web_gid), grant=new, old_adapter=grant['instance'], fresh_only=True)
             passed('SUPERVISED_RETIRE_REACTIVATE_NO_SESSION_REPLAY')
+            if args.web_integration:
+                run('supervised_admin', (supervisor, admin_gid), action='retire', grant=new, expect_fault=False)
+                new = run('supervised_admin', (supervisor, admin_gid), action='activate', old_grant=new)
+                labels = run('actual_web', (web, web_gid), grant=new)
+                check(len(labels) == 4, 'Web acceptance groups')
+                for label in labels:
+                    passed(label)
+                run('supervised_admin', (supervisor, admin_gid), action='retire', grant=new, expect_fault=False)
         finally:
             finish(child)
         child = start(supervised=True)

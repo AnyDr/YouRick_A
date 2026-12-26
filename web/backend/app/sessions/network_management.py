@@ -162,7 +162,7 @@ class NetworkManagement:
         return ready and not self.busy and self._switch_handoff_ns == marker
 
     def authorized(self, request, access):
-        return bool(self.enabled and access.origin and access.role(request) == Role.DEVELOPER
+        return bool(access.native is None and self.enabled and access.origin and access.role(request) == Role.DEVELOPER
                     and access.allows_transport(request))
 
     def status(self, request: Request, access: PreviewAccess):

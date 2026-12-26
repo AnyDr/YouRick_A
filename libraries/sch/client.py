@@ -127,6 +127,10 @@ class AsyncOwnershipClient:
     def failed(self):
         return self._failed
 
+    def retire(self):
+        """Stop local event admissions; only the supervisor can recover."""
+        self._failed = True
+
     def _admit(self):
         if asyncio.get_running_loop() is not self._loop:
             raise RuntimeError("SCH adapter event-loop ownership")

@@ -170,7 +170,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         await peer.hello()
         # Real logout implementation removes the same token; no PIN needed.
         request = Request({**peer.scope, "type": "http", "method": "POST", "scheme": "https"})
-        self.assertEqual(self.access.logout(request).status_code, 200)
+        self.assertEqual((await self.access.logout(request)).status_code, 200)
         self.assertEqual(await peer.closed(), 1008)
         self.assertNotIn(token, self.access.sessions)
 
@@ -574,7 +574,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await peer.next_message(include_heartbeat=True))["type"], "state.heartbeat")
                 self.assertTrue(started.is_set())
                 request = Request({**peer.scope, "type": "http", "method": "POST", "scheme": "https"})
-                self.assertEqual(self.access.logout(request).status_code, 200)
+                self.assertEqual((await self.access.logout(request)).status_code, 200)
                 self.assertEqual(await peer.closed(), 1008)
             finally:
                 release.set()

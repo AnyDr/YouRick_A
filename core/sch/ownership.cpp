@@ -121,7 +121,7 @@ std::string Ownership::apply_current(const OwnershipEvent& e, Ns now) {
         return "OK";
     }
     if (e.action == OwnershipAction::Rotate) {
-        if (s.role != Role::Inspector || e.role != Role::Developer ||
+        if ((s.role != Role::Inspector && s.role != Role::Observer) || e.role != Role::Developer ||
             e.new_credential.empty() || e.new_credential == ref.credential ||
             !role_available(e.role, ref.session) || e.expires != s.expires)
             return "ROTATION_DENIED";

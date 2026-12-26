@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from app.sessions.ownership import ControlOwnership, RecoveryCheck
+from app.sessions.native_ownership import NativeUnavailable
 
 from fastapi import Request, WebSocket
 from fastapi.responses import JSONResponse
@@ -68,6 +69,7 @@ class Session:
     expires: float
     # Independent non-credential identity; retained only through elevation.
     session_id: str = field(default_factory=lambda: uuid4().hex)
+    credential_epoch: str = field(default_factory=lambda: str(uuid4()))
 
     @property
     def is_inspector(self) -> bool:
@@ -164,10 +166,15 @@ class PinGate:
 
 
 class PreviewAccess:
-    def __init__(self, *, recovery_ready: RecoveryCheck | None = None) -> None:
+    def __init__(self, *, recovery_ready: RecoveryCheck | None = None, native=None) -> None:
         self.origin = os.environ.get("YORIK_PREVIEW_ORIGIN")
         self.sessions: dict[str, Session] = {}
-        self.ownership = ControlOwnership(self._session_is_current, recovery_ready=recovery_ready)
+        self.native = native
+        self.ownership = None if native is not None else ControlOwnership(
+            self._session_is_current, recovery_ready=recovery_ready)
+        self._mutating = False
+        self._rotating_token = None
+        self._rotation_cancelled = False
         self.inspector_pin = PinGate()
         self.developer_pin = PinGate()
         if not self.origin:
@@ -231,6 +238,8 @@ class PreviewAccess:
             return False
 
     def session(self, request: Request | WebSocket) -> Session | None:
+        if self.native is not None and not self.native.available:
+            return None
         token = request.cookies.get(COOKIE, "")
         record = self.sessions.get(token) if len(token) == 43 else None
         return record if record is not None and record.expires > time.monotonic() else None
@@ -272,21 +281,56 @@ class PreviewAccess:
     def _prune(self) -> None:
         now = time.monotonic()
         self.sessions = {key: record for key, record in self.sessions.items() if record.expires > now}
-        self.ownership.reconcile()
+        if self.ownership is not None:
+            self.ownership.reconcile()
 
     def _occupied(self, role: Role) -> bool:
         self._prune()
         return sum(record.role == role for record in self.sessions.values()) >= ROLE_LIMITS[role]
 
-    def _issue(self, role: Role, state: str, *, expires: float | None = None,
+    async def _issue(self, role: Role, state: str, *, expires: float | None = None,
                previous: str | None = None) -> JSONResponse:
-        # Called after atomic admission; no await between limit check and issue.
+        # No await between capacity check and reservation of the mutation lane.
+        if self.native is not None and self._mutating:
+            return self.retry_response("RETRY_LATER", 1)
+        if self.native is not None and not self.native.available:
+            return self.response("AUTHORITY_UNAVAILABLE", 503)
         deadline = expires if expires is not None else time.monotonic() + SESSION_SECONDS
         token = secrets.token_urlsafe(32)
         original = self.sessions.pop(previous, None) if previous is not None else None
         record = Session(role, deadline, original.session_id) if original is not None else Session(role, deadline)
+        if self.native is not None:
+            self._mutating = True
+            self._rotating_token = previous
+            self._rotation_cancelled = False
+            try:
+                # The old cookie is already invalid. Publish the new one only
+                # after exact event ACK or the client's status-only reconciliation.
+                if original is None:
+                    await self.native.session_event("REGISTER", record)
+                else:
+                    await self.native.session_event("ROTATE", original, record)
+                    if self._rotation_cancelled:
+                        # Logout using the old token while rotation is in flight
+                        # must not publish the replacement credential afterward.
+                        await self.native.session_event("LOGOUT", record)
+                        return self.response("AUTH_REQUIRED", 409)
+                if deadline <= time.monotonic() or not self.native.available:
+                    raise NativeUnavailable("session expired during admission")
+            except NativeUnavailable:
+                self.native.retire()
+                self.sessions.clear()
+                return self.response("AUTHORITY_UNAVAILABLE", 503)
+            except BaseException:
+                self.native.retire()
+                self.sessions.clear()
+                raise
+            finally:
+                self._mutating = False
+                self._rotating_token = None
+                self._rotation_cancelled = False
         self.sessions[token] = record
-        if original is not None:
+        if self.native is None and original is not None:
             self.ownership.session_elevated(original, record)
         response = self.response(state, role=role)
         response.set_cookie(COOKIE, token, max_age=max(1, math.ceil(deadline - time.monotonic())),
@@ -306,16 +350,16 @@ class PreviewAccess:
             return self.response("SESSION_ACTIVE", 409)
         if self._occupied(Role.INSPECTOR):
             return self.response("INSPECTOR_OCCUPIED", 409)
-        return self._issue(Role.INSPECTOR, "AUTHENTICATED")
+        return await self._issue(Role.INSPECTOR, "AUTHENTICATED")
 
-    def observe(self, request: Request) -> JSONResponse:
+    async def observe(self, request: Request) -> JSONResponse:
         if not self.post_allowed(request):
             return self.response("FORBIDDEN", 403)
         if self.valid_session(request):
             return self.response("SESSION_ACTIVE", 409)
         if self._occupied(Role.OBSERVER):
             return self.response("OBSERVER_LIMIT", 409)
-        return self._issue(Role.OBSERVER, "AUTHENTICATED")
+        return await self._issue(Role.OBSERVER, "AUTHENTICATED")
 
     async def authorize_developer(self, request: Request, *, state: str = "AUTHENTICATED") -> JSONResponse:
         original = self.session(request)
@@ -333,15 +377,31 @@ class PreviewAccess:
         # Elevation rotates the cookie and revokes the old credential immediately.
         # The hard expiry is unchanged; an existing owner is retained with a
         # new ownership generation. Elevation never acquires new authority.
-        return self._issue(Role.DEVELOPER, state, expires=original.expires,
+        return await self._issue(Role.DEVELOPER, state, expires=original.expires,
                            previous=request.cookies.get(COOKIE))
 
-    def logout(self, request: Request) -> JSONResponse:
+    async def logout(self, request: Request) -> JSONResponse:
         if not self.post_allowed(request):
             return self.response("FORBIDDEN", 403)
-        record = self.sessions.pop(request.cookies.get(COOKIE, ""), None)
+        token = request.cookies.get(COOKIE, "")
+        if self.native is not None and token == self._rotating_token:
+            self._rotation_cancelled = True
+        record = self.sessions.pop(token, None)
         if record is not None:
-            self.ownership.session_ended(record)
+            if self.native is None:
+                self.ownership.session_ended(record)
+            elif self.native.available and record.expires > time.monotonic():
+                try:
+                    await self.native.session_event("LOGOUT", record)
+                except NativeUnavailable:
+                    self.native.retire()
+                    self.sessions.clear()
+                    # Local revocation succeeded, but native outcome is unknown.
+                    return self.response("AUTHORITY_UNAVAILABLE", 503)
+                except BaseException:
+                    self.native.retire()
+                    self.sessions.clear()
+                    raise
             LOG.info("%s session logged out", record.role)
         result = self.response("AUTH_REQUIRED")
         result.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")

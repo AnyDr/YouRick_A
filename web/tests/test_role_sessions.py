@@ -74,13 +74,13 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         inspector = self.token(await self.login(),Role.INSPECTOR)
         denied = await self.login()
         self.assertEqual((denied.status_code,json.loads(denied.body)["state"]),(409,"INSPECTOR_OCCUPIED"))
-        observers = [self.token(self.access.observe(self.request()),Role.OBSERVER) for _ in range(3)]
-        self.assertEqual(self.access.observe(self.request()).status_code,409)
+        observers = [self.token((await self.access.observe(self.request())),Role.OBSERVER) for _ in range(3)]
+        self.assertEqual((await self.access.observe(self.request())).status_code,409)
         developer = self.token(await self.elevate(observers[0]),Role.DEVELOPER)
         self.assertFalse(self.access.valid_session(self.request(token=observers[0])))
         self.assertEqual((await self.elevate(inspector)).status_code,409)
         self.assertEqual(self.access.role(self.request(token=inspector)),Role.INSPECTOR)
-        self.token(self.access.observe(self.request()),Role.OBSERVER)
+        self.token((await self.access.observe(self.request())),Role.OBSERVER)
         self.assertEqual(len(self.access.sessions),5)
         self.assertEqual(self.access.role(self.request(token=developer)),Role.DEVELOPER)
 
@@ -92,7 +92,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.access.login(self.request({"pin":"111111","role":"DEVELOPER"}))).status_code,400)
         for kwargs in ({"origin":None},{"origin":"https://evil.invalid"},{"duplicate":True}):
             self.assertEqual((await self.login(**kwargs)).status_code,403)
-            self.assertEqual(self.access.observe(self.request(**kwargs)).status_code,403)
+            self.assertEqual((await self.access.observe(self.request(**kwargs))).status_code,403)
 
     async def test_elevation_rotates_without_extending_expiry_and_logout_releases(self):
         token = self.token(await self.login(),Role.INSPECTOR)
@@ -103,11 +103,11 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.access.sessions[dev].expires,expiry)
         # No downgrade via either login path.
         self.assertEqual((await self.login(token=dev)).status_code,409)
-        self.assertEqual(self.access.observe(self.request(token=dev)).status_code,409)
+        self.assertEqual((await self.access.observe(self.request(token=dev))).status_code,409)
         self.token(await self.login(),Role.INSPECTOR)
-        self.assertEqual(self.access.logout(self.request(token=dev)).status_code,200)
+        self.assertEqual((await self.access.logout(self.request(token=dev))).status_code,200)
         self.assertFalse(self.access.valid_session(self.request(token=dev)))
-        other = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        other = self.token((await self.access.observe(self.request())),Role.OBSERVER)
         self.token(await self.elevate(other),Role.DEVELOPER)
 
     async def test_expiry_prunes_slots_restart_has_no_authority(self):
@@ -122,7 +122,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_observer_rest_is_live_only_and_shared_registry_unchanged(self):
         from app import main
-        token = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        token = self.token((await self.access.observe(self.request())),Role.OBSERVER)
         inspector = self.token(await self.login(),Role.INSPECTOR)
         async def call(path, cookie=token):
             sent=[]
@@ -161,7 +161,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_observer_wss_rejects_test_and_elevation_replaces_projection(self):
         from app.protocol import encode_message
-        token = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        token = self.token((await self.access.observe(self.request())),Role.OBSERVER)
         gateway, pool = fixture_gateway(), StateConnections()
         peer=SocketPeer(token=token).start(pool,self.access,lambda:gateway)
         try:
@@ -198,7 +198,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(peer.task,return_exceptions=True)
 
     async def test_revocation_during_verification_cannot_restore_authority(self):
-        token = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        token = self.token((await self.access.observe(self.request())),Role.OBSERVER)
         entered, release = asyncio.Event(), asyncio.Event()
         async def slow_verify(*args):
             entered.set()
@@ -207,13 +207,13 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.access.developer_pin,"verify",side_effect=slow_verify):
             pending = asyncio.create_task(self.elevate(token))
             await entered.wait()
-            self.access.logout(self.request(token=token))
+            (await self.access.logout(self.request(token=token)))
             release.set()
             self.assertEqual((await pending).status_code,403)
         self.assertFalse(self.access.sessions)
 
     async def test_developer_auth_independent_from_power_opt_in(self):
-        token = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        token = self.token((await self.access.observe(self.request())),Role.OBSERVER)
         dev = self.token(await self.elevate(token),Role.DEVELOPER)
         self.assertFalse(self.maintenance.enabled(self.access))
         with patch("app.sessions.maintenance.request_os_power",new_callable=AsyncMock) as dispatch:
@@ -284,7 +284,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         control = self.access.ownership
         free = control.snapshot()
         inspector = self.token(await self.login(),Role.INSPECTOR)
-        observer = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        observer = self.token((await self.access.observe(self.request())),Role.OBSERVER)
         first = self.access.sessions[inspector]
         guest = self.access.sessions[observer]
         self.assertEqual(control.snapshot(), free)
@@ -306,7 +306,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         dev = self.token(await self.elevate(observer),Role.DEVELOPER)
         self.assertEqual(control.snapshot(),held)
         self.assertFalse(control.release(self.access.sessions[dev],generation=held.generation,lease_id=held.lease_id))
-        self.access.logout(self.request(token=dev))
+        (await self.access.logout(self.request(token=dev)))
         self.assertEqual(control.snapshot(),held)
 
     async def test_ownership_elevation_preserves_owner_and_fences_old_session(self):
@@ -327,11 +327,11 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(control.owns(new,generation=held.generation,lease_id=held.lease_id))
         self.assertTrue(control.owns(new,generation=changed.generation,lease_id=changed.lease_id))
         # Former cookie cannot revoke the rotated owner.
-        self.access.logout(self.request(token=token))
+        (await self.access.logout(self.request(token=token)))
         self.assertEqual(control.snapshot(),changed)
         other = self.token(await self.login(),Role.INSPECTOR)
         self.assertFalse(control.admit_initial_inspector(self.access.sessions[other],generation=changed.generation))
-        self.access.logout(self.request(token=dev))
+        (await self.access.logout(self.request(token=dev)))
         revoked = control.snapshot()
         self.assertEqual(revoked.state,OwnershipState.INHIBITED)
         self.assertIsNone(revoked.lease_id)
@@ -342,7 +342,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
     async def test_ownership_takeover_revokes_before_any_new_admission(self):
         token = self.token(await self.login(),Role.INSPECTOR)
         owner = self.access.sessions[token]
-        observer = self.token(self.access.observe(self.request()),Role.OBSERVER)
+        observer = self.token((await self.access.observe(self.request())),Role.OBSERVER)
         control = self.access.ownership
         self.assertTrue(control.admit_initial_inspector(owner,generation=control.snapshot().generation))
         held = control.snapshot()
@@ -360,9 +360,9 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(control.owns(requester,generation=pending.generation,lease_id=held.lease_id))
         self.assertFalse(control.admit_initial_inspector(owner,generation=pending.generation))
         self.assertFalse(control.begin_takeover(requester,generation=pending.generation))
-        self.access.logout(self.request(token=token))
+        (await self.access.logout(self.request(token=token)))
         self.assertEqual(control.snapshot(),pending)
-        self.access.logout(self.request(token=dev))
+        (await self.access.logout(self.request(token=dev)))
         self.assertEqual(control.snapshot().state,OwnershipState.INHIBITED)
         self.assertEqual(control.snapshot().reason,"REQUESTER_LOGOUT")
 

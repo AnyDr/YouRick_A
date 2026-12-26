@@ -111,6 +111,33 @@ void rotation() {
     g.apply(r);
     check(g.view().deadline == deadline && g.view().role == Role::Developer, "reservation rotation");
 }
+void observer_elevation() {
+    Fixture f; f.initial();
+    const auto held = f.view();
+    const SessionRef ob{"observer", "observer-cred", "observer-state", "observer-control"};
+    f.add(ob, Role::Observer);
+    auto e = f.event(OwnershipAction::Rotate, ob);
+    e.new_credential = "developer-cred"; e.role = Role::Developer;
+    e.expires = base + session_duration; f.apply(e);
+    const auto after = f.view();
+    check(after.subject == held.subject && after.generation == held.generation &&
+          after.lease == held.lease && after.deadline == held.deadline, "observer elevation leaves inspector unchanged");
+    f.action(OwnershipAction::Bind, ob, "SESSION_FENCE");
+    auto dev = ob; dev.credential = e.new_credential;
+    f.action(OwnershipAction::Bind, dev);
+    f.action(OwnershipAction::Synchronize, dev, "NO_AUTOMATIC_GRANT");
+    const SessionRef other{"other", "other-cred", "other-state", "other-control"};
+    f.add(other, Role::Observer);
+    auto denied = f.event(OwnershipAction::Rotate, other);
+    denied.role = Role::Developer; denied.new_credential = "other-dev";
+    denied.expires = base + session_duration;
+    f.apply(denied, "ROTATION_DENIED");
+    f.action(OwnershipAction::Takeover, dev);
+    f.action(OwnershipAction::Complete, dev);
+    f.action(OwnershipAction::Release, dev);
+    f.action(OwnershipAction::Synchronize, f.ins);
+    check(f.view().subject == f.ins.session, "inspector handback after elevated observer");
+}
 void bounded_and_expiry() {
     Fixture f; f.add(f.ins, Role::Inspector, base + 2500 * ms);
     f.add(f.dev, Role::Developer);
@@ -174,7 +201,7 @@ void command_fence() {
 }
 int main() {
     try {
-        for (auto test : {handback, lease_and_reservation, rotation, bounded_and_expiry, protection_and_gap, command_fence}) test();
-        std::cout << "OWNERSHIP_HANDOVER_LEASE_ROTATION_BOUNDS_PROTECTION_COMMAND_FENCES PASS (6 groups)\n";
+        for (auto test : {handback, lease_and_reservation, rotation, observer_elevation, bounded_and_expiry, protection_and_gap, command_fence}) test();
+        std::cout << "OWNERSHIP_HANDOVER_LEASE_ROTATION_BOUNDS_PROTECTION_COMMAND_FENCES PASS (7 groups)\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

@@ -70,7 +70,7 @@ class DeveloperMaintenance:
         self.capture_gate = None
 
     def enabled(self, access: PreviewAccess) -> bool:
-        return bool(access.origin and self.isolated_enabled and access.developer_pin.verifier is not None)
+        return bool(access.native is None and access.origin and self.isolated_enabled and access.developer_pin.verifier is not None)
 
     def authorized(self, request: Request, access: PreviewAccess, *, generation=None, lease_id=None) -> bool:
         session = access.session(request)

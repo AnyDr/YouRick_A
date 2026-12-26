@@ -10,6 +10,7 @@ from app.protocol import CONTROL_CLIENT_TYPES, ProtocolError, decode_message, en
 from app.gateways.capture_gateway import CaptureView, intent_from
 from vision.capture_authority import uuid4_id
 from app.sessions.ownership import OwnershipState
+from app.sessions.native_ownership import NativeUnavailable, canonical
 from app.sessions.preview import COOKIE, PreviewAccess, Session
 from app.sessions.state import StateConnections, StateRequestWindow, IO_TIMEOUT_SECONDS
 
@@ -19,6 +20,8 @@ class ControlPeer:
     session: Session
     token: str
     state_stream: str | None = None
+    control_stream: str | None = None
+    lost: bool = False
 
 
 class ControlConnections:
@@ -30,9 +33,10 @@ class ControlConnections:
         self.network_local_idle = network_local_idle
         self.network_probe = network_probe
         self._active: dict[str, ControlPeer] = {}
+        self.state.control_lost = self.state_lost
 
     def ready(self, session: Session) -> bool:
-        return any(peer.session is session and peer.state_stream is not None
+        return any(peer.session is session and not peer.lost and peer.state_stream is not None
                    and self.state.synchronized(peer.token, peer.state_stream)
                    for peer in self._active.values())
 
@@ -40,6 +44,84 @@ class ControlConnections:
         # Preview has no hardware command/actuator path. This permits logical
         # handover only, not verified physical standstill or operational readiness.
         return self.ready(session) and self.power_idle()
+
+    async def _native_loss(self, peer, access):
+        if access.native is None or peer.lost or peer.state_stream is None:
+            return
+        peer.lost = True  # deduplicate State and Control closes before awaiting
+        try:
+            await access.native.event("LOST", peer.session,
+                                      pair=(peer.state_stream, peer.control_stream))
+        except NativeUnavailable:
+            pass  # client is retired; native monotonic expiry remains active
+
+    async def state_lost(self, token, stream, access):
+        peer = self._active.get(token)
+        if peer is not None and peer.state_stream == stream:
+            await self._native_loss(peer, access)
+
+    async def _native_message(self, access, peer, kind, payload, stream):
+        """Map authenticated WSS observations to native events, not policy."""
+        native, session = access.native, peer.session
+        p = payload
+        if peer.state_stream is None:
+            if kind != "control.bind" or set(p) != {"state_stream"} or not valid_id(p["state_stream"]):
+                return None
+            if not self.state.synchronized(peer.token, p["state_stream"]):
+                return None
+            # Server-issued stream identity must be bound to this exact cookie.
+            peer.state_stream, peer.control_stream = p["state_stream"], stream
+            pair = (peer.state_stream, stream)
+            v = await native.event("BIND", session, pair=pair)
+            if v.code != "OK" or not self.ready(session) or not access._session_is_current(session):
+                return None
+            v = await native.event("SYNCHRONIZE", session, pair=pair,
+                                   ownership_generation=v.generation)
+            return v, v.code in ("OK", "NO_AUTOMATIC_GRANT")
+        if not self.ready(session):
+            return None
+        pair = (peer.state_stream, stream)
+        if kind == "control.status" and not p:
+            v = await native.snapshot()
+            if not self.ready(session) or not access._session_is_current(session):
+                return None
+            v = await native.event("SYNCHRONIZE", session, pair=pair,
+                                   ownership_generation=v.generation)
+            if v.code in ("STREAM_FENCE", "SESSION_FENCE"):
+                return None  # need a fresh authenticated pair
+            return v, v.code in ("OK", "NO_AUTOMATIC_GRANT")
+        if kind == "control.heartbeat" and set(p) == {"generation", "lease_id", "sequence"}:
+            if type(p["sequence"]) is not int or not 0 < p["sequence"] < 2**64:
+                return None
+            v = await native.event("HEARTBEAT", session, pair=pair,
+                                   ownership_generation=canonical(p["generation"]),
+                                   lease_id=canonical(p["lease_id"]), heartbeat_sequence=p["sequence"])
+        elif kind == "control.take" and set(p) == {"generation"}:
+            generation = canonical(p["generation"])
+            if not session.is_developer:
+                return await native.snapshot(), False
+            v = await native.snapshot()
+            if not self.ready(session) or not access._session_is_current(session):
+                return None
+            # Only native SCH decides eligibility; completion here is explicitly
+            # logical TEST handover, never verified physical standstill.
+            import sch_command_v1_pb2 as wire
+            action = "TAKEOVER" if v.state == wire.HELD else "REQUEST_CONTROL"
+            v = await native.event(action, session, pair=pair, ownership_generation=generation)
+            if action == "TAKEOVER" and v.code == "OK":
+                if not self.ready(session) or not access._session_is_current(session):
+                    return None
+                v = await native.event("COMPLETE_TAKEOVER", session, pair=pair,
+                                       ownership_generation=v.generation)
+        elif kind == "control.release" and set(p) == {"generation", "lease_id"}:
+            v = await native.event("RELEASE", session, pair=pair,
+                                   ownership_generation=canonical(p["generation"]),
+                                   lease_id=canonical(p["lease_id"]))
+        else:
+            return None
+        if v.code in ("SESSION_FENCE", "STREAM_FENCE"):
+            return None
+        return v, v.code == "OK"
 
     async def serve(self, socket: WebSocket, access: PreviewAccess) -> None:
         session = access.session(socket)
@@ -83,6 +165,22 @@ class ControlConnections:
                 if raw["stream_id"] != stream:
                     break
                 kind, p = raw["type"], raw["payload"]
+                if access.native is not None:
+                    if kind == "control.request" and self.ready(session):
+                        rid = p.get("request_id")
+                        if not uuid4_id(rid):
+                            break
+                        # No direct BENCH capture and no native command
+                        # admission before the readiness/executor gates.
+                        await send("control.receipt", CaptureView(
+                            rid, "REJECTED", error_code="CAPTURE_UNAVAILABLE").public())
+                        continue
+                    result = await self._native_message(access, peer, kind, p, stream)
+                    if result is None or not self.ready(session) or not current():
+                        break
+                    view, accepted = result
+                    await send("control.snapshot", access.native.public(view, session, accepted))
+                    continue
                 accepted = True
                 if peer.state_stream is None:
                     if kind != "control.bind" or set(p) != {"state_stream"} or not valid_id(p["state_stream"]):
@@ -149,13 +247,18 @@ class ControlConnections:
                            "reserved_role": view.reserved_role.value if view.reserved_role is not None else None,
                            "reservation_seconds": view.reservation_seconds,
                            "hardware_dispatch": False})
-        except (WebSocketDisconnect, OSError, TimeoutError, ProtocolError):
+        except (WebSocketDisconnect, OSError, TimeoutError, ProtocolError, NativeUnavailable, ValueError):
             pass
         finally:
             # An old socket closing after credential rotation cannot revoke
             # the newly rotated session or a different owner's lease.
-            view = control.snapshot()
-            if view.lease_id is not None:
-                control.control_lost(session, generation=view.generation, lease_id=view.lease_id)
-            self._active.pop(token, None)
-            await StateConnections._close(socket, 1008)
+            try:
+                if access.native is not None:
+                    await self._native_loss(peer, access)
+                else:
+                    view = control.snapshot()
+                    if view.lease_id is not None:
+                        control.control_lost(session, generation=view.generation, lease_id=view.lease_id)
+            finally:
+                self._active.pop(token, None)
+                await StateConnections._close(socket, 1008)

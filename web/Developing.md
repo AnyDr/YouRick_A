@@ -809,3 +809,8 @@ SDH is now the sole operational Web telemetry source; invalid/missing configurat
 ### R02.B final target evidence
 
 Pi `58a75cd`: Web regression 335/335 PASS (115.208 s, no skips), Node.js 184/184 PASS (18.107 s), `SDH_WEB_GATEWAY_PASS` with five State peers and continuous Control heartbeat through LIVE → loss → empty generation → recovered LIVE. Both isolated SDH instances stopped cleanly with zero rejected requests and zero rebind failures; no persistent configuration change or hardware commands by the acceptance harness. TypeScript/Vite production build PASS; deployed SDH, Monitor and Web services all active after Web restart. Owner accepted the stage. Automated R02.B acceptance complete; direct visual/authenticated HUD verification of the deployed path is not evidenced in the supplied log and remains open. Combined SDH+Vision load and physical control are not qualified.
+
+
+### R02.D.2.B — native Web authority adapter (staged)
+
+Owner approved Observer → Developer without Inspector displacement or auto-takeover, native SCH as sole lease owner, removal of isolated direct Power and Network dispatch at cutover, retention of autonomous Network transactions with Developer-only safe maintenance admission. Added opt-in supervised logical-only Web adapter, credential rotation fencing and actual State/Control lifecycle, failed event fail-closed behavior; direct BENCH Capture disabled in native mode. Local strict C++17 7+7 groups and 84 focused Web tests PASS; new native Web ASGI target acceptance, full regression, dedicated identity/policy deployment and legacy writer removal remain open. No hardware commands, persistent service configuration changes or Vision audit closure. See core/sch/Developing.md for scope and acceptance.

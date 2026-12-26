@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.sessions.preview import PreviewAccess, Role
+from app.sessions.native_ownership import NativeOwnership
 from app.sessions.permissions import observer_rest_allowed, registry_view, snapshot_view
 from app.sessions.maintenance import DeveloperMaintenance
 from app.sessions.network_management import NetworkManagement
@@ -27,7 +28,11 @@ from vision.capture_authority import uuid4_id
 
 @asynccontextmanager
 async def lifespan(_app):
+    native_watch = None
     try:
+        if access.native is not None:
+            await access.native.start()
+            native_watch = asyncio.create_task(watch_native(access.native))
         preview_gateway.start()
         try:
             get_data_gateway()  # starts reader; never waits for SDH readiness
@@ -35,6 +40,11 @@ async def lifespan(_app):
             pass  # diagnostic source failure must not stop Web startup
         yield
     finally:
+        if native_watch is not None:
+            native_watch.cancel()
+            await asyncio.gather(native_watch, return_exceptions=True)
+        if access.native is not None:
+            access.native.retire()
         try:
             await preview_gateway.close()
         finally:
@@ -44,15 +54,27 @@ async def lifespan(_app):
                 await asyncio.to_thread(close_data_gateway)
 
 
+async def watch_native(native):
+    # Detect a lost generation even when no controller is connected.
+    from app.sessions.native_ownership import NativeUnavailable
+    try:
+        while native.available:
+            await asyncio.sleep(1)
+            await native.snapshot()
+    except NativeUnavailable:
+        return  # access rejects all cookies; only supervisor can recover.
+
+
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=lifespan)
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
+native_ownership = NativeOwnership.from_environment()
 state_connections = StateConnections()
 maintenance = DeveloperMaintenance()
 network_management = NetworkManagement()
-capture_gateway = CaptureGateway(os.environ.get("YORIK_VISION_SOCKET"), media_root=os.environ.get("YORIK_MEDIA_ROOT"))
+capture_gateway = CaptureGateway(None if native_ownership is not None else os.environ.get("YORIK_VISION_SOCKET"), media_root=os.environ.get("YORIK_MEDIA_ROOT"))
 preview_gateway = PreviewGateway(os.environ.get("YORIK_PREVIEW_SOCKET"),
                                  capture_socket=os.environ.get("YORIK_VISION_SOCKET"))
 # Default disabled preserves existing Power/Network behavior including tests.
@@ -62,7 +84,7 @@ control_connections = ControlConnections(state_connections, lambda: maintenance.
                                          capture=capture_gateway,
                                          network_local_idle=network_management.capture_local_idle,
                                          network_probe=network_management.capture_probe)
-access = PreviewAccess(recovery_ready=control_connections.recovery_ready)
+access = PreviewAccess(recovery_ready=control_connections.recovery_ready, native=native_ownership)
 maintenance.control_ready = control_connections.ready
 SESSION_PATH = "/api/v1/development/session"
 MAINTENANCE_PATH = "/api/v1/development/maintenance"
@@ -136,7 +158,7 @@ async def session_state(request: Request):
 
 @app.post(SESSION_PATH + "/observe")
 async def preview_observe(request: Request):
-    return access.observe(request)
+    return await access.observe(request)
 
 
 @app.post(SESSION_PATH + "/developer")
@@ -151,7 +173,7 @@ async def preview_login(request: Request):
 
 @app.post(SESSION_PATH + "/logout")
 async def preview_logout(request: Request):
-    return access.logout(request)
+    return await access.logout(request)
 
 
 @app.get(MAINTENANCE_PATH)
