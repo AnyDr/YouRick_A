@@ -1,0 +1,47 @@
+{
+  "registry_revision": 1,
+  "commands": [
+    {
+      "id": "camera.capture",
+      "schema_version": 1,
+      "target": "camera",
+      "type": "DISCRETE_ACTION",
+      "parameters": {
+        "camera_id": {"type": "identifier", "max_length": 128},
+        "preset_id": {"type": "identifier", "max_length": 128},
+        "preset_revision": {"type": "uint32", "minimum": 1, "maximum": 4294967295}
+      },
+      "allowed_sources": ["OPERATOR"],
+      "allowed_roles": ["INSPECTOR", "DEVELOPER"],
+      "allowed_modes": ["MAN"],
+      "lease_required": true,
+      "required_capabilities": ["camera.capture"],
+      "preconditions": ["CURRENT_AUTHORITY", "TARGET_READY", "PROFILE_READY", "NO_PROTECTIVE_INHIBIT"],
+      "priority": "P2",
+      "execution_policy": "BOUNDED_FIFO",
+      "admission_window_ms": 5000,
+      "execution_timeout_ms": 60000,
+      "confirmation_policy": "DURABLE_STORAGE_RECEIPT"
+    },
+    {
+      "id": "motion.stop",
+      "schema_version": 1,
+      "target": "motion",
+      "type": "PROTECTIVE_ACTION",
+      "parameters": {
+        "trigger": {"type": "enum", "values": ["PROTECTIVE", "EMERGENCY"]}
+      },
+      "allowed_sources": ["PROTECTION"],
+      "allowed_roles": [],
+      "allowed_modes": [],
+      "lease_required": false,
+      "required_capabilities": [],
+      "preconditions": ["TRUSTED_PROTECTIVE_CHANNEL"],
+      "priority": {"PROTECTIVE": "P1", "EMERGENCY": "P0"},
+      "execution_policy": "LATCHED_PRIORITY",
+      "admission_window_ms": 5000,
+      "execution_timeout_ms": 5000,
+      "confirmation_policy": "VERIFIED_STOP"
+    }
+  ]
+}

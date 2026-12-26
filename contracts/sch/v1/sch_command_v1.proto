@@ -1,0 +1,148 @@
+syntax = "proto3";
+
+package yorik.sch.v1;
+import "ycl_transport_v1.proto";
+
+// Local Pi monotonic domain. This R02.C exchange is TEST only; no physical
+// permission, persistent receipt or actual stop is established by its ACK.
+message Context {
+  string session_id = 1;
+  string lease_id = 2;
+  string epoch = 3;
+}
+message Capture {
+  string camera_id = 1;
+  string preset_id = 2;
+  uint32 preset_revision = 3;
+}
+enum Trigger {
+  TRIGGER_UNSPECIFIED = 0;
+  PROTECTIVE = 1;
+  EMERGENCY = 2;
+}
+enum Lane {
+  LANE_UNSPECIFIED = 0;
+  NORMAL = 1;
+  PROTECTION = 2;
+}
+enum State {
+  STATE_UNSPECIFIED = 0;
+  QUEUED = 1;
+  DISPATCHED = 2;
+  EXECUTING = 3;
+  COMPLETED = 4;
+  REJECTED = 5;
+  EXPIRED = 6;
+  FAILED = 7;
+  CANCELLED = 8;
+  UNCERTAIN = 9;
+}
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  TEST_COMPLETED = 1;
+  TEST_FAILED = 2;
+  TEST_CANCELLED = 3;
+}
+message Submit {
+  string request_id = 1;
+  string command_id = 2;
+  Context context = 3;
+  Capture capture = 4;
+  uint64 start_by_monotonic_ns = 5;
+  uint32 registry_revision = 6;
+}
+// Separate protection ingress. Trigger selects registry policy (P1/P0);
+// there is no client-selected priority or release/inhibit-clear operation.
+message Protect {
+  string request_id = 1;
+  string command_id = 2;
+  Trigger trigger = 3;
+  uint32 registry_revision = 4;
+}
+message Lookup { string request_id = 1; }
+message Claim {}
+message OperationRef {
+  string request_id = 1;
+  string operation_id = 2;
+}
+message Report {
+  OperationRef operation = 1;
+  Outcome outcome = 2;
+}
+message RegistryRequest {}
+message DiagnosticsRequest {}
+message Request {
+  yorik.ycl.v1.RequestHeader header = 1;
+  oneof payload {
+    yorik.ycl.v1.HealthRequest health = 2;
+    RegistryRequest registry = 3;
+    DiagnosticsRequest diagnostics = 4;
+    Submit submit = 5;
+    Protect protect = 6;
+    Lookup lookup = 7;
+    Claim claim = 8;
+    OperationRef begin = 9;
+    Report report = 10;
+  }
+}
+message Operation {
+  string request_id = 1;
+  string operation_id = 2;
+  string command_id = 3;
+  Lane lane = 4;
+  oneof parameters {
+    Capture capture = 5;
+    Trigger trigger = 6;
+  }
+  State state = 7;
+  string reason = 8;
+  uint64 admitted_monotonic_ns = 9;
+  uint64 start_by_monotonic_ns = 10;
+  uint64 dispatched_monotonic_ns = 11;
+  uint64 started_monotonic_ns = 12;
+  uint64 result_by_monotonic_ns = 13;
+  uint64 updated_monotonic_ns = 14;
+  bool test_confirmation = 15;
+}
+message Result {
+  string code = 1;
+  Operation operation = 2;
+  bool replay = 3;
+  // Only the first successful Begin reply; never returned by status or replay.
+  // TEST executor checks its local monotonic clock before acting.
+  uint64 test_permit_until_monotonic_ns = 4;
+}
+message Registry {
+  uint32 revision = 1;
+  string canonical_json = 2;
+}
+message Diagnostics {
+  uint64 admitted = 1;
+  uint64 rejected = 2;
+  uint64 dispatched = 3;
+  uint64 begun = 4;
+  uint64 completed = 5;
+  uint64 expired = 6;
+  uint64 uncertain = 7;
+  uint64 overflow = 8;
+  uint32 queued = 9;
+  uint32 retained = 10;
+  bool protective_latched = 11;
+  bool emergency_latched = 12;
+  bool normal_active = 13;
+  uint64 malformed = 14;
+  uint64 reply_unavailable = 15;
+  uint64 protocol_rejected = 16;
+}
+message Reply {
+  yorik.ycl.v1.ReplyHeader header = 1;
+  string error_code = 2;
+  // Required on successful protocol exchanges. Never an operational namespace.
+  string namespace_id = 3;
+  oneof payload {
+    yorik.ycl.v1.HealthReply health = 4;
+    Registry registry = 5;
+    Diagnostics diagnostics = 6;
+    Result result = 7;
+  }
+}

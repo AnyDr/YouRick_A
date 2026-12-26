@@ -1,0 +1,110 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+
+namespace yorik::sch {
+using Ns = std::uint64_t;
+inline constexpr std::size_t queue_capacity = 8;
+inline constexpr std::size_t ledger_capacity = 1024;
+
+enum class Role { None, Inspector, Developer, Observer };
+enum class State { Queued, Dispatched, Executing, Completed, Rejected, Expired, Failed, Cancelled, Uncertain };
+enum class Lane { Normal, Protective };
+enum class Trigger { Protective, Emergency };
+enum class Outcome { Completed, Failed, Cancelled };
+
+struct Context {
+    std::string session, lease, epoch;
+    bool operator==(const Context& rhs) const {
+        return session == rhs.session && lease == rhs.lease && epoch == rhs.epoch;
+    }
+};
+struct Capture {
+    std::string camera, preset;
+    std::uint32_t revision = 0;
+    bool operator==(const Capture& rhs) const {
+        return camera == rhs.camera && preset == rhs.preset && revision == rhs.revision;
+    }
+};
+// Supplied by a trusted external owner. SCH does not grant, renew or retain
+// a terminal lease in R02.C. The isolated probe supplies TEST-only facts.
+struct Authority {
+    Context context;
+    Role role = Role::None;
+    Ns expires = 0;
+    bool manual = false, capture_ready = false;
+    Capture ready_profile;
+};
+struct Operation {
+    std::string request_id, operation_id, command_id;
+    Lane lane = Lane::Normal;
+    Trigger trigger = Trigger::Protective;
+    Context context;
+    Capture capture;
+    State state = State::Queued;
+    std::string reason, executor;
+    Ns admitted = 0, start_by = 0, dispatched = 0, started = 0, result_by = 0, updated = 0;
+    bool test_confirmation = false;
+};
+struct Result {
+    std::string code;
+    std::optional<Operation> operation;
+    bool replay = false;
+    // One-shot TEST begin answer. Never present on query or replay.
+    Ns permit_until = 0;
+};
+struct Diagnostics {
+    std::uint64_t admitted = 0, rejected = 0, dispatched = 0, begun = 0,
+        completed = 0, expired = 0, uncertain = 0, overflow = 0;
+    std::size_t queued = 0, retained = 0;
+    bool protective_latched = false, emergency_latched = false, normal_active = false;
+};
+
+// Single owner / no internal threads or I/O. Inputs from the service's
+// authenticated-capability boundary, not a credential supplied by a caller.
+class Core {
+public:
+    using IdFactory = std::function<std::string()>;
+    // Shorter timeout only for isolated tests; 0 uses the registry limit.
+    explicit Core(IdFactory ids, std::uint32_t test_result_timeout_ms = 0);
+    Core(const Core&) = delete;
+    Core& operator=(const Core&) = delete;
+
+    Result submit(const std::string& request, const std::string& command,
+                  const Context&, const Capture&, Ns start_by, const Authority&, Ns now);
+    Result protect(const std::string& request, const std::string& command, Trigger, Ns now);
+    Result status(Lane, const std::string& request) const;
+    Result claim(Lane, const std::string& executor, const Authority&, Ns now);
+    Result begin(Lane, const std::string& request, const std::string& operation,
+                 const std::string& executor, const Authority&, Ns now);
+    Result report(Lane, const std::string& request, const std::string& operation,
+                  const std::string& executor, Outcome, Ns now);
+    void advance(const Authority&, Ns now);
+    void advance_protection(Ns now);
+    Diagnostics diagnostics() const;
+private:
+    IdFactory ids_;
+    std::uint32_t test_timeout_;
+    std::map<std::string, Operation> ledger_;
+    std::deque<std::string> queue_;
+    std::optional<std::string> active_;
+    // Separate bounded records, independent of ordinary capacity. Sticky until
+    // service restart (TEST only; production latch recovery belongs to SSM).
+    std::array<std::optional<Operation>, 2> stops_;
+    Diagnostics diag_;
+    bool inhibited() const { return stops_[0].has_value() || stops_[1].has_value(); }
+    Operation* find(Lane, const std::string&);
+    const Operation* find(Lane, const std::string&) const;
+    std::string authority_error(const Context&, const Capture&, const Authority&, Ns) const;
+    void change(Operation&, State, const char*, Ns);
+    void update(Operation&, const Authority&, Ns);
+    Result deny(const char*);
+    Result issue(Operation&, const std::string&, Ns);
+};
+} // namespace yorik::sch

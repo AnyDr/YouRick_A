@@ -1,0 +1,102 @@
+"""Compile the canonical, deliberately small R02.C command registry."""
+import argparse
+import json
+from pathlib import Path
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate registry key: {key}")
+        result[key] = value
+    return result
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def render(path):
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    require(type(data) is dict and set(data) == {"registry_revision", "commands"}
+            and type(data["registry_revision"]) is int
+            and 1 <= data["registry_revision"] <= 2**32-1, "registry revision")
+    commands = data["commands"]
+    require(type(commands) is list and len(commands) == 2
+            and all(type(c) is dict for c in commands), "R02.C command set")
+    by_id = {c.get("id"): c for c in commands}
+    require(set(by_id) == {"camera.capture", "motion.stop"}, "R02.C command IDs")
+    capture, stop = by_id["camera.capture"], by_id["motion.stop"]
+    common = {"id", "schema_version", "target", "type", "parameters", "allowed_sources",
+              "allowed_roles", "allowed_modes", "lease_required", "required_capabilities",
+              "preconditions", "priority", "execution_policy", "admission_window_ms",
+              "execution_timeout_ms", "confirmation_policy"}
+    for c in (capture, stop):
+        require(set(c) == common and type(c["schema_version"]) is int
+                and c["schema_version"] == 1, "command fields/schema")
+        require(type(c["admission_window_ms"]) is int and 1 <= c["admission_window_ms"] <= 5000
+                and type(c["execution_timeout_ms"]) is int
+                and 1 <= c["execution_timeout_ms"] <= 60000, "bounded timing")
+    # These are implemented policy variants, not an extensible DSL. Refuse an
+    # unsupported change instead of advertising policy the native core ignores.
+    require(capture["target"] == "camera" and capture["type"] == "DISCRETE_ACTION"
+            and capture["allowed_sources"] == ["OPERATOR"]
+            and capture["allowed_roles"] == ["INSPECTOR", "DEVELOPER"]
+            and capture["allowed_modes"] == ["MAN"] and capture["lease_required"] is True
+            and capture["required_capabilities"] == ["camera.capture"]
+            and capture["preconditions"] == ["CURRENT_AUTHORITY", "TARGET_READY", "PROFILE_READY",
+                                             "NO_PROTECTIVE_INHIBIT"]
+            and capture["priority"] == "P2" and capture["execution_policy"] == "BOUNDED_FIFO"
+            and capture["confirmation_policy"] == "DURABLE_STORAGE_RECEIPT", "capture policy")
+    require(stop["target"] == "motion" and stop["type"] == "PROTECTIVE_ACTION"
+            and stop["allowed_sources"] == ["PROTECTION"] and stop["allowed_roles"] == []
+            and stop["allowed_modes"] == [] and stop["lease_required"] is False
+            and stop["required_capabilities"] == []
+            and stop["preconditions"] == ["TRUSTED_PROTECTIVE_CHANNEL"]
+            and stop["priority"] == {"PROTECTIVE": "P1", "EMERGENCY": "P0"}
+            and stop["execution_policy"] == "LATCHED_PRIORITY"
+            and stop["confirmation_policy"] == "VERIFIED_STOP"
+            and stop["parameters"] == {"trigger": {"type": "enum",
+                                                    "values": ["PROTECTIVE", "EMERGENCY"]}},
+            "protective policy")
+    params = capture["parameters"]
+    require(type(params) is dict and set(params) == {"camera_id", "preset_id", "preset_revision"},
+            "capture parameters")
+    for p in (params["camera_id"], params["preset_id"]):
+        require(type(p) is dict and set(p) == {"type", "max_length"}
+                and p["type"] == "identifier" and type(p["max_length"]) is int
+                and 1 <= p["max_length"] <= 128, "identifier spec")
+    rev = params["preset_revision"]
+    require(type(rev) is dict and set(rev) == {"type", "minimum", "maximum"}
+            and rev["type"] == "uint32" and type(rev["minimum"]) is int
+            and type(rev["maximum"]) is int
+            and 1 <= rev["minimum"] <= rev["maximum"] <= 2**32-1, "revision range")
+    raw = json.dumps(data, ensure_ascii=True, separators=(",", ":"), sort_keys=True)
+    require(len(raw) < 8192, "registry wire budget")
+    # JSON double encoding is a valid C++ literal for the validated ASCII schema.
+    return "\n".join([
+        "// Generated; do not edit.", "#pragma once", "#include <cstdint>",
+        "namespace yorik::sch::registry {",
+        f"inline constexpr std::uint32_t revision = {data['registry_revision']}u;",
+        f"inline constexpr char json[] = {json.dumps(raw)};",
+        f"inline constexpr char capture_id[] = {json.dumps(capture['id'])};",
+        f"inline constexpr char stop_id[] = {json.dumps(stop['id'])};",
+        f"inline constexpr auto camera_max = {params['camera_id']['max_length']}u;",
+        f"inline constexpr auto preset_max = {params['preset_id']['max_length']}u;",
+        f"inline constexpr auto revision_min = {rev['minimum']}u;",
+        f"inline constexpr auto revision_max = {rev['maximum']}u;",
+        f"inline constexpr auto capture_window_ms = {capture['admission_window_ms']}u;",
+        f"inline constexpr auto stop_window_ms = {stop['admission_window_ms']}u;",
+        f"inline constexpr auto capture_timeout_ms = {capture['execution_timeout_ms']}u;",
+        f"inline constexpr auto stop_timeout_ms = {stop['execution_timeout_ms']}u;",
+        "} // namespace yorik::sch::registry", ""])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--registry", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    args.output.write_text(render(args.registry), encoding="utf-8")

@@ -1,0 +1,226 @@
+#include "service.hpp"
+#include "registry_generated.hpp"
+
+#include <google/protobuf/message.h>
+#include <set>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+namespace yorik::sch {
+namespace {
+constexpr std::size_t command_wire_limit = 8192;
+Bindings validate(Bindings value) {
+    std::set<std::string> ids{value.operator_instance, value.protection_instance,
+                              value.normal_executor, value.protection_executor};
+    if (ids.size() != 4) throw std::invalid_argument("SCH duplicate instance bindings");
+    for (const auto& id : ids)
+        if (!ycl::valid_id(id)) throw std::invalid_argument("SCH invalid instance binding");
+    return value;
+}
+Service::AuthorityReader validate(Service::AuthorityReader reader) {
+    if (!reader) throw std::invalid_argument("SCH missing authority provider");
+    return reader;
+}
+bool known_fields(const google::protobuf::Message& msg) {
+    const auto* reflection = msg.GetReflection();
+    if (reflection->GetUnknownFields(msg).field_count()) return false;
+    std::vector<const google::protobuf::FieldDescriptor*> fields;
+    reflection->ListFields(msg, &fields);
+    for (const auto* f : fields) {
+        if (f->cpp_type() != google::protobuf::FieldDescriptor::CPPTYPE_MESSAGE) continue;
+        if (f->is_repeated()) {
+            for (int i = 0; i < reflection->FieldSize(msg, f); ++i)
+                if (!known_fields(reflection->GetRepeatedMessage(msg, f, i))) return false;
+        } else if (!known_fields(reflection->GetMessage(msg, f))) return false;
+    }
+    return true;
+}
+v1::State wire_state(State value) {
+    switch (value) {
+    case State::Queued: return v1::QUEUED;
+    case State::Dispatched: return v1::DISPATCHED;
+    case State::Executing: return v1::EXECUTING;
+    case State::Completed: return v1::COMPLETED;
+    case State::Rejected: return v1::REJECTED;
+    case State::Expired: return v1::EXPIRED;
+    case State::Failed: return v1::FAILED;
+    case State::Cancelled: return v1::CANCELLED;
+    case State::Uncertain: return v1::UNCERTAIN;
+    }
+    throw std::logic_error("SCH unknown state");
+}
+void encode(const Result& value, v1::Result* out) {
+    out->set_code(value.code);
+    out->set_replay(value.replay);
+    out->set_test_permit_until_monotonic_ns(value.permit_until);
+    if (!value.operation) return;
+    const auto& op = *value.operation;
+    auto* p = out->mutable_operation();
+    p->set_request_id(op.request_id); p->set_operation_id(op.operation_id);
+    p->set_command_id(op.command_id);
+    p->set_lane(op.lane == Lane::Normal ? v1::NORMAL : v1::PROTECTION);
+    if (op.lane == Lane::Normal) {
+        auto* c = p->mutable_capture();
+        c->set_camera_id(op.capture.camera); c->set_preset_id(op.capture.preset);
+        c->set_preset_revision(op.capture.revision);
+    } else p->set_trigger(op.trigger == Trigger::Emergency ? v1::EMERGENCY : v1::PROTECTIVE);
+    p->set_state(wire_state(op.state)); p->set_reason(op.reason);
+    p->set_admitted_monotonic_ns(op.admitted); p->set_start_by_monotonic_ns(op.start_by);
+    p->set_dispatched_monotonic_ns(op.dispatched); p->set_started_monotonic_ns(op.started);
+    p->set_result_by_monotonic_ns(op.result_by); p->set_updated_monotonic_ns(op.updated);
+    p->set_test_confirmation(op.test_confirmation);
+}
+bool valid_ref(const v1::OperationRef& r) {
+    return ycl::valid_id(r.request_id()) && ycl::valid_id(r.operation_id());
+}
+} // namespace
+
+Service::Service(const std::filesystem::path& root, Bindings bindings, AuthorityReader reader,
+                 std::uint32_t timeout)
+    : bindings_(validate(std::move(bindings))), authority_(validate(std::move(reader))),
+      generation_(ycl::uuid4()), core_(ycl::uuid4, timeout),
+      cmd_(root / "cmd.sock"), protect_(root / "protect.sock"),
+      exec_(root / "exec.sock"), protect_exec_(root / "protect-exec.sock") {}
+
+Authority Service::read_authority() const {
+    // Invalid/missing provider is not readiness. Do not retain a last-good grant.
+    try { return authority_(); }
+    catch (...) { return {}; }
+}
+v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
+    const auto& h = req.header();
+    auto code = ycl::validate_request_header(h, generation_, now);
+    v1::Reply reply;
+    auto finish = [&](ycl::v1::ResultCode result, const char* error = "") {
+        *reply.mutable_header() = ycl::make_reply_header(h, generation_, result);
+        if (result != ycl::v1::OK) {
+            ++protocol_rejected_;
+            reply.clear_payload(); reply.clear_namespace_id(); reply.set_error_code(error);
+        } else reply.set_namespace_id("TEST");
+        return reply;
+    };
+    if (code != ycl::v1::OK) return finish(code);
+    if (!known_fields(req)) return finish(ycl::v1::INVALID_REQUEST, "UNKNOWN_FIELDS");
+    const auto& source = ch == Channel::Cmd ? bindings_.operator_instance :
+                         ch == Channel::Protect ? bindings_.protection_instance :
+                         ch == Channel::Exec ? bindings_.normal_executor : bindings_.protection_executor;
+    if (source != h.source_instance_id()) return finish(ycl::v1::INVALID_REQUEST, "INSTANCE_FENCE");
+    if (req.has_health()) {
+        reply.mutable_health();
+        return finish(ycl::v1::OK);
+    }
+    if (!h.has_expected_worker_generation())
+        return finish(ycl::v1::INVALID_REQUEST, "GENERATION_REQUIRED");
+    const bool protective = ch == Channel::Protect || ch == Channel::ProtectExec;
+    // No lease or authority-provider dependency for the protective lanes.
+    const auto authority = protective ? Authority{} : read_authority();
+    // Refresh the clock after reading external facts, before any mutation.
+    now = ycl::monotonic_ns();
+    if (now >= h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
+    if (protective) core_.advance_protection(now);
+    else core_.advance(authority, now);
+    if (ch == Channel::Cmd && req.has_registry()) {
+        auto* r = reply.mutable_registry();
+        r->set_revision(registry::revision); r->set_canonical_json(registry::json);
+    } else if (ch == Channel::Cmd && req.has_diagnostics()) {
+        const auto d = core_.diagnostics();
+        auto* p = reply.mutable_diagnostics();
+        p->set_admitted(d.admitted); p->set_rejected(d.rejected); p->set_dispatched(d.dispatched);
+        p->set_begun(d.begun); p->set_completed(d.completed); p->set_expired(d.expired);
+        p->set_uncertain(d.uncertain); p->set_overflow(d.overflow);
+        p->set_queued(static_cast<std::uint32_t>(d.queued)); p->set_retained(static_cast<std::uint32_t>(d.retained));
+        p->set_protective_latched(d.protective_latched); p->set_emergency_latched(d.emergency_latched);
+        p->set_normal_active(d.normal_active); p->set_malformed(malformed_);
+        p->set_reply_unavailable(reply_unavailable_); p->set_protocol_rejected(protocol_rejected_);
+    } else if (ch == Channel::Cmd && req.has_submit()) {
+        const auto& s = req.submit();
+        if (s.registry_revision() != registry::revision)
+            return finish(ycl::v1::INVALID_REQUEST, "REGISTRY_MISMATCH");
+        if (!ycl::valid_id(s.request_id()) || !s.has_context() || !s.has_capture() ||
+            !ycl::valid_id(s.context().session_id()) || !ycl::valid_id(s.context().lease_id()) ||
+            !ycl::valid_id(s.context().epoch()))
+            return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
+        encode(core_.submit(s.request_id(), s.command_id(),
+                            {s.context().session_id(), s.context().lease_id(), s.context().epoch()},
+                            {s.capture().camera_id(), s.capture().preset_id(), s.capture().preset_revision()},
+                            s.start_by_monotonic_ns(), authority, now), reply.mutable_result());
+    } else if (ch == Channel::Protect && req.has_protect()) {
+        const auto& p = req.protect();
+        if (p.registry_revision() != registry::revision)
+            return finish(ycl::v1::INVALID_REQUEST, "REGISTRY_MISMATCH");
+        if (!ycl::valid_id(p.request_id()) ||
+            (p.trigger() != v1::PROTECTIVE && p.trigger() != v1::EMERGENCY))
+            return finish(ycl::v1::INVALID_REQUEST, "INVALID_PROTECTION");
+        encode(core_.protect(p.request_id(), p.command_id(),
+                            p.trigger() == v1::EMERGENCY ? Trigger::Emergency : Trigger::Protective,
+                            now), reply.mutable_result());
+    } else if ((ch == Channel::Cmd || ch == Channel::Protect) && req.has_lookup()) {
+        if (!ycl::valid_id(req.lookup().request_id()))
+            return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
+        encode(core_.status(ch == Channel::Cmd ? Lane::Normal : Lane::Protective,
+                            req.lookup().request_id()), reply.mutable_result());
+    } else if (ch == Channel::Exec || ch == Channel::ProtectExec) {
+        const auto lane = ch == Channel::Exec ? Lane::Normal : Lane::Protective;
+        if (req.has_claim()) {
+            encode(core_.claim(lane, source, authority, now), reply.mutable_result());
+        } else if (req.has_begin() && valid_ref(req.begin())) {
+            encode(core_.begin(lane, req.begin().request_id(), req.begin().operation_id(),
+                               source, authority, now), reply.mutable_result());
+        } else if (req.has_report() && req.report().has_operation() && valid_ref(req.report().operation())) {
+            const auto& r = req.report();
+            Outcome outcome;
+            switch (r.outcome()) {
+            case v1::TEST_COMPLETED: outcome = Outcome::Completed; break;
+            case v1::TEST_FAILED: outcome = Outcome::Failed; break;
+            case v1::TEST_CANCELLED: outcome = Outcome::Cancelled; break;
+            default: return finish(ycl::v1::INVALID_REQUEST, "INVALID_OUTCOME");
+            }
+            encode(core_.report(lane, r.operation().request_id(), r.operation().operation_id(),
+                                source, outcome, now), reply.mutable_result());
+        } else return finish(ycl::v1::INVALID_REQUEST, "ENDPOINT_PAYLOAD_DENIED");
+    } else return finish(ycl::v1::INVALID_REQUEST, "ENDPOINT_PAYLOAD_DENIED");
+    return finish(ycl::v1::OK);
+}
+void Service::serve(ycl::LocalRouter& router, Channel ch, int timeout_ms) {
+    std::optional<ycl::RoutedMessage> routed;
+    try { routed = router.receive(timeout_ms); }
+    catch (const ycl::Error& e) {
+        // Only nonfatal framing failures are recoverable in the existing YCL.
+        if (std::string(e.what()) != "INVALID_FRAMING" && std::string(e.what()) != "INVALID_SIZE"
+            && std::string(e.what()) != "INVALID_ROUTE") throw;
+        ++malformed_;
+        return;
+    }
+    if (!routed) return;
+    v1::Request req;
+    if (routed->payload.size() > command_wire_limit || !req.ParseFromString(routed->payload)
+        || !req.has_header() || !ycl::valid_id(req.header().correlation_id())
+        || !ycl::valid_id(req.header().source_instance_id())) {
+        ++malformed_;
+        return; // Cannot safely correlate.
+    }
+    auto reply = respond(req, ch, ycl::monotonic_ns());
+    std::string bytes;
+    if (!reply.SerializeToString(&bytes) || bytes.size() > command_wire_limit)
+        throw std::logic_error("SCH reply budget");
+    try { router.reply(*routed, bytes); }
+    catch (const ycl::Error& e) {
+        if (std::string(e.what()) != "ROUTE_UNAVAILABLE") throw;
+        ++reply_unavailable_; // no rollback/reissue of a committed dispatch or Begin
+    }
+}
+void Service::step() {
+    // Sole arbitration owner. No blocking on executor activity or transport
+    // reply. One message/channel/pass, protection first, bounded idle poll.
+    core_.advance_protection(ycl::monotonic_ns());
+    serve(protect_, Channel::Protect, 2);
+    serve(protect_exec_, Channel::ProtectExec, 0);
+    core_.advance(read_authority(), ycl::monotonic_ns());
+    serve(cmd_, Channel::Cmd, 0);
+    serve(exec_, Channel::Exec, 0);
+}
+void Service::close() {
+    protect_exec_.close(); exec_.close(); protect_.close(); cmd_.close();
+}
+} // namespace yorik::sch
