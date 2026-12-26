@@ -189,3 +189,8 @@ Owner approved the local IPC access boundary under §19.H/I. C++ LocalRouter/Loc
 The existing explicit Linux stale endpoint reconciliation accepts shared access only for the endpoint owner's real/effective UID, validates the protected directory/ancestors and socket permissions/ACL, and rechecks before unlink under the existing lock, kernel registration and inactive probe fences. Read/write group members cannot reconcile, and ordinary shared client connect still requires an existing verified socket. No implicit unlink, transport or wire contract change. Added three policy regression tests; full target YCL regression and operational SDH SIGKILL/rebind acceptance pending.
 
 Target follow-up at `4bbc6ae`: 60/60 Python YCL tests PASS in each interpreter (system and Web). Real systemd SDH SIGKILL recovered all four shared endpoints with REMOVED_STALE, followed by new SDH/Monitor epochs and LIVE data; subsequent clean restart found endpoints ABSENT. No YCL changes in the Web cleanup.
+
+
+### R02.G.2.A — C++ subscriber for existing SDH State (staged, 26 December 2026)
+
+Connect-only C++ LocalSubscriber reuses Endpoint ownership, exact SharedAccess/private DAC checks, HWM 4, 64 KiB single frames, bounded wait, owner thread and LINGER 0. No new socket path, wire schema, new server or credential; no ACK/retransmission. SSM requires an explicit correlated SDH snapshot, using announcements only as relevant-state wake evidence; independent heartbeat remains. Native Python PUB/C++ SUB idle/receipt and shared-UID SSM acceptance pending on Pi in both Python runtimes. No native build locally. Existing ROUTER/DEALER paths unchanged; rerun native interoperability regression.

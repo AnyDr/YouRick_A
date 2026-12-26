@@ -177,6 +177,53 @@ def main():
         rep=rpc(cr/"safety/restrictions.sock",kg,str(uuid4()),"safety_restriction",replay)
         check(rep.header.result!=ycl.OK,"foreign SSM instance accepted")
         print("SSM_LIVE_PUBLICATION_AND_RESTRICTION_ACK PASS",flush=True)
+
+        # Stop only the disposable source, then retire its trusted grant just
+        # after a genuine SSM heartbeat. The old one-second-only evaluator
+        # cannot pass the resulting sub-cycle event bound.
+        stop(m)
+        def status_value(r, key):
+            return next(e.value for e in r.value.object.entries if e.key==key)
+        def wait_record(predicate, seconds):
+            deadline=time.monotonic()+seconds
+            while time.monotonic()<deadline:
+                r=record()
+                if r.validity==sdh.VALID and predicate(r):
+                    return r
+                time.sleep(.01)
+            raise RuntimeError("SSM event/heartbeat deadline")
+        # Let any in-flight final Monitor sample settle. Same-value fresh
+        # publication identifies a heartbeat (not an earlier semantic event).
+        time.sleep(.15)
+        initial=record()
+        baseline=wait_record(lambda r: r.producer_sequence>initial.producer_sequence
+                             and r.received_age_ms<100 and r.value==initial.value
+                             and status_value(r,"current").integer>0, 2.5)
+        started=time.monotonic_ns()
+        dl.lost(mgrant)
+        lost=wait_record(lambda r: r.producer_sequence>baseline.producer_sequence
+                         and status_value(r,"current").integer==0, .6)
+        elapsed_ms=(time.monotonic_ns()-started)/1e6
+        check(elapsed_ms<600 and status_value(lost,"sch_ack").boolean and
+              not status_value(lost,"physical_execution_allowed").boolean and
+              diag()=="OBSERVATIONS_INCOMPLETE","SSM immediate retirement assessment")
+        # No self-triggering loop after publication, despite global SDH
+        # announcements. The next independent heartbeat must still arrive.
+        idle_until=time.monotonic()+.15
+        while time.monotonic()<idle_until:
+            check(record().producer_sequence==lost.producer_sequence,
+                  "SSM self-trigger or premature heartbeat")
+            time.sleep(.01)
+        heartbeat=wait_record(lambda r: r.producer_sequence>lost.producer_sequence,1.5)
+        check(status_value(heartbeat,"current").integer==0 and
+              not status_value(heartbeat,"physical_execution_allowed").boolean,
+              "unchanged coverage heartbeat")
+        mgrant=dl.activate(dl.status("system"))
+        epochs=dict(mgrant.epochs)
+        m=spawn("monitor",mu,mg,[],"--local",dr,su,mg,mgrant.sdh_generation,
+                *(epochs["system.monitor."+k] for k in ("computing","storage","network")))
+        wait(fresh)
+        print(f"SSM_EVENT_COVERAGE_LOSS_AND_HEARTBEAT PASS retirement_to_status_ms={elapsed_ms:.3f}",flush=True)
         stop(a)
         wait(lambda: record().validity!=sdh.VALID and diag()=="SSM_UNAVAILABLE")
         dl.lost(sgrant)

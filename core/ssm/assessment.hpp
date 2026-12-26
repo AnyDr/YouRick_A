@@ -1,5 +1,6 @@
 #pragma once
 #include "registry.hpp"
+#include <map>
 #include <vector>
 
 namespace yorik::ssm {
@@ -16,6 +17,9 @@ struct Assessment {
     // No qualified hardware evidence, limits or protective executor exist yet.
     bool physical_execution_allowed() const noexcept { return false; }
 };
+// Shared membership for assessment and relevant-observation wakeups.
+std::map<std::string,std::string> observation_sources(const sdh::Registry&);
+bool same_coverage(const Assessment&, const Assessment&) noexcept;
 Assessment assess(const sdh::Registry&, bool live_snapshot,
                   std::uint64_t registry_revision, std::uint64_t publication_ns,
                   std::uint64_t now_ns, const std::vector<Evidence>&);

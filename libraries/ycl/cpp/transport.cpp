@@ -185,9 +185,13 @@ public:
                     shared_node(path_, info, *access, false);
                 }
             } else {
-                set_option(socket_, ZMQ_IMMEDIATE, 1);
-                const auto id = uuid4();
-                checked(zmq_setsockopt(socket_, ZMQ_ROUTING_ID, id.data(), id.size()));
+                if (kind == ZMQ_SUB) {
+                    checked(zmq_setsockopt(socket_, ZMQ_SUBSCRIBE, "", 0));
+                } else {
+                    set_option(socket_, ZMQ_IMMEDIATE, 1);
+                    const auto id = uuid4();
+                    checked(zmq_setsockopt(socket_, ZMQ_ROUTING_ID, id.data(), id.size()));
+                }
                 checked(zmq_connect(socket_, address.c_str()));
             }
         } catch (...) {
@@ -369,6 +373,30 @@ void LocalPublisher::publish(const std::string& data) {
     } catch (const NativeError&) {
         close();
         throw Error("PUBLISH_FAILED");
+    }
+}
+
+LocalSubscriber::LocalSubscriber(const std::filesystem::path& path, std::optional<SharedAccess> access)
+    : endpoint_(std::make_unique<detail::Endpoint>(path, ZMQ_SUB, access)) {}
+LocalSubscriber::~LocalSubscriber() = default;
+void LocalSubscriber::close() { endpoint_->close(); }
+
+std::optional<std::string> LocalSubscriber::receive(int timeout_ms) {
+    endpoint_->check();
+    validate_timeout(timeout_ms, true);
+    try {
+        if (!endpoint_->poll(ZMQ_POLLIN, monotonic_ns() + timeout_ms * ns_per_ms))
+            return std::nullopt;
+        auto data = endpoint_->read_frame();
+        endpoint_->require_end();
+        validate_payload(data);
+        return data;
+    } catch (const NativeError&) {
+        close();
+        throw Error("RECEIVE_FAILED");
+    } catch (const Error& e) {
+        if (std::string(e.what()) == "FRAMING_LIMIT") close();
+        throw;
     }
 }
 

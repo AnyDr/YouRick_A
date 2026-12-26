@@ -5,7 +5,8 @@
 #include <chrono>
 #include <csignal>
 #include <iostream>
-#include <thread>
+#include <algorithm>
+#include <utility>
 #include <unistd.h>
 
 namespace {
@@ -96,36 +97,68 @@ int main(int argc,char** argv) {
         if (definition.owner!="system.safety" || !definition.update_interval_ms ||
             !definition.freshness_limit_ms || *definition.update_interval_ms!=1000 ||
             *definition.freshness_limit_ms!=3000) throw sdh::Error("SSM_REGISTRY_MISMATCH");
-        std::uint64_t seq=0;
-        bool first=true;
+        // The existing protected read-only endpoint carries full snapshots.
+        // Subscribe first so a change between initial RPC and wait is not lost.
+        const ycl::SharedAccess read_access{sdh_uid,read_gid};
+        ycl::LocalSubscriber updates(root/"read/state.sock",read_access);
+        const auto sources=ssm::observation_sources(registry);
+        std::optional<ssm::Observation> last_observation;
+        std::optional<ssm::Assessment> last_published;
+        auto last_cause=cw::SafetyRestriction::SDH_UNAVAILABLE;
+        std::uint64_t seq=0, last_version=0;
+        auto next_heartbeat=std::chrono::steady_clock::now();
         while (running) {
             const auto start=std::chrono::steady_clock::now();
+            const bool heartbeat=start>=next_heartbeat;
+            if (heartbeat) next_heartbeat=start+std::chrono::seconds(1);
             auto assessment=ssm::assess(registry,false,registry.revision(),0,0,{});
             auto cause=cw::SafetyRestriction::SDH_UNAVAILABLE;
             try {
-                ycl::LocalDealer reader(root/"read/snapshot.sock",ycl::SharedAccess{sdh_uid,read_gid});
+                ycl::LocalDealer reader(root/"read/snapshot.sock",read_access);
                 auto observation=ssm::read_assessment(registry,reader,timeout,generation);
-                if (observation.generation!=generation) throw ycl::Error("SSM_SDH_GENERATION");
+                if (observation.generation!=generation ||
+                    observation.version<last_version)
+                    throw ycl::Error("SSM_SDH_GENERATION_OR_VERSION");
                 assessment=observation.result;
                 cause=assessment.coverage==ssm::Coverage::Current
                     ? cw::SafetyRestriction::HARDWARE_UNQUALIFIED : cw::SafetyRestriction::OBSERVATIONS_INCOMPLETE;
-            } catch (const std::exception&) {}
+                last_version=observation.version;
+                last_observation=std::move(observation);
+            } catch (const std::exception&) { last_observation.reset(); }
             if (!running) break;
-            const auto observed=ycl::monotonic_ns();
-            if (seq>=sdh::max_safe_integer) throw ycl::Error("SSM_SEQUENCE_LIMIT");
-            ++seq;
-            bool ack=restrict_sch(sch_socket,{sch_uid,sch_gid},instance,sch_generation,seq,observed,cause);
-            // Failed SDH publication is not retried with the old epoch. A
-            // supervisor must obtain a fresh grant before restarting.
-            publish(root/"safety/receiver.sock",{sdh_uid,write_gid},epoch,generation,registry,seq,
-                    observed,assessment,cause,ack);
-            if (first || !ack) {
-                std::cout << "SSM_STATE_PUBLISHED sch_ack=" << ack << " authority=false\n" << std::flush;
-                first=false;
+            // Do not turn the Monitor's sample cadence into additional SSM
+            // heartbeat traffic. A changed assessment is published immediately;
+            // unchanged evidence is refreshed on the independent deadline.
+            if (heartbeat || !last_published || cause!=last_cause ||
+                !ssm::same_coverage(assessment,*last_published)) {
+                const auto observed=ycl::monotonic_ns();
+                if (seq>=sdh::max_safe_integer) throw ycl::Error("SSM_SEQUENCE_LIMIT");
+                ++seq;
+                bool ack=restrict_sch(sch_socket,{sch_uid,sch_gid},instance,sch_generation,seq,observed,cause);
+                // Failed SDH publication is not retried with the old epoch.
+                publish(root/"safety/receiver.sock",{sdh_uid,write_gid},epoch,generation,registry,seq,
+                        observed,assessment,cause,ack);
+                if (!last_published || !ack)
+                    std::cout << "SSM_STATE_PUBLISHED sch_ack=" << ack << " authority=false\n" << std::flush;
+                if (!ack) throw ycl::Error("SSM_SCH_RESTRICTION_UNCONFIRMED");
+                last_published=assessment;
+                last_cause=cause;
             }
-            if (!ack) throw ycl::Error("SSM_SCH_RESTRICTION_UNCONFIRMED");
-            while (running && std::chrono::steady_clock::now()<start+std::chrono::seconds(1))
-                std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            // PUB is a best-effort wake signal, never proof of observations.
+            // A correlated fresh RPC is still required. Older queued versions,
+            // unrelated groups and our own status do not retrigger assessment.
+            while (running && std::chrono::steady_clock::now()<next_heartbeat) {
+                const auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(
+                    next_heartbeat-std::chrono::steady_clock::now()).count();
+                auto bytes=updates.receive(static_cast<int>(std::clamp<std::int64_t>(remaining,1,100)));
+                if (!bytes) continue;
+                sw::Snapshot update;
+                if (!update.ParseFromString(*bytes) || update.schema_version()!=1 ||
+                    update.registry_revision()!=registry.revision() || update.store_mode()!=sw::LIVE ||
+                    update.generation()!=generation) throw ycl::Error("SSM_INVALID_STATE_ANNOUNCEMENT");
+                if (update.version()<last_version) continue;
+                if (!last_observation || ssm::observation_key(update,sources)!=last_observation->key) break;
+            }
         }
         std::cout << "SSM_CLEAN_STOP\n";
         return 0;

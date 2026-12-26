@@ -4,7 +4,30 @@
 #include "sdh_state_v1.pb.h"
 
 namespace yorik::ssm {
-struct Observation { Assessment result; std::string generation; };
+using ObservationKey = std::map<std::string,std::string>;
+struct Observation {
+    Assessment result;
+    std::string generation;
+    std::uint64_t version;
+    ObservationKey key;
+};
+// Only evidence actually used by this assessment can wake it. Keep epoch,
+// validity, sample sequence, value and timestamps, but not derived ages which
+// advance on every snapshot. SDH freshness expiry changes record validity.
+inline ObservationKey observation_key(const sdh::v1::Snapshot& snapshot,
+                                      const std::map<std::string,std::string>& sources) {
+    ObservationKey key;
+    for (const auto& r : snapshot.records()) {
+        if (!sources.count(r.id())) continue;
+        auto evidence=r;
+        evidence.clear_age_ms();
+        evidence.clear_received_age_ms();
+        if (!key.emplace(r.id(),evidence.SerializeAsString()).second)
+            throw ycl::Error("SSM_DUPLICATE_OBSERVATION");
+    }
+    if (key.size()!=sources.size()) throw ycl::Error("SSM_INCOMPLETE_OBSERVATIONS");
+    return key;
+}
 inline Observation read_assessment(const sdh::Registry& registry, ycl::LocalDealer& reader,
                                     int timeout_ms, std::optional<std::string> expected = std::nullopt) {
     namespace wire = sdh::v1;
@@ -41,6 +64,7 @@ inline Observation read_assessment(const sdh::Registry& registry, ycl::LocalDeal
         auto result = ssm::assess(registry,snapshot.store_mode()==wire::LIVE,
             snapshot.registry_revision(),snapshot.publication_monotonic_ns(),
             ycl::monotonic_ns(),evidence);
-        return {result,snapshot.generation()};
+        return {result,snapshot.generation(),snapshot.version(),
+                observation_key(snapshot,observation_sources(registry))};
 }
 }

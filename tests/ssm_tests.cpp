@@ -20,6 +20,13 @@ int main() {
     auto a=evaluate(rows);
     check(a.coverage==Coverage::Current && a.current==rows.size() &&
           a.unknown_measurement_age==rows.size());
+    check(ssm::observation_sources(registry).size()==rows.size());
+    check(!ssm::observation_sources(registry).count("system.safety.status"));
+    check(!ssm::observation_sources(registry).count("robot.program.status"));
+    check(ssm::same_coverage(a,evaluate(rows)));
+    auto known=rows;
+    known.front().measurement_age_ms=0;
+    check(!ssm::same_coverage(a,evaluate(known)));
     check(evaluate(rows,false).coverage==Coverage::Unknown);
     check(evaluate(std::vector<ssm::Evidence>{}).coverage==Coverage::Unknown);
     auto invalid=rows; invalid.front().valid_live_observation=false;

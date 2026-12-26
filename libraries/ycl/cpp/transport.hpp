@@ -63,6 +63,21 @@ private:
     std::unique_ptr<detail::Endpoint> endpoint_;
 };
 
+// Connect-only, bounded single-frame best-effort SUB. State ordering and
+// resynchronization belong to the application, not this transport.
+class LocalSubscriber {
+public:
+    explicit LocalSubscriber(const std::filesystem::path&,
+                             std::optional<SharedAccess> = std::nullopt);
+    ~LocalSubscriber();
+    LocalSubscriber(const LocalSubscriber&) = delete;
+    LocalSubscriber& operator=(const LocalSubscriber&) = delete;
+    std::optional<std::string> receive(int timeout_ms = 1000);
+    void close();
+private:
+    std::unique_ptr<detail::Endpoint> endpoint_;
+};
+
 class LocalDealer {
 public:
     explicit LocalDealer(const std::filesystem::path&,

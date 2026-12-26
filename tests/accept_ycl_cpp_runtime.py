@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import json
 from pathlib import Path
 import socket
+import select
 import subprocess
 import sys
 import time
@@ -190,6 +191,27 @@ def framing_limit(binary, path):
     check(not path.exists(), "retired endpoint not removed")
 
 
+def cpp_subscriber(binary, path):
+    context=zmq.Context()
+    sock=context.socket(zmq.PUB)
+    try:
+        sock.setsockopt(zmq.LINGER,0)
+        sock.bind("ipc://"+str(path))
+        inode=path.stat().st_ino
+        with child(binary,"subscribe",path) as process:
+            check(select.select([process.stdout],[],[],5)[0],"subscriber readiness deadline")
+            check(process.stdout.readline().strip()=="SUBSCRIBER_READY","subscriber idle timeout")
+            deadline=time.monotonic()+2
+            while process.poll() is None and time.monotonic()<deadline:
+                sock.send(b"event")
+                time.sleep(.02)
+            finish(process,"SUBSCRIBER_COMPLETE")
+        check(path.stat().st_ino==inode,"subscriber modified publisher endpoint")
+    finally:
+        sock.close()
+        context.term()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True, type=Path)
@@ -202,6 +224,7 @@ def main():
         ("CPP_TIMEOUT_NO_RETRY", lambda b, p: cpp_client_rejection(b, p, "REPLY_TIMEOUT")),
         ("CPP_STALE_ENDPOINT_REFUSAL", stale_endpoint),
         ("CPP_MULTIPART_LIMIT", framing_limit),
+        ("PYTHON_PUB_CPP_SUB", cpp_subscriber),
     ]
     completed = []
     with TemporaryDirectory(prefix="ycl-cpp-") as root:

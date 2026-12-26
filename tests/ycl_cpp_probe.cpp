@@ -55,6 +55,14 @@ int main(int argc, char** argv) {
                 throw ycl::Error("TEST_CONTROLLER_TIMEOUT");
             router.close();
             std::cout << "SERVER_COMPLETE" << std::endl;
+        } else if (mode == "subscribe" && argc == 3) {
+            ycl::LocalSubscriber subscriber(argv[2]);
+            if (subscriber.receive(30)) throw ycl::Error("UNEXPECTED_PUBLICATION");
+            std::cout << "SUBSCRIBER_READY" << std::endl;
+            if (subscriber.receive(3000)!=std::optional<std::string>{"event"})
+                throw ycl::Error("EXPECTED_PUBLICATION");
+            subscriber.close();
+            std::cout << "SUBSCRIBER_COMPLETE" << std::endl;
         } else if (mode == "probe" && argc == 3) {
             ycl::HealthClient client(argv[2]);
             const auto first = client.probe(3000);

@@ -3,12 +3,20 @@
 #include <set>
 
 namespace yorik::ssm {
-Assessment assess(const sdh::Registry& registry, bool live_snapshot,
-                  std::uint64_t revision, std::uint64_t publication_ns,
-                  std::uint64_t now_ns, const std::vector<Evidence>& evidence) {
+std::map<std::string,std::string> observation_sources(const sdh::Registry& registry) {
     std::map<std::string,std::string> expected;
     for (const auto& group : system_monitor::groups(registry))
         for (const auto& id : group.ids) expected.emplace(id,group.producer);
+    return expected;
+}
+bool same_coverage(const Assessment& a, const Assessment& b) noexcept {
+    return a.coverage==b.coverage && a.expected==b.expected && a.current==b.current &&
+           a.unknown_measurement_age==b.unknown_measurement_age;
+}
+Assessment assess(const sdh::Registry& registry, bool live_snapshot,
+                  std::uint64_t revision, std::uint64_t publication_ns,
+                  std::uint64_t now_ns, const std::vector<Evidence>& evidence) {
+    const auto expected=observation_sources(registry);
     Assessment result;
     result.expected = expected.size();
     if (!live_snapshot || revision != registry.revision() || !publication_ns ||
