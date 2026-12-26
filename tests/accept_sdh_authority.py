@@ -3,12 +3,12 @@
 Run explicitly as root on the target Pi. Root is the test supervisor only.
 Disposable /run paths and unused numeric IDs; no user/group database,
 installed units, web configuration, camera or archive changes. Native SDH
-and monitor run non-root. Unprivileged Python probes use the invoking
-Python runtime via fork, with no inherited application IPC connection.
+and monitor run non-root. Unprivileged Python probes start fresh interpreters
+with real UID/GID, staged runtime packages and no inherited application IPC.
 """
 import argparse
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 import errno
 import grp
 import json
@@ -17,20 +17,21 @@ from pathlib import Path
 import pwd
 import select
 import shutil
-import signal
 import socket
 import stat
 import subprocess
 import tempfile
+import sys
 import time
-import traceback
 from uuid import uuid4
 
 import zmq
+import google.protobuf as protobuf
+from google.protobuf.internal import api_implementation
 import sdh_state_v1_pb2 as wire
 import ycl_transport_v1_pb2 as transport_wire
 from libraries.sdh.client import SnapshotClient
-from libraries.sdh.lifecycle import LifecycleClient
+from libraries.sdh.lifecycle import LifecycleClient, LifecycleState
 from libraries.ycl.protocol import make_request_header, parse_message, validate_reply_header
 from libraries.ycl.transport import LocalDealer, SharedAccess
 from accept_system_monitor import (REV, IDS, MONITOR_IDS, PRODUCERS, check, record,
@@ -53,65 +54,79 @@ def unused_ids(count):
     return available[:count]
 
 
-def as_identity(uid, gid, action):
-    """No pickle or RPC forwarding from untrusted identity into root."""
-    reader, writer = os.pipe()
-    pid = os.fork()
-    if pid == 0:
-        try:
-            os.close(reader)
-            # Child has no inherited privileged IPC/FD (besides the result pipe).
-            for fd in os.listdir('/proc/self/fd'):
-                fd = int(fd)
-                if fd > 2 and fd != writer:
-                    try:
-                        os.close(fd)
-                    except OSError as exc:
-                        if exc.errno != errno.EBADF:
-                            raise
-            os.setgroups([])
-            os.setgid(gid)
-            os.setuid(uid)
-            check(os.getresuid() == (uid,) * 3 and os.getresgid() == (gid,) * 3
-                  and not os.getgroups(), 'identity drop failed')
-            result = {'ok': True, 'result': action()}
-        except BaseException:
-            result = {'ok': False, 'error': traceback.format_exc()}
-        try:
-            data = json.dumps(result).encode()
-            check(len(data) <= 128 * 1024, 'probe result too large')
-            while data:
-                n = os.write(writer, data)
-                data = data[n:]
-        finally:
-            os._exit(0)
-    os.close(writer)
-    data = bytearray()
-    deadline = time.monotonic() + 8
-    reaped = False
-    try:
-        while True:
-            remaining = deadline - time.monotonic()
-            check(remaining > 0 and bool(select.select([reader], [], [], remaining)[0]), 'identity probe timeout')
-            chunk = os.read(reader, 16384)
-            if not chunk:
-                break
-            data.extend(chunk)
-            check(len(data) <= 128 * 1024, 'identity probe result limit')
-        _, status = os.waitpid(pid, 0)
-        reaped = True
-        check(os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, 'identity probe exit')
-        result = json.loads(data)
-        check(result['ok'], result.get('error', 'identity probe failed'))
-        return result['result']
-    finally:
-        os.close(reader)
-        if not reaped:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            os.waitpid(pid, 0)
+MAX_PROBE_BYTES = 128 * 1024
+
+
+def runtime_identity():
+    return [list(sys.version_info[:3]), zmq.__version__, zmq.zmq_version(),
+            zmq.backend.Socket.__module__, protobuf.__version__, api_implementation.Type()]
+
+
+def stage_probes(root):
+    """Copy only the test's actual dependencies; no chmod on home or venv."""
+    root.mkdir(mode=0o755)
+    source = Path(__file__).resolve().parents[1]
+    files = ('tests/accept_sdh_authority.py', 'tests/accept_system_monitor.py',
+             'contracts/data_registry.json', 'libraries/sdh/client.py',
+             'libraries/sdh/lifecycle.py', 'libraries/ycl/__init__.py',
+             'libraries/ycl/transport.py', 'libraries/ycl/protocol.py')
+    for name in files:
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / name, target)
+    for module in (wire, transport_wire):
+        shutil.copyfile(module.__file__, root / (module.__name__ + '.py'))
+    zmq_path = Path(zmq.__file__).resolve().parent
+    proto_path = Path(protobuf.__file__).resolve().parent
+    packages = [(zmq_path, root / 'zmq'), (proto_path, root / 'google/protobuf')]
+    # Native wheels may bundle libzmq/libsodium via a relative RPATH or use
+    # google._upb; distro installations normally use system shared libraries.
+    for src, dst in ((zmq_path.parent / 'pyzmq.libs', root / 'pyzmq.libs'),
+                     (proto_path.parent / '_upb', root / 'google/_upb')):
+        if src.is_dir():
+            packages.append((src, dst))
+    for src, dst in packages:
+        shutil.copytree(src, dst, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    # Older Protobuf/PyZMQ versions can import these pure-Python modules.
+    for name in ('six', 'typing_extensions'):
+        module = sys.modules.get(name)
+        if module is not None and getattr(module, '__file__', None):
+            shutil.copyfile(module.__file__, root / (name + '.py'))
+    # copytree preserves source modes; only this disposable, root-controlled
+    # staging tree is made traversable/readable by the temporary identities.
+    root.chmod(0o755)
+    for path in root.rglob('*'):
+        path.chmod(0o755 if path.is_dir() else 0o644)
+
+
+class ProbeRunner:
+    def __init__(self, root, ipc, owner):
+        self.root, self.ipc, self.owner = root, ipc, owner
+        self.python = Path(sys.executable).resolve(strict=True)
+        self.runtime = runtime_identity()
+        stage_probes(root)
+
+    def run(self, uid, gid, action, **args):
+        request = json.dumps({'uid': uid, 'gid': gid, 'ipc': str(self.ipc),
+                              'owner': self.owner, 'action': action, 'args': args,
+                              'runtime': self.runtime}).encode()
+        check(len(request) <= MAX_PROBE_BYTES, 'probe request too large')
+        # -I -S excludes ambient PYTHONPATH and site/.pth execution. Only the
+        # resolved interpreter, standard library and staged modules are used.
+        command = [str(self.python), '-I', '-S', '-B', '-c',
+                   'import sys; sys.path[:0] = sys.argv[1:3]; '
+                   'from accept_sdh_authority import probe_main; probe_main()',
+                   str(self.root), str(self.root / 'tests')]
+        # Popen performs the UID/GID change before exec, without a Python
+        # preexec_fn or copying a threaded interpreter. Only stdin/stdout and
+        # the diagnostic stderr are inherited; structured JSON only.
+        result = subprocess.run(command, input=request, stdout=subprocess.PIPE,
+                                timeout=8, check=True, user=uid, group=gid,
+                                extra_groups=(), umask=0o077, close_fds=True,
+                                cwd=self.root, env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C',
+                                                    'PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION': self.runtime[-1]})
+        check(len(result.stdout) <= MAX_PROBE_BYTES, 'probe result too large')
+        return json.loads(result.stdout)['result']
 
 
 def denied(path):
@@ -191,6 +206,95 @@ def wait_for(predicate, seconds=5):
     raise AssertionError('condition timeout')
 
 
+def epoch_data(state):
+    return dict(sdh_generation=state.sdh_generation, principal=state.principal,
+                epochs=state.epochs, active=state.active)
+
+
+def execute_probe(action, args, ipc, owner, gid):
+    snapshot_path = ipc / 'read/snapshot.sock'
+    pub_path = ipc / 'read/state.sock'
+    writer_path = ipc / 'system/receiver.sock'
+    admin_path = ipc / 'admin/lifecycle.sock'
+    access = SharedAccess(owner, gid)
+    if action == 'snapshot':
+        with SnapshotClient(ipc, REV, IDS, access=access) as client:
+            return base64.b64encode(client.sync().SerializeToString()).decode()
+    if action == 'reject_publication':
+        endpoint = {'read': snapshot_path, 'write': writer_path}[args['endpoint']]
+        request = publication(args['sdh_generation'], args['epoch'], data_id=args['data_id'])
+        rejection(exchange(endpoint, access, request), args['error'], args['result'])
+    elif action == 'reader_probe':
+        denied(writer_path)
+        denied(admin_path)
+        directory_denied(ipc / 'read')
+        directory_denied(ipc / 'system')
+        state = LifecycleState(**args['state'])
+        request = publication(state.sdh_generation, args['network'])
+        rejection(exchange(snapshot_path, access, request), 'ENDPOINT_PAYLOAD_DENIED')
+        rejection(exchange(snapshot_path, access, lifecycle_request(state, wire.LIFECYCLE_ACTIVATE)),
+                  'ENDPOINT_PAYLOAD_DENIED')
+    elif action == 'writer_probe':
+        denied(snapshot_path)
+        denied(pub_path)
+        denied(admin_path)
+        directory_denied(ipc / 'system')
+        state = LifecycleState(**args['state'])
+        rejection(exchange(writer_path, access, lifecycle_request(state, wire.LIFECYCLE_ACTIVATE)),
+                  'ENDPOINT_PAYLOAD_DENIED')
+    elif action == 'intruder_probe':
+        for path in (snapshot_path, pub_path, writer_path, admin_path):
+            denied(path)
+    elif action == 'real_values':
+        real_values(wire.Snapshot.FromString(base64.b64decode(args['snapshot'], validate=True)))
+    elif action == 'subscribed':
+        with SnapshotClient(ipc, REV, IDS, access=access) as client:
+            baseline = client.sync()
+            end = time.monotonic() + 4
+            while time.monotonic() < end:
+                data = client.subscriber.receive(200)
+                if data is not None:
+                    new = client._validate(parse_message(wire.Snapshot, data))
+                    if new.version > baseline.version and new.generation == baseline.generation:
+                        return True
+            return False
+    elif action == 'malformed_reader':
+        context = zmq.Context(io_threads=1)
+        dealer = context.socket(zmq.DEALER)
+        try:
+            dealer.setsockopt(zmq.LINGER, 0)
+            dealer.setsockopt(zmq.IMMEDIATE, 1)
+            dealer.connect('ipc://' + str(snapshot_path))
+            check(bool(dealer.poll(1000, zmq.POLLOUT)), 'malformed test connect')
+            dealer.send_multipart([b'invalid'] * 12, flags=zmq.DONTWAIT)
+            wait_for(lambda: not snapshot_path.exists(), seconds=3)
+        finally:
+            dealer.close(linger=0)
+            context.term()
+    else:
+        raise ValueError(f'unknown probe action {action}')
+
+
+def probe_main():
+    request_bytes = sys.stdin.buffer.read(MAX_PROBE_BYTES + 1)
+    check(len(request_bytes) <= MAX_PROBE_BYTES, 'probe request too large')
+    request = json.loads(request_bytes)
+    uid, gid = request['uid'], request['gid']
+    check(uid > 0 and gid > 0 and os.getresuid() == (uid,) * 3 and os.getresgid() == (gid,) * 3
+          and not os.getgroups(), 'identity drop failed')
+    stage_root = Path(__file__).resolve().parents[1]
+    check(all(Path(module.__file__).resolve().is_relative_to(stage_root)
+              for module in (wire, transport_wire, zmq, protobuf)), 'unexpected wire package origin')
+    check(runtime_identity() == request['runtime'], 'staged Python wire runtime mismatch')
+    # Keep actual Linux observations visible, without mixing them into JSON.
+    with redirect_stdout(sys.stderr):
+        result = execute_probe(request['action'], request['args'], Path(request['ipc']), request['owner'], gid)
+    data = json.dumps({'result': result}).encode()
+    check(len(data) <= MAX_PROBE_BYTES, 'probe result too large')
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
+
+
 def ready(process, paths, marker):
     wait_for(lambda: process.poll() is not None or all(p.is_socket() and
              stat.S_IMODE(p.stat().st_mode) == 0o660 for p in paths))
@@ -248,17 +352,14 @@ def main():
         writer_path = ipc / 'system/receiver.sock'
         admin_path = ipc / 'admin/lifecycle.sock'
         paths = (snapshot_path, pub_path, writer_path, admin_path)
-        read_access = SharedAccess(sdh_uid, reader_gid)
-        write_access = SharedAccess(sdh_uid, monitor_gid)
         admin_access = SharedAccess(sdh_uid, admin_gid)
         admin = LifecycleClient(ipc, REV, admin_access)
+        probes = ProbeRunner(bin_root / 'python', ipc, sdh_uid)
         command = ('--local', ipc, reader_gid, admin_gid, monitor_gid)
 
         def read_state():
-            def run():
-                with SnapshotClient(ipc, REV, IDS, access=read_access) as client:
-                    return base64.b64encode(client.sync().SerializeToString()).decode()
-            return wire.Snapshot.FromString(base64.b64decode(as_identity(reader_uid, reader_gid, run)))
+            data = probes.run(reader_uid, reader_gid, 'snapshot')
+            return wire.Snapshot.FromString(base64.b64decode(data, validate=True))
 
         def wait_state(predicate, seconds=8):
             end = time.monotonic() + seconds
@@ -271,11 +372,9 @@ def main():
 
         def writer_reject(state, generation, error, *, data_id='network.interfaces',
                           expected=None, result=transport_wire.INVALID_REQUEST):
-            def run():
-                request = publication(state.sdh_generation if expected is None else expected, generation,
-                                      data_id=data_id)
-                rejection(exchange(writer_path, write_access, request), error, result)
-            as_identity(monitor_uid, monitor_gid, run)
+            probes.run(monitor_uid, monitor_gid, 'reject_publication', endpoint='write',
+                       sdh_generation=state.sdh_generation if expected is None else expected,
+                       epoch=generation, data_id=data_id, error=error, result=result)
 
         def initial(state):
             check(all(r.validity == wire.UNINITIALIZED and not r.HasField('value') for r in state.records)
@@ -310,27 +409,9 @@ def main():
             network = dict(first.epochs)[PRODUCERS[2]]
             writer_reject(first, network, 'SOURCE_RECONCILIATION_REQUIRED')
 
-            def reader_probe():
-                denied(writer_path)
-                denied(admin_path)
-                directory_denied(ipc / 'read')
-                directory_denied(ipc / 'system')
-                # Even copied epoch UUID and valid payload on an authorized READ socket cannot write.
-                request = publication(first.sdh_generation, network)
-                rejection(exchange(snapshot_path, read_access, request), 'ENDPOINT_PAYLOAD_DENIED')
-                rejection(exchange(snapshot_path, read_access,
-                                    lifecycle_request(first, wire.LIFECYCLE_ACTIVATE)), 'ENDPOINT_PAYLOAD_DENIED')
-            as_identity(reader_uid, reader_gid, reader_probe)
-
-            def writer_probe():
-                denied(snapshot_path)
-                denied(pub_path)
-                denied(admin_path)
-                directory_denied(ipc / 'system')
-                rejection(exchange(writer_path, write_access,
-                                    lifecycle_request(first, wire.LIFECYCLE_ACTIVATE)), 'ENDPOINT_PAYLOAD_DENIED')
-            as_identity(monitor_uid, monitor_gid, writer_probe)
-            as_identity(intruder_uid, intruder_gid, lambda: [denied(p) for p in paths])
+            probes.run(reader_uid, reader_gid, 'reader_probe', state=epoch_data(first), network=network)
+            probes.run(monitor_uid, monitor_gid, 'writer_probe', state=epoch_data(first))
+            probes.run(intruder_uid, intruder_gid, 'intruder_probe')
             initial(read_state())
             passed('REAL_UID_GID_READ_WRITE_ADMIN_ISOLATION')
 
@@ -347,10 +428,10 @@ def main():
                                 lifecycle_request(active, wire.LIFECYCLE_ACTIVATE)), 'PRODUCER_ALREADY_ACTIVE')
             writer_reject(active, network, 'UNBOUND_PRODUCER')
             writer_reject(active, generation_map[PRODUCERS[2]], 'UNBOUND_DATA_ID', data_id='system.uptime')
-            def copied_active_epoch():
-                request = publication(active.sdh_generation, generation_map[PRODUCERS[2]])
-                rejection(exchange(snapshot_path, read_access, request), 'ENDPOINT_PAYLOAD_DENIED')
-            as_identity(reader_uid, reader_gid, copied_active_epoch)
+            probes.run(reader_uid, reader_gid, 'reject_publication', endpoint='read',
+                       sdh_generation=active.sdh_generation, epoch=generation_map[PRODUCERS[2]],
+                       data_id='network.interfaces', error='ENDPOINT_PAYLOAD_DENIED',
+                       result=transport_wire.INVALID_REQUEST)
             initial(read_state())
             passed('TRUSTED_ACTIVATION_AND_DATA_ID_FENCE')
 
@@ -363,40 +444,17 @@ def main():
                 state = wait_state(lambda s: all(record(s, id).HasField('producer_sequence') for id in MONITOR_IDS)
                                    and record(s, 'system.cpu.utilization').validity == wire.VALID)
                 assert_ownership(state, tuple(generation_map[p] for p in PRODUCERS))
-                as_identity(monitor_uid, monitor_gid, lambda: real_values(state))
+                probes.run(monitor_uid, monitor_gid, 'real_values',
+                           snapshot=base64.b64encode(state.SerializeToString()).decode())
                 check(monitor.poll() is None and sdh.poll() is None, 'services stopped')
                 # Read-only consumer must receive actual PUB after sync, not just RPC.
-                def subscribed():
-                    with SnapshotClient(ipc, REV, IDS, access=read_access) as client:
-                        baseline = client.sync()
-                        end = time.monotonic() + 4
-                        while time.monotonic() < end:
-                            data = client.subscriber.receive(200)
-                            if data is not None:
-                                new = client._validate(parse_message(wire.Snapshot, data))
-                                if new.version > baseline.version and new.generation == baseline.generation:
-                                    return True
-                        return False
-                check(as_identity(reader_uid, reader_gid, subscribed), 'read-only PUB not observed')
+                check(probes.run(reader_uid, reader_gid, 'subscribed'), 'read-only PUB not observed')
                 passed('AUTHORIZED_REAL_MONITOR_AND_SNAPSHOT_SUBSCRIBER')
 
                 # The read-only UID may be non-cooperative. Oversized multipart
                 # retires its channel; independent writer and store stay alive.
                 before = read_state()
-                def malformed_reader():
-                    context = zmq.Context(io_threads=1)
-                    dealer = context.socket(zmq.DEALER)
-                    try:
-                        dealer.setsockopt(zmq.LINGER, 0)
-                        dealer.setsockopt(zmq.IMMEDIATE, 1)
-                        dealer.connect('ipc://' + str(snapshot_path))
-                        check(bool(dealer.poll(1000, zmq.POLLOUT)), 'malformed test connect')
-                        dealer.send_multipart([b'invalid'] * 12, flags=zmq.DONTWAIT)
-                        wait_for(lambda: not snapshot_path.exists(), seconds=3)
-                    finally:
-                        dealer.close(linger=0)
-                        context.term()
-                as_identity(reader_uid, reader_gid, malformed_reader)
+                probes.run(reader_uid, reader_gid, 'malformed_reader')
                 wait_for(lambda: snapshot_path.is_socket() and stat.S_IMODE(snapshot_path.stat().st_mode) == 0o660)
                 previous_seq = record(before, 'system.uptime').producer_sequence
                 state = wait_state(lambda s: record(s, 'system.uptime').producer_sequence > previous_seq)
@@ -453,6 +511,7 @@ def main():
     print(json.dumps({'result': 'SDH_AUTHORITY_PASS', 'checks': checks,
                       'linux_identities': {'sdh_uid': sdh_uid, 'monitor_uid': monitor_uid,
                                            'reader_uid': reader_uid, 'intruder_uid': intruder_uid},
+                      'python_probe_mode': 'fresh_exec', 'python_probe_runtime': probes.runtime,
                       'persistent_configuration_changed': False, 'hardware_commands': False}, indent=2))
 
 
