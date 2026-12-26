@@ -23,3 +23,7 @@ Local strict C++17 SDH (8 groups), SCH (8 groups), Ownership (9 groups), SSM ass
 ### R02.E.2 — target isolated acceptance (26 December 2026)
 
 Pi `7374a68`: native SSM/SDH, SCH and Monitor builds PASS, CTest 2/2 in each build. Real-identity SSM/SDH/SCH integration PASS (cold start/capability fences, LIVE publication/restriction ACK, silence expiry/no authority). SSM, Monitor, SCH and SDH clean stop. SDH accepted 13 publications, zero rejected, uncorrelatable, skipped or unavailable replies; no rebind failures. SCH IPC regression 6/6 PASS; Web backend 318/318, frontend 195/195, production build PASS. Existing four operational services active. No hardware commands, persistent configuration changes or physical execution. R02.E.2 isolated target gate passed; operational lifecycle, coordinated Registry 5 rollout, restart/recovery and actual HUD remain open. No qualified physical protection or Vision finding closure.
+
+### R02.E.3.A — lifecycle protocol (staged)
+
+SSM now starts with an explicit SCH generation and supervisor-issued instance, never adopts a replacement generation, and exits nonzero after publishing an unconfirmed restriction ACK (if SDH is reachable). No mutating request retry. Extended isolated acceptance to check grant rotation, stale retirement, immediate restriction invalidation, old generation rejection and process failure on SCH loss. Python syntax checked; native IPC and systemd recovery pending. No operational installation in this slice.

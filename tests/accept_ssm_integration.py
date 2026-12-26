@@ -15,10 +15,10 @@ from uuid import uuid4
 import sch_command_v1_pb2 as sch
 import sdh_state_v1_pb2 as sdh
 import ycl_transport_v1_pb2 as ycl
-from libraries.sch.client import LifecycleClient as SchLifecycle
+from libraries.sch.client import LifecycleClient as SchLifecycle, SafetyLifecycleClient
 from libraries.sdh.lifecycle import LifecycleClient
 from libraries.sdh.client import SnapshotClient
-from libraries.ycl.protocol import make_request_header, validate_reply_header
+from libraries.ycl.protocol import ProtocolError, make_request_header, validate_reply_header
 from libraries.ycl.transport import LocalDealer, SharedAccess
 
 REGISTRY = json.loads((Path(__file__).resolve().parents[1] / "contracts/data_registry.json").read_text())
@@ -92,14 +92,19 @@ def main():
                 time.sleep(.1)
             raise RuntimeError("SSM integration deadline")
         d=spawn("sdh",su,sg,[rg,lg,mg,ag],"--local",dr,rg,lg,mg,ag)
-        admin_id,ssm_id=str(uuid4()),str(uuid4())
-        c=spawn("sch",cu,cg,[wg,lg,kg],"--logical-only",cr,wg,lg,admin_id,kg,ssm_id)
+        admin_id=str(uuid4())
+        c=spawn("sch",cu,cg,[wg,lg,kg],"--logical-only",cr,wg,lg,admin_id,kg)
         wait(lambda: all(p.is_socket() for p in (dr/"read/snapshot.sock",dr/"read/state.sock",
               dr/"admin/lifecycle.sock",dr/"safety/receiver.sock",cr/"admin/lifecycle.sock",
               cr/"web/cmd.sock",cr/"safety/restrictions.sock")))
         dl=LifecycleClient(dr,REV,SharedAccess(su,lg))
         cl=SchLifecycle(cr/"admin/lifecycle.sock",admin_id,SharedAccess(cu,lg))
         sgnt=cl.activate(cl.status())
+        sl=SafetyLifecycleClient(cr/"admin/lifecycle.sock",admin_id,SharedAccess(cu,lg))
+        cold=sl.status()
+        check(not cold.active and not cold.instance,"cold SSM grant")
+        safety_grant=sl.activate(cold)
+        ssm_id=safety_grant.instance
         def rpc(path,group,source,field,setup=None):
             req=sch.Request()
             req.header.CopyFrom(make_request_header(source,1000,expected_generation=sgnt.generation))
@@ -117,6 +122,12 @@ def main():
             check(r.diagnostics.begun==0 and r.diagnostics.admitted==0,"unexpected command")
             return r.diagnostics.safety_restriction
         check(diag()=="SSM_UNAVAILABLE","cold SCH restriction")
+        rep=rpc(cr/"web/cmd.sock",wg,sgnt.instance,"safety_lifecycle",
+                lambda p: setattr(p,"action",sch.ADAPTER_STATUS))
+        check(rep.header.result!=ycl.OK,"Web acquired SSM lifecycle")
+        rep=rpc(cr/"safety/restrictions.sock",kg,ssm_id,"safety_lifecycle",
+                lambda p: setattr(p,"action",sch.ADAPTER_STATUS))
+        check(rep.header.result!=ycl.OK,"SSM acquired its own lifecycle")
         # Actual kernel connection permission, from unprivileged Web identity.
         paths=[cr/"web/cmd.sock",cr/"safety/restrictions.sock",dr/"safety/receiver.sock"]
         script="import os,sys; print(' '.join(str(int(os.access(p,os.W_OK))) for p in sys.argv[1:]))"
@@ -141,7 +152,7 @@ def main():
         m=spawn("monitor",mu,mg,[],"--local",dr,su,mg,mgrant.sdh_generation,
                 *(epochs["system.monitor."+k] for k in ("computing","storage","network")))
         a=spawn("ssm",au,ag,[rg,kg],"--local",dr,su,rg,ag,sgrant.sdh_generation,
-                dict(sgrant.epochs)["system.safety.monitor"],cr/"safety/restrictions.sock",cu,kg,ssm_id)
+                dict(sgrant.epochs)["system.safety.monitor"],cr/"safety/restrictions.sock",cu,kg,ssm_id,safety_grant.generation)
         client=stack.enter_context(SnapshotClient(dr,REV,IDS,access=SharedAccess(su,rg)))
         def record():
             return next(r for r in client.sync().records if r.id==SYS)
@@ -171,6 +182,50 @@ def main():
         dl.lost(sgrant)
         check(diag()=="SSM_UNAVAILABLE","SSM loss not fenced")
         print("SSM_SILENCE_EXPIRES_NO_AUTHORITY PASS",flush=True)
+        # Refresh the deny-only observation with a synthetic high sequence after
+        # the worker stopped; retirement must invalidate even a fresh sample.
+        def fresh_restriction(p):
+            replay(p)
+            p.sequence=1_000_000
+        rep=rpc(cr/"safety/restrictions.sock",kg,ssm_id,"safety_restriction",fresh_restriction)
+        check(rep.header.result==ycl.OK and diag()=="SDH_UNAVAILABLE","fresh restriction missing")
+        retired=sl.retire(safety_grant)
+        check(not retired.active and diag()=="SSM_UNAVAILABLE","retirement fence")
+        rotated=sl.activate(retired)
+        check(rotated.active and rotated.instance!=ssm_id,"SSM instance reuse")
+        rep=rpc(cr/"safety/restrictions.sock",kg,ssm_id,"safety_restriction",replay)
+        check(rep.header.result!=ycl.OK,"retired instance accepted")
+        # A stale supervisor request must not retire the replacement.
+        try:
+            sl.retire(safety_grant)
+        except ProtocolError:
+            pass
+        else:
+            raise RuntimeError("stale retirement accepted")
+        check(sl.status()==rotated,"replacement grant lost")
+        sgrant=dl.activate(dl.status("safety"))
+        a=spawn("ssm",au,ag,[rg,kg],"--local",dr,su,rg,ag,sgrant.sdh_generation,
+                dict(sgrant.epochs)["system.safety.monitor"],cr/"safety/restrictions.sock",
+                cu,kg,rotated.instance,rotated.generation)
+        wait(fresh)
+        stop(c)
+        # No automatic adoption of a replacement SCH generation.
+        a.wait(timeout=8)
+        check(a.returncode!=0,"SSM survived loss of its SCH grant")
+        dl.lost(sgrant)
+        c=spawn("sch",cu,cg,[wg,lg,kg],"--logical-only",cr,wg,lg,admin_id,kg)
+        wait(lambda: (cr/"admin/lifecycle.sock").is_socket())
+        new_sch=sl.status()
+        check(not new_sch.active and new_sch.generation!=rotated.generation,
+              "SCH reused old SSM grant")
+        try:
+            sl.retire(rotated)
+        except ProtocolError:
+            pass
+        else:
+            raise RuntimeError("old generation retirement accepted")
+        check(sl.status()==new_sch,"new SCH state changed")
+        print("SSM_GRANT_ROTATION_AND_SCH_LOSS PASS",flush=True)
         stop(m)
         stop(c)
         stop(d)

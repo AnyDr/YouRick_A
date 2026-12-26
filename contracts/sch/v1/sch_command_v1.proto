@@ -165,6 +165,15 @@ message SafetyRestriction {
   Cause cause = 3;
 }
 message SafetyReceipt { uint64 sequence = 1; }
+// Only the existing trusted supervisor may rotate a stopped SSM instance.
+message SafetyLifecycle {
+  AdapterAction action = 1;
+  string expected_instance = 2;
+}
+message SafetyStatus {
+  string instance = 1;
+  bool active = 2;
+}
 message Request {
   yorik.ycl.v1.RequestHeader header = 1;
   oneof payload {
@@ -181,6 +190,7 @@ message Request {
     OwnershipQuery ownership_query = 12;
     AdapterLifecycle adapter_lifecycle = 13;
     SafetyRestriction safety_restriction = 14;
+    SafetyLifecycle safety_lifecycle = 15;
   }
 }
 message Operation {
@@ -246,5 +256,6 @@ message Reply {
     OwnershipSnapshot ownership = 8;
     AdapterStatus adapter_status = 9;
     SafetyReceipt safety_receipt = 10;
+    SafetyStatus safety_status = 11;
   }
 }

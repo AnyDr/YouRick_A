@@ -32,7 +32,6 @@ struct NativeOwnershipConfig {
 struct SafetyIngress {
     std::filesystem::path path;
     ycl::SharedAccess access;
-    std::string instance;
 };
 class Service {
 public:
@@ -56,6 +55,8 @@ private:
     const std::optional<AdapterSupervisor> supervisor_;
     const std::optional<SafetyIngress> safety_config_;
     SafetyFence safety_;
+    std::string safety_instance_;
+    bool safety_active_ = false;
     std::unique_ptr<ycl::LocalRouter> safety_router_;
     std::string adapter_instance_;
     bool adapter_active_ = false;

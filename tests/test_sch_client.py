@@ -9,7 +9,7 @@ import unittest
 from uuid import uuid4
 
 import sch_command_v1_pb2 as wire
-from libraries.sch.client import AdapterGrant, AsyncOwnershipClient, PENDING_LIMIT
+from libraries.sch.client import AdapterGrant, AsyncOwnershipClient, PENDING_LIMIT, SafetyLifecycleClient, SafetyGrant
 from libraries.ycl.protocol import ProtocolError
 from libraries.ycl.transport import SharedAccess
 
@@ -124,6 +124,53 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(r.reconciled)
         self.assertFalse(self.client.failed)
         self.assertEqual((await self.client.snapshot()).adapter_sequence, 1)
+
+
+class SafetyLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.client = SafetyLifecycleClient('/unused/lifecycle.sock', uid(), SharedAccess(1, 2))
+        self.generation, self.instance = uid(), uid()
+        self.calls = []
+        self.active = False
+        self.client._peer.exchange = self.exchange
+
+    def exchange(self, field, payload, reply_field, generation):
+        self.calls.append((field, payload.action, payload.expected_instance, generation))
+        return wire.Reply(header={"worker_generation": self.generation},
+                          safety_status=wire.SafetyStatus(instance=self.instance,
+                                                         active=self.active))
+
+    def test_explicit_transition_and_fences(self):
+        old = self.client.status()
+        self.assertEqual(old, SafetyGrant(self.generation, self.instance, False))
+        self.instance = uid()
+        self.active = True
+        grant = self.client.activate(old)
+        self.assertEqual(self.calls[-1], ("safety_lifecycle", wire.ADAPTER_ACTIVATE,
+                                         old.instance, old.generation))
+        self.assertTrue(grant.active)
+        self.active = False
+        self.assertEqual(self.client.retire(grant), SafetyGrant(self.generation, self.instance, False))
+        self.assertEqual(self.calls[-1], ("safety_lifecycle", wire.ADAPTER_RETIRE,
+                                         grant.instance, grant.generation))
+
+    def test_reused_instance_and_invalid_transition_fail(self):
+        old = self.client.status()
+        self.active = True
+        with self.assertRaisesRegex(ProtocolError, "INVALID_SSM_ACTIVATION"):
+            self.client.activate(old)
+        with self.assertRaises(ValueError):
+            self.client.retire(old)
+
+    def test_lost_ack_not_retried(self):
+        old = self.client.status()
+        def lost(*args):
+            self.calls.append(args)
+            raise ProtocolError("SEND_TIMEOUT")
+        self.client._peer.exchange = lost
+        with self.assertRaisesRegex(ProtocolError, "SEND_TIMEOUT"):
+            self.client.activate(old)
+        self.assertEqual(len(self.calls), 2)
 
 
 if __name__ == '__main__':

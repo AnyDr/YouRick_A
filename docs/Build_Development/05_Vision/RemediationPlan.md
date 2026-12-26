@@ -272,3 +272,5 @@ Each finding has one primary implementation work package for tracking; some need
 
 
 **R02.E.2 target evidence:** Pi `7374a68` native builds, three CTest suites (2/2 each), SSM/SDH/SCH real-identity isolated integration, SCH IPC 6/6, Web backend 318/318, Node 195/195 and production build PASS. Four existing services active, no persistent changes or physical execution. Isolated R02.E.2 verification passed. Next gate: coordinated operational SSM lifecycle/Registry 5 migration and recovery acceptance; R02.F is Robot Logic (mission/program/point identities and transitions), SRM is a separate system-wide scope. R03/R04 remain gated. No hardware safety or Vision finding closure.
+
+**R02.E.3.A staged:** replace fixed SCH SSM instance with trusted supervisor lifecycle, explicit dual-generation launch fencing and fail-closed SSM process on SCH loss. Local C++ core/ownership passed; extended isolated acceptance pending on Pi. R02.E.3 remains open: permanent SSM identity/unit/hooks, coordinated Registry 5/core/Web rollout, restart/cold boot, real HUD. No physical authority or Vision finding closure.

@@ -158,10 +158,7 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
         throw std::invalid_argument("SCH requires exactly one authority owner");
     if (safety_config_) {
         const auto& s=*safety_config_;
-        if (!supervisor_ || !native || !ycl::valid_id(s.instance) ||
-            s.instance == supervisor_->instance || s.instance == bindings_.operator_instance ||
-            s.instance == bindings_.protection_instance || s.instance == bindings_.normal_executor ||
-            s.instance == bindings_.protection_executor ||
+        if (!supervisor_ || !native ||
             s.access.owner != native->web_access.owner || s.access.group == native->web_access.group ||
             s.access.group == supervisor_->access.group || s.access.group == 0 ||
             s.path.parent_path() == root || s.path.parent_path() == native->command_path.parent_path() ||
@@ -211,7 +208,9 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     if (!known_fields(req)) return finish(ycl::v1::INVALID_REQUEST, "UNKNOWN_FIELDS");
     if (supervisor_ && ch == Channel::Cmd && !adapter_active_)
         return finish(ycl::v1::INVALID_REQUEST, "ADAPTER_INACTIVE");
-    const auto& source = ch == Channel::Safety ? safety_config_->instance :
+    if (ch == Channel::Safety && !safety_active_)
+        return finish(ycl::v1::INVALID_REQUEST, "SSM_INACTIVE");
+    const auto& source = ch == Channel::Safety ? safety_instance_ :
                          ch == Channel::Admin ? supervisor_->instance :
                          ch == Channel::Cmd ? (supervisor_ ? adapter_instance_ : bindings_.operator_instance) :
                          ch == Channel::Protect ? bindings_.protection_instance :
@@ -245,6 +244,33 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         status->set_adapter_instance(adapter_instance_);
         status->set_active(adapter_active_);
         status->set_adapter_fault(ownership_->view(now).adapter_fault);
+        return finish(ycl::v1::OK);
+    }
+    if (ch == Channel::Admin && req.has_safety_lifecycle()) {
+        if (!safety_config_) return finish(ycl::v1::INVALID_REQUEST, "SSM_NOT_CONFIGURED");
+        now = ycl::monotonic_ns();
+        if (now >= h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
+        const auto& action = req.safety_lifecycle();
+        if (action.action() == v1::ADAPTER_STATUS) {
+            if (!action.expected_instance().empty())
+                return finish(ycl::v1::INVALID_REQUEST, "INVALID_STATUS_QUERY");
+        } else {
+            if (!h.has_expected_worker_generation())
+                return finish(ycl::v1::INVALID_REQUEST, "GENERATION_REQUIRED");
+            if (action.expected_instance() != safety_instance_)
+                return finish(ycl::v1::INVALID_REQUEST, "SSM_INSTANCE_FENCE");
+            if (action.action() == v1::ADAPTER_ACTIVATE && !safety_active_) {
+                safety_instance_ = ycl::uuid4();
+                safety_active_ = true;
+            } else if (action.action() == v1::ADAPTER_RETIRE && safety_active_) {
+                safety_active_ = false;
+            } else return finish(ycl::v1::INVALID_REQUEST, "SSM_TRANSITION_DENIED");
+            // An observation never survives retirement or instance rotation.
+            safety_ = SafetyFence{};
+        }
+        auto* status = reply.mutable_safety_status();
+        status->set_instance(safety_instance_);
+        status->set_active(safety_active_);
         return finish(ycl::v1::OK);
     }
     if (req.has_health()) {

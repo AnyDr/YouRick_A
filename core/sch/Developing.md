@@ -182,3 +182,7 @@ Optional separate SCH Linux capability `safety/restrictions.sock`, independent o
 ### R02.E.2 — target isolated acceptance
 
 Pi `7374a68`: SCH CTest 2/2 and native SCH IPC 6/6 PASS; actual distinct-capability SSM integration, fresh restriction ACK and expiry/no authority PASS. Clean SCH stop, no physical execution or persistent changes. Operational grant rotation/restart/recovery still pending; no positive safety permission or physical protection qualified.
+
+### R02.E.3.A — supervised SSM grant rotation (staged)
+
+The existing trusted SCH lifecycle endpoint now owns SSM activation/retirement; the deny-only endpoint has no fixed startup instance. Fresh UUID on activation, generation and instance fences, immediate observation invalidation on retirement/activation. No new privileged endpoint, permission grant or physical dispatch. Local strict C++17 core/ownership regressions passed; native wire acceptance pending. Operational systemd hooks and migration are not installed.

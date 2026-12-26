@@ -31,23 +31,18 @@ Reply exchange(ycl::LocalDealer& dealer,const Request& request) {
 }
 
 bool restrict_sch(const std::filesystem::path& path, ycl::SharedAccess access,
-                  const std::string& instance, std::uint64_t sequence, std::uint64_t observed,
+                  const std::string& instance, const std::string& generation, std::uint64_t sequence, std::uint64_t observed,
                   cw::SafetyRestriction::Cause cause) {
     try {
         ycl::LocalDealer dealer(path,access);
-        cw::Request health;
-        *health.mutable_header()=ycl::make_request_header(instance,timeout);
-        health.mutable_health();
-        auto identity=exchange<cw::Request,cw::Reply>(dealer,health);
-        if (!identity.has_health()) throw ycl::Error("SCH_HEALTH_UNCONFIRMED");
         cw::Request request;
-        *request.mutable_header()=ycl::make_request_header(instance,timeout,identity.header().worker_generation());
+        *request.mutable_header()=ycl::make_request_header(instance,timeout,generation);
         auto* r=request.mutable_safety_restriction();
         r->set_sequence(sequence); r->set_observed_monotonic_ns(observed); r->set_cause(cause);
         auto reply=exchange<cw::Request,cw::Reply>(dealer,request);
         return reply.has_safety_receipt() && reply.safety_receipt().sequence()==sequence;
     } catch (const std::exception&) {
-        return false; // no retry of an uncertain exchange; next observation is new
+        return false; // no retry or adoption of a different SCH generation
     }
 }
 
@@ -83,17 +78,17 @@ void publish(const std::filesystem::path& path,ycl::SharedAccess access,const st
 int main(int argc,char** argv) {
     using namespace yorik;
     try {
-        if (argc!=12 || std::string(argv[1])!="--local" || getuid()==0 ||
+        if (argc!=13 || std::string(argv[1])!="--local" || getuid()==0 ||
             getuid()!=geteuid() || getgid()!=getegid())
-            throw ycl::Error("Usage: yorik_ssm --local SDH_ROOT SDH_UID READ_GID WRITER_GID SDH_GENERATION SDH_EPOCH SCH_SOCKET SCH_UID SCH_GID SCH_INSTANCE");
+            throw ycl::Error("Usage: yorik_ssm --local SDH_ROOT SDH_UID READ_GID WRITER_GID SDH_GENERATION SDH_EPOCH SCH_SOCKET SCH_UID SCH_GID SCH_INSTANCE SCH_GENERATION");
         const std::filesystem::path root(argv[2]),sch_socket(argv[8]);
         const auto sdh_uid=sdh::local_identity(argv[3]), read_gid=sdh::local_identity(argv[4]),
             write_gid=sdh::local_identity(argv[5]), sch_uid=sdh::local_identity(argv[9]),
             sch_gid=sdh::local_identity(argv[10]);
-        const std::string generation=argv[6],epoch=argv[7],instance=argv[11];
+        const std::string generation=argv[6],epoch=argv[7],instance=argv[11],sch_generation=argv[12];
         if (sdh_uid==getuid() || sch_uid==getuid() || sdh_uid==sch_uid ||
             read_gid==write_gid || read_gid==sch_gid || write_gid==sch_gid || getgid()!=write_gid ||
-            !ycl::valid_id(generation) || !ycl::valid_id(epoch) || !ycl::valid_id(instance) || epoch==instance)
+            !ycl::valid_id(generation) || !ycl::valid_id(epoch) || !ycl::valid_id(instance) || !ycl::valid_id(sch_generation) || epoch==instance)
             throw ycl::Error("SSM_CAPABILITY_CONFIG");
         std::signal(SIGTERM,stop); std::signal(SIGINT,stop);
         const sdh::Registry registry;
@@ -102,7 +97,7 @@ int main(int argc,char** argv) {
             !definition.freshness_limit_ms || *definition.update_interval_ms!=1000 ||
             *definition.freshness_limit_ms!=3000) throw sdh::Error("SSM_REGISTRY_MISMATCH");
         std::uint64_t seq=0;
-        bool first=true, last_ack=false;
+        bool first=true;
         while (running) {
             const auto start=std::chrono::steady_clock::now();
             auto assessment=ssm::assess(registry,false,registry.revision(),0,0,{});
@@ -119,15 +114,16 @@ int main(int argc,char** argv) {
             const auto observed=ycl::monotonic_ns();
             if (seq>=sdh::max_safe_integer) throw ycl::Error("SSM_SEQUENCE_LIMIT");
             ++seq;
-            bool ack=restrict_sch(sch_socket,{sch_uid,sch_gid},instance,seq,observed,cause);
+            bool ack=restrict_sch(sch_socket,{sch_uid,sch_gid},instance,sch_generation,seq,observed,cause);
             // Failed SDH publication is not retried with the old epoch. A
             // supervisor must obtain a fresh grant before restarting.
             publish(root/"safety/receiver.sock",{sdh_uid,write_gid},epoch,generation,registry,seq,
                     observed,assessment,cause,ack);
-            if (first || last_ack!=ack) {
+            if (first || !ack) {
                 std::cout << "SSM_STATE_PUBLISHED sch_ack=" << ack << " authority=false\n" << std::flush;
-                first=false;last_ack=ack;
+                first=false;
             }
+            if (!ack) throw ycl::Error("SSM_SCH_RESTRICTION_UNCONFIRMED");
             while (running && std::chrono::steady_clock::now()<start+std::chrono::seconds(1))
                 std::this_thread::sleep_for(std::chrono::milliseconds(25));
         }

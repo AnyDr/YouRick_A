@@ -24,19 +24,19 @@ gid_t group(const char* argument) {
 int main(int argc, char** argv) {
     using namespace yorik;
     try {
-        if ((argc != 6 && argc != 8) || std::string_view(argv[1]) != "--logical-only" ||
+        if ((argc != 6 && argc != 7) || std::string_view(argv[1]) != "--logical-only" ||
             getuid() == 0 || getuid() != geteuid() || getgid() != getegid())
-            throw std::invalid_argument("Usage: yorik_sch --logical-only RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE [SSM_GID SSM_INSTANCE] (nonroot)");
+            throw std::invalid_argument("Usage: yorik_sch --logical-only RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE [SSM_GID] (nonroot)");
         const std::filesystem::path root(argv[2]);
         const auto web = group(argv[3]), admin = group(argv[4]);
         if (web == admin || web == getgid() || admin == getgid())
             throw std::invalid_argument("Distinct SCH capabilities required");
         std::optional<sch::SafetyIngress> safety;
-        if (argc == 8) {
+        if (argc == 7) {
             auto gid=group(argv[6]);
             if (gid == web || gid == admin || gid == getgid())
                 throw std::invalid_argument("Distinct SSM group required");
-            safety = sch::SafetyIngress{root/"safety/restrictions.sock",{geteuid(),gid},argv[7]};
+            safety = sch::SafetyIngress{root/"safety/restrictions.sock",{geteuid(),gid}};
         }
         std::signal(SIGTERM, stop);
         std::signal(SIGINT, stop);

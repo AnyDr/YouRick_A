@@ -99,6 +99,49 @@ class LifecycleClient:
 
 
 @dataclass(frozen=True)
+class SafetyGrant:
+    generation: str
+    instance: str
+    active: bool
+
+
+class SafetyLifecycleClient:
+    """Same trusted supervisor channel; no mutation retry or generation adoption."""
+    def __init__(self, path, source, access):
+        self._peer = _Peer(path, source, access)
+
+    def _call(self, action, previous=None, generation=None):
+        r = self._peer.exchange("safety_lifecycle",
+            wire.SafetyLifecycle(action=action,
+                                 expected_instance=previous.instance if previous else ""),
+            "safety_status", previous.generation if previous else generation)
+        s = r.safety_status
+        if (s.instance and not _valid_id(s.instance)) or (s.active and not s.instance):
+            raise ProtocolError("INVALID_SSM_STATUS")
+        result = SafetyGrant(r.header.worker_generation, s.instance, s.active)
+        if previous is not None:
+            if action == wire.ADAPTER_ACTIVATE:
+                if not result.active or result.instance == previous.instance:
+                    raise ProtocolError("INVALID_SSM_ACTIVATION")
+            elif result.active or result.instance != previous.instance:
+                raise ProtocolError("INVALID_SSM_RETIREMENT")
+        return result
+
+    def status(self, generation=None):
+        return self._call(wire.ADAPTER_STATUS, generation=generation)
+
+    def activate(self, previous):
+        if previous.active:
+            raise ValueError("retire former SSM first")
+        return self._call(wire.ADAPTER_ACTIVATE, previous)
+
+    def retire(self, previous):
+        if not previous.active:
+            raise ValueError("no active SSM")
+        return self._call(wire.ADAPTER_RETIRE, previous)
+
+
+@dataclass(frozen=True)
 class EventResult:
     snapshot: wire.OwnershipSnapshot
     reconciled: bool
