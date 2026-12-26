@@ -66,3 +66,5 @@ Pi `4bbc6ae`: YCL 60/60 per Python environment, lifecycle 11/11. Persistent SDH/
 ### R02.G.2.C.2 — Registry 8 source integration (staged)
 
 42 IDs unchanged; seven approved discrete delivery policies switch to ON_CHANGE with null delivery interval, original freshness unchanged. Existing system principal adds independent `network.management.profile` producer epoch (four Monitor epochs, no added service/privilege). All 18 LIVE assignments sourced through SDH; no standalone Web root-view projection. No changes to wire format, state authority or hardware dispatch. Native pure SDH tests 8/8 PASS locally; target complete build, real-UID publication/retirement/rotation and compatible client regression pending. Installed Registry 7 remains until separately authorized coordinated deployment.
+
+R02.G.2.C.2 isolated target acceptance PASS across `98427e1` and `d05d920`: native lifecycle, real-UID authority, publication and loss/generation fencing, native Web five-peer gateway and full regression accepted. Registry 7 remains installed. See [consolidated audit](../../docs/Build_Development/EngineeringAudit.md#td-05--network-profile-authority--duplicate-polling-p1-g2).
