@@ -168,3 +168,7 @@ Operational updater and acceptance import helpers/constants from `cutover.py`, w
 ### R02.D.3.B.3 — qualification path retirement (staged)
 
 Removed qualification-only launcher actions, unit and obsolete one-shot installer/cutover/acceptance scripts. Operational Web updater and acceptance use extracted common helpers. `retire_qualification.py` validates the exact installed runtime and Web release, rejects unknown qualification inventory and only removes the known inactive directory after operational Web readiness. No live credentials or service-unit changes. Local targeted Python 23/23 PASS; installed retirement and HTTPS acceptance pending. Fresh deployment replacement remains R07.
+
+### R02.D.3.B.3 — target acceptance (26 December 2026)
+
+Pi `80c46fe`: deployment regression 23/23, exact qualification inventory verified, controlled runtime exchange and readiness PASS, inactive qualification directory retired. Actual operational HTTPS acceptance PASS including dedicated identity/DAC, Polkit denial, Network read-only, five sessions, browser contract, automatic Web/SCH recovery and ordered restart. All four services active. Physical execution disabled; no hardware commands; cold boot not repeated. R02.D technical target gate passed, fresh deployment R07 and physical command integration remain separate. R02.E.1 isolated observation accepted; R02.E restrictions/authority integration still open.

@@ -903,3 +903,5 @@ R02.D.3.B.2 target evidence: Pi `b6dfc0d`: CTest 2/2, real native SCH Ownership/
 ### R02.D.3.B.3 — operational deployment only (staged)
 
 Removed obsolete qualification launcher and migrated operational updater/HTTPS acceptance helpers into the active deployment path. Current Web app and frontend are unchanged. Local 23 targeted deployment/registry tests PASS; installed runtime update and actual HTTPS acceptance pending. No new physical execution or camera integration.
+
+R02.D.3.B.3 target evidence: Pi `80c46fe` exact qualification retirement and operational runtime exchange/readiness PASS; actual HTTPS acceptance, five sessions, browser contract and Web/SCH recovery PASS. All four services active; no hardware command or physical execution. App/frontend unchanged; cold boot not repeated. Full tablet visual audit remains deferred until camera integration.
