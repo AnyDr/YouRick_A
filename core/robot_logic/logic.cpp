@@ -16,7 +16,7 @@ bool uuid(const std::string& s) {
     return true;
 }
 }
-Core::Core(std::optional<std::string> fixture_mission) {
+Core::Core(std::optional<std::string> fixture_mission) : isolated_(true) {
     if (fixture_mission && !uuid(*fixture_mission)) throw std::invalid_argument("INVALID_FIXTURE_MISSION");
     state_.fixture_mission=std::move(fixture_mission);
 }
@@ -32,12 +32,12 @@ std::string Core::apply(Action action, std::uint64_t expected, bool authority) {
     case Action::SelectMan: case Action::SelectAuto: {
         if (p==Program::Run) return "MODE_LOCKED";
         auto next=action==Action::SelectMan?Mode::Man:Mode::Auto;
-        if (m!=next) change(next,p,"TEST_MODE_SELECTED");
+        if (m!=next) change(next,p,isolated_?"TEST_MODE_SELECTED":"MODE_SELECTED");
         return "OK";
     }
     case Action::Start: case Action::Resume:
         if (p!=(action==Action::Start?Program::Idle:Program::Pause)) return "PROGRAM_TRANSITION_DENIED";
-        if (!state_.fixture_mission) return "MISSION_REQUIRED";
+        if (!isolated_ || !state_.fixture_mission) return "MISSION_REQUIRED";
         if (m==Mode::Auto) return "NAVIGATION_UNQUALIFIED";
         change(m,Program::Run,"TEST_PROGRAM_RUNNING"); return "OK";
     case Action::Pause:

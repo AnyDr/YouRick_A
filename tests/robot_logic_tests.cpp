@@ -14,6 +14,11 @@ void transitions() {
     Core cold;
     check(cold.apply(Action::Start,1,true)=="MISSION_REQUIRED","no mission");
     check(cold.apply(Action::Finish,1,true)=="STORAGE_UNAVAILABLE","no fake finish");
+    check(cold.apply(Action::SelectAuto,1,true)=="OK"&&cold.state().mode==Mode::Auto&&
+          cold.state().reason=="MODE_SELECTED"&&cold.state().program==Program::Idle,"actual logical selection");
+    check(cold.apply(Action::Start,2,true)=="MISSION_REQUIRED"&&!cold.state().fixture_mission,
+          "operational start requires a real mission");
+    check(cold.apply(Action::SelectMan,2,false)=="AUTHORITY_DENIED","actual selection requires authority");
     Core c(mission);
     auto apply=[&](Action a){return c.apply(a,c.state().revision,true);};
     check(c.apply(Action::Start,1,false)=="AUTHORITY_DENIED","authority");

@@ -9,7 +9,7 @@
 namespace yorik::sch {
 namespace {
 constexpr Ns ms = 1000000;
-constexpr Ns begin_window = 250 * ms; // provisional TEST permit, not qualified hardware timing
+constexpr Ns begin_window = 250 * ms; // logical/fixture permit, not qualified hardware timing
 Ns after(Ns now, Ns delta) {
     return now > std::numeric_limits<Ns>::max() - delta ? std::numeric_limits<Ns>::max() : now + delta;
 }
@@ -69,7 +69,11 @@ std::string Core::authority_error(const Operation& op, const Authority& a, Ns no
     if (inhibited()) return "PROTECTIVE_INHIBIT";
     if (!context_valid(context) || !(context == a.context) || now >= a.expires ||
         (a.role != Role::Inspector && a.role != Role::Developer)) return "AUTHORITY_DENIED";
-    if (op.program) return a.test_logic_ready ? "" : "TEST_LOGIC_UNAVAILABLE";
+    if (op.program) {
+        if (op.operational_logic)
+            return a.logic_ready && !a.test_logic_ready ? "" : "LOGIC_UNAVAILABLE";
+        return a.test_logic_ready && !a.logic_ready ? "" : "TEST_LOGIC_UNAVAILABLE";
+    }
     if (!a.manual) return "MODE_DENIED";
     if (!a.capture_ready || !(capture == a.ready_profile)) return "CAPABILITY_UNAVAILABLE";
     if (!a.safety_allows_capture) return "SSM_RESTRICTED";
@@ -137,6 +141,7 @@ Result Core::submit_program(const std::string& request, const std::string& comma
         static_cast<unsigned>(program.action)>static_cast<unsigned>(ProgramAction::Finish)) return deny("INVALID_COMMAND");
     Operation op;
     op.request_id=request; op.command_id=command; op.context=context; op.program=program; op.start_by=start_by;
+    op.operational_logic=a.logic_ready;
     return admit(std::move(op),a,now);
 }
 Result Core::admit(Operation op,const Authority& a,Ns now) {
@@ -145,7 +150,7 @@ Result Core::admit(Operation op,const Authority& a,Ns now) {
     if (!reason.empty()) return deny(reason.c_str());
     if (auto* old=find(Lane::Normal,op.request_id)) {
         if (!(old->context==op.context)||!(old->capture==op.capture)||!(old->program==op.program)||
-            old->command_id!=op.command_id||old->start_by!=op.start_by) return deny("REQUEST_CONFLICT");
+            old->command_id!=op.command_id||old->start_by!=op.start_by||old->operational_logic!=op.operational_logic) return deny("REQUEST_CONFLICT");
         return okay(*old,true);
     }
     const auto window=op.program?registry::program_window_ms:registry::capture_window_ms;
@@ -228,20 +233,24 @@ Result Core::begin(Lane lane, const std::string& request, const std::string& ope
     return okay(*op, false, until);
 }
 Result Core::report(Lane lane, const std::string& request, const std::string& operation,
-                    const std::string& executor, Outcome outcome, Ns now, const std::string& reason) {
+                    const std::string& executor, Outcome outcome, Ns now, const std::string& reason,
+                    Confirmation confirmation) {
     auto* op = find(lane, request);
     if (!op || op->operation_id != operation || op->executor != executor)
         return deny("EXECUTOR_FENCE");
+    const bool real=confirmation==Confirmation::Logical;
+    if (real != op->operational_logic || (real && !op->program))
+        return deny("CONFIRMATION_DOMAIN_MISMATCH");
     if (op->program ? !identifier(reason) : !reason.empty()) return deny("INVALID_RESULT_REASON");
     const auto state = outcome_state(outcome);
     const auto result_reason=op->program?reason:std::string("TEST_CONFIRMATION");
-    if (op->test_confirmation) {
+    if (op->test_confirmation || op->logical_confirmation) {
         return op->state == state && op->reason==result_reason ? okay(*op, true) : deny("RESULT_CONFLICT");
     }
     if (op->state != State::Executing && op->state != State::Uncertain)
         return deny("RESULT_WITHOUT_BEGIN");
-    // Only the isolated TEST executor report is supported in R02.C.
-    op->test_confirmation = true;
+    op->logical_confirmation = real;
+    op->test_confirmation = !real;
     change(*op, state, result_reason.c_str(), now);
     if (lane == Lane::Normal && active_ && *active_ == request) active_.reset();
     return okay(*op);

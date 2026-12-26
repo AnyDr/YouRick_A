@@ -9,7 +9,7 @@ from expected_logs import expected_logs
 from unittest.mock import patch
 
 from app.data_registry import load_registry
-from app.gateways.data_gateway import DataGateway, DataUnavailable, SDH_PRODUCERS
+from app.gateways.data_gateway import DataGateway, DataUnavailable, SDH_PRODUCERS, UnknownGroup
 from app.gateways.sdh_consumer import Frame, SdhConsumer, project_snapshot
 
 CPU = "system.cpu.utilization"
@@ -67,7 +67,8 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(network[PROFILE]["validity"], "VALID")
         self.assertEqual(network[INTERFACES]["validity"], "UNINITIALIZED")
         self.assertIsNone(network[INTERFACES]["value"])
-        self.assertNotIn(CPU, by_id(self.gateway.snapshot("test")))
+        with self.assertRaises(UnknownGroup):
+            self.gateway.snapshot("test")
 
     def test_five_readers_preserve_times_and_one_profile_acquisition(self):
         self.source.frame, self.source.available = frame(), True
@@ -124,8 +125,14 @@ class ProjectionTests(unittest.TestCase):
             bad["records"][0][key] = value
             with self.assertRaises(DataUnavailable):
                 snapshot_view(bad, Role.OBSERVER)
+        with self.assertRaises(UnknownGroup):
+            self.gateway.snapshot("test")
+        # Independently test the authorization boundary with an explicit
+        # malformed publication, not a removed production source.
+        bad = self.gateway.snapshot("computing")
+        bad["group"] = "test"
         with self.assertRaises(DataUnavailable):
-            snapshot_view(self.gateway.snapshot("test"), Role.OBSERVER)
+            snapshot_view(bad, Role.OBSERVER)
 
     def test_age_without_new_publication(self):
         initial = frame()

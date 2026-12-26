@@ -14,19 +14,21 @@ struct State {
     std::optional<std::string> fixture_mission;
     std::string reason = "INITIAL";
 };
-// Pure logical state owner. This first slice is deliberately TEST-only: a
-// fixture mission is not a registered or durable Mission, and no movement,
-// exposure, standstill or completeness is inferred from logical transitions.
+// Pure logical state owner. A fixture mission is accepted only by the explicit
+// isolated constructor, never by the operational default constructor. Logical
+// mode selection cannot assert movement, exposure, standstill or completeness.
 class Core {
 public:
-    explicit Core(std::optional<std::string> fixture_mission = std::nullopt);
+    Core() = default;
+    explicit Core(std::optional<std::string> fixture_mission);
     Core(const Core&) = delete;
     Core& operator=(const Core&) = delete;
     const State& state() const noexcept { return state_; }
-    std::string apply(Action, std::uint64_t expected_revision, bool current_test_authority);
+    std::string apply(Action, std::uint64_t expected_revision, bool current_authority);
     void authority_lost(const std::string& reason);
 private:
     State state_;
+    bool isolated_ = false;
     void change(Mode, Program, const std::string&);
 };
 const char* name(Mode);

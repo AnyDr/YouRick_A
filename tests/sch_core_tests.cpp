@@ -246,10 +246,41 @@ void program_test() {
     auto pending=g.claim(base,a);
     check(g.begin(pending,base,authority).permit_until==0,"revocation before begin");
 }
+void operational_program_test() {
+    Fixture f;
+    auto real=authority; real.logic_ready=true;
+    real.capture_ready=false; real.safety_allows_capture=false; // unrelated hardware unavailable
+    auto both=real; both.test_logic_ready=true;
+    const ProgramTransition cmd{ProgramAction::SelectAuto,1};
+    auto submit=[&](const Authority& auth) {
+        return f.core.submit_program("actual",registry::program_id,ctx,cmd,start_by,auth,base);
+    };
+    check(submit(both).code=="LOGIC_UNAVAILABLE","ambiguous authority denied");
+    check(submit(real).operation->operational_logic,"operational admission pinned");
+    auto op=f.claim(base,real);
+    check(f.begin(op,base,real).permit_until>base,"operational logical begin");
+    check(f.core.report(op.lane,op.request_id,op.operation_id,"executor",Outcome::Completed,base,"OK").code
+          =="CONFIRMATION_DOMAIN_MISMATCH","TEST receipt cannot confirm real result");
+    auto report=[&](Outcome outcome, const std::string& reason) {
+        return f.core.report(op.lane,op.request_id,op.operation_id,"executor",outcome,base,reason,Confirmation::Logical);
+    };
+    auto done=report(Outcome::Completed,"OK");
+    check(done.operation&&done.operation->logical_confirmation&&!done.operation->test_confirmation,"real logical result");
+    check(report(Outcome::Completed,"OK").replay,"real logical replay");
+    check(report(Outcome::Failed,"MISSING").code=="RESULT_CONFLICT","real conflicting report denied");
+    auto fixture=authority;fixture.test_logic_ready=true;
+    check(submit(fixture).code=="REQUEST_CONFLICT","no cross-domain replay");
+    check(f.submit("physical",real).code=="CAPABILITY_UNAVAILABLE","no capture capability invented");
+    Fixture g;
+    check(g.core.submit_program("p",registry::program_id,ctx,cmd,start_by,real,base).code=="OK","real queued");
+    auto pending=g.claim(base,real);
+    check(g.begin(pending,base,fixture).permit_until==0,"cannot substitute TEST authority at Begin");
+}
 } // namespace
 int main() {
     try {
         program_test(); std::cout << "TEST_PROGRAM_AUTHORITY_AND_LEDGER PASS\n";
+        operational_program_test(); std::cout << "OPERATIONAL_PROGRAM_DOMAIN_AND_LEDGER PASS\n";
         safety(); std::cout << "SSM_DENY_ONLY_FENCE PASS\n";
         validation(); std::cout << "REGISTRY_AUTHORITY_VALIDATION PASS\n";
         lifecycle(); std::cout << "IDEMPOTENT_FIFO_AND_ONE_SHOT_BEGIN PASS\n";

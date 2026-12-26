@@ -18,6 +18,8 @@ enum class State { Queued, Dispatched, Executing, Completed, Rejected, Expired, 
 enum class Lane { Normal, Protective };
 enum class Trigger { Protective, Emergency };
 enum class Outcome { Completed, Failed, Cancelled };
+// Evidence classes are mutually exclusive. Logical completion is not actuation.
+enum class Confirmation { Test, Logical };
 
 struct Context {
     std::string session, lease, epoch;
@@ -50,6 +52,7 @@ struct Authority {
     Capture ready_profile;
     bool safety_allows_capture = false; // only an explicit TEST fixture may allow in R02.E.2
     bool test_logic_ready = false; // isolated logical fixture, never physical permission
+    bool logic_ready = false; // authenticated real logical executor, never physical permission
 };
 struct Operation {
     std::string request_id, operation_id, command_id;
@@ -61,13 +64,16 @@ struct Operation {
     State state = State::Queued;
     std::string reason, executor;
     Ns admitted = 0, start_by = 0, dispatched = 0, started = 0, result_by = 0, updated = 0;
+    bool operational_logic = false; // pinned at admission, never convertible from TEST
     bool test_confirmation = false;
+    bool logical_confirmation = false;
 };
 struct Result {
     std::string code;
     std::optional<Operation> operation;
     bool replay = false;
-    // One-shot TEST begin answer. Never present on query or replay.
+    // One-shot begin answer. Evidence namespace is pinned on the operation.
+    // Never present on query or replay.
     Ns permit_until = 0;
 };
 struct Diagnostics {
@@ -97,7 +103,8 @@ public:
     Result begin(Lane, const std::string& request, const std::string& operation,
                  const std::string& executor, const Authority&, Ns now);
     Result report(Lane, const std::string& request, const std::string& operation,
-                  const std::string& executor, Outcome, Ns now, const std::string& reason = {});
+                  const std::string& executor, Outcome, Ns now, const std::string& reason = {},
+                  Confirmation confirmation = Confirmation::Test);
     void advance(const Authority&, Ns now);
     void advance_protection(Ns now);
     Diagnostics diagnostics() const;
