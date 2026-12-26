@@ -203,3 +203,19 @@ R02.E.3.B target evidence: Pi `44204f9` coordinated deployment and installed SSM
 ### R02.F.1 / R02.F.2 — staged, 26 December 2026
 
 Command Registry 2 adds typed `program.transition`, using the existing bounded normal ledger, authority and one-shot Begin/result fences. Explicit isolated TEST capability only; supervised SCH still rejects command execution. Local strict C++ regression passed; target native IPC pending.
+
+### G0 — installed baseline inventory (26 December 2026)
+
+Owner supplied read-only Raspberry Pi SSH output at local source/remote-tracking `57401b7`; GitHub subsequently at `1609dafe` (documentation-only commits since accepted code baseline, including independent Vision/Storage deferred handover). Local untracked `deployment/network/__pycache__/` only; no cleanup or sync performed. Pi aarch64, kernel 6.18.65+rpt-rpi-2712, uptime 2:34, load 0.06/0.04/0.00; boot ID `567025df-4251-4493-98d6-4f8ce1638340` is the current comparison anchor, not a new cold-boot test. All six expected units active/running, NRestarts=0 at snapshot, no drop-ins, unit paths /etc/systemd/system; Monitor static, other five enabled. No maintenance fence listed. Network journal confirmed, no pending transaction or recovery. Data Registry source and both installed copies Git blob hash `4a5b01d402f288b5763f767300b471080b88211e`, matches Registry 7 at accepted revision.
+
+Installed native executable SHA-256 snapshot (for comparison/manual recovery, not proof of reproducible binary build):
+
+| Binary | SHA-256 |
+|---|---|
+| yorik_sdh | 679879fe8dfc53b433195ecec549e2a0d5701a413b992c7396ff8d86b189a908 |
+| yorik_system_monitor | 6f1f856da6fd66c75aa7bdb5f4331aacf853580f79ce23d1f88e0559806e24a0 |
+| yorik_ssm | 616ecf49b1edb1d93182d2d4ec99324c4c2759f9efae205951ff86a726853626 |
+| yorik_robot_logic | 602b95d76857e35ef8647c7da94992cccd2522ef4b58e705b4e68c869723198a |
+| yorik_sch | d20ba6a558f5baf0235930faeacf20649b730d0be4f46a7d42ae866974729133 |
+
+G0 target inventory PASS within observed scope; accepted logical code baseline preserved. No new service restart, cold boot, physical command, target build, rollback exercise, installed binary provenance proof or new functional test. No physical safety qualification. Manual restoration remains controlled from known Git revision with existing coherent deployment/start fences, physical access and safe conditions; no automatic app/core rollback. Next gate: owner approval of concrete R02.G.1 TD-01/02 contracts, resource limits, acceptance tests and deployment scope before any source changes. The other Vision handover remains untouched.
