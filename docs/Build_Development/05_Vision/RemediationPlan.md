@@ -225,3 +225,6 @@ Each finding has one primary implementation work package for tracking; some need
 
 
 **R02.D.2.C.2 staged:** Operational logical SCH/Web integration approved and staged; dedicated UID/root credentials, no legacy runtime fallback, direct Web Power/Network/BENCH capture disabled at cutover. Existing Network rollback preserved, current profile readable; no physical executor. [Cutover and target acceptance](../../../core/sch/Developing.md#r02d2c2--operational-logical-sch-cutover-staged). Local focused verification PASS; Pi actual operator endpoint/recovery/cold boot/HUD acceptance and legacy code removal remain open. R02.E/F and R03/R04 remain gated; no Vision audit finding closed.
+
+
+**R02.D.2.C.2 target attempt:** Pi preflight/migration and native SCH startup passed, operational Web failed on valid systemd credential mode (ERR-005). Root cause confirmed by dedicated-UID probe; focused approved fix locally verified, target service/HTTPS/recovery/boot/HUD still unverified. [SCH handover](../../../core/sch/Developing.md#r02d2c2--target-cutover-attempt--err-005-correction). All subsequent gates remain closed.

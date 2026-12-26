@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 import os
 import secrets
+import stat
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,6 +24,7 @@ from fastapi import Request, WebSocket
 from fastapi.responses import JSONResponse
 
 COOKIE = "__Host-yorik_preview"
+SYSTEMD_CREDENTIALS = Path("/run/credentials/yorik-web.service")
 PIN_FILE = (Path(os.environ["CREDENTIALS_DIRECTORY"])/"preview-pin.json"
             if os.environ.get("YORIK_SCH_REQUIRED") == "1"
             else Path.home()/".local/share/yorik-web/preview-pin.json")
@@ -82,10 +84,37 @@ class Session:
         return self.role == Role.DEVELOPER
 
 
-def read_verifier(path: Path) -> tuple[bytes, bytes]:
-    if not path.is_file() or path.stat().st_mode & 0o077:
-        raise ValueError("Missing or insecure PIN verifier")
-    record = json.loads(path.read_text())
+def read_verifier(path: Path, *, systemd: bool = False) -> tuple[bytes, bytes]:
+    if systemd:
+        # PID 1 projects root-owned credentials into the service mount namespace.
+        # The observed 0440 mode includes group-class/ACL read permission; it is
+        # not equivalent to a group-readable mutable file in the owner's HOME.
+        if (os.environ.get("CREDENTIALS_DIRECTORY") != str(SYSTEMD_CREDENTIALS)
+                or path.parent != SYSTEMD_CREDENTIALS
+                or path.name not in ("preview-pin.json", "developer-pin.json")):
+            raise ValueError("Unexpected systemd credential path")
+        directory = os.open(SYSTEMD_CREDENTIALS, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        finally:
+            os.close(directory)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or (info.st_uid, info.st_gid) != (0, 0)
+                    or stat.S_IMODE(info.st_mode) not in (0o400, 0o440)
+                    or not os.fstatvfs(stream.fileno()).f_flag & os.ST_RDONLY):
+                raise ValueError("Invalid systemd credential ownership, mode or mount")
+            data = stream.read(65537)
+        if len(data) > 65536:
+            raise ValueError("PIN credential oversized")
+        record = json.loads(data)
+        if not isinstance(record, dict) or set(record) != {"salt", "hash"}:
+            raise ValueError("Malformed systemd PIN verifier")
+    else:
+        # Keep the original, stricter owner-file rule for isolated development.
+        if not path.is_file() or path.stat().st_mode & 0o077:
+            raise ValueError("Missing or insecure PIN verifier")
+        record = json.loads(path.read_text())
     salt, expected = bytes.fromhex(record["salt"]), bytes.fromhex(record["hash"])
     if len(salt) != 16 or len(expected) != 32:
         raise ValueError("Malformed PIN verifier")
@@ -194,14 +223,16 @@ class PreviewAccess:
             raise RuntimeError("Preview host must belong to the configured private development network.")
         self.host = parsed.netloc
         try:
-            self.inspector_pin.verifier = read_verifier(PIN_FILE)
+            self.inspector_pin.verifier = read_verifier(PIN_FILE, systemd=required)
         except (OSError, ValueError, TypeError, KeyError) as error:
+            if required:
+                raise RuntimeError("Operational Inspector verifier unavailable: "+type(error).__name__) from error
             raise RuntimeError("Provision or repair Inspector PIN locally: python -m app.sessions.preview") from error
         try:
-            self.developer_pin.verifier = read_verifier(DEVELOPER_PIN_FILE)
-        except (OSError, ValueError, TypeError, KeyError):
+            self.developer_pin.verifier = read_verifier(DEVELOPER_PIN_FILE, systemd=required)
+        except (OSError, ValueError, TypeError, KeyError) as error:
             if required:
-                raise RuntimeError("Operational Developer verifier unavailable")
+                raise RuntimeError("Operational Developer verifier unavailable: "+type(error).__name__) from error
             LOG.warning("Developer authorization unavailable: invalid or missing local verifier")
 
     def _allows_transport(self, connection: Request | WebSocket, secure_scheme: str) -> bool:

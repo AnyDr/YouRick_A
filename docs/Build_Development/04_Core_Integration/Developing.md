@@ -71,3 +71,6 @@ Pi `1cc8d61`: confirmed `/run` mounted `noexec` and `/var/tmp` on exec-enabled r
 
 
 **R02.D.2.C.2 staged:** Owner approved dedicated operational SCH/Web cutover with unchanged operator TLS/PIN, root credential store and explicit native grant, autonomous Web process recovery and no legacy runtime authority. Existing Network Transaction Engine/rollback and read-only profile retained; direct Web grants removed on cutover. [Implementation/acceptance](../../../core/sch/Developing.md#r02d2c2--operational-logical-sch-cutover-staged). Local focused tests passed; Pi installation, regression, recovery, cold boot and actual HUD still pending. Legacy source/artifact cleanup after verified successor. R02.E/F and subsequent Vision work remain gated.
+
+
+**R02.D.2.C.2 target attempt / ERR-005:** Pi preflight/migration and native SCH startup passed; Web startup blocked by legacy PIN verifier mode check on actual root:root 0440 read-only systemd credentials. Full prior Web regressions/build PASS. [Approved focused correction](../../../core/sch/Developing.md#r02d2c2--target-cutover-attempt--err-005-correction) locally verified; install only the patched backend module and rerun target acceptance. No rollback, no physical command, no finding closed.

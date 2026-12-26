@@ -117,3 +117,10 @@ Owner approved the one-way migration from accepted C.1 to the actual operator en
 - Local verification: Cutover 2, SCH Runtime 9, operational Web 3, Network Management 13, Network Transaction 41, Network Endpoint 14, role sessions 18, native sessions 5 (105 Python tests), Network policy 2 Node tests, Python compilation and systemd unit verification PASS. Full frontend build/regression, both native/service environments, exact Pi installed file hashes, runtime cutover/recovery and cold boot are target checks, not claimed locally.
 
 C.2 target acceptance pending. After it and explicit owner acceptance, remove obsolete legacy ownership/dispatch/qualification code and installation artifacts in a separate reviewed cleanup. R02.D remains open until cleanup verification; R02.E/F, R03/R04 remain gated. No hardware commands, Vision restoration or audit finding closure.
+
+
+### R02.D.2.C.2 — target cutover attempt / ERR-005 correction
+
+Pi `1d1efc9`: cutover tests 2/2, backend 348/348, frontend 185/185 and production frontend build PASS. Preflight PASS; old Web stopped, dedicated units enabled, SCH READY. Dedicated Web rejected Inspector PIN verifier and was restarted/retired repeatedly. Transient same-identity systemd probe demonstrated both valid readable root:root 0440 PIN credentials on a read-only mount, rejected by the old owner-file mode rule. Web manually stopped; SCH, SDH and Monitor active. No rollback, credential regeneration or repeat migration.
+
+Approved focused fix in [preview.py](../../web/backend/app/sessions/preview.py): fixed systemd credential location/filenames, regular root:root 0400/0440 read-only descriptor, no symlink, bounded valid verifier; original strict owner-file path remains for isolated development. Local 48 focused tests PASS, compilation PASS; actual systemd projection cannot be proven by unit mocks. Update only verified installed preview.py, then actual service start and operational acceptance; cold boot/HUD/legacy cleanup still gated. [ERR-005](../../docs/ENGINEERING_HISTORY.md#err-005--operational-web-rejected-valid-systemd-pin-credentials) remains open pending Pi evidence.

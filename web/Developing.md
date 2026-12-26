@@ -841,3 +841,8 @@ Pi `c5e8a9f`: native build, CTest 2/2, Runtime 9/9 and frontend production build
 ### R02.D.2.C.2 — operational Web cutover (staged)
 
 [Scope and acceptance](../core/sch/Developing.md#r02d2c2--operational-logical-sch-cutover-staged). Existing operator HTTPS endpoint and PIN verifiers migrate unchanged to dedicated Web/systemd credentials; immutable runtime outside owner HOME; required native SCH, finite process recovery, no local ownership fallback. Remove installed direct power/network grants and legacy runtime flags; existing network identity read-only, writes and BENCH capture/preview/media disabled until approved admission. Original certificate renewal/PIN provisioning in HOME is no longer live; the new root credential store requires separately approved promotion lifecycle. Qualification artifacts restricted pending final cleanup. Pi cutover, actual terminal HUD, full regression, automatic recovery and cold boot not yet verified.
+
+
+### R02.D.2.C.2 — systemd credential compatibility correction
+
+Pi `1d1efc9` backend 348/348, frontend 185/185 and production build PASS; cutover preflight and native SCH activation passed, operational Web failed on legacy PIN file mode check. Real dedicated-UID probe confirmed readable valid root:root 0440 credentials on read-only filesystem. Approved operational-only descriptor checks fix ERR-005; no PIN, TLS, unit or ownership change. Legacy rule unchanged. Local 48 Python checks PASS; update installed preview.py only, Pi actual HTTPS/recovery acceptance pending.
