@@ -846,3 +846,8 @@ Pi `c5e8a9f`: native build, CTest 2/2, Runtime 9/9 and frontend production build
 ### R02.D.2.C.2 — systemd credential compatibility correction
 
 Pi `1d1efc9` backend 348/348, frontend 185/185 and production build PASS; cutover preflight and native SCH activation passed, operational Web failed on legacy PIN file mode check. Real dedicated-UID probe confirmed readable valid root:root 0440 credentials on read-only filesystem. Approved operational-only descriptor checks fix ERR-005; no PIN, TLS, unit or ownership change. Legacy rule unchanged. Local 48 Python checks PASS; update installed preview.py only, Pi actual HTTPS/recovery acceptance pending.
+
+
+### R02.D.2.C.2 — target operational acceptance
+
+Pi `9579955`: 355/355 backend PASS; dedicated Web started with unchanged actual PIN/TLS, actual HTTPS identity/DAC, noninteractive Polkit denial, Network Profile read-only, five sessions/live SDH/take-release/denial, automatic recovery on Web and SCH SIGKILL, explicit stop/start and ordered SCH restart PASS. `SCH_OPERATIONAL_HTTPS_PASS`; SCH/SDH/Monitor/Web active; no hardware commands/physical execution. ERR-005 closed. Cold boot and actual desktop/tablet HUD pending. Obsolete implementation cleanup remains separately gated.

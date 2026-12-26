@@ -228,3 +228,6 @@ Each finding has one primary implementation work package for tracking; some need
 
 
 **R02.D.2.C.2 target attempt:** Pi preflight/migration and native SCH startup passed, operational Web failed on valid systemd credential mode (ERR-005). Root cause confirmed by dedicated-UID probe; focused approved fix locally verified, target service/HTTPS/recovery/boot/HUD still unverified. [SCH handover](../../../core/sch/Developing.md#r02d2c2--target-cutover-attempt--err-005-correction). All subsequent gates remain closed.
+
+
+**R02.D.2.C.2 operational acceptance PASS:** Pi `9579955` backend 355/355 and actual `SCH_OPERATIONAL_HTTPS_PASS` including read-only Network and automatic Web/SCH restart/recovery; all four services active, physical execution disabled. ERR-005 closed. Boot/HUD acceptance and legacy code cleanup remain prerequisites to R02.D closure. No Vision audit finding closed; R02.E/F and R03/R04 remain gated.

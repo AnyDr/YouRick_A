@@ -74,3 +74,6 @@ Pi `1cc8d61`: confirmed `/run` mounted `noexec` and `/var/tmp` on exec-enabled r
 
 
 **R02.D.2.C.2 target attempt / ERR-005:** Pi preflight/migration and native SCH startup passed; Web startup blocked by legacy PIN verifier mode check on actual root:root 0440 read-only systemd credentials. Full prior Web regressions/build PASS. [Approved focused correction](../../../core/sch/Developing.md#r02d2c2--target-cutover-attempt--err-005-correction) locally verified; install only the patched backend module and rerun target acceptance. No rollback, no physical command, no finding closed.
+
+
+**R02.D.2.C.2 operational acceptance PASS:** Pi `9579955` backend 355/355, actual dedicated HTTPS identity/DAC and Polkit denial, five sessions/live SDH, ownership handover and read-only Network status, automatic Web/SCH recovery and ordered SCH restart PASS. All four services active. ERR-005 closed. Cold boot/HUD and obsolete legacy code cleanup remain open; physical execution disabled. R02.D overall and next gates remain open.
