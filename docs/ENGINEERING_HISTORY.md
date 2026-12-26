@@ -529,3 +529,7 @@ Added a minimal C++17 local ROUTER/DEALER transport and typed HEALTH/header coun
 ### R02.A — native YCL target acceptance
 
 Owner accepted at target source baseline 49f8a77: complete build/test command ran successfully in system Python and Web venv (owner-confirmed first iteration; supplied second iteration six interoperability checks PASS, YCL 57/57 in 1.063 s, Web active, no hardware used). C++17 local YCL accepted only within existing cooperative local IPC contract. Next R02.B SDH per §19.F, detailed contract/implementation review first. [YCL handover](../libraries/ycl/Developing.md). No change to source runtime, operational services or hardware configuration in this documentation commit.
+
+### R02.B.1 — System Data Hub RAM core
+
+Owner approved §19.F first slice. Added independent C++17 core with generated canonical revision-4 Registry, typed/bounded values, configured producer ownership, atomic group updates, sequence/generation, LIVE/TEST separation, monotonic freshness, explicit loss/restart, immutable-relative-to-store snapshots. [SDH handover](../core/sdh/Developing.md). Current Web/Python contracts unchanged; existing pure Python validator reused only during generation, no runtime dependency. Executor generator 6/6 PASS and C++17 syntax-only PASS; target build/7 native groups and Web registry/state regression pending. No IPC, uploader, live producer acquisition or systemd changes; R02.B.2 not authorized.
