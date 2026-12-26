@@ -1,5 +1,7 @@
 # System Monitor — R02.B.3
 
+**Current checkpoint — 26 December 2026:** System Monitor is part of the installed six-service logical Core at `57401b7` (Data Registry 7, Command Registry 3), with operational HTTPS/restart acceptance passed. [Target evidence](../robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). No physical execution qualification; previous staged/isolated descriptions below are historical. Development paused for independent audit disposition. [Current handover](../../docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026).
+
 26 December 2026 · Owner approved independent C++17 System Monitor under §§19.E/H and the [remediation sequence](../../docs/Build_Development/05_Vision/RemediationPlan.md). Isolated real Linux OS producer, separate process from C++ SDH. No installed systemd service, no hardware command, no Web cutover, no Network Management or registry change. [Collector](monitor.hpp), [producer executable](main.cpp), [standalone CMake build](CMakeLists.txt).
 
 ## Scope and ownership

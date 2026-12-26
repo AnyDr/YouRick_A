@@ -1,6 +1,6 @@
 # Robot Logic — development
 
-R02.F.1/F.2, isolated TEST only. Architecture: [§21](../../docs/en/21_Robot_Logic.md), [final D02.B lifecycle](../../docs/Build_Development/01_Operator_HUD/MissionLifecycle.md). The latter supersedes draft lifecycle wording.
+Historical R02.F.1/F.2 began with isolated TEST; the current operational checkpoint is below. Architecture: [§21](../../docs/en/21_Robot_Logic.md), [final D02.B lifecycle](../../docs/Build_Development/01_Operator_HUD/MissionLifecycle.md). The latter supersedes draft lifecycle wording.
 
 
 ### R02.F.1 / R02.F.2 — isolated Robot Logic (staged, 26 December 2026)
@@ -36,3 +36,9 @@ Pi observations: SDH Program publications approximately 1 s apart and VALID; WSS
 - Browser event subscriptions use a null interval and expire on source freshness. Other Registry policies are unchanged; full policy/transport review is explicitly deferred to the full engineering audit.
 - Operational cutover requires a coordinated Registry 6 → 7 release of the native SDH/Monitor/SSM/Logic and Web consumers, not a local patch on an installed file. `deployment/core/update_registry7.py` stages and verifies the fixed inventory, fences mixed-generation starts and preserves identities, credentials, network and SCH binaries. Pi build, operational HTTPS acceptance and iPad visual/interaction acceptance remain pending.
 - Local checks: Backend regression 320 checks, 3 skipped where generated Protobuf is unavailable; frontend regression 197/197; SDH native core policy checks 8/8; Registry generator 6/6; migration tests 2/2. These do not establish deployment or real hardware acceptance.
+
+### R02.F.3.C — target acceptance and pause (26 December 2026)
+
+Owner-supplied Pi log at [57401b7](https://github.com/AnyDr/YouRick_A/commit/57401b778a4b4cfe6d8c6383e519bd0940c3f72f): native CTest 2/2 in each of the Monitor/SDH, SSM/SDH and Logic/SDH builds, migration checks 2/2 and Registry generator 6/6, Backend 321/321, Node 197/197 and TypeScript/Vite production build PASS. `REGISTRY7_OPERATIONAL_READY` (MAN/IDLE, real Logic instance), `PROGRAM_ON_CHANGE_WSS_PASS` (mode change 27.679/68.189 ms, six freshness-only events, max gap 1035.102 ms), `SCH_OPERATIONAL_HTTPS_PASS` including non-owner/Observer command denial, role/session and browser contract, Logic/Web/SCH restart and fresh grants. All six services active. Owner accepted the step. Separate manual tablet timing/visual trace not supplied; last acceptance `cold_boot_tested:false`, `hardware_commands:false`, `physical_execution_enabled:false`.
+
+The minimum live logical program path and its State delivery correction are accepted; no claim of actual Mission, physical capture/motion or full M1. Other update policies are deferred to the independent whole-project audit rather than considered correct by default. See [current handover](../../docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026). Development paused until owner review of that report; next camera scope is R03.A/B, then R03.C/R04, with specific approval.

@@ -1,5 +1,7 @@
 # System Safety Monitor — Developing
 
+**Current checkpoint — 26 December 2026:** SSM is part of the installed six-service logical Core at `57401b7` (Data Registry 7, Command Registry 3), with operational HTTPS/restart acceptance passed. [Target evidence](../robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). No physical execution qualification; previous staged/isolated descriptions below are historical. Development paused for independent audit disposition. [Current handover](../../docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026).
+
 ## R02.E.1 — observation foundation (staged)
 
 Original authority: [Safety and Diagnostics](../../docs/en/16_Safety_and_Diagnostics.md), [Software Architecture](../../docs/en/19_Software_Architecture.md). Independent C++17 assessment; no Web dependency, no second state registry, no hardware command path. Uses the existing System Monitor group definitions and canonical SDH freshness limits. Only correlated LIVE snapshots on the private YCL reader are eligible. Missing, invalid, stale, future, foreign-producer and fixture evidence cannot establish current coverage. Receipt freshness is not a physical measurement age; absent measurement age is counted separately. `CURRENT` describes coverage of the existing OS observation groups only, never robot readiness. All physical execution remains denied.

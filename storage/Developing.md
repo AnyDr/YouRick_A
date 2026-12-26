@@ -1,5 +1,9 @@
 # Storage Service — development handover
 
+## Current handover — 26 December 2026 (paused)
+
+Storage code and earlier isolated qualification are unchanged by operational Core migration (accepted Pi baseline `57401b7`). R03.A independent writable ownership and durable read/receipt/recovery boundary are next, together with R03.B CAM01 Manager, only after independent audit review and approved concrete plan. Follow [current remediation handover](../docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026) and [§03 V05.A](../docs/en/03_Storage.md). Do not treat temporary roots, old BENCH commands or single-shot receipts as operational Storage acceptance. No second catalogue; verify actual NVMe data location/reserve and preserve existing media.
+
 ## 24 December 2026 · V05.B.4 target benchmark PASS
 
 B.1 target acceptance: owner-reported 20/20 PASS (0.120 s, local HEAD output

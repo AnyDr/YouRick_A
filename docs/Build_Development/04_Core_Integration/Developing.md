@@ -1,5 +1,9 @@
 # M1 · End-to-end control
 
+## Current operational checkpoint — 26 December 2026
+
+Accepted Pi code baseline `57401b7`: native SDH, System Monitor, SCH, SSM, Robot Logic and Web active; Registry 7 / Command Registry 3. Actual logical MAN/AUTO command and ON_CHANGE Program delivery pass installed HTTPS acceptance. [Target evidence](../../../core/robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). R02 minimum logical scope accepted, full M1, real Mission and physical dispatch remain open. Development paused for independent audit review before R03 or any corrective block. See the [current remediation handover](../05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026). Earlier checkpoints below are historical.
+
 ## Current checkpoint — 26 December 2026
 
 Owner approved the original architecture as the governing implementation baseline and the ordered R02.A–F sequence in the [Vision audit](../05_Vision/Audit.md) and [remediation plan](../05_Vision/RemediationPlan.md). R02.A authorized: C++17 toolchain and native C++ ↔ Python interoperability for existing YCL local IPC, without changing Python behavior or adding device/command dispatch. Next blocks require separate approval. Keep the §18 M1 integration criteria.

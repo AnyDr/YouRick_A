@@ -1,5 +1,7 @@
 # System Data Hub — R02.B.1 core
 
+**Current checkpoint — 26 December 2026:** SDH is part of the installed six-service logical Core at `57401b7` (Data Registry 7, Command Registry 3), with operational HTTPS/restart acceptance passed. [Target evidence](../robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). No physical execution qualification; previous staged/isolated descriptions below are historical. Development paused for independent audit disposition. [Current handover](../../docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026).
+
 26 December 2026 · Owner approved R02.B.1 under §19.F and the [remediation plan](../../docs/Build_Development/05_Vision/RemediationPlan.md). Isolated C++17 RAM core only; no deployed service, IPC, actual producer acquisition or Web changes. R02.B.1 target acceptance confirmed by owner; R02.B.2 separately approved.
 
 ## Registry and state

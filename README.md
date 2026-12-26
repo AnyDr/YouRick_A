@@ -1,6 +1,6 @@
 # InspektoCrawler “Yorik” — YORIK-A
 
-> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification.
+> **Implementation status (26 Dec 2026):** operational logical Core accepted at code baseline `57401b7` (Data Registry 7, Command Registry 3). [Current checkpoint and pause](docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026) · [Web handover](web/Developing.md). Independent audit review precedes further work. Code describes actual behavior; approved design governs requirements. Physical execution, complete Mission and operational Vision remain unqualified.
 
 English · [Русский](README.ru.md)
 

@@ -4,7 +4,7 @@
 
 Topics can progress independently where their dependencies permit. [Chapter 18](../en/18_System_Integration.md) defines acceptance.
 
-**Current dependency (26 Dec 2026):** following the accepted [Vision audit](05_Vision/Audit.md), prioritize [M1 Core Integration](04_Core_Integration/Developing.md) and [Robot Logic](08_Robot_Logic/Developing.md) for shared command/state/mission contracts. The [remediation sequence](05_Vision/RemediationPlan.md) gates further Vision implementation: minimum core and shared Storage first, restricted CAM01 manual capture/archive/tablet milestone next, multi-camera scaling only after separate review.
+**Current dependency (26 Dec 2026):** operational logical Core accepted at `57401b7`. Development paused for independent audit review. [Current remediation handover](05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026) governs next steps: review evidence/blockers, then agree R03 Storage/Camera Manager and R04 diagnostic capture/media viewing; scaling follows separately. Full M1/physical and Mission qualification are still open.
 
 - Keep one English `Developing.md` per topic. Summarize progress, next steps, active technical debt, ideas and practical notes. Omit empty sections.
 - Leave technical chapters unchanged when implementation matches the design. Document approved, verified deviations in the original EN/RU chapters and affected [registers](../registers/). Link to them from the working note.
