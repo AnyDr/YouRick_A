@@ -186,3 +186,7 @@ Pi `7374a68`: SCH CTest 2/2 and native SCH IPC 6/6 PASS; actual distinct-capabil
 ### R02.E.3.A — supervised SSM grant rotation (staged)
 
 The existing trusted SCH lifecycle endpoint now owns SSM activation/retirement; the deny-only endpoint has no fixed startup instance. Fresh UUID on activation, generation and instance fences, immediate observation invalidation on retirement/activation. No new privileged endpoint, permission grant or physical dispatch. Local strict C++17 core/ownership regressions passed; native wire acceptance pending. Operational systemd hooks and migration are not installed.
+
+### R02.E.3.A — isolated target acceptance (26 December 2026)
+
+Pi `b8fa159`: SCH native build and CTest 2/2 PASS; client 9/9, native SCH IPC 6/6 and YCL 60/60 in both system and Web Python environments. Real-identity SSM grant rotation and SCH loss acceptance PASS in both environments. Retired grant and stale generation rejected; fresh deny-only observation invalidated by retirement. No physical commands or installed service mutation.

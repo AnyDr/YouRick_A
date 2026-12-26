@@ -27,3 +27,7 @@ Pi `7374a68`: native SSM/SDH, SCH and Monitor builds PASS, CTest 2/2 in each bui
 ### R02.E.3.A — lifecycle protocol (staged)
 
 SSM now starts with an explicit SCH generation and supervisor-issued instance, never adopts a replacement generation, and exits nonzero after publishing an unconfirmed restriction ACK (if SDH is reachable). No mutating request retry. Extended isolated acceptance to check grant rotation, stale retirement, immediate restriction invalidation, old generation rejection and process failure on SCH loss. Python syntax checked; native IPC and systemd recovery pending. No operational installation in this slice.
+
+### R02.E.3.A — isolated target acceptance (26 December 2026)
+
+Pi `b8fa159`: native SSM/SDH/SCH/Monitor builds PASS, CTest 2/2 in each of the three build trees. Both Python environments returned `SSM_SDH_SCH_INTEGRATION_PASS`: cold start and capability fences, LIVE publication and restriction ACK, silence expiry without authority, grant rotation and SCH loss. `SSM_SCH_RESTRICTION_UNCONFIRMED` after deliberate SCH stop is the expected fail-closed exit. SDH clean stop with 14 and 18 accepted publications respectively; zero rejected, uncorrelatable, skipped, unavailable replies or rebind failures. Four existing services active. Operational installation and automatic service recovery remain unverified; no physical execution qualified.
