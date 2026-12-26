@@ -4,7 +4,7 @@
 
 Owner approved the original architecture as the governing implementation baseline and the ordered R02.A–F sequence in the [Vision audit](../05_Vision/Audit.md) and [remediation plan](../05_Vision/RemediationPlan.md). R02.A authorized: C++17 toolchain and native C++ ↔ Python interoperability for existing YCL local IPC, without changing Python behavior or adding device/command dispatch. Next blocks require separate approval. Keep the §18 M1 integration criteria.
 
-**R02.A implementation staged:** [native C++17 YCL](../../../libraries/ycl/Developing.md); unchanged wire/Python runtime, isolated interoperability probe and acceptance. Executor header and Python syntax checks only; actual target build, C++ ↔ Python acceptance in system Python/Web venv and YCL regressions pending. No new service, no command dispatch. R02.B remains gated on owner target acceptance.
+**R02.A accepted:** [native C++17 YCL](../../../libraries/ycl/Developing.md), target baseline 49f8a77. Owner confirmed full C++ build and both Python-environment acceptance/regression block completed successfully; Web venv supplied six PASS, 57/57 regression in 1.063 s, active Web service. System Python success owner-confirmed; raw first-iteration/build logs not supplied. No device/command dispatch or production service installed. Next R02.B: agree concrete SDH contract and minimal C++ implementation against §19.F and current Data Registry; preserve existing Web behavior until replacement is verified.
 
 ## Next development dependency — 26 December 2026 (R01 historical review)
 
