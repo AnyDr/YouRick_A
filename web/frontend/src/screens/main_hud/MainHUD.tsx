@@ -10,7 +10,6 @@ import type { StatusTab } from "../system_status/StatusWidgets";
 import type { SetupDraft } from "../inspection_setup/InspectionSetup";
 import { ParameterPopup, type Parameter } from "./ParameterPopup";
 import backdrop from "../../assets/test-camera.svg";
-import { LivePreview } from "../../components/media/LivePreview";
 
 export type TestProgram = "IDLE" | "RUN" | "PAUSE";
 export type TestMode = "MAN" | "AUTO";
@@ -75,6 +74,14 @@ export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, 
     {powerOpen&&eligible&&powerProgress.canStart&&<PowerDialog key={view?.generation} onClose={()=>setPowerOpen(false)} onSubmitted={onClose}/>}
   </div>;
 }
+// HUD-02 reserves its only video surface for CAM05. The static TEST artwork
+// must never be treated as a live course stream when the device is absent.
+function CoursePlaceholder({reticle=true}:{reticle?:boolean}) {
+  return <div className="test-camera-frame"><img src={backdrop} alt="Static illustrative blade interior, not live video" draggable={false}/>
+    {reticle&&<div className="test-reticle" aria-hidden="true"><span/><i/></div>}
+    <div className="camera-test-label">CAM05 · TEST IMAGE · NO LIVE VIDEO</div>
+  </div>;
+}
 type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:TestMission; onChange:(m:TestMission)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
 export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
@@ -90,17 +97,13 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
   const gesturesDisabled=menu||object||parameter!==null||audioOpen||!authorityAllowed;
   const station=useTestNumber("motion.blade_station"),speed=useTestNumber("motion.velocity.x.measured");
   const pan=useTestNumber("peripherals.ptz.pan.measured"),tilt=useTestNumber("peripherals.ptz.tilt.measured");
-  const videoAllowed=sessionState.state==="AUTHENTICATED"&&sessionState.workAllowed&&!sessionState.roleSynchronizing&&!sessionState.logoutRequested;
   if(sessionState.role==="OBSERVER")return <main className="main-hud working-screen">
-    <LivePreview enabled={videoAllowed}/>
+    <CoursePlaceholder reticle={false}/>
     <StatusTray onStatus={onStatus} onMenu={()=>setMenu(true)}/>
     {menu&&<WorkingMenu current="main" onDeveloper={()=>leave(onDeveloper)} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>{}} onStatus={()=>leave(()=>onStatus("Computing"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
   </main>;
   return <main className="main-hud working-screen">
-    {sessionState.state==="LOCAL_PREVIEW"?<div className="test-camera-frame"><img src={backdrop} alt="Static illustrative blade interior, not live video" draggable={false}/>
-      <div className="test-reticle" aria-hidden="true"><span/><i/></div>
-      <div className="camera-test-label">TEST · MECANUM LAYOUT · NO LIVE VIDEO</div>
-    </div>:<LivePreview enabled={videoAllowed}/>}
+    <CoursePlaceholder/>
     <StatusTray onAudioOpenChange={open=>{setAudioOpen(open);if(open){setObject(false);setParameter(null);setMenu(false);}}} onStatus={tab=>leave(()=>onStatus(tab))} onMenu={()=>{setObject(false);setParameter(null);setMenu(true);}}/>
     <div className={"main-program"+(parameter||audioOpen?" parameter-open":"")+(audioOpen?" audio-open":"")}><MissionBar key={generation} compact mission={mission} blocked={gesturesDisabled} allowPause={parameter!==null||audioOpen} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
     </div>

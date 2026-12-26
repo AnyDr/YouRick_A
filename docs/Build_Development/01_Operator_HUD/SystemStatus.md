@@ -20,7 +20,7 @@ Retain §20B.5 Pi 5, NVMe and service metrics. Show system clock/date, RTC and t
 FL/FR/RL/RR schematic with requested/actual measurements; Blade Station and Start Offset, optionally Travelled Distance. Wheel Profile uses the existing contextual selector and authorized verified stationary transaction with no active program. Four wheel profiles, lateral availability by kinematics. No other hardware command here.
 
 ## 06 · Vision
-Registry CAM01/02 CSI, CAM03/04 Pi Zero, CAM05 UVC. One selected supported live preview, last saved frame or fullscreen; avoid five streams. Show FPS/latency/age and node/capture statistics, excluding TEST from mission counts. Test Capture Developer-only, inspection has priority. No camera settings here.
+Registry CAM01/02 CSI, CAM03/04 Pi Zero, CAM05 UVC. Compact topology row: CAM05 left, CAM01–04 right, separated, interactive availability colors. Selected-camera modal displays available video with only Photo (existing icon, diagnostic command) and Close. Consistent compact detail cards fit the normal tablet viewport; show supported FPS/latency/age and node/capture statistics without invented data. Test Capture Developer-only through SCH/SSM, inspection has priority; separate diagnostic TEST capture directory and metadata via shared Storage, excluded from mission archive/counts. Main HUD always reserves video for CAM05. No camera settings here. Implementation gated by R04.
 
 ## 07 · Navigation
 Known clearance directions only, artificial horizon from validated orientation, LiDAR and separate IMUs, local pose/source/frame/uncertainty/discrepancy and processing resources. Unknown clearance is not clear. No map editor, route editor, calibration or mandatory 3D viewer.

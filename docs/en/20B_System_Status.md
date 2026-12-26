@@ -83,7 +83,7 @@ Controller background, screen lock or control loss triggers robot-side stop with
 
 ## 20B.2. Diagnostic shell
 
-System Status is one screen with nine tabs: Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Common top Status Tray, Back, Home, Menu. Dark readable background, scrollable content, active tab highlighted in blue. Operator and Observer see permitted basic live data. Detailed Parameter Table, TimeSeriesChart and Data Explorer are Developer-only in the UI; compact passive summary traces may remain. No additional Backend gate for read-only diagnostic values; existing command authorization remains. Auto-refresh without Refresh. Predominantly read-only; the sole intended hardware change here is Wheel Profile selection via an authorized transaction. Acknowledging an event and exporting do not clear protection.
+System Status is one screen with nine tabs: Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Common top Status Tray, Back, Home, Menu. Dark readable background, scrollable content, active tab highlighted in blue. Operator and Observer see permitted basic live data. Detailed Parameter Table, TimeSeriesChart and Data Explorer are Developer-only in the UI; compact passive summary traces may remain. No additional Backend gate for read-only diagnostic values; existing command authorization remains. Auto-refresh without Refresh. Predominantly read-only; authorized Wheel Profile transactions and Developer-only diagnostic Test Capture are the limited exceptions. Acknowledging an event and exporting do not clear protection.
 
 ### 20B.3. Overview
 
@@ -169,7 +169,7 @@ The active profile is always visible. Change profile opens a dropdown list with 
 | Each Pi Zero | Heartbeat, CPU %, °C, RAM MB, temporary storage MB, spool/pending count, transfer MB/s, retries, last transfer timestamp, service state, time sync validity/offset if measured |
 | Capture statistics | Expected/accepted/saved/failed/missing slots, last cycle duration, pending transfer; distinguished from test captures |
 
-Developer can expand the full parameter set. One selected supported live preview, last saved frame or fullscreen on request; do not start five continuous streams for diagnostics. AF ready, storage and camera presence are different indicators. Do not promise UVC AF/result/optical zoom readback before verification.
+One compact interactive horizontal row: CAM05 course/PTZ on the left, CAM01–04 inspection on the right, with a visual separator and the approved availability colors. Tap a camera to open its selected-source modal (Photo and Close only); show live video only when available, otherwise explicit source state. The Photo button reuses the Main HUD icon, not its panorama command. Use a consistent compact detail layout for all five cameras, fitting the tablet viewport in normal orientation. Extended parameters remain Developer-only. Test Capture is Developer-only with SCH admission, applicable SSM restrictions and inspection priority; store each capture and its contemporaneous metadata in a distinct diagnostic TEST directory through shared Storage, outside mission archives and statistics. CAM05 remains the only Main HUD video source. Do not start five continuous diagnostic streams. AF ready, storage and camera presence are different indicators. Do not promise UVC AF/result/optical zoom readback before verification.
 
 ### 20B.8. Navigation
 

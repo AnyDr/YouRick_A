@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {MultipartReader, CAMERAS, previewState} from "../frontend/src/services/previewVideo.ts";
 
 const G1="53a153a8-d5f7-44b9-9db4-76f9151e82a1",G2="e3547d10-27f0-4576-88da-12e98f09d2e8";
@@ -45,4 +46,14 @@ test("five local slots and status readiness is not a displayed frame",()=>{
   assert.equal(previewState("PAUSED"),"PAUSED");
   assert.equal(previewState("STOPPED"),"UNAVAILABLE");
   assert.equal(previewState("ERROR"),"ERROR");
+});
+
+test("Main HUD reserves its background for CAM05 and never mounts the BENCH camera selector",()=>{
+  const main=readFileSync(new URL("../frontend/src/screens/main_hud/MainHUD.tsx",import.meta.url),"utf8");
+  assert.doesNotMatch(main,/LivePreview|CameraFeed|VIDEO_PATH|STATUS_PATH|CAM01|CAM02|CAM03|CAM04/);
+  assert.match(main,/import backdrop from "\.\.\/\.\.\/assets\/test-camera\.svg"/);
+  assert.match(main,/CAM05 · TEST IMAGE · NO LIVE VIDEO/);
+  assert.match(main,/role==="OBSERVER"[\s\S]*?<CoursePlaceholder reticle=\{false\}\/>/);
+  assert.match(main,/<CoursePlaceholder\/>/);
+  assert.match(main,/capture-action" disabled/);
 });

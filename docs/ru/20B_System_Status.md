@@ -83,7 +83,7 @@ Mission Control Bar появляется под треем только на в�
 
 ## 20B.2. Диагностическая оболочка
 
-System Status — один экран с девятью вкладками Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Общий верхний Status Tray, Back, Home, Menu. Тёмный читаемый фон, прокрутка содержимого, активная вкладка выделена голубым. Operator и Observer видят разрешённые базовые живые данные. Подробные Parameter Table, TimeSeriesChart и Data Explorer только в UI Developer; компактные пассивные графики могут сохраняться. Отдельная Backend-проверка чтения диагностических данных не вводится, действующие проверки команд сохраняются. Auto-refresh без Refresh. Преимущественно read-only; единственное предусмотренное аппаратное изменение здесь — выбор Wheel Profile через авторизованную транзакцию. Подтверждение прочтения события и экспорт не снимают защиту.
+System Status — один экран с девятью вкладками Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Общий верхний Status Tray, Back, Home, Menu. Тёмный читаемый фон, прокрутка содержимого, активная вкладка выделена голубым. Operator и Observer видят разрешённые базовые живые данные. Подробные Parameter Table, TimeSeriesChart и Data Explorer только в UI Developer; компактные пассивные графики могут сохраняться. Отдельная Backend-проверка чтения диагностических данных не вводится, действующие проверки команд сохраняются. Auto-refresh без Refresh. Преимущественно read-only; ограниченные исключения — авторизованная транзакция Wheel Profile и диагностическая Test Capture только Developer. Подтверждение прочтения события и экспорт не снимают защиту.
 
 ### 20B.3. Overview
 
@@ -169,9 +169,9 @@ P=V×I (W), Wh интегрируется по времени в часах; с�
 | Каждый Pi Zero | Heartbeat, CPU %, °C, RAM MB, temporary storage MB, spool/pending count, transfer MB/s, retries, last transfer timestamp, service state, time sync validity/offset if measured |
 | Capture statistics | Expected/accepted/saved/failed/missing slots, last cycle duration, pending transfer; distinguished from test captures |
 
-Developer может раскрыть полный набор параметров. Одно выбранное доступное live preview, последний сохранённый кадр или fullscreen по запросу; не запускать пять непрерывных потоков для диагностики. AF ready, сохранение и наличие камеры — разные признаки. Не обещать доступность UVC AF/result/optical zoom readback до проверки.
+Один компактный интерактивный горизонтальный ряд: CAM05 (курс/PTZ) слева, CAM01–04 (инспекция) справа, с визуальным разделением и утверждёнными цветами доступности. Нажатие на камеру открывает окно выбранного источника (только Photo и Close); живое видео при наличии, иначе явный статус источника. Photo использует иконку Main HUD, но не команду панорамы. Единый компактный формат параметров пяти камер с размещением на одном экране планшета в штатной ориентации. Расширенные параметры доступны Developer. Каждая тестовая фотография и актуальные метаданные сохраняются через общий Storage в отдельной диагностической TEST-папке вне архива и статистики миссии. CAM05 остаётся единственным источником видео Main HUD. Не запускать пять непрерывных диагностических потоков. AF ready, сохранение и наличие камеры — разные признаки. Не обещать доступность UVC AF/result/optical zoom readback до проверки.
 
-Test Capture только Developer, приоритет у инспекции, TEST исключён из статистики Mission.
+Test Capture только Developer через SCH с применимыми ограничениями SSM; приоритет у инспекции, TEST исключён из статистики Mission.
 
 ### 20B.8. Navigation
 
