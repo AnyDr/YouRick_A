@@ -94,7 +94,7 @@ class CredentialTests(unittest.TestCase):
             access = PreviewAccess(native=SimpleNamespace())
             self.assertEqual(access.inspector_pin.verifier, self.expected)
             self.assertEqual(access.developer_pin.verifier, self.expected)
-            self.assertIsNone(access.ownership)
+            self.assertFalse(hasattr(access,"ownership"))
         self.pin.chmod(0o400)
         with self.metadata():
             self.assertEqual(self.preview.read_verifier(self.pin, systemd=True), self.expected)

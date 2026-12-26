@@ -1,29 +1,16 @@
-"""B.1 isolated native HTTPS MJPEG five-viewer acceptance.
-
-State/Control use an explicit synthetic SDH view in the loopback test process;
-real SDH IPC is qualified separately. The existing Web service is untouched.
-"""
-import argparse
+"""Retired B.1 HTTPS MJPEG launcher; retained transport sampling helpers for R04."""
 import asyncio
-from contextlib import ExitStack
 import getpass
-import json
-import os
-from pathlib import Path
-import socket
 import signal
-import ssl
 import statistics
 import subprocess
-import sys
-import tempfile
 import time
 from urllib.error import URLError
 
 from websockets.asyncio.client import connect
 
-from accept_capture_wss import Wire, state_sync, drain, private_root, process_sample
-from accept_media_https import Client, SESSION, check, denied, service_sample
+from accept_capture_wss import Wire, state_sync, drain
+from accept_media_https import check, denied
 from app.gateways.preview_video import VIDEO_PATH, BOUNDARY
 from app.protocol import CONTROL_SERVER_TYPES, STATE_SERVER_TYPES
 from vision.provider import PREVIEW_MAX_BYTES
@@ -211,90 +198,7 @@ def stop(process, web_log=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--device-id", required=True)
-    args = parser.parse_args()
-    root = private_root(args.root)
-    check(not any(root.iterdir()) and sys.stdin.isatty(), "Fresh private root and interactive terminal required")
-    with socket.socket() as test:
-        test.bind(("127.0.0.1", PORT))  # refuse an already occupied test port
-    inspector_pin, developer_pin = get_pin("Inspector PIN: "), get_pin("Developer PIN: ")
-    before, origin, media = service_sample()
-    report = {}
-    with tempfile.TemporaryDirectory(prefix="yorik-preview-tls-") as directory, ExitStack() as stack:
-        cert, key = Path(directory)/"cert.pem", Path(directory)/"key.pem"
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                        "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
-                        "-keyout", str(key), "-out", str(cert)], check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
-        context = ssl.create_default_context(cafile=str(cert))
-        log_worker = root.with_name(root.name+".worker.log")
-        log_web = root.with_name(root.name+".web.log")
-        worker = subprocess.Popen(["/usr/bin/python3", "-B", "-m", "vision.worker", "--root", str(root),
-                                   "--device-id", args.device_id, "--bench-preview"],
-                                  stdout=stack.enter_context(log_worker.open("x")), stderr=subprocess.STDOUT)
-        stack.callback(stop, worker)
-        # Entirely isolated loopback process. Remove every inherited Yorik opt-in.
-        env = {k: v for k, v in os.environ.items() if not k.startswith("YORIK_")}
-        env.update(YORIK_PREVIEW_ORIGIN=ORIGIN, YORIK_PREVIEW_NETWORK="127.0.0.0/8",
-                   YORIK_PREVIEW_SOCKET=str(root/"preview.sock"))
-        web = subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("sdh_fixture.py")), "--host", "127.0.0.1",
-                                "--port", str(PORT), "--ssl-certfile", str(cert), "--ssl-keyfile", str(key)],
-                               env=env, stdout=stack.enter_context(log_web.open("x")), stderr=subprocess.STDOUT)
-        stack.callback(stop, web, log_web)
-        anonymous, inspector, developer = (Client(ORIGIN, context) for _ in range(3))
-        deadline = time.monotonic()+15
-        while True:
-            check(web.poll() is None and worker.poll() is None, "Child exited; inspect logs")
-            try:
-                anonymous.json("/api/v1/info")
-                break
-            except URLError:
-                check(time.monotonic() < deadline, "HTTPS did not become ready")
-                time.sleep(.1)
-        denied(anonymous, VIDEO_PATH, 401, "AUTH_REQUIRED")
-        check(developer.json(SESSION+"/observe", post={}).get("role") == "OBSERVER", "Observer login failed")
-        check(developer.json(SESSION+"/developer", post={"pin": developer_pin}).get("role") == "DEVELOPER", "Developer elevation failed")
-        check(inspector.json(SESSION+"/login", post={"pin": inspector_pin}).get("role") == "INSPECTOR", "Inspector login failed")
-        denied(inspector, VIDEO_PATH, 403, "FORBIDDEN", headers={"Origin": "https://invalid.example"})
-        observers = [Client(ORIGIN, context) for _ in range(3)]
-        for observer in observers:
-            check(observer.json(SESSION+"/observe", post={}).get("role") == "OBSERVER", "Observer login failed")
-            denied(observer, "/api/v1/media/00000000-0000-4000-8000-000000000000/original", 403, "FORBIDDEN")
-        # Warm readiness before resource measurements; no control lease required.
-        with open_stream(inspector) as response:
-            required_part(response)
-        web_before, worker_before = process_sample(web.pid), process_sample(worker.pid)
-        started = time.monotonic()
-        report.update(asyncio.run(concurrent_viewers(inspector, developer, observers, context)))
-        elapsed = time.monotonic()-started
-        for name, old, process in (("web", web_before, web), ("worker", worker_before, worker)):
-            new = process_sample(process.pid)
-            report[name+"_resources"] = {"rss_kib_before": old["memory_kib"], "rss_kib_after": new["memory_kib"],
-                                         "peak_rss_kib": new["peak_rss_kib"],
-                                         "cpu_percent_of_one_core": round(100*(new["cpu_ticks"]-old["cpu_ticks"])/os.sysconf("SC_CLK_TCK")/elapsed, 2)}
-        with open_stream(inspector) as response:
-            required_part(response)
-            inspector.logout()
-            report["logout_stream_end"] = drain_end(response)
-        denied(inspector, VIDEO_PATH, 401, "AUTH_REQUIRED")
-        with open_stream(developer) as response:
-            required_part(response)
-            stop(worker)
-            report["worker_stop_stream_end"] = drain_end(response)
-        denied(developer, VIDEO_PATH, 503, "DATA_UNAVAILABLE")
-        developer.logout()
-        for observer in observers:
-            observer.logout()
-        stop(web, log_web)
-    check("VISION_WORKER_CLEAN_STOP" in log_worker.read_text()
-          and not any((root/name).exists() for name in ("worker.sock", "preview.sock")), "Worker clean stop not proven")
-    after, end_origin, end_media = service_sample()
-    check((before["pid"], before["start_ticks"], origin, media) ==
-          (after["pid"], after["start_ticks"], end_origin, end_media), "Existing Web service changed")
-    print(json.dumps({"result": "BENCH_HTTPS_PREVIEW_PASS", "root": str(root),
-                      "existing_web_unchanged": True, "state_source": "ISOLATED_SYNTHETIC_SDH", **report}, indent=2, allow_nan=False))
+    raise SystemExit("RETIRED: standalone legacy HTTPS preview acceptance; use the SCH-authorized R04 qualification when available")
 
 
 if __name__ == "__main__":

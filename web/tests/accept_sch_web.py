@@ -38,7 +38,7 @@ async def scenario(req):
     import sch_command_v1_pb2 as wire
 
     access = main.access
-    check(access.native is not None and access.ownership is None, "parallel Web owner")
+    check(access.native is not None and not hasattr(access,"ownership"), "parallel Web owner")
     check(not main.capture_gateway.enabled, "legacy capture configured")
     access.origin, access.host = ORIGIN, HOST
     access.network = ipaddress.IPv4Network("192.168.10.0/24")
@@ -104,12 +104,16 @@ async def scenario(req):
             check(ack["type"] == "state.subscription", "subscription")
             sample = await state.next_message()
             check(sample["payload"].get("group") == group, "baseline publication")
+        control, view = await control_bind(token, state)
+        return state, control, view
+
+    async def control_bind(token, state):
         control = peer(token, "/ws/v1/control")
         check((await control.event())["type"] == "websocket.accept", "control acceptance")
         hello = decode_message((await control.event())["text"], allowed_types=CONTROL_SERVER_TYPES)
         check(hello["type"] == "control.hello", "control hello")
         control.stream = hello["stream_id"]
-        return state, control, await exchange(control, "control.bind", {"state_stream": state.stream})
+        return control, await exchange(control, "control.bind", {"state_stream": state.stream})
 
     async def exchange(p, kind, payload, expected="control.snapshot"):
         async with p.lock:
@@ -212,7 +216,20 @@ async def scenario(req):
                 check((await http(main.NETWORK_MANAGEMENT_PATH + "/confirm", dt,
                                   {"id": str(uuid4())}))[0] == 403, "network confirm gated")
                 spawn.assert_not_awaited()
-                rel = await exchange(dev_control, "control.release", lease(take))
+                denied_take = await exchange(ins_control, "control.take", {"generation": take["generation"]})
+                check(not denied_take["accepted"] and not denied_take["owned"], "inspector cannot override developer")
+                # Control-only loss: the synchronized State stream survives,
+                # but the retired Control pair and old lease must not return.
+                await dev_control.disconnect()
+                reserved = await exchange(ins_control, "control.status", {})
+                check(reserved["state"] == "RESERVED" and reserved["reserved_role"] == "DEVELOPER"
+                      and not reserved["owned"], "developer reservation")
+                dev_control, fresh = await control_bind(dt, dev_state)
+                check(fresh["owned"] and fresh["lease_id"] != take["lease_id"], "developer fresh Control pair")
+                denied_heartbeat = await exchange(dev_control, "control.heartbeat",
+                    {**lease(take), "sequence": 1})
+                check(not denied_heartbeat["accepted"], "retired developer lease fenced")
+                rel = await exchange(dev_control, "control.release", lease(fresh))
                 check(rel["accepted"] and not rel["owned"], "developer release")
                 restored = await exchange(ins_control, "control.status", {})
                 check(restored["owned"] and restored["lease_id"] != held["lease_id"], "inspector handback")
@@ -235,7 +252,7 @@ async def scenario(req):
                     failure = await http(main.SESSION_PATH + "/logout", it)
                 check(logs.output == ["WARNING:app.sessions.native_ownership:SCH adapter unavailable: ProtocolError"],
                       "expected native loss diagnostic")
-                check(failure[0] == 503 and not access.native.available and access.ownership is None, "fail closed")
+                check(failure[0] == 503 and not access.native.available and not hasattr(access,"ownership"), "fail closed")
                 check((await http(main.SESSION_PATH, observers[1], method="GET"))[1]["state"] ==
                       "AUTH_REQUIRED", "no stale sessions on native loss")
                 results.append("NATIVE_LOSS_NO_LOCAL_FALLBACK")

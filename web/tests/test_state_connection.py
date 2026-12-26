@@ -6,7 +6,7 @@ import secrets
 import time
 from threading import Event
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock, AsyncMock
 
 from fastapi import Request, WebSocket
 
@@ -107,7 +107,7 @@ class StateRequestWindowTests(unittest.TestCase):
 class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         with patch.dict(os.environ, {"YORIK_PREVIEW_ORIGIN": ""}):
-            self.access = PreviewAccess()
+            self.access = PreviewAccess(native=Mock(available=True, session_event=AsyncMock()))
         self.access.origin = ORIGIN
         self.access.host = HOST
         self.access.network = ipaddress.IPv4Network("192.168.10.0/24")

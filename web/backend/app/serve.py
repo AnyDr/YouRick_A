@@ -1,7 +1,6 @@
 """Explicit, single-worker HTTPS Preview launch with bounded State transport."""
 import argparse
 import asyncio
-import os
 
 import uvicorn
 
@@ -37,12 +36,11 @@ def main():
         proxy_headers=False, workers=1, ws=BoundedStateProtocol,
         ws_max_size=MAX_STATE_REQUEST_BYTES, ws_per_message_deflate=False, limit_concurrency=32,
     )
-    if os.environ.get("YORIK_SCH_REQUIRED") == "1":
-        from app.main import app
-        server = uvicorn.Server(uvicorn.Config(app, timeout_graceful_shutdown=5, **options))
-        asyncio.run(serve_required(server, app))
-    else:
-        uvicorn.run("app.main:app", **options)
+    from app.main import app, access
+    if access.native is None or not access.origin:
+        raise SystemExit("HTTPS requires native SCH authority and configured origin")
+    server = uvicorn.Server(uvicorn.Config(app, timeout_graceful_shutdown=5, **options))
+    asyncio.run(serve_required(server, app))
 
 
 if __name__ == "__main__":

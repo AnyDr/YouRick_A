@@ -889,3 +889,10 @@ R02.D.3.A target evidence: Pi `6a56a8c` Web backend 342/342 PASS (112.417 s), na
 ### R02.D.3.B.1 — combined native SDH/SCH acceptance staged
 
 Replaced the Python lease dependency in `accept_sdh_web.py` with supervised real native `yorik_sch --logical-only`, fresh grant, native session mutation ACKs, actual Web handlers, separate temporary Linux groups and heartbeat ACK in all four SDH recovery phases. Requires an explicit `--sch` binary in addition to `--sdh`, `--monitor`, `--node`; use isolated binaries and generated contracts. Local syntax/CLI/native-session 5/5 PASS; Pi combined acceptance pending. No runtime/deployment changes. Other legacy unit/preview fixtures and qualification helpers require migration/review before removing the Python ownership module.
+
+
+R02.D.3.B.1 target evidence: Pi `1095ac3` combined native SDH/SCH/Web PASS, five State peers, LIVE/loss/empty/recovered, native Control heartbeat and browser contract. Four services active; no hardware or persistent configuration changed.
+
+### R02.D.3.B.2 — remove legacy Python Control Ownership (staged)
+
+Deleted `sessions/ownership.py`, its policy-only test suite and local lease arbitration branches. Native SCH is mandatory for authenticated HTTPS; no local session/Control grants on missing or retired adapter. Loopback-only unauthenticated development transport is still read-only. Isolated Web boundary fixtures use ACK-only mocks, never another lease engine. Policy coverage consolidated in native C++ and supervised native Web acceptance (including fresh Control pair recovery, stale lease denial and role fences); former Python-clock/power callback tests no longer represent an operational policy. Retired standalone synthetic HTTPS and old MainHUD/preview launchers; sampling and fixture helpers remain available for isolated tests/R04. Local affected Python 137/137, Node transport 67/67, native Ownership nine groups and Python compile PASS. Target full backend regression, native integrated acceptance and controlled installed Web release pending; frontend files unchanged, no rebuild required. No physical commands, camera or Storage changes.

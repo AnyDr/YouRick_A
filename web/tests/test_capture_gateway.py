@@ -246,6 +246,7 @@ class StatusRouteTests(unittest.IsolatedAsyncioTestCase):
             return status, body
         with patch.object(main.access, "origin", ORIGIN), patch.object(main.access, "host", HOST, create=True), \
                 patch.object(main.access, "network", ipaddress.IPv4Network("192.168.10.0/24"), create=True), \
+                patch.object(main.access, "native", type("ReadOnlyNative", (), {"available":True})()), \
                 patch.object(main.access, "sessions", sessions), patch.object(main.capture_gateway, "query", query):
             self.assertEqual((await call(None))[0], 401)
             self.assertEqual((await call(Role.OBSERVER))[0], 403)

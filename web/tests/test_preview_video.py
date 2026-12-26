@@ -6,7 +6,7 @@ import json
 import secrets
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 from uuid import uuid4
 
 from app import main
@@ -47,6 +47,7 @@ class PreviewVideoTests(unittest.IsolatedAsyncioTestCase):
                                  (main.access, "origin", ORIGIN),
                                  (main.access, "host", HOST),
                                  (main.access, "network", ipaddress.IPv4Network("192.168.10.0/24")),
+                                 (main.access, "native", Mock(available=True)),
                                  (main.access, "sessions", self.sessions)):
             p = patch.object(obj, name, value, create=True)
             p.start()

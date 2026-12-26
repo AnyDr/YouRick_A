@@ -11,7 +11,7 @@ import tempfile
 from threading import Thread
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request
 
@@ -259,6 +259,7 @@ class GatewayHTTPTests(unittest.TestCase):
         # Isolate access decision from TLS; exercise real cookie/expiry logic.
         with patch.object(access, "origin", "https://127.0.0.1:443"), \
                 patch.object(access, "allows_transport", return_value=True), \
+                patch.object(access, "native", Mock(available=True)), \
                 patch.object(access, "sessions", {token: Session(Role.INSPECTOR, time.monotonic() + 60)}):
             self.assertEqual(self.get("/info", prefix="/api/v1")[0], 200)
             status, body, headers = self.get("/registry", prefix="/api/v1")

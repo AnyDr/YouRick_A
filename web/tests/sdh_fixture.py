@@ -81,22 +81,4 @@ def fixture_gateway(*, clock=monotonic_ns, wall_clock=utc_now, source=None,
 
 
 if __name__ == "__main__":
-    # Only the existing isolated preview-video acceptance uses this launcher.
-    # Do not expose fake telemetry to a deployed or command-capable service.
-    import os
-    import sys
-    from urllib.parse import urlsplit
-    from unittest.mock import patch
-    from app.serve import main
-
-    origin = urlsplit(os.environ.get("YORIK_PREVIEW_ORIGIN", ""))
-    if (sys.argv.count("--host") != 1
-            or sys.argv[sys.argv.index("--host")+1] != "127.0.0.1"
-            or origin.scheme != "https" or origin.hostname != "127.0.0.1"
-            or os.environ.get("YORIK_PREVIEW_NETWORK") != "127.0.0.0/8"
-            or any(os.environ.get(key) for key in ("YORIK_VISION_SOCKET", "YORIK_MEDIA_ROOT",
-                       "YORIK_PREVIEW_ISOLATED_POWER", "YORIK_PREVIEW_NETWORK_MANAGEMENT",
-                       "YORIK_SDH_ROOT"))):
-        raise SystemExit("Synthetic SDH is restricted to isolated loopback preview acceptance")
-    with patch("app.gateways.sdh_consumer.configured_consumer", side_effect=lambda *_: FixtureSdh()):
-        main()
+    raise SystemExit("RETIRED: standalone synthetic HTTPS launcher; fixture import is for isolated tests only")

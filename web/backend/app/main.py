@@ -82,8 +82,8 @@ network_management = NetworkManagement()
 capture_gateway = CaptureGateway(None, media_root=None)
 preview_gateway = PreviewGateway(os.environ.get("YORIK_PREVIEW_SOCKET"),
                                  capture_socket=os.environ.get("YORIK_VISION_SOCKET"))
-control_connections = ControlConnections(state_connections, lambda: True)
-access = PreviewAccess(recovery_ready=control_connections.recovery_ready, native=native_ownership)
+control_connections = ControlConnections(state_connections)
+access = PreviewAccess(native=native_ownership)
 SESSION_PATH = "/api/v1/development/session"
 MAINTENANCE_PATH = "/api/v1/development/maintenance"
 NETWORK_MANAGEMENT_PATH = "/api/v1/development/network-management"

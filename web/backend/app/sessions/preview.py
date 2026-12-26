@@ -17,7 +17,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from app.sessions.ownership import ControlOwnership, RecoveryCheck
 from app.sessions.native_ownership import NativeUnavailable
 
 from fastapi import Request, WebSocket
@@ -197,20 +196,18 @@ class PinGate:
 
 
 class PreviewAccess:
-    def __init__(self, *, recovery_ready: RecoveryCheck | None = None, native=None) -> None:
+    def __init__(self, *, native=None) -> None:
         self.origin = os.environ.get("YORIK_PREVIEW_ORIGIN")
         self.sessions: dict[str, Session] = {}
         self.native = native
-        self.ownership = None if native is not None else ControlOwnership(
-            self._session_is_current, recovery_ready=recovery_ready)
         self._mutating = False
         self._rotating_token = None
         self._rotation_cancelled = False
         self.inspector_pin = PinGate()
         self.developer_pin = PinGate()
         required = os.environ.get("YORIK_SCH_REQUIRED") == "1"
-        if required and (native is None or not self.origin):
-            raise RuntimeError("Operational native authority and HTTPS required")
+        if (self.origin and native is None) or (required and (native is None or not self.origin)):
+            raise RuntimeError("Authenticated HTTPS requires native SCH authority")
         if not self.origin:
             return  # Preserve the loopback-only desktop development path.
         parsed = urlsplit(self.origin)
@@ -276,7 +273,7 @@ class PreviewAccess:
             return False
 
     def session(self, request: Request | WebSocket) -> Session | None:
-        if self.native is not None and not self.native.available:
+        if self.native is None or not self.native.available:
             return None
         token = request.cookies.get(COOKIE, "")
         record = self.sessions.get(token) if len(token) == 43 else None
@@ -319,8 +316,6 @@ class PreviewAccess:
     def _prune(self) -> None:
         now = time.monotonic()
         self.sessions = {key: record for key, record in self.sessions.items() if record.expires > now}
-        if self.ownership is not None:
-            self.ownership.reconcile()
 
     def _occupied(self, role: Role) -> bool:
         self._prune()
@@ -329,47 +324,44 @@ class PreviewAccess:
     async def _issue(self, role: Role, state: str, *, expires: float | None = None,
                previous: str | None = None) -> JSONResponse:
         # No await between capacity check and reservation of the mutation lane.
-        if self.native is not None and self._mutating:
+        if self._mutating:
             return self.retry_response("RETRY_LATER", 1)
-        if self.native is not None and not self.native.available:
+        if self.native is None or not self.native.available:
             return self.response("AUTHORITY_UNAVAILABLE", 503)
         deadline = expires if expires is not None else time.monotonic() + SESSION_SECONDS
         token = secrets.token_urlsafe(32)
         original = self.sessions.pop(previous, None) if previous is not None else None
         record = Session(role, deadline, original.session_id) if original is not None else Session(role, deadline)
-        if self.native is not None:
-            self._mutating = True
-            self._rotating_token = previous
+        self._mutating = True
+        self._rotating_token = previous
+        self._rotation_cancelled = False
+        try:
+            # The old cookie is already invalid. Publish the new one only
+            # after exact event ACK or the client's status-only reconciliation.
+            if original is None:
+                await self.native.session_event("REGISTER", record)
+            else:
+                await self.native.session_event("ROTATE", original, record)
+                if self._rotation_cancelled:
+                    # Logout using the old token while rotation is in flight
+                    # must not publish the replacement credential afterward.
+                    await self.native.session_event("LOGOUT", record)
+                    return self.response("AUTH_REQUIRED", 409)
+            if deadline <= time.monotonic() or not self.native.available:
+                raise NativeUnavailable("session expired during admission")
+        except NativeUnavailable:
+            self.native.retire()
+            self.sessions.clear()
+            return self.response("AUTHORITY_UNAVAILABLE", 503)
+        except BaseException:
+            self.native.retire()
+            self.sessions.clear()
+            raise
+        finally:
+            self._mutating = False
+            self._rotating_token = None
             self._rotation_cancelled = False
-            try:
-                # The old cookie is already invalid. Publish the new one only
-                # after exact event ACK or the client's status-only reconciliation.
-                if original is None:
-                    await self.native.session_event("REGISTER", record)
-                else:
-                    await self.native.session_event("ROTATE", original, record)
-                    if self._rotation_cancelled:
-                        # Logout using the old token while rotation is in flight
-                        # must not publish the replacement credential afterward.
-                        await self.native.session_event("LOGOUT", record)
-                        return self.response("AUTH_REQUIRED", 409)
-                if deadline <= time.monotonic() or not self.native.available:
-                    raise NativeUnavailable("session expired during admission")
-            except NativeUnavailable:
-                self.native.retire()
-                self.sessions.clear()
-                return self.response("AUTHORITY_UNAVAILABLE", 503)
-            except BaseException:
-                self.native.retire()
-                self.sessions.clear()
-                raise
-            finally:
-                self._mutating = False
-                self._rotating_token = None
-                self._rotation_cancelled = False
         self.sessions[token] = record
-        if self.native is None and original is not None:
-            self.ownership.session_elevated(original, record)
         response = self.response(state, role=role)
         response.set_cookie(COOKIE, token, max_age=max(1, math.ceil(deadline - time.monotonic())),
                             secure=True, httponly=True, samesite="strict", path="/")
@@ -422,13 +414,11 @@ class PreviewAccess:
         if not self.post_allowed(request):
             return self.response("FORBIDDEN", 403)
         token = request.cookies.get(COOKIE, "")
-        if self.native is not None and token == self._rotating_token:
+        if token == self._rotating_token:
             self._rotation_cancelled = True
         record = self.sessions.pop(token, None)
         if record is not None:
-            if self.native is None:
-                self.ownership.session_ended(record)
-            elif self.native.available and record.expires > time.monotonic():
+            if self.native is not None and self.native.available and record.expires > time.monotonic():
                 try:
                     await self.native.session_event("LOGOUT", record)
                 except NativeUnavailable:

@@ -41,7 +41,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_developer_pin_lockout_survives_removal_of_power_authorize_alias(self):
         from app.sessions.preview import pin_hash
         with patch.dict(os.environ, {"YORIK_PREVIEW_ORIGIN": ""}):
-            access = PreviewAccess()
+            access = PreviewAccess(native=Mock(available=True))
         access.origin, access.host = roles.ORIGIN, roles.HOST
         access.network = ipaddress.IPv4Network("192.168.10.0/24")
         token = secrets.token_urlsafe(32)

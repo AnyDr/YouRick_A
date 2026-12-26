@@ -12,7 +12,7 @@ import tempfile
 import time
 import unittest
 from expected_logs import expected_logs
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 from uuid import uuid4
 
 from app import main
@@ -49,6 +49,7 @@ class MediaGatewayTests(unittest.IsolatedAsyncioTestCase):
                                  (main.access, "origin", ORIGIN),
                                  (main.access, "host", HOST),
                                  (main.access, "network", ipaddress.IPv4Network("192.168.10.0/24")),
+                                 (main.access, "native", Mock(available=True)),
                                  (main.access, "sessions", self.sessions)):
             patcher = patch.object(obj, name, value, create=True)
             patcher.start()

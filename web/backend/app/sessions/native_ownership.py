@@ -43,10 +43,10 @@ class NativeOwnership:
     @classmethod
     def from_environment(cls, env=os.environ):
         if not configured(env):
-            if env.get("YORIK_SCH_REQUIRED") == "1":
-                raise NativeUnavailable("Operational SCH grant required")
+            if env.get("YORIK_SCH_REQUIRED") == "1" or env.get("YORIK_PREVIEW_ORIGIN"):
+                raise NativeUnavailable("Authenticated HTTPS requires native SCH grant")
             return None
-        # Partial configuration must stop startup, not select legacy ownership.
+        # Partial configuration must stop startup, not select local authority.
         path, generation, instance, uid, gid = (env[key] for key in KEYS)
         return cls(path, generation, instance, int(uid), int(gid))
 

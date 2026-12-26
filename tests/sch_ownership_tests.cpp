@@ -181,6 +181,60 @@ void protection_and_gap() {
     delayed.heartbeat_sequence = 1; h.now += warning_duration;
     h.apply(delayed, "ADAPTER_RETIRED");
 }
+// Replace the obsolete Python-policy assertions with native invariants.
+void invalid_event_and_pending_exit() {
+    Fixture f; f.initial(); f.add(f.dev, Role::Developer);
+    f.heartbeat(f.ins, 3);
+    const auto held = f.view();
+    auto invalid = f.event(OwnershipAction::Heartbeat, f.ins);
+    invalid.heartbeat_sequence = 0; f.apply(invalid, "HEARTBEAT_FENCE");
+    invalid = f.event(OwnershipAction::Heartbeat, f.ins);
+    invalid.heartbeat_sequence = 2; f.apply(invalid, "HEARTBEAT_FENCE");
+    invalid = f.event(OwnershipAction::Heartbeat, f.dev);
+    invalid.heartbeat_sequence = 4; f.apply(invalid, "LEASE_FENCE");
+    invalid = f.event(OwnershipAction::Heartbeat, f.ins);
+    invalid.heartbeat_sequence = 4; invalid.lease = "wrong"; f.apply(invalid, "LEASE_FENCE");
+    auto forged = f.ins; forged.credential = "forged";
+    f.action(OwnershipAction::Synchronize, forged, "SESSION_FENCE");
+    check(f.view().deadline == held.deadline && f.view().generation == held.generation &&
+          f.view().lease == held.lease, "invalid events never renew");
+    f.action(OwnershipAction::Takeover, f.dev);
+    f.action(OwnershipAction::Logout, f.ins);
+    check(f.view().state == OwnershipState::TransferPending, "old owner logout cannot cancel new intent");
+    f.action(OwnershipAction::Logout, f.dev);
+    check(f.view().state == OwnershipState::Inhibited && f.view().reason == "REQUESTER_LOGOUT",
+          "requester logout revokes pending transfer");
+    f.action(OwnershipAction::Complete, f.dev, "SESSION_FENCE");
+    Fixture g; g.initial(); g.add(g.dev, Role::Developer, base + 500 * ms);
+    g.action(OwnershipAction::Takeover, g.dev);
+    g.now += 500 * ms;
+    check(g.view().reason == "REQUESTER_SESSION_INVALID", "pending hard expiry");
+    g.action(OwnershipAction::Complete, g.dev, "SESSION_FENCE");
+    g.action(OwnershipAction::Synchronize, g.ins, "NO_AUTOMATIC_GRANT");
+}
+void developer_reservation_and_protection() {
+    Fixture f; f.initial(); f.add(f.dev, Role::Developer);
+    f.action(OwnershipAction::Takeover, f.dev);
+    f.action(OwnershipAction::Complete, f.dev);
+    const auto held = f.view();
+    f.action(OwnershipAction::Lost, f.dev);
+    const auto reserved = f.view();
+    f.action(OwnershipAction::Synchronize, f.ins, "NO_AUTOMATIC_GRANT");
+    f.action(OwnershipAction::Request, f.ins, "CONTROL_UNAVAILABLE");
+    check(f.view().deadline == reserved.deadline, "other terminal cannot extend reservation");
+    f.action(OwnershipAction::Bind, f.dev, "STREAM_RETIRED");
+    auto fresh = f.dev; fresh.control_stream = "new-dev-control";
+    f.action(OwnershipAction::Bind, fresh);
+    f.action(OwnershipAction::Synchronize, fresh);
+    check(f.view().lease != held.lease && f.view().subject == fresh.session, "same developer fresh lease");
+    f.action(OwnershipAction::Lost, fresh);
+    f.own.inhibit();
+    fresh.control_stream = "later-dev-control";
+    f.action(OwnershipAction::Bind, fresh);
+    f.action(OwnershipAction::Synchronize, fresh, "PROTECTION_INHIBIT");
+    check(f.view().protection && f.view().state == OwnershipState::Inhibited &&
+          f.view().lease.empty(), "protection cancels reservation");
+}
 void command_fence() {
     Fixture f; f.initial(); f.add(f.dev, Role::Developer);
     Core core{[&f] { return "op-" + std::to_string(++f.id); }};
@@ -201,7 +255,7 @@ void command_fence() {
 }
 int main() {
     try {
-        for (auto test : {handback, lease_and_reservation, rotation, observer_elevation, bounded_and_expiry, protection_and_gap, command_fence}) test();
-        std::cout << "OWNERSHIP_HANDOVER_LEASE_ROTATION_BOUNDS_PROTECTION_COMMAND_FENCES PASS (7 groups)\n";
+        for (auto test : {handback, lease_and_reservation, rotation, observer_elevation, bounded_and_expiry, protection_and_gap, invalid_event_and_pending_exit, developer_reservation_and_protection, command_fence}) test();
+        std::cout << "OWNERSHIP_HANDOVER_LEASE_ROTATION_BOUNDS_PROTECTION_COMMAND_FENCES PASS (9 groups)\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

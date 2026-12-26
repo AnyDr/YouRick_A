@@ -35,7 +35,7 @@ class NativeSessionTests(unittest.IsolatedAsyncioTestCase):
         self.access.network = ipaddress.IPv4Network("192.168.10.0/24")
         self.access.inspector_pin.verify = AsyncMock(return_value=None)
         self.access.developer_pin.verify = AsyncMock(return_value=None)
-        self.assertIsNone(self.access.ownership)
+        self.assertFalse(hasattr(self.access,"ownership"))
 
     @staticmethod
     def cookie(response):
@@ -45,6 +45,27 @@ class NativeSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(NativeOwnership.from_environment({}))
         with self.assertRaises(KeyError):
             NativeOwnership.from_environment({"YORIK_SCH_SOCKET": "/tmp/sch.sock"})
+
+    def test_https_never_selects_local_authority(self):
+        env = {"YORIK_PREVIEW_ORIGIN": roles.ORIGIN}
+        with self.assertRaises(NativeUnavailable):
+            NativeOwnership.from_environment(env)
+        with patch.dict(os.environ, env):
+            with self.assertRaises(RuntimeError):
+                PreviewAccess()
+
+    async def test_loopback_has_no_authentication_or_control_grant(self):
+        with patch.dict(os.environ, {"YORIK_PREVIEW_ORIGIN": ""}):
+            access = PreviewAccess()
+        result = await access._issue(Role.INSPECTOR, "AUTHENTICATED")
+        self.assertEqual(result.status_code, 503)
+        self.assertFalse(access.sessions)
+        self.assertNotIn("set-cookie", result.headers)
+        from app.sessions.preview import Session
+        import secrets, time
+        token = secrets.token_urlsafe(32)
+        access.sessions[token] = Session(Role.INSPECTOR, time.monotonic()+60)
+        self.assertIsNone(access.session(self.request(token=token)))
 
     async def test_cookie_and_role_slot_wait_for_native_ack(self):
         entered, release = asyncio.Event(), asyncio.Event()
