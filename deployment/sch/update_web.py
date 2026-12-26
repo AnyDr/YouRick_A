@@ -15,7 +15,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from cutover import (BASE, WEB, SCH, QUAL, UNITS, JOURNAL, ENV, ENGINE, CREDENTIALS,
+from common import (BASE, WEB, SCH, QUAL, UNITS, JOURNAL, ENV, ENGINE, CREDENTIALS,
                      INSTALL, ROOT, check, trusted, tree, root_file, properties, ctl,
                      command, idle_network, endpoint_env, credential_copy, Endpoint)
 from runtime import Identities, no_process

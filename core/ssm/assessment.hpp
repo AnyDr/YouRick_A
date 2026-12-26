@@ -1,0 +1,23 @@
+#pragma once
+#include "registry.hpp"
+#include <vector>
+
+namespace yorik::ssm {
+// Observation coverage only. It is not a safety verdict or command admission.
+enum class Coverage { Unknown, Partial, Current };
+struct Evidence {
+    std::string id, producer;
+    bool valid_live_observation = false;
+    std::optional<std::uint64_t> received_age_ms, measurement_age_ms;
+};
+struct Assessment {
+    Coverage coverage = Coverage::Unknown;
+    std::size_t expected = 0, current = 0, unknown_measurement_age = 0;
+    // No qualified hardware evidence, limits or protective executor exist yet.
+    bool physical_execution_allowed() const noexcept { return false; }
+};
+Assessment assess(const sdh::Registry&, bool live_snapshot,
+                  std::uint64_t registry_revision, std::uint64_t publication_ns,
+                  std::uint64_t now_ns, const std::vector<Evidence>&);
+const char* name(Coverage) noexcept;
+}

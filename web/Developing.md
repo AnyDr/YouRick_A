@@ -899,3 +899,7 @@ Deleted `sessions/ownership.py`, its policy-only test suite and local lease arbi
 
 
 R02.D.3.B.2 target evidence: Pi `b6dfc0d`: CTest 2/2, real native SCH Ownership/Web IPC 12/12, native SDH/SCH/Web five-peer loss/empty/recovery with native heartbeat and browser contract PASS; full Web backend 318/318 (88.979 s), Node 194/194 (19.023 s), controlled Web update and actual operational HTTPS/restart/recovery PASS. Four services active. App SHA256 `f8084aebc9358f9b584a3e8b6fd6da182c528415e871e70febdc64f5eb8094a2`; frontend unchanged `f07156f170935babeab96d289276a83d1baead9b7d267ffe2913b4070a849fcc`. Expected SDH endpoint-loss diagnostic, one 0.186 s asyncio slow-task diagnostic in PIN test; no failures. No new cold boot or hardware commands; physical execution disabled. Web runtime has no parallel Python authority. Full tablet visual audit remains deferred. Qualification deployment cleanup is separate; current update/acceptance helpers depend on the migration modules and must be preserved or extracted before retirement.
+
+### R02.D.3.B.3 — operational deployment only (staged)
+
+Removed obsolete qualification launcher and migrated operational updater/HTTPS acceptance helpers into the active deployment path. Current Web app and frontend are unchanged. Local 23 targeted deployment/registry tests PASS; installed runtime update and actual HTTPS acceptance pending. No new physical execution or camera integration.

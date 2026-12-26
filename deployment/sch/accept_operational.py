@@ -14,9 +14,45 @@ from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from cutover import BASE, WEB, SCH, QUAL, ENV, endpoint_env, properties, ENGINE
-from accept_runtime import command, systemctl, state, wait_for, verify_identity
+from common import BASE, WEB, SCH, QUAL, ENV, endpoint_env, properties, ENGINE
 from runtime import CREDENTIALS, Endpoint, INSTALL, Identities, Runtime, require
+
+
+# The lifecycle client loads the installed, root-owned wire/runtime libraries.
+sys.path[:0] = [str(INSTALL), str(INSTALL/"generated")]
+
+def command(*args, **kwargs):
+    return subprocess.run(args, check=True, text=True, timeout=45, **kwargs)
+
+
+def systemctl(*args):
+    return command("systemctl", *args, stdout=subprocess.PIPE).stdout
+
+
+def state(unit):
+    v = dict(line.split("=", 1) for line in systemctl("show", "-p", "MainPID", "-p", "ActiveState", unit).splitlines())
+    return v["ActiveState"], int(v["MainPID"])
+
+
+def wait_for(predicate, seconds=30):
+    end = time.monotonic()+seconds
+    last = None
+    while time.monotonic()<end:
+        try:
+            result = predicate()
+            if result:
+                return result
+        except (OSError, RuntimeError) as error:
+            last = error
+        time.sleep(.2)
+    raise RuntimeError("Operational service readiness deadline") from last
+
+
+def verify_identity(pid, uid, gid, groups):
+    status = dict(line.split(":",1) for line in Path(f"/proc/{pid}/status").read_text().splitlines() if ":" in line)
+    require(set(map(int,status["Uid"].split()))=={uid} and set(map(int,status["Gid"].split()))=={gid}
+            and set(map(int,status["Groups"].split()))|{gid}==set(groups)
+            and status["NoNewPrivs"].strip()=="1", "Unexpected service identity")
 
 
 def main():
