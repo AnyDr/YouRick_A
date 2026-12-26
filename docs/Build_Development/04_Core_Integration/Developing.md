@@ -61,3 +61,5 @@ Pi `1cc8d61`: confirmed `/run` mounted `noexec` and `/var/tmp` on exec-enabled r
 
 
 **R02.D.2.B target evidence:** Pi `3eac4d6`: 12/12 isolated native Ownership/Web, 340/340 Python Web, 184/184 Node after interpreter correction, SDH/Monitor/Web active. Owner approved regression infrastructure correction before further integration; ERR-004 records recurrent interpreter error. [Web handover](../../../web/Developing.md#r02d2b--regression-infrastructure-follow-up) specifies the unified runner and outstanding Pi checks. Deployment/legacy writer removal and operational authority remain gated.
+
+**R02.D.2.B isolated target gate:** Pi `a9b55a6`: 344/344 Web, 185/185 Node, 12/12 native isolated Ownership/Web, all installed services active. ERR-004 preventive correction verified. [Web evidence](../../../web/Developing.md#r02d2b--regression-infrastructure-target-evidence). Next dedicated identity, supervised service lifecycle, real cutover and legacy ownership removal after owner approval; R02.D remains open.

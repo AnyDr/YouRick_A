@@ -90,3 +90,5 @@ Pi `2e6a97d`: native Release build and CTest 2/2 PASS; system Python and Web ven
 ### R02.D.2.B target evidence / test infrastructure
 
 Pi `3eac4d6`: isolated native Ownership/Web 12/12 PASS; 340/340 Python Web; Node 184/184 after explicit interpreter correction (ERR-004). All three installed services active. Owner approved preventive test correction, not an operational authority cutover. See [Web regression entry point and remaining acceptance](../../web/Developing.md#r02d2b--regression-infrastructure-follow-up). New native acceptance asserts the injected loss diagnostic; run it again with the existing isolated probe before proceeding. No changes to native C++ or Web runtime ownership.
+
+**R02.D.2.B isolated target gate:** Pi `a9b55a6` passed native isolated Ownership/Web 12/12, Python Web 344/344, Node 185/185 without skips. See [Web target evidence](../../web/Developing.md#r02d2b--regression-infrastructure-target-evidence). Owner stage sign-off and dedicated identity, real service supervisor/cutover, policy validation and legacy writer removal still pending; R02.E/F and hardware dispatch remain gated.
