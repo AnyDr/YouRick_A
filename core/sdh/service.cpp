@@ -1,10 +1,10 @@
 #include "service.hpp"
+#include "wire_value.hpp"
 
 #include <algorithm>
 #include <utility>
 #include <set>
 #include <time.h>
-#include <type_traits>
 
 namespace yorik::sdh {
 namespace {
@@ -48,28 +48,6 @@ Value decode(const v1::Value& input, unsigned depth, std::size_t& nodes) {
     }
 }
 
-void encode(const Value& input, v1::Value* output) {
-    std::visit([&](const auto& item) {
-        using T = std::decay_t<decltype(item)>;
-        if constexpr (std::is_same_v<T, std::monostate>) output->set_null_value(true);
-        else if constexpr (std::is_same_v<T, bool>) output->set_boolean(item);
-        else if constexpr (std::is_same_v<T, std::int64_t>) output->set_integer(item);
-        else if constexpr (std::is_same_v<T, double>) output->set_real(item);
-        else if constexpr (std::is_same_v<T, std::string>) output->set_text(item);
-        else if constexpr (std::is_same_v<T, Value::Array>) {
-            auto* array = output->mutable_array();
-            for (const auto& value : item) encode(value, array->add_items());
-        } else {
-            auto* object = output->mutable_object();
-            for (const auto& [key, value] : item) {
-                auto* entry = object->add_entries();
-                entry->set_key(key);
-                encode(value, entry->mutable_value());
-            }
-        }
-    }, input.data);
-}
-
 // Enum order is explicitly fenced: the native enums start at zero and the
 // wire enums reserve zero for absence/invalid input.
 static_assert(static_cast<int>(Validity::Uninitialized) + 1 == v1::UNINITIALIZED);
@@ -105,7 +83,7 @@ Sample sample(const v1::Sample& input, ClockPoint now) {
 void encode_record(const SnapshotRecord& input, v1::Record* output) {
     const auto& r = input.record;
     output->set_id(r.id);
-    if (!r.value.absent()) encode(r.value, output->mutable_value());
+    if (!r.value.absent()) encode_wire_value(r.value, output->mutable_value());
     output->set_validity(static_cast<v1::Validity>(static_cast<int>(r.validity) + 1));
     if (r.source) output->set_source(static_cast<v1::Source>(static_cast<int>(*r.source) + 1));
     if (r.provenance) output->set_provenance(static_cast<v1::Provenance>(static_cast<int>(*r.provenance) + 1));
@@ -148,7 +126,7 @@ void check_admission(v1::Snapshot candidate, const std::vector<Binding>& binding
         });
         if (value != incoming.end()) {
             record.clear_value();
-            if (!value->value.absent()) encode(value->value, record.mutable_value());
+            if (!value->value.absent()) encode_wire_value(value->value, record.mutable_value());
         }
         record.set_source(v1::LIVE);
         record.set_provenance(v1::CONFIRMED_APPLIED);

@@ -545,3 +545,7 @@ Owner approved local C++ SDH data receiver, snapshot request and ZMQ PUB/SUB und
 ### R02.B.2 — target acceptance
 
 Owner accepted 2341138 on Pi 5: native build/CTest 1/1 (seven groups), SDH IPC 8/8 and C++/Python YCL 6/6 per runtime, YCL regression 57/57 per runtime, generator 6/6, Web registry 10/10, state 16/16, Web active. Isolated transport scope only; operational producer lifecycle/authorization and Web cutover remain open. R02.B.3 independent C++17 System Monitor approved for 15 existing Linux data IDs with unchanged Web and Network Management ownership.
+
+### R02.B.3 — independent System Monitor implementation
+
+Owner-approved C++17 System Monitor covers 15 existing Linux OS IDs under §19.E/H: 11 Computing, 3 root Storage, 1 interface collection. Three atomic owner/interval groups through existing SDH/YCL; Network Management retains profile ownership. Bounded local acquisition, CPU baseline/reset, no invented sensor measurement timestamps, known zero vs absent/invalid, independent deadlines, fail-closed on late/uncertain exchange. Shared existing Value encoder and generated wire target; no change to registry, StateStore or deployed Web/Network Management. [System Monitor handover](../core/system_monitor/Developing.md). Executor collector/core syntax, generator 6/6, Web registry 10/10, state 16/16, gateway unit 14/14 PASS; native build and actual Pi wire acceptance pending. Operational lifecycle/authorization and B.4 source cutover remain gated.

@@ -40,8 +40,13 @@ if(YORIK_SDH_WITH_YCL)
             --cpp_out=${CMAKE_CURRENT_BINARY_DIR} "${SDH_PROTO}"
         DEPENDS "${SDH_PROTO}" "${YCL_PROTO}" protobuf::protoc
         VERBATIM)
-    add_library(yorik_sdh_service STATIC service.cpp sdh_state_v1.pb.cc sdh_state_v1.pb.h)
-    target_link_libraries(yorik_sdh_service PUBLIC yorik_sdh_core yorik_ycl_cpp)
+    # Both producers and the SDH service use the same generated wire code.
+    add_library(yorik_sdh_wire STATIC sdh_state_v1.pb.cc sdh_state_v1.pb.h)
+    target_link_libraries(yorik_sdh_wire PUBLIC yorik_sdh_core yorik_ycl_cpp)
+    set_target_properties(yorik_sdh_wire PROPERTIES CXX_EXTENSIONS OFF)
+    add_dependencies(yorik_sdh_wire yorik_ycl_cpp)
+    add_library(yorik_sdh_service STATIC service.cpp)
+    target_link_libraries(yorik_sdh_service PUBLIC yorik_sdh_wire)
     set_target_properties(yorik_sdh_service PROPERTIES CXX_EXTENSIONS OFF)
     add_executable(sdh_ipc_probe "${ROOT}/tests/sdh_ipc_probe.cpp")
     target_link_libraries(sdh_ipc_probe PRIVATE yorik_sdh_service)
