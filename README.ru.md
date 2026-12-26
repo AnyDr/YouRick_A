@@ -1,6 +1,6 @@
 # InspektoCrawler «Yorik» — YORIK-A
 
-> **Статус реализации (26.12.2026):** эксплуатационное логическое ядро принято на baseline `57401b7` (Data Registry 7, Command Registry 3). [Контрольная точка и пауза](docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026) · [Web handover](web/Developing.md). Далее — рассмотрение независимого аудита. Код отражает фактическое поведение, утверждённый проект определяет требования. Физическое исполнение, полная Mission и эксплуатационная Vision не квалифицированы.
+> **Статус реализации (26.12.2026):** эксплуатационное логическое ядро принято на baseline `57401b7` (Data Registry 7, Command Registry 3). Разработка на паузе: [единый аудит и план устранения техдолга](docs/Build_Development/EngineeringAudit.md); корректирующие G0/R02.G до R03–R04. [Web handover](web/Developing.md). Код отражает фактическое поведение, утверждённый проект определяет требования. Физическое исполнение, полная Mission и эксплуатационная Vision не квалифицированы.
 
 [English](README.md) · Русский
 

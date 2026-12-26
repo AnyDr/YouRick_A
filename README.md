@@ -1,6 +1,6 @@
 # InspektoCrawler “Yorik” — YORIK-A
 
-> **Implementation status (26 Dec 2026):** operational logical Core accepted at code baseline `57401b7` (Data Registry 7, Command Registry 3). [Current checkpoint and pause](docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026) · [Web handover](web/Developing.md). Independent audit review precedes further work. Code describes actual behavior; approved design governs requirements. Physical execution, complete Mission and operational Vision remain unqualified.
+> **Implementation status (26 Dec 2026):** operational logical Core accepted at code baseline `57401b7` (Data Registry 7, Command Registry 3). Development paused at [Consolidated Engineering Audit & Remediation Plan](docs/Build_Development/EngineeringAudit.md); G0/R02.G corrections precede R03–R04. [Web handover](web/Developing.md). Code describes actual behavior; approved design governs requirements. Physical execution, complete Mission and operational Vision remain unqualified.
 
 English · [Русский](README.ru.md)
 

@@ -2,11 +2,11 @@
 
 ## Current handover — 26 December 2026 (paused)
 
-The shared Core is now accepted for its qualified logical scope at `57401b7`. R03/R04 Vision integration has not started: no real operational camera executor or current iPad video claim. Follow the [current remediation handover](../docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026) after independent audit disposition. CAM01 belongs in the existing System Status Vision modal; MainHUD exclusively CAM05. Real diagnostic photo in segregated storage, full-resolution viewing, no simulated live data or fabricated Mission. Earlier isolated bench evidence remains scope-limited.
+The shared Core is accepted for its qualified logical scope at `57401b7`. R03/R04 Vision integration has not started: no real operational camera executor or current iPad video claim. Follow the [consolidated corrective plan](../docs/Build_Development/EngineeringAudit.md): G0/R02.G before R03/R04. CAM01 belongs in System Status Vision modal; MainHUD exclusively CAM05. Real diagnostic photo in segregated storage, full-resolution viewing, no simulated live data or fabricated Mission. Earlier isolated bench evidence remains scope-limited.
 
 ## 26 December 2026 · Audit checkpoint
 
-The owner accepted the [critical engineering audit](../docs/Build_Development/05_Vision/Audit.md) and requested the [core-first remediation sequence](../docs/Build_Development/05_Vision/RemediationPlan.md). Future work follows that plan; earlier entries below preserve their isolated verification scope. Next: shared system command/state/mission contract (R01), minimal core and durable Storage boundaries; restricted CAM01 HUD/video/manual photo/real TEST archive and full-resolution tablet viewing follows at R04. V06.B.1 remains open, iPad failure unlocalized, no further camera scaling or MIME change authorized.
+The owner accepted the [critical engineering audit](https://github.com/AnyDr/YouRick_A/blob/a3c42ec2d50b3c9fcd66b2ed9be5b7b86ac83583/docs/Build_Development/05_Vision/Audit.md) and requested the [core-first remediation sequence](https://github.com/AnyDr/YouRick_A/blob/a3c42ec2d50b3c9fcd66b2ed9be5b7b86ac83583/docs/Build_Development/05_Vision/RemediationPlan.md). Future work follows that plan; earlier entries below preserve their isolated verification scope. Next: shared system command/state/mission contract (R01), minimal core and durable Storage boundaries; restricted CAM01 HUD/video/manual photo/real TEST archive and full-resolution tablet viewing follows at R04. V06.B.1 remains open, iPad failure unlocalized, no further camera scaling or MIME change authorized.
 
 ## 24 December 2026 · V05.C.1
 

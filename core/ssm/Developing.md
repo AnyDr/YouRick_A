@@ -1,6 +1,6 @@
 # System Safety Monitor — Developing
 
-**Current checkpoint — 26 December 2026:** SSM is part of the installed six-service logical Core at `57401b7` (Data Registry 7, Command Registry 3), with operational HTTPS/restart acceptance passed. [Target evidence](../robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). No physical execution qualification; previous staged/isolated descriptions below are historical. Development paused for independent audit disposition. [Current handover](../../docs/Build_Development/05_Vision/RemediationPlan.md#current-handover--development-paused-26-december-2026).
+**Current checkpoint — 26 December 2026:** SSM is part of the installed six-service logical Core at `57401b7` (Data Registry 7, Command Registry 3), with operational HTTPS/restart acceptance passed. [Target evidence](../robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). No physical execution qualification; previous staged/isolated descriptions below are historical. Development paused at the consolidated audit; G0/R02.G hardening precedes R03/R04. [Active corrective plan](../../docs/Build_Development/EngineeringAudit.md).
 
 ## R02.E.1 — observation foundation (staged)
 
