@@ -1,0 +1,7 @@
+# Dedicated service identities; Web obtains read group only via its unit.
+g yorik-sdh -
+g yorik-sdh-read -
+g yorik-sdh-admin -
+g yorik-sdh-system -
+u yorik-sdh -:yorik-sdh "YORIK SDH" /nonexistent /usr/sbin/nologin
+u yorik-monitor -:yorik-sdh-system "YORIK System Monitor" /nonexistent /usr/sbin/nologin

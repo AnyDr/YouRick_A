@@ -1,0 +1,338 @@
+"""Finite systemd lifecycle hooks; no persistent Python supervisor.
+
+Installed root-owned under /usr/local/libexec/yorik-core. The two launch paths
+exec native binaries as the dedicated non-root service users. Root-only hooks
+access the lifecycle endpoint; a monitor launch grant is never producer-writable.
+"""
+from dataclasses import dataclass
+import grp
+import json
+import os
+from pathlib import Path
+import pwd
+import stat
+import sys
+import tempfile
+import time
+
+INSTALL = Path("/usr/local/libexec/yorik-core")
+RUN = Path("/run/yorik-core")
+PRODUCERS = ("system.monitor.computing", "system.monitor.storage", "system.monitor.network")
+GROUPS = ("yorik-sdh", "yorik-sdh-read", "yorik-sdh-admin", "yorik-sdh-system")
+GRANT_BYTES = 4096
+
+
+def require(ok, label):
+    if not ok:
+        raise RuntimeError(label)
+
+
+@dataclass(frozen=True)
+class Identities:
+    sdh_uid: int
+    sdh_gid: int
+    monitor_uid: int
+    reader_gid: int
+    admin_gid: int
+    writer_gid: int
+
+    @classmethod
+    def load(cls):
+        sdh, monitor = (pwd.getpwnam(n) for n in ("yorik-sdh", "yorik-monitor"))
+        groups = [grp.getgrnam(n) for n in GROUPS]
+        gids = [g.gr_gid for g in groups]
+        require(sdh.pw_uid > 0 and monitor.pw_uid > 0 and sdh.pw_uid != monitor.pw_uid
+                and all(g > 0 for g in gids) and len(set(gids)) == 4,
+                "Core identity overlap")
+        require(sdh.pw_gid == gids[0] and monitor.pw_gid == gids[3],
+                "Unexpected core primary group")
+        for user in (sdh, monitor):
+            require(user.pw_dir == "/nonexistent" and user.pw_shell == "/usr/sbin/nologin",
+                    "Unexpected core service account")
+        require(all(not g.gr_mem for g in groups), "Unexpected core group membership")
+        for user in pwd.getpwall():
+            if user.pw_gid in gids:
+                require(user.pw_name in ("yorik-sdh", "yorik-monitor"), "Unrelated primary group")
+        for group in grp.getgrall():
+            require(not ({"yorik-sdh", "yorik-monitor"} & set(group.gr_mem)),
+                    "Unexpected service supplementary groups")
+        return cls(sdh.pw_uid, gids[0], monitor.pw_uid, gids[1], gids[2], gids[3])
+
+    def endpoints(self, ipc):
+        return ((ipc / "read/snapshot.sock", self.reader_gid),
+                (ipc / "read/state.sock", self.reader_gid),
+                (ipc / "admin/lifecycle.sock", self.admin_gid),
+                (ipc / "system/receiver.sock", self.writer_gid))
+
+
+def directory(path, uid, gid, mode):
+    info = path.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == uid and info.st_gid == gid
+            and stat.S_IMODE(info.st_mode) == mode, "Unexpected directory: " + str(path))
+
+
+def no_process(uid, proc=Path("/proc")):
+    """Independent confirmation in addition to systemd's serialized unit jobs."""
+    for entry in proc.iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            status = (entry / "status").read_bytes()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        line = next((line for line in status.splitlines() if line.startswith(b"Uid:")), None)
+        require(line is not None, "Cannot verify process UID")
+        uids = [int(value) for value in line.split()[1:]]
+        require(len(uids) == 4 and uid not in uids, "Previous Monitor identity still present")
+
+
+@dataclass(frozen=True)
+class Grant:
+    generation: str
+    epochs: tuple
+
+    @classmethod
+    def from_state(cls, state):
+        require(state.principal == "system" and set(dict(state.epochs)) == set(PRODUCERS)
+                and len(state.epochs) == len(PRODUCERS), "Unexpected producer group")
+        return cls(state.sdh_generation, tuple((p, dict(state.epochs)[p]) for p in PRODUCERS))
+
+    def as_dict(self):
+        return {"generation": self.generation, "epochs": dict(self.epochs)}
+
+    @classmethod
+    def parse(cls, body):
+        from libraries.ycl.protocol import _valid_id
+        require(isinstance(body, dict) and set(body) == {"generation", "epochs"}
+                and _valid_id(body["generation"]) and isinstance(body["epochs"], dict)
+                and set(body["epochs"]) == set(PRODUCERS)
+                and all(_valid_id(x) for x in body["epochs"].values())
+                and len(set(body["epochs"].values())) == len(PRODUCERS), "Invalid launch grant")
+        return cls(body["generation"], tuple((p, body["epochs"][p]) for p in PRODUCERS))
+
+
+def retire(client, state):
+    """One explicit transition; lost ACK reconciled by STATUS, never replay."""
+    old = Grant.from_state(state)
+    require(state.active, "Cannot retire inactive group")
+    try:
+        result = client.lost(state)
+    except Exception:
+        result = client.status("system")
+    require(not result.active and Grant.from_state(result) == old, "Retirement unconfirmed")
+    return result
+
+
+def activate(client, state):
+    old = Grant.from_state(state)
+    require(not state.active, "Previous producer epoch is active")
+    try:
+        result = client.activate(state)
+    except Exception:
+        result = client.status("system")
+    new = Grant.from_state(result)
+    require(result.active and new.generation == old.generation
+            and not set(dict(new.epochs).values()) & set(dict(old.epochs).values()),
+            "Activation unconfirmed")
+    return new
+
+
+class Runtime:
+    def __init__(self, identities, run=RUN, install=INSTALL):
+        self.ids = identities
+        self.run, self.install = run, install
+        self.ipc = run / "ipc"
+        self.grant_path = run / "monitor.json"
+        registry = json.loads((install / "data_registry.json").read_text())
+        self.revision = registry["registry_revision"]
+        self.all_ids = {entry["id"] for entry in registry["parameters"]}
+        self.producer_ids = {entry["id"]: ("system.monitor.storage" if entry["id"].startswith("system.storage.")
+                             else "system.monitor.computing") for entry in registry["parameters"]
+                             if entry["owner"] == "system.computing"}
+        self.producer_ids["network.interfaces"] = "system.monitor.network"
+        require(set(self.producer_ids) <= self.all_ids, "Registry producer mismatch")
+
+    def layout(self):
+        directory(self.run, 0, 0, 0o755)
+        directory(self.ipc, 0, 0, 0o755)
+        for group, gid in (("read", self.ids.reader_gid), ("admin", self.ids.admin_gid),
+                           ("system", self.ids.writer_gid)):
+            directory(self.ipc / group, self.ids.sdh_uid, gid, 0o2750)
+
+    def root(self):
+        require(os.getuid() == os.geteuid() == 0, "Trusted root hook required")
+        self.layout()
+
+    def actor(self, uid, gid):
+        require(os.getresuid() == (uid,) * 3 and os.getresgid() == (gid,) * 3
+                and set(os.getgroups()) <= {gid}, "Unexpected service process credentials")
+        self.layout()
+
+    def admin(self):
+        from libraries.sdh.lifecycle import LifecycleClient
+        from libraries.ycl.transport import SharedAccess
+        return LifecycleClient(self.ipc, self.revision, SharedAccess(self.ids.sdh_uid, self.ids.admin_gid))
+
+    def snapshot_client(self):
+        from libraries.sdh.client import SnapshotClient
+        from libraries.ycl.transport import SharedAccess
+        return SnapshotClient(self.ipc, self.revision, self.all_ids,
+                              access=SharedAccess(self.ids.sdh_uid, self.ids.reader_gid))
+
+    def status(self, seconds=6):
+        end = time.monotonic() + seconds
+        last = None
+        while time.monotonic() < end:
+            try:
+                state = self.admin().status("system")
+                Grant.from_state(state)
+                return state
+            except Exception as error:
+                last = error
+                time.sleep(.15)
+        raise RuntimeError("SDH status unavailable") from last
+
+    def load_grant(self, *, optional=False):
+        try:
+            fd = os.open(self.grant_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            if optional:
+                return None
+            raise
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            require(stat.S_ISREG(info.st_mode) and info.st_uid == 0
+                    and info.st_gid == self.ids.writer_gid and stat.S_IMODE(info.st_mode) == 0o640,
+                    "Unexpected launch grant permissions")
+            data = stream.read(GRANT_BYTES+1)
+        require(len(data) <= GRANT_BYTES, "Launch grant too large")
+        return Grant.parse(json.loads(data))
+
+    def save_grant(self, grant):
+        # Validate any existing entry before root replaces it. The parent is
+        # root-owned and non-writable by both service identities.
+        self.load_grant(optional=True)
+        fd, tmp = tempfile.mkstemp(prefix=".monitor-", dir=self.run)
+        try:
+            with os.fdopen(fd, "w") as stream:
+                os.fchown(stream.fileno(), 0, self.ids.writer_gid)
+                os.fchmod(stream.fileno(), 0o640)
+                json.dump(grant.as_dict(), stream)
+            os.replace(tmp, self.grant_path)
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+
+    def sdh(self):
+        self.actor(self.ids.sdh_uid, self.ids.sdh_gid)
+        from libraries.ycl.transport import SharedAccess, reconcile_stale_endpoint
+        for path, group in self.ids.endpoints(self.ipc):
+            outcome = reconcile_stale_endpoint(path, access=SharedAccess(self.ids.sdh_uid, group))
+            print("SDH_ENDPOINT", path.name, outcome, flush=True)
+        binary = self.install / "bin/yorik_sdh"
+        os.execv(binary, [str(binary), "--local", str(self.ipc), str(self.ids.reader_gid),
+                         str(self.ids.admin_gid), str(self.ids.writer_gid)])
+
+    def sdh_ready(self):
+        self.root()
+        state = self.status()
+        require(not state.active, "New SDH must start with inactive producer epochs")
+        print("SDH_SERVICE_READY", state.sdh_generation, flush=True)
+
+    def monitor_prepare(self):
+        self.root()
+        no_process(self.ids.monitor_uid)
+        self.load_grant(optional=True)
+        state = self.status()
+        client = self.admin()
+        if state.active:
+            state = retire(client, state)
+        grant = activate(client, state)
+        self.save_grant(grant)
+        print("MONITOR_EPOCH_GRANTED", grant.generation, flush=True)
+
+    def monitor(self):
+        self.actor(self.ids.monitor_uid, self.ids.writer_gid)
+        grant = self.load_grant()
+        binary = self.install / "bin/yorik_system_monitor"
+        os.execv(binary, [str(binary), "--local", str(self.ipc), str(self.ids.sdh_uid),
+                         str(self.ids.writer_gid), grant.generation, *(g for _, g in grant.epochs)])
+
+    def measured(self, snapshot, grant):
+        import sdh_state_v1_pb2 as wire
+        ids = dict(grant.epochs)
+        records = {r.id: r for r in snapshot.records}
+        return snapshot.generation == grant.generation and all(
+            records[data_id].producer == producer and records[data_id].producer_generation == ids[producer]
+            and records[data_id].source == wire.LIVE
+            and records[data_id].validity not in (wire.UNINITIALIZED, wire.STALE, wire.SIGNAL_LOST)
+            and records[data_id].HasField("producer_sequence") and records[data_id].producer_sequence > 0
+            for data_id, producer in self.producer_ids.items())
+
+    def monitor_ready(self):
+        self.root()
+        grant = self.load_grant()
+        end = time.monotonic()+8
+        last = None
+        while time.monotonic() < end:
+            try:
+                with self.snapshot_client() as client:
+                    if self.measured(client.sync(), grant):
+                        print("MONITOR_SERVICE_READY", grant.generation, flush=True)
+                        return
+            except Exception as error:
+                last = error
+            time.sleep(.15)
+        raise RuntimeError("Monitor initial batches unconfirmed") from last
+
+    def monitor_stopped(self):
+        self.root()
+        no_process(self.ids.monitor_uid)
+        grant = self.load_grant(optional=True)
+        state = self.status(seconds=2)
+        actual = Grant.from_state(state)
+        if grant is not None and actual != grant:
+            # Old process exit cannot retire a different active epoch.
+            require(not state.active, "Monitor epoch changed; retirement unconfirmed")
+        elif state.active:
+            # If activation was uncertain before saving a grant, systemd has
+            # confirmed no Monitor UID process; explicitly retire observed epoch.
+            retire(self.admin(), state)
+        self.grant_path.unlink(missing_ok=True)
+        print("MONITOR_EPOCH_RETIRED" if actual == grant else "MONITOR_NO_CURRENT_GRANT", flush=True)
+
+    def inspect(self):
+        self.root()
+        state = self.status(seconds=2)
+        grant = Grant.from_state(state)
+        with self.snapshot_client() as client:
+            snapshot = client.sync()
+        require(snapshot.generation == grant.generation, "SDH changed during inspection")
+        import sdh_state_v1_pb2 as wire
+        return {"generation": grant.generation, "epochs": dict(grant.epochs), "active": state.active,
+                "observed": self.measured(snapshot, grant),
+                "validity": {r.id: wire.Validity.Name(r.validity) for r in snapshot.records
+                             if r.id in self.producer_ids}}
+
+
+def main():
+    require(Path(__file__).resolve().parent == INSTALL, "Installed runtime required")
+    # -I ignores caller PYTHONPATH and user site; all privileged imports come
+    # from the installed root-owned tree or system Python.
+    sys.path[:0] = [str(INSTALL), str(INSTALL / "generated")]
+    identities = Identities.load()
+    runtime = Runtime(identities)
+    require(len(sys.argv) == 2, "One core runtime action required")
+    actions = {"check-layout": runtime.root, "sdh": runtime.sdh, "sdh-ready": runtime.sdh_ready,
+               "monitor-prepare": runtime.monitor_prepare, "monitor": runtime.monitor,
+               "monitor-ready": runtime.monitor_ready, "monitor-stopped": runtime.monitor_stopped,
+               "inspect": lambda: print(json.dumps(runtime.inspect()), flush=True)}
+    require(sys.argv[1] in actions, "Unknown core runtime action")
+    actions[sys.argv[1]]()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print("CORE_RUNTIME_FAILED:", type(error).__name__, str(error), file=sys.stderr, flush=True)
+        sys.exit(1)

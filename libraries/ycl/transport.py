@@ -61,7 +61,7 @@ def _no_acl(path, name):
         raise ValueError("IPC_ACL_REFUSED")
 
 
-def _shared_path(path, access):
+def _shared_path(path, access, *, allow_absent=False):
     if (not isinstance(access, SharedAccess) or type(access.owner) is not int
             or type(access.group) is not int or access.owner <= 0 or access.group <= 0
             or os.getuid() != os.geteuid() or os.getgid() != os.getegid()):
@@ -76,7 +76,12 @@ def _shared_path(path, access):
         info = ancestor.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o22:
             raise ValueError("IPC_UNTRUSTED_ANCESTOR")
-    info = path.lstat()  # shared clients require a bound endpoint; never create one
+    try:
+        info = path.lstat()  # shared clients require a bound endpoint
+    except FileNotFoundError:
+        if allow_absent:
+            return path
+        raise
     if (not stat.S_ISSOCK(info.st_mode) or info.st_uid != access.owner
             or info.st_gid != access.group or stat.S_IMODE(info.st_mode) != 0o660):
         raise ValueError("IPC_SHARED_PERMISSIONS")
@@ -84,14 +89,14 @@ def _shared_path(path, access):
     return path
 
 
-def _path(value, access=None):
+def _path(value, access=None, *, reconcile=False):
     path = Path(value)
     if not path.is_absolute() or path.parent.resolve(strict=True) != path.parent:
         raise ValueError("absolute canonical IPC path required")
     if len(os.fsencode(path)) > 107 or path.name in ("", ".", ".."):
         raise ValueError("IPC path exceeds Linux address limit or is invalid")
     if access is not None:
-        return _shared_path(path, access)
+        return _shared_path(path, access, allow_absent=reconcile)
     info = path.parent.stat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
             or stat.S_IMODE(info.st_mode) != 0o700):
@@ -182,14 +187,21 @@ def _confirm_inactive(path):
         raise TransportError("ENDPOINT_PROBE_FAILED", str(exc)) from exc
 
 
-def reconcile_stale_endpoint(value):
+def reconcile_stale_endpoint(value, *, access=None):
     """Explicit local Linux recovery, never called by bind or automatically.
 
     Trust boundary: cooperating same-UID owners in the same Linux namespace.
-    A non-cooperating actor racing modifications is outside this contract.
-    Retain the lock file and refuse any unknown/replaced/active socket.
+    Shared recovery is explicit and exclusively the endpoint owner's operation;
+    the supervisor must stop the previous owner first. No shared reader/writer
+    group member may reconcile. Retain the lock and refuse unknown, replaced,
+    active or incorrectly permissioned sockets.
     """
-    path = _path(value)
+    if access is not None:
+        if not isinstance(access, SharedAccess) or os.getuid() != access.owner or os.geteuid() != access.owner:
+            raise ValueError("IPC_RECONCILE_OWNER_REQUIRED")
+        path = _path(value, access, reconcile=True)
+    else:
+        path = _path(value)
     try:
         fd = _acquire_endpoint_lock(path, create=False)
     except FileNotFoundError as exc:
@@ -200,6 +212,8 @@ def reconcile_stale_endpoint(value):
         identity = _socket_identity(path)
         if identity is None:
             return "ABSENT"
+        if access is not None:
+            _shared_path(path, access)
         _confirm_inactive(path)
         if _socket_identity(path) != identity:
             raise TransportError("ENDPOINT_CHANGED", "replacement left untouched")
@@ -207,6 +221,10 @@ def reconcile_stale_endpoint(value):
         held = os.fstat(fd)
         if (lock.st_dev, lock.st_ino) != (held.st_dev, held.st_ino):
             raise TransportError("ENDPOINT_CHANGED", "endpoint lock replaced")
+        if access is not None:
+            _shared_path(path, access)
+            if _socket_identity(path) != identity:
+                raise TransportError("ENDPOINT_CHANGED", "replacement left untouched")
         path.unlink()
         return "REMOVED_STALE"
     finally:

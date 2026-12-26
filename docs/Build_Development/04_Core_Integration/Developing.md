@@ -26,3 +26,7 @@ The accepted [Vision audit](../05_Vision/Audit.md) identifies missing shared com
 **Next** — Define the first command and feedback path, including lease loss and stop confirmation.
 
 [§11](../../en/11_Wireless_Communication.md) · [§16](../../en/16_Safety_and_Diagnostics.md) · [§18](../../en/18_System_Integration.md) · [§19](../../en/19_Software_Architecture.md) · [§20](../../en/20_Operator_HUD.md)
+
+## R02.B.4.2.B/C — native service deployment and Web cutover (staged)
+
+Owner authorized combined deployment and cutover with no legacy rollback infrastructure; supersedes the earlier requirement to preserve rollback. Existing native SDH/Monitor binaries and contracts unchanged. Root-installed immutable runtime, dedicated Linux accounts, separate IPC capability groups, systemd lifecycle and finite hooks with epoch/ACK fencing. Core acceptance deliberately stops/restarts and kills only the two new services before Web cutover; requires fresh generations/epochs, all 15 observations and unchanged Web process. Then set explicit SDH source and reader capability, restart Web while idle and verify authenticated HUD/Control. Legacy removal follows verified cutover; no changes to SCH, SSM, Vision or other hardware. Executor: 11 lifecycle unit tests PASS, Python syntax, shell syntax and systemd unit verification PASS; actual systemd and YCL regression on Pi pending.

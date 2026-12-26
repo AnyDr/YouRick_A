@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from libraries.ycl.transport import (LocalRouter, TransportError, _acquire_endpoint_lock,
+from libraries.ycl.transport import (LocalRouter, SharedAccess, TransportError, _acquire_endpoint_lock,
                                      _confirm_inactive, _kernel_endpoint_present,
                                      reconcile_stale_endpoint)
 
@@ -84,6 +84,36 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual(reconcile_stale_endpoint(self.path), "REMOVED_STALE")
             self.assertFalse(self.path.exists())
             self.assertTrue(self.lock.exists())
+
+    def test_shared_non_owner_refused_before_any_path_access(self):
+        access = SharedAccess(max(1, os.getuid() + 1), max(1, os.getgid()))
+        with patch("libraries.ycl.transport._path") as path:
+            with self.assertRaisesRegex(ValueError, "IPC_RECONCILE_OWNER_REQUIRED"):
+                reconcile_stale_endpoint(self.path, access=access)
+            path.assert_not_called()
+
+    def test_shared_owner_absent_validates_layout(self):
+        access = SharedAccess(501, 502)
+        with patch("libraries.ycl.transport.os.getuid", return_value=501), \
+                patch("libraries.ycl.transport.os.geteuid", return_value=501), \
+                patch("libraries.ycl.transport._shared_path", return_value=self.path) as validate:
+            self.assertEqual(reconcile_stale_endpoint(self.path, access=access), "ABSENT")
+            validate.assert_called_once_with(self.path, access, allow_absent=True)
+
+    def test_shared_socket_permissions_rechecked_before_delete(self):
+        access = SharedAccess(max(1, os.getuid()), max(1, os.getgid()))
+        with self.mock_target(), patch("libraries.ycl.transport.os.getuid", return_value=access.owner), \
+                patch("libraries.ycl.transport.os.geteuid", return_value=access.owner), \
+                patch("libraries.ycl.transport._acquire_endpoint_lock",
+                      side_effect=lambda *a, **k: os.open(self.lock, os.O_RDONLY)), \
+                patch("libraries.ycl.transport._socket_identity", return_value=(1, 2, 3)), \
+                patch("libraries.ycl.transport._confirm_inactive"), \
+                patch("libraries.ycl.transport._shared_path",
+                      side_effect=[self.path, ValueError("IPC_SHARED_PERMISSIONS")]) as validate:
+            with self.assertRaisesRegex(ValueError, "IPC_SHARED_PERMISSIONS"):
+                reconcile_stale_endpoint(self.path, access=access)
+            self.assertEqual(validate.call_count, 2)
+        self.assertTrue(self.path.exists())
 
     def test_replaced_socket_never_removed(self):
         with self.mock_target(), patch("libraries.ycl.transport._socket_identity",

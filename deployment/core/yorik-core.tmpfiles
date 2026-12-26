@@ -1,0 +1,6 @@
+# Shared endpoints require a root-owned, non-writable ancestor chain.
+d /run/yorik-core 0755 root root -
+d /run/yorik-core/ipc 0755 root root -
+d /run/yorik-core/ipc/read 2750 yorik-sdh yorik-sdh-read -
+d /run/yorik-core/ipc/admin 2750 yorik-sdh yorik-sdh-admin -
+d /run/yorik-core/ipc/system 2750 yorik-sdh yorik-sdh-system -

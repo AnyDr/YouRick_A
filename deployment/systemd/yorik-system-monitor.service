@@ -1,0 +1,22 @@
+[Unit]
+Description=YORIK-A System Monitor
+After=yorik-sdh.service
+PartOf=yorik-sdh.service
+StartLimitIntervalSec=60s
+StartLimitBurst=6
+
+[Service]
+Type=exec
+User=yorik-monitor
+Group=yorik-sdh-system
+ExecStartPre=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/core_runtime.py monitor-prepare
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/core_runtime.py monitor
+ExecStartPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/core_runtime.py monitor-ready
+ExecStopPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/core_runtime.py monitor-stopped
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=25s
+TimeoutStopSec=10s
+KillMode=control-group
+NoNewPrivileges=true
+UMask=0077
