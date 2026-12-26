@@ -236,3 +236,5 @@ Each finding has one primary implementation work package for tracking; some need
 
 
 **R02.D.2.C.2 compatibility correction staged (ERR-006):** HUD Control LOST and State initial/empty sync defects reproduced through production browser parsers; focused boundary fixes, diagnostics, Power capability fence, cross-layer acceptance and installed Web update procedure implemented. Native core contracts unchanged. Pi build/regression, real HTTPS/WSS and browser rendering checks remain required; no physical authority enabled. R02.D and subsequent R02.E/F, R03/R04 remain gated.
+
+**R02.D.2.C.2 compatibility target evidence:** Pi `de235bc` full Web regressions (prior `4311e8d`), updater, native SDH loss/empty/recovery with browser parser, production build, atomic release and operational HTTPS/restart all PASS. Manual Control role and return timing confirmed. Final terminal-specific telemetry/disabled Power presentation and approved legacy cleanup remain R02.D gates. No physical commands or Vision finding closure.
