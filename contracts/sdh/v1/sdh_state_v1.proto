@@ -54,11 +54,32 @@ message Publication {
   repeated Sample samples = 3;
 }
 message SnapshotRequest { uint64 registry_revision = 1; }
+// This request is accepted ONLY on the privileged lifecycle endpoint.
+// A principal is a configured process boundary, not a caller-chosen ACL.
+enum LifecycleAction {
+  LIFECYCLE_UNSPECIFIED = 0;
+  LIFECYCLE_STATUS = 1;
+  LIFECYCLE_ACTIVATE = 2;
+  LIFECYCLE_LOST = 3;
+}
+message GroupEpoch { string producer = 1; string generation = 2; }
+message LifecycleRequest {
+  uint64 registry_revision = 1;
+  string principal = 2;
+  LifecycleAction action = 3;
+  repeated GroupEpoch expected = 4; // exact complete group set for mutations
+}
+message LifecycleGroup { GroupEpoch epoch = 1; bool active = 2; }
+message LifecycleStatus {
+  string principal = 1;
+  repeated LifecycleGroup groups = 2;
+}
 message Request {
   yorik.ycl.v1.RequestHeader header = 1;
   oneof payload {
     SnapshotRequest snapshot = 2;
     Publication publication = 3;
+    LifecycleRequest lifecycle = 4;
   }
 }
 message Record {
@@ -94,6 +115,7 @@ message Reply {
   oneof payload {
     Snapshot snapshot = 2;
     PublicationReceipt receipt = 3;
+    LifecycleStatus lifecycle = 5;
   }
   string error_code = 4;
 }

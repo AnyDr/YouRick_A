@@ -1,4 +1,5 @@
 #include "monitor.hpp"
+#include "local_identity.hpp"
 #include "protocol.hpp"
 #include "wire_value.hpp"
 
@@ -8,6 +9,7 @@
 #include <iostream>
 #include <set>
 #include <thread>
+#include <unistd.h>
 
 namespace {
 namespace sm = yorik::system_monitor;
@@ -78,13 +80,22 @@ std::uint64_t publish(ycl::LocalDealer& transport, const std::string& source,
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 7 || std::string(argv[1]) != "--isolated-bench") {
-        std::cerr << "Usage: yorik_system_monitor --isolated-bench PRIVATE_ROOT SDH_UUID COMPUTING_UUID STORAGE_UUID NETWORK_UUID\n";
+    const bool private_bench = argc == 7 && std::string(argv[1]) == "--isolated-bench";
+    const bool shared = argc == 9 && std::string(argv[1]) == "--local";
+    if (!private_bench && !shared) {
+        std::cerr << "Usage: yorik_system_monitor --isolated-bench PRIVATE_ROOT SDH_UUID COMPUTING_UUID STORAGE_UUID NETWORK_UUID\n"
+                  << "       yorik_system_monitor --local ROOT SDH_UID SYSTEM_GID SDH_UUID COMPUTING_UUID STORAGE_UUID NETWORK_UUID\n";
         return 2;
     }
     try {
-        const std::string expected = argv[3];
-        const sm::Generations identities{argv[4],argv[5],argv[6]};
+        const int offset = shared ? 2 : 0;
+        const std::string expected = argv[3 + offset];
+        const sm::Generations identities{argv[4 + offset],argv[5 + offset],argv[6 + offset]};
+        std::optional<ycl::SharedAccess> access;
+        if (shared) {
+            access = ycl::SharedAccess{sdh::local_identity(argv[3]), sdh::local_identity(argv[4])};
+            if (::getuid() == 0 || ::getuid() == access->owner) throw ycl::Error("INVALID_PRODUCER_UID");
+        }
         std::set<std::string> unique{expected};
         if (!ycl::valid_id(expected)) throw ycl::Error("INVALID_SDH_GENERATION");
         for (const auto& id : identities)
@@ -94,7 +105,8 @@ int main(int argc, char** argv) {
         const sdh::Registry registry;
         const auto specs = sm::groups(registry);
         sm::Monitor monitor(registry);
-        ycl::LocalDealer transport(std::filesystem::path(argv[2]) / "receiver.sock");
+        ycl::LocalDealer transport(std::filesystem::path(argv[2]) /
+                                   (shared ? "system/receiver.sock" : "receiver.sock"), access);
         std::array<std::uint64_t,3> due{}, sequences{}, maximum_collect_ns{}, maximum_rpc_ns{};
         due.fill(ycl::monotonic_ns()); // first acquisition immediately; no await on subscribers
         std::uint64_t last_version = 0;

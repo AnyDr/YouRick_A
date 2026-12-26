@@ -27,6 +27,13 @@ class TransportError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class SharedAccess:
+    """Explicit connect-only Linux server owner/group (not a credential)."""
+    owner: int
+    group: int
+
+
+@dataclass(frozen=True)
 class RoutedMessage:
     route: bytes
     payload: bytes
@@ -44,12 +51,47 @@ def _payload(value, limit=MAX_MESSAGE_BYTES):
     return value
 
 
-def _path(value):
+def _no_acl(path, name):
+    try:
+        os.getxattr(path, name, follow_symlinks=False)
+    except OSError as exc:
+        if exc.errno not in (errno.ENODATA, errno.ENOTSUP):
+            raise
+    else:
+        raise ValueError("IPC_ACL_REFUSED")
+
+
+def _shared_path(path, access):
+    if (not isinstance(access, SharedAccess) or type(access.owner) is not int
+            or type(access.group) is not int or access.owner <= 0 or access.group <= 0
+            or os.getuid() != os.geteuid() or os.getgid() != os.getegid()):
+        raise ValueError("IPC_SHARED_IDENTITY")
+    info = path.parent.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != access.owner
+            or info.st_gid != access.group or stat.S_IMODE(info.st_mode) != 0o2750):
+        raise ValueError("IPC_SHARED_PERMISSIONS")
+    _no_acl(path.parent, "system.posix_acl_access")
+    _no_acl(path.parent, "system.posix_acl_default")
+    for ancestor in path.parent.parents:
+        info = ancestor.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o22:
+            raise ValueError("IPC_UNTRUSTED_ANCESTOR")
+    info = path.lstat()  # shared clients require a bound endpoint; never create one
+    if (not stat.S_ISSOCK(info.st_mode) or info.st_uid != access.owner
+            or info.st_gid != access.group or stat.S_IMODE(info.st_mode) != 0o660):
+        raise ValueError("IPC_SHARED_PERMISSIONS")
+    _no_acl(path, "system.posix_acl_access")
+    return path
+
+
+def _path(value, access=None):
     path = Path(value)
     if not path.is_absolute() or path.parent.resolve(strict=True) != path.parent:
         raise ValueError("absolute canonical IPC path required")
     if len(os.fsencode(path)) > 107 or path.name in ("", ".", ".."):
         raise ValueError("IPC path exceeds Linux address limit or is invalid")
+    if access is not None:
+        return _shared_path(path, access)
     info = path.parent.stat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
             or stat.S_IMODE(info.st_mode) != 0o700):
@@ -180,12 +222,12 @@ class _Socket:
 
     _max_message_bytes = MAX_MESSAGE_BYTES
 
-    def __init__(self, path, kind, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM):
+    def __init__(self, path, kind, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM, access=None):
         if (type(max_message_bytes) is not int or not 1 <= max_message_bytes <= MAX_ENDPOINT_MESSAGE_BYTES
                 or type(hwm) is not int or not 1 <= hwm <= HWM):
             raise ValueError("invalid bounded endpoint limits")
         self._max_message_bytes = max_message_bytes
-        self.path = _path(path)
+        self.path = _path(path, access)
         self._thread = current_thread()
         self._context = None
         self._socket = None
@@ -339,8 +381,8 @@ class LocalRouter(_Socket):
 class LocalDealer(_Socket):
     """Synchronous one-outstanding exchange; retire on uncertain delivery."""
 
-    def __init__(self, path, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM):
-        super().__init__(path, zmq.DEALER, max_message_bytes=max_message_bytes, hwm=hwm)
+    def __init__(self, path, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM, access=None):
+        super().__init__(path, zmq.DEALER, max_message_bytes=max_message_bytes, hwm=hwm, access=access)
         try:
             self._socket.setsockopt(zmq.IMMEDIATE, 1)
             self._socket.setsockopt(zmq.ROUTING_ID, uuid4().hex.encode("ascii"))
@@ -379,8 +421,8 @@ class LocalDealer(_Socket):
 class LocalSubscriber(_Socket):
     """Bounded single-frame PUB/SUB receiver. No delivery or freshness guarantee."""
 
-    def __init__(self, path):
-        super().__init__(path, zmq.SUB)
+    def __init__(self, path, *, access=None):
+        super().__init__(path, zmq.SUB, access=access)
         try:
             self._socket.setsockopt(zmq.SUBSCRIBE, b"")
             self._socket.connect("ipc://" + str(self.path))

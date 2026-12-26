@@ -4,6 +4,7 @@
 #include <sys/file.h>
 #include <sys/random.h>
 #include <sys/stat.h>
+#include <sys/xattr.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <time.h>
@@ -42,18 +43,49 @@ bool inspect(const std::filesystem::path& path, struct stat& info) {
     throw Error("ENDPOINT_PROBE_FAILED");
 }
 
-void validate_path(const std::filesystem::path& path) {
+// A root-owned, non-writable ancestor chain prevents client-side replacement
+// of the server-owned leaf. No ACL extension may widen its dedicated group.
+void no_acl(const std::filesystem::path& path, const char* name) {
+    if (::lgetxattr(path.c_str(), name, nullptr, 0) >= 0 ||
+        (errno != ENODATA && errno != ENOTSUP))
+        throw Error("IPC_ACL_REFUSED");
+}
+void shared_node(const std::filesystem::path& path, const struct stat& info,
+                 SharedAccess policy, bool directory, bool final_mode = true) {
+    if (info.st_uid != policy.owner || info.st_gid != policy.group ||
+        (directory ? !S_ISDIR(info.st_mode) : !S_ISSOCK(info.st_mode)) ||
+        (final_mode && (info.st_mode & 07777) != (directory ? 02750 : 0660)))
+        throw Error("IPC_SHARED_PERMISSIONS");
+    no_acl(path, "system.posix_acl_access");
+    if (directory) no_acl(path, "system.posix_acl_default");
+}
+void validate_path(const std::filesystem::path& path, std::optional<SharedAccess> access,
+                   bool server) {
     const auto name = path.filename();
     if (!path.is_absolute() || name.empty() || name == "." || name == ".." ||
         path.native().size() > 107 || path.native().find('\0') != std::string::npos ||
         std::filesystem::canonical(path.parent_path()) != path.parent_path())
         throw std::invalid_argument("absolute canonical IPC path required");
     struct stat info{};
-    if (::stat(path.parent_path().c_str(), &info) != 0 ||
-        !S_ISDIR(info.st_mode) || !owned(info) || (info.st_mode & 07777) != 0700)
-        throw std::invalid_argument("IPC parent must be an owner-private mode 0700 directory");
-    if (inspect(path, info) && (!S_ISSOCK(info.st_mode) || !owned(info)))
-        throw std::invalid_argument("existing IPC entry is not an owned socket");
+    if (!inspect(path.parent_path(), info)) throw Error("IPC_PARENT_MISSING");
+    if (!access) {
+        if (!S_ISDIR(info.st_mode) || !owned(info) || (info.st_mode & 07777) != 0700)
+            throw std::invalid_argument("IPC parent must be an owner-private mode 0700 directory");
+        if (inspect(path, info) && (!S_ISSOCK(info.st_mode) || !owned(info)))
+            throw std::invalid_argument("existing IPC entry is not an owned socket");
+        return;
+    }
+    if (access->owner == 0 || access->group == 0 || (server && !owned(info)) ||
+        ::getuid() != ::geteuid() || ::getgid() != ::getegid())
+        throw Error("IPC_SHARED_IDENTITY");
+    shared_node(path.parent_path(), info, *access, true);
+    for (auto ancestor = path.parent_path().parent_path(); ; ancestor = ancestor.parent_path()) {
+        if (!inspect(ancestor, info) || !S_ISDIR(info.st_mode) || info.st_uid != 0 ||
+            (info.st_mode & 0022)) throw Error("IPC_UNTRUSTED_ANCESTOR");
+        if (ancestor == ancestor.root_path()) break;
+    }
+    if (inspect(path, info)) shared_node(path, info, *access, false);
+    else if (!server) throw Error("IPC_SHARED_SOCKET_MISSING");
 }
 
 class NativeError : public Error {
@@ -118,8 +150,9 @@ std::string uuid4() {
 namespace detail {
 class Endpoint {
 public:
-    Endpoint(const std::filesystem::path& path, int kind) : path_(path) {
-        validate_path(path_);
+    Endpoint(const std::filesystem::path& path, int kind, std::optional<SharedAccess> access)
+        : path_(path) {
+        validate_path(path_, access, kind == ZMQ_ROUTER || kind == ZMQ_PUB);
         try {
             context_ = zmq_ctx_new();
             if (!context_) throw NativeError(zmq_errno());
@@ -142,6 +175,15 @@ public:
                 if (!inspect(path_, identity_) || !S_ISSOCK(identity_.st_mode) || !owned(identity_))
                     throw Error("ENDPOINT_CHANGED");
                 bound_ = true;
+                if (access) {
+                    shared_node(path_, identity_, *access, false, false);
+                    // The setgid directory supplies the group. Clients never
+                    // obtain directory write permission, including during bind.
+                    if (::chmod(path_.c_str(), 0660) != 0 || !inspect(path_, info) ||
+                        info.st_dev != identity_.st_dev || info.st_ino != identity_.st_ino)
+                        throw Error("IPC_SHARED_SOCKET_SETUP");
+                    shared_node(path_, info, *access, false);
+                }
             } else {
                 set_option(socket_, ZMQ_IMMEDIATE, 1);
                 const auto id = uuid4();
@@ -269,8 +311,8 @@ private:
 };
 }  // namespace detail
 
-LocalRouter::LocalRouter(const std::filesystem::path& path)
-    : endpoint_(std::make_unique<detail::Endpoint>(path, ZMQ_ROUTER)) {}
+LocalRouter::LocalRouter(const std::filesystem::path& path, std::optional<SharedAccess> access)
+    : endpoint_(std::make_unique<detail::Endpoint>(path, ZMQ_ROUTER, access)) {}
 LocalRouter::~LocalRouter() = default;
 void LocalRouter::close() { endpoint_->close(); }
 
@@ -315,8 +357,8 @@ void LocalRouter::reply(const RoutedMessage& request, const std::string& data) {
     }
 }
 
-LocalPublisher::LocalPublisher(const std::filesystem::path& path)
-    : endpoint_(std::make_unique<detail::Endpoint>(path, ZMQ_PUB)) {}
+LocalPublisher::LocalPublisher(const std::filesystem::path& path, std::optional<SharedAccess> access)
+    : endpoint_(std::make_unique<detail::Endpoint>(path, ZMQ_PUB, access)) {}
 LocalPublisher::~LocalPublisher() = default;
 void LocalPublisher::close() { endpoint_->close(); }
 void LocalPublisher::publish(const std::string& data) {
@@ -330,8 +372,8 @@ void LocalPublisher::publish(const std::string& data) {
     }
 }
 
-LocalDealer::LocalDealer(const std::filesystem::path& path)
-    : endpoint_(std::make_unique<detail::Endpoint>(path, ZMQ_DEALER)) {}
+LocalDealer::LocalDealer(const std::filesystem::path& path, std::optional<SharedAccess> access)
+    : endpoint_(std::make_unique<detail::Endpoint>(path, ZMQ_DEALER, access)) {}
 LocalDealer::~LocalDealer() = default;
 void LocalDealer::close() { endpoint_->close(); }
 

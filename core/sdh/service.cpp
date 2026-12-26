@@ -2,9 +2,11 @@
 #include "wire_value.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 #include <set>
 #include <time.h>
+#include <unistd.h>
 
 namespace yorik::sdh {
 namespace {
@@ -12,6 +14,7 @@ constexpr std::uint64_t announcement_ns = 1000000000;
 constexpr std::size_t snapshot_limit = ycl::max_message_bytes - 256; // YCL reply envelope
 constexpr int idle_poll_ms = 10;
 constexpr std::uint64_t tick_ns = 50000000;
+constexpr std::uint64_t channel_reopen_ns = 1000000000;
 
 ClockPoint clock_point() {
     timespec ts{};
@@ -143,14 +146,60 @@ void check_admission(v1::Snapshot candidate, const std::vector<Binding>& binding
 }
 } // namespace
 
+Service::RouterSlot::RouterSlot(const std::filesystem::path& endpoint,
+                                std::optional<ycl::SharedAccess> policy)
+    : path(endpoint), access(policy), router(std::make_unique<ycl::LocalRouter>(path, access)) {}
+void Service::RouterSlot::close() {
+    if (router) router->close();
+}
+
 Service::Service(const std::filesystem::path& root, Mode mode, const std::vector<Binding>& bindings)
-    : generation_(ycl::uuid4()), mode_(mode), bindings_(bindings), store_(generation_, mode_, bindings_),
-      reader_(root / "snapshot.sock"), writer_(root / "receiver.sock"), publisher_(root / "state.sock") {
-    std::set<std::string> identities;
-    for (const auto& b : bindings_)
+    : Service(root, mode, bindings, std::nullopt) {}
+
+Service::Service(const std::filesystem::path& root, const std::vector<Binding>& bindings,
+                 const Access& access)
+    : Service(root, Mode::Live, bindings, access) {}
+
+Service::Service(const std::filesystem::path& root, Mode mode, const std::vector<Binding>& bindings,
+                 const std::optional<Access>& access)
+    : generation_(ycl::uuid4()), mode_(mode), bindings_(bindings),
+      store_(generation_, mode_, bindings_, !access) {
+    std::set<std::string> identities{generation_}, configured;
+    for (const auto& b : bindings_) {
         if (!ycl::valid_id(b.generation) || !identities.insert(b.generation).second)
             throw Error("INVALID_BINDING_GENERATION");
+        configured.insert(b.producer);
+    }
     check_admission(snapshot(), bindings_, {});
+    if (!access) {
+        Principal all{"private", 0, {configured.begin(), configured.end()}};
+        reader_ = std::make_unique<RouterSlot>(root / "snapshot.sock");
+        writers_.push_back({std::move(all), RouterSlot(root / "receiver.sock")});
+        publisher_ = std::make_unique<ycl::LocalPublisher>(root / "state.sock");
+        return;
+    }
+    // These are static deployment permissions, not registration from a peer.
+    std::set<gid_t> gids{access->readers, access->lifecycle};
+    std::set<std::string> names{"read", "admin"}, assigned;
+    if (::getuid() == 0 || gids.size() != 2 || gids.count(0) || access->writers.empty() ||
+        access->writers.size() > configured.size()) throw Error("INVALID_ACCESS_CONFIG");
+    for (const auto& peer : access->writers) {
+        if (peer.name.empty() || peer.name.size() > 32 || peer.name == "." || peer.name == ".." ||
+            !std::all_of(peer.name.begin(), peer.name.end(), [](char c) {
+                return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+            }) || !names.insert(peer.name).second || !peer.group || !gids.insert(peer.group).second ||
+            peer.producers.empty()) throw Error("INVALID_ACCESS_CONFIG");
+        for (const auto& id : peer.producers)
+            if (!configured.count(id) || !assigned.insert(id).second) throw Error("INVALID_ACCESS_CONFIG");
+    }
+    if (assigned != configured) throw Error("INVALID_ACCESS_CONFIG");
+    const auto uid = ::getuid();
+    reader_ = std::make_unique<RouterSlot>(root / "read/snapshot.sock", ycl::SharedAccess{uid, access->readers});
+    publisher_ = std::make_unique<ycl::LocalPublisher>(root / "read/state.sock", ycl::SharedAccess{uid, access->readers});
+    for (const auto& peer : access->writers)
+        writers_.push_back({peer, RouterSlot(root / peer.name / "receiver.sock",
+                                                                  ycl::SharedAccess{uid, peer.group})});
+    admin_ = std::make_unique<RouterSlot>(root / "admin/lifecycle.sock", ycl::SharedAccess{uid, access->lifecycle});
 }
 
 v1::Snapshot Service::snapshot() {
@@ -169,7 +218,56 @@ v1::Snapshot Service::snapshot() {
     return out;
 }
 
-v1::Reply Service::respond(const v1::Request& request, bool writer) {
+v1::LifecycleStatus Service::lifecycle(const v1::LifecycleRequest& request,
+                                        const ycl::v1::RequestHeader& header) {
+    if (request.registry_revision() != store_.registry().revision()) throw Error("REGISTRY_MISMATCH");
+    const auto writer = std::find_if(writers_.begin(), writers_.end(), [&](const Writer& w) {
+        return w.principal.name == request.principal();
+    });
+    if (writer == writers_.end()) throw Error("UNKNOWN_PRINCIPAL");
+    const auto& groups = writer->principal.producers;
+    if (request.action() == v1::LIFECYCLE_STATUS) {
+        if (request.expected_size()) throw Error("INVALID_LIFECYCLE_REQUEST");
+    } else {
+        if (request.action() != v1::LIFECYCLE_ACTIVATE && request.action() != v1::LIFECYCLE_LOST)
+            throw Error("INVALID_LIFECYCLE_REQUEST");
+        if (!header.has_expected_worker_generation()) throw Error("GENERATION_REQUIRED");
+        if (static_cast<std::size_t>(request.expected_size()) != groups.size())
+            throw Error("INCOMPLETE_LIFECYCLE_GROUPS");
+        std::vector<GroupTransition> changes;
+        std::map<std::string, std::string> expected;
+        for (const auto& item : request.expected()) {
+            if (!ycl::valid_id(item.generation()) || !expected.emplace(item.producer(), item.generation()).second)
+                throw Error("INVALID_LIFECYCLE_REQUEST");
+        }
+        const bool activate = request.action() == v1::LIFECYCLE_ACTIVATE;
+        for (const auto& id : groups) {
+            const auto found = expected.find(id);
+            if (found == expected.end()) throw Error("INCOMPLETE_LIFECYCLE_GROUPS");
+            auto next = activate ? ycl::uuid4() : std::string{};
+            if (next == generation_) throw Error("INVALID_GENERATION");
+            changes.push_back({id, found->second, std::move(next)});
+        }
+        // The supervisor alone supplies evidence of process loss / exclusive
+        // launch. Silence or a producer request cannot change this lifecycle.
+        if (ycl::validate_request_header(header, generation_, ycl::monotonic_ns()) != ycl::v1::OK)
+            throw Error("LIFECYCLE_DEADLINE");
+        if (activate) store_.activate_groups(changes, clock_point());
+        else store_.lose_groups(changes, clock_point());
+    }
+    v1::LifecycleStatus result;
+    result.set_principal(request.principal());
+    for (const auto& id : groups) {
+        const auto status = store_.group_status(id);
+        auto* group = result.add_groups();
+        group->mutable_epoch()->set_producer(status.producer);
+        group->mutable_epoch()->set_generation(status.generation);
+        group->set_active(status.active);
+    }
+    return result;
+}
+
+v1::Reply Service::respond(const v1::Request& request, Channel channel, const Principal* principal) {
     namespace y = ycl::v1;
     if (!request.has_header()) throw ycl::Error("MISSING_HEADER");
     const auto& h = request.header();
@@ -177,14 +275,18 @@ v1::Reply Service::respond(const v1::Request& request, bool writer) {
     v1::Reply reply;
     if (result == y::OK) {
         try {
-            if (!writer && request.has_snapshot()) {
+            if (channel == Channel::Read && request.has_snapshot()) {
                 if (request.snapshot().registry_revision() != store_.registry().revision())
                     throw Error("REGISTRY_MISMATCH");
                 *reply.mutable_snapshot() = snapshot();
-            } else if (writer && request.has_publication()) {
+            } else if (channel == Channel::Lifecycle && request.has_lifecycle()) {
+                *reply.mutable_lifecycle() = lifecycle(request.lifecycle(), h);
+            } else if (channel == Channel::Write && principal && request.has_publication()) {
                 if (!h.has_expected_worker_generation()) throw Error("GENERATION_REQUIRED");
                 const auto found = std::find_if(bindings_.begin(), bindings_.end(), [&](const Binding& b) {
-                    return b.generation == h.source_instance_id();
+                    return std::find(principal->producers.begin(), principal->producers.end(), b.producer)
+                                != principal->producers.end() &&
+                            store_.group_status(b.producer).generation == h.source_instance_id();
                 });
                 if (found == bindings_.end()) throw Error("UNBOUND_PRODUCER");
                 const auto& batch = request.publication();
@@ -206,7 +308,7 @@ v1::Reply Service::respond(const v1::Request& request, bool writer) {
                 check_admission(std::move(candidate), bindings_, samples);
                 result = ycl::validate_request_header(h, generation_, ycl::monotonic_ns());
                 if (result == y::OK) {
-                    const auto committed = store_.publish(found->producer, found->generation,
+                    const auto committed = store_.publish(found->producer, h.source_instance_id(),
                                                          batch.sequence(), samples, now);
                     ++diagnostics_.accepted;
                     diagnostics_.skipped_sequences += committed.skipped_sequences;
@@ -226,7 +328,39 @@ v1::Reply Service::respond(const v1::Request& request, bool writer) {
     return reply;
 }
 
-bool Service::handle(ycl::LocalRouter& router, bool writer, int timeout_ms) {
+bool Service::poll(RouterSlot& slot, Channel channel, const Principal* principal, int timeout_ms) {
+    if (!slot.router && ycl::monotonic_ns() >= slot.reopen_at) {
+        try {
+            slot.router = std::make_unique<ycl::LocalRouter>(slot.path, slot.access);
+        } catch (const ycl::Error&) {
+            ++diagnostics_.rebind_failures;
+            slot.reopen_at = ycl::monotonic_ns() + channel_reopen_ns;
+        } catch (const std::filesystem::filesystem_error&) {
+            ++diagnostics_.rebind_failures;
+            slot.reopen_at = ycl::monotonic_ns() + channel_reopen_ns;
+        }
+    }
+    if (!slot.router) {
+        if (timeout_ms) std::this_thread::sleep_for(std::chrono::milliseconds(timeout_ms));
+        return false;
+    }
+    try {
+        return handle(*slot.router, channel, principal, timeout_ms);
+    } catch (const ycl::Error& e) {
+        const std::string code = e.what();
+        // A non-cooperating authorized peer can send malformed multipart data.
+        // Retire only that already-closed shared channel, not the state owner.
+        // Private-test transport retains its existing fail-stop behavior.
+        if (!slot.access || (code != "FRAMING_LIMIT" && code != "RECEIVE_FAILED" && code != "SEND_FAILED"))
+            throw;
+        slot.router.reset();
+        ++diagnostics_.retired_channels;
+        slot.reopen_at = ycl::monotonic_ns() + channel_reopen_ns;
+        return true;
+    }
+}
+
+bool Service::handle(ycl::LocalRouter& router, Channel channel, const Principal* principal, int timeout_ms) {
     std::optional<ycl::RoutedMessage> message;
     try {
         message = router.receive(timeout_ms);
@@ -246,7 +380,7 @@ bool Service::handle(ycl::LocalRouter& router, bool writer, int timeout_ms) {
         ++diagnostics_.uncorrelatable;
         return true;
     }
-    auto reply = respond(request, writer);
+    auto reply = respond(request, channel, principal);
     // An absent reader cannot roll back an admitted state update.
     try {
         router.reply(*message, bytes(reply));
@@ -261,24 +395,28 @@ void Service::publish_if_due() {
     auto state = snapshot();
     const auto now = ycl::monotonic_ns();
     if (!published_version_ || *published_version_ != state.version() || now >= next_announcement_) {
-        publisher_.publish(bytes(state));
+        publisher_->publish(bytes(state));
         ++diagnostics_.publications;
         published_version_ = state.version();
         next_announcement_ = now + announcement_ns;
     }
 }
 void Service::step() {
-    const bool wrote = handle(writer_, true, 0);
-    handle(reader_, false, wrote ? 0 : idle_poll_ms);
+    // Trusted loss/activation takes precedence over pending writer messages.
+    bool changed = admin_ && poll(*admin_, Channel::Lifecycle, nullptr, 0);
+    for (auto& writer : writers_)
+        changed = poll(writer.endpoint, Channel::Write, &writer.principal, 0) || changed;
+    poll(*reader_, Channel::Read, nullptr, changed ? 0 : idle_poll_ms);
     const auto now = ycl::monotonic_ns();
-    if (wrote || now >= next_tick_) {
+    if (changed || now >= next_tick_) {
         publish_if_due();
         next_tick_ = now + tick_ns;
     }
 }
 void Service::close() {
-    publisher_.close();
-    writer_.close();
-    reader_.close();
+    publisher_->close();
+    if (admin_) admin_->close();
+    for (auto& writer : writers_) writer.endpoint.close();
+    reader_->close();
 }
 }  // namespace yorik::sdh

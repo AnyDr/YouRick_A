@@ -19,8 +19,9 @@ MAX_PUBLICATION_AGE_NS = 2_500_000_000  # provisional local 1 s announcement + m
 
 
 class SnapshotClient:
-    def __init__(self, root, revision, ids, *, source=wire.LIVE):
-        self.root = Path(root)
+    def __init__(self, root, revision, ids, *, source=wire.LIVE, access=None):
+        self.root = Path(root) / "read" if access is not None else Path(root)
+        self.access = access
         self.revision = revision
         self.ids = frozenset(ids)
         self.source = source
@@ -30,7 +31,7 @@ class SnapshotClient:
         self._closed = False
         self.resyncs = 0
         # Subscribe before the first full request; queued publications remain fenced.
-        self.subscriber = LocalSubscriber(self.root / "state.sock")
+        self.subscriber = LocalSubscriber(self.root / "state.sock", access=access)
 
     def close(self):
         self._snapshot = None
@@ -114,7 +115,7 @@ class SnapshotClient:
         request.header.CopyFrom(make_request_header(self.instance, timeout_ms))
         request.snapshot.registry_revision = self.revision
         # A fresh DEALER for each explicit snapshot request. No uncertain retry.
-        with LocalDealer(self.root / "snapshot.sock") as dealer:
+        with LocalDealer(self.root / "snapshot.sock", access=self.access) as dealer:
             reply = parse_message(wire.Reply, dealer.exchange(request.SerializeToString(), timeout_ms))
         if not reply.HasField("header"):
             raise ProtocolError("MISSING_HEADER")

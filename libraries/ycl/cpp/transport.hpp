@@ -7,6 +7,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <sys/types.h>
 
 namespace yorik::ycl {
 inline constexpr std::size_t max_message_bytes = 64 * 1024;
@@ -27,11 +28,17 @@ struct RoutedMessage {
 
 namespace detail { class Endpoint; }
 
-// Linux, same-UID cooperative IPC only. Construct, use and destroy each
-// non-movable endpoint in its owning thread. No implicit retries or recovery.
+// Shared endpoint authority is the trusted Linux owner/group and a dedicated
+// non-writable-to-clients directory. No payload identity is a credential.
+// This is an explicit opt-in; the existing private 0700 mode remains default.
+struct SharedAccess { uid_t owner; gid_t group; };
+
+// Construct, use and destroy each non-movable endpoint in its owning thread.
+// No implicit retries or recovery.
 class LocalRouter {
 public:
-    explicit LocalRouter(const std::filesystem::path&);
+    explicit LocalRouter(const std::filesystem::path&,
+                        std::optional<SharedAccess> = std::nullopt);
     ~LocalRouter();
     LocalRouter(const LocalRouter&) = delete;
     LocalRouter& operator=(const LocalRouter&) = delete;
@@ -45,7 +52,8 @@ private:
 // Single-frame best-effort PUB; success is not a delivery acknowledgement.
 class LocalPublisher {
 public:
-    explicit LocalPublisher(const std::filesystem::path&);
+    explicit LocalPublisher(const std::filesystem::path&,
+                        std::optional<SharedAccess> = std::nullopt);
     ~LocalPublisher();
     LocalPublisher(const LocalPublisher&) = delete;
     LocalPublisher& operator=(const LocalPublisher&) = delete;
@@ -57,7 +65,8 @@ private:
 
 class LocalDealer {
 public:
-    explicit LocalDealer(const std::filesystem::path&);
+    explicit LocalDealer(const std::filesystem::path&,
+                        std::optional<SharedAccess> = std::nullopt);
     ~LocalDealer();
     LocalDealer(const LocalDealer&) = delete;
     LocalDealer& operator=(const LocalDealer&) = delete;

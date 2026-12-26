@@ -229,6 +229,35 @@ void lifecycle() {
           !first.received_age_ms, "loss before first sample");
 }
 
+void principal_lifecycle() {
+    Binding other{"system.computing", "other", "o1", Source::Live, {model}};
+    StateStore s("s1", Mode::Live, {computing(), other}, false);
+    check(!s.group_status("computing").active && !s.group_status("other").active, "initial inactive");
+    const auto sample = valid(uptime, Value{8.0});
+    rejects([&] { s.publish("computing", "p1", 1, {sample}, at(1)); }, "SOURCE_RECONCILIATION_REQUIRED");
+    rejects([&] { s.activate_groups({{"computing","p1","p2"},{"other","wrong","o2"}},at(1)); }, "STALE_GENERATION");
+    check(s.snapshot(at(1)).version == 0 && s.group_status("computing").generation == "p1", "partial activation");
+    rejects([&] { s.activate_groups({{"computing","p1","p2"},{"other","o1","p2"}},at(1)); }, "INVALID_GENERATION");
+    s.activate_groups({{"computing","p1","p2"},{"other","o1","o2"}},at(2));
+    check(s.snapshot(at(2)).version == 1 && s.group_status("computing").active &&
+          s.group_status("other").active, "atomic activation");
+    rejects([&] { s.activate_groups({{"computing","p2","p3"}},at(2)); }, "PRODUCER_ALREADY_ACTIVE");
+    s.publish("computing","p2",1,{sample},at(3));
+    rejects([&] { s.lose_groups({{"computing","p2",{}},{"other","o1",{}}},at(4)); }, "STALE_GENERATION");
+    check(s.group_status("computing").active && read(s,4).record.validity == Validity::Valid, "partial loss");
+    s.lose_groups({{"computing","p2",{}},{"other","o2",{}}},at(5));
+    auto state = s.snapshot(at(5));
+    check(state.version == 3 && lookup(state,uptime).record.validity == Validity::SignalLost &&
+          lookup(state,uptime).record.producer_sequence == 1 &&
+          lookup(state,model).record.validity == Validity::SignalLost &&
+          !lookup(state,model).record.producer_sequence, "atomic loss and preserved provenance");
+    s.activate_groups({{"computing","p2","p3"},{"other","o2","o3"}},at(6));
+    check(read(s,6).record.validity == Validity::Uninitialized && s.snapshot(at(6)).version == 4,
+          "activation clears observations");
+    rejects([&] { s.publish("computing","p2",2,{sample},at(6)); }, "STALE_GENERATION");
+    s.publish("computing","p3",1,{sample},at(7));
+}
+
 void validity_and_test_isolation() {
     StateStore live("live", Mode::Live, {computing()});
     auto s = valid(uptime,Value{4.0});
@@ -292,6 +321,7 @@ int main() {
         {"FRESHNESS_CLOCKS_SNAPSHOTS", freshness_and_clocks},
         {"INDEPENDENT_GROUP_FRESHNESS", independent_groups},
         {"LOSS_RESTART_GENERATION", lifecycle},
+        {"ATOMIC_PRINCIPAL_LIFECYCLE", principal_lifecycle},
         {"VALIDITY_TEST_ISOLATION_THREAD", validity_and_test_isolation},
     };
     try {
@@ -303,5 +333,5 @@ int main() {
         std::cerr << "SDH_CORE_FAILED: " << e.what() << '\n';
         return 1;
     }
-    std::cout << "SDH_CORE_PASS (7/7; isolated in-memory tests, no hardware)\n";
+    std::cout << "SDH_CORE_PASS (8/8; isolated in-memory tests, no hardware)\n";
 }

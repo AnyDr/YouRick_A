@@ -26,6 +26,17 @@ struct Binding {
     std::vector<std::string> ids; // one atomic group, exactly one binding per ID
 };
 
+struct GroupStatus {
+    std::string producer;
+    std::string generation;
+    bool active;
+};
+// A trusted activation carries all current generations (fencing) and new
+// generations allocated on the server. Loss uses empty replacement strings.
+struct GroupTransition {
+    std::string producer, expected, replacement;
+};
+
 struct Sample {
     std::string id;
     Value value;
@@ -75,7 +86,8 @@ struct PublishResult {
 // binding identity and local clock points. No I/O, devices, IPC, or implicit fallback.
 class StateStore {
 public:
-    StateStore(std::string generation, Mode mode, const std::vector<Binding>&);
+    StateStore(std::string generation, Mode mode, const std::vector<Binding>&,
+               bool initially_active = true);
     StateStore(const StateStore&) = delete;
     StateStore& operator=(const StateStore&) = delete;
     const Registry& registry() const noexcept { return registry_; }
@@ -87,6 +99,10 @@ public:
     // Pass the currently expected generation to fence stale lifecycle requests.
     void restart_producer(const std::string& producer, const std::string& expected_generation,
                           const std::string& new_generation, ClockPoint);
+    GroupStatus group_status(const std::string& producer) const;
+    // All groups of an authenticated process transition as one transaction.
+    void activate_groups(const std::vector<GroupTransition>&, ClockPoint);
+    void lose_groups(const std::vector<GroupTransition>&, ClockPoint);
     // Called even with no incoming publications, e.g. by a future event loop timer.
     // Returned snapshots are deep copies; consumer changes cannot mutate the store.
     Snapshot snapshot(ClockPoint);
@@ -94,13 +110,15 @@ private:
     struct Producer {
         Binding binding;
         std::uint64_t sequence = 0;
-        bool lost = false;
+        bool active = true;
     };
     using Records = std::map<std::string, Record>;
     void check_clock(ClockPoint) const;
     Producer& producer(const std::string&, const std::string&);
     Record make_record(const Producer&, const Sample&, std::uint64_t, ClockPoint) const;
     void commit(Records&, ClockPoint);
+    void transition_groups(const std::vector<GroupTransition>&, ClockPoint,
+                           bool activate, bool require_inactive);
     const Registry registry_;
     const std::string generation_;
     const Mode mode_;

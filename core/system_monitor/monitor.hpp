@@ -1,26 +1,9 @@
 #pragma once
 
-#include "state.hpp"
-#include <array>
+#include "groups.hpp"
 #include <filesystem>
 
 namespace yorik::system_monitor {
-
-enum class Group { Computing, Storage, Network };
-
-struct GroupSpec {
-    Group kind;
-    std::string owner, producer;
-    std::vector<std::string> ids;
-    std::uint64_t interval_ms;
-};
-
-// Binding membership is explicit; ownership, cadence and type semantics come
-// from the one generated canonical SDH registry. No second registry.
-using Groups = std::array<GroupSpec, 3>;
-Groups groups(const sdh::Registry& registry);
-using Generations = std::array<std::string, 3>;
-std::vector<sdh::Binding> bindings(const Groups&, const Generations&);
 
 // Local Linux paths. Alternative roots are used solely by deterministic tests;
 // the isolated real producer uses these defaults and accepts no source paths.

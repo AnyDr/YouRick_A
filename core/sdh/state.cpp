@@ -52,7 +52,8 @@ bool should_expire(const Record& r, const Definition& def, ClockPoint now) {
 }
 }  // namespace
 
-StateStore::StateStore(std::string generation, Mode mode, const std::vector<Binding>& bindings)
+StateStore::StateStore(std::string generation, Mode mode, const std::vector<Binding>& bindings,
+                       bool initially_active)
     : generation_(std::move(generation)), mode_(mode) {
     if (!identity(generation_) || (mode_ != Mode::Live && mode_ != Mode::Test))
         throw Error("INVALID_STORE_CONFIG");
@@ -68,7 +69,7 @@ StateStore::StateStore(std::string generation, Mode mode, const std::vector<Bind
             if (registry_.at(id).owner != binding.owner) throw Error("OWNER_MISMATCH");
             if (!bound.insert(id).second) throw Error("DUPLICATE_BINDING");
         }
-        if (!producers_.emplace(binding.producer, Producer{binding}).second)
+        if (!producers_.emplace(binding.producer, Producer{binding, 0, initially_active}).second)
             throw Error("DUPLICATE_PRODUCER");
     }
 }
@@ -153,7 +154,7 @@ PublishResult StateStore::publish(const std::string& id, const std::string& gen,
                                   ClockPoint now) {
     check_clock(now);
     auto& p = producer(id, gen);
-    if (p.lost) throw Error("SOURCE_RECONCILIATION_REQUIRED");
+    if (!p.active) throw Error("SOURCE_RECONCILIATION_REQUIRED");
     if (!sequence || sequence > max_safe_integer || sequence <= p.sequence)
         throw Error("INVALID_SEQUENCE");
     if (samples.size() != p.binding.ids.size()) throw Error("INCOMPLETE_GROUP");
@@ -170,40 +171,70 @@ PublishResult StateStore::publish(const std::string& id, const std::string& gen,
     return {version_, skipped};
 }
 
-void StateStore::signal_lost(const std::string& id, const std::string& gen, ClockPoint now) {
-    check_clock(now);
-    auto& p = producer(id, gen);
-    if (p.binding.source != Source::Live) throw Error("TEST_HAS_NO_SIGNAL");
-    Records staged;
-    if (!p.lost) {
-        for (const auto& data_id : p.binding.ids) {
-            auto record = records_.at(data_id);
-            record.validity = Validity::SignalLost;
-            record.source = Source::Live;
-            record.producer = id;
-            record.producer_generation = gen;
-            // Do not change the stored observation, sequence or receipt times.
-            staged.emplace(data_id, std::move(record));
-        }
-    }
-    commit(staged, now);
-    p.lost = true;
+GroupStatus StateStore::group_status(const std::string& id) const {
+    if (std::this_thread::get_id() != thread_) throw Error("WRONG_THREAD");
+    const auto found = producers_.find(id);
+    if (found == producers_.end()) throw Error("UNKNOWN_PRODUCER");
+    return {id, found->second.binding.generation, found->second.active};
 }
 
+void StateStore::transition_groups(const std::vector<GroupTransition>& changes, ClockPoint now,
+                                   bool activate, bool require_inactive) {
+    check_clock(now);
+    if (changes.empty() || changes.size() > producers_.size()) throw Error("INVALID_LIFECYCLE_GROUPS");
+    std::set<std::string> seen, generations;
+    for (const auto& entry : producers_) generations.insert(entry.second.binding.generation);
+    Records staged;
+    std::vector<std::pair<Producer*, std::string>> transitions;
+    for (const auto& change : changes) {
+        if (!seen.insert(change.producer).second) throw Error("DUPLICATE_PRODUCER");
+        auto& p = producer(change.producer, change.expected);
+        if (activate) {
+            if (require_inactive && p.active) throw Error("PRODUCER_ALREADY_ACTIVE");
+            if (!identity(change.replacement) || !generations.insert(change.replacement).second)
+                throw Error("INVALID_GENERATION");
+            for (const auto& id : p.binding.ids) staged.emplace(id, initial(id));
+        } else {
+            if (!change.replacement.empty()) throw Error("INVALID_GENERATION");
+            if (p.binding.source != Source::Live) throw Error("TEST_HAS_NO_SIGNAL");
+            if (!p.active) continue; // same retired generation: no additional state change
+            for (const auto& id : p.binding.ids) {
+                auto record = records_.at(id);
+                record.validity = Validity::SignalLost;
+                record.source = Source::Live;
+                record.producer = change.producer;
+                record.producer_generation = change.expected;
+                // Preserve previous observation, sequence and receipt times.
+                staged.emplace(id, std::move(record));
+            }
+        }
+        transitions.emplace_back(&p, change.replacement);
+    }
+    // All validation and allocations are complete; the owner thread cannot
+    // expose a partial lifecycle transition between these no-throw mutations.
+    commit(staged, now);
+    for (auto& [p, replacement] : transitions) {
+        if (activate) {
+            p->binding.generation.swap(replacement);
+            p->sequence = 0;
+        }
+        p->active = activate;
+    }
+}
+
+void StateStore::activate_groups(const std::vector<GroupTransition>& changes, ClockPoint now) {
+    transition_groups(changes, now, true, true);
+}
+void StateStore::lose_groups(const std::vector<GroupTransition>& changes, ClockPoint now) {
+    transition_groups(changes, now, false, false);
+}
+void StateStore::signal_lost(const std::string& id, const std::string& gen, ClockPoint now) {
+    lose_groups({{id, gen, {}}}, now);
+}
 void StateStore::restart_producer(const std::string& id, const std::string& expected,
                                   const std::string& replacement, ClockPoint now) {
-    check_clock(now);
-    auto& p = producer(id, expected);
-    if (!identity(replacement) || replacement == expected) throw Error("INVALID_GENERATION");
-    // Generation is assigned by the trusted lifecycle owner and must never
-    // be reused. Future IPC supplies freshly generated UUIDs, not client choices.
-    auto next = replacement;
-    Records staged;
-    for (const auto& data_id : p.binding.ids) staged.emplace(data_id, initial(data_id));
-    commit(staged, now);
-    p.binding.generation.swap(next);
-    p.sequence = 0;
-    p.lost = false;
+    // Legacy trusted RAM API; operational activation requires prior retirement.
+    transition_groups({{id, expected, replacement}}, now, true, false);
 }
 
 Snapshot StateStore::snapshot(ClockPoint now) {
