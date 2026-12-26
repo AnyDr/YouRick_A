@@ -43,6 +43,23 @@ class SubscriptionTests(unittest.TestCase):
                                             "mode": "PERIODIC", "interval_ms": None})
                 self.assertEqual(self.plan.snapshot(), {})
 
+    def test_deadline_is_anchored_and_skips_missed_ticks(self):
+        self.plan.change("state.subscribe", {"group":"computing","interval_ms":1000}, now=10.0)
+        _, entry = self.plan.next_due()
+        entry.attempted(10.25)
+        self.assertEqual(entry.due_at, 11.0)
+        entry.attempted(13.4)
+        self.assertEqual(entry.due_at, 14.0)
+        entry.sample_sequence = 1
+        self.plan.change("state.subscribe", {"group":"computing","interval_ms":2000}, now=14.1)
+        self.assertAlmostEqual(entry.due_at, 16.1)
+        # Completion of a read from before the interval change cannot defer
+        # the new deadline an additional period.
+        entry.attempted(14.2)
+        self.assertAlmostEqual(entry.due_at, 16.1)
+        entry.attempted(16.2)
+        self.assertAlmostEqual(entry.due_at, 18.1)
+
     def test_static_unsubscribe_and_independent_groups(self):
         self.subscribe("test", None)
         self.subscribe("network", 1000)

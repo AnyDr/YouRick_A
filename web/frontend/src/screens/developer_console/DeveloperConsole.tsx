@@ -32,7 +32,7 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
   const [audioOpen,setAudioOpen]=useState(false);
   const content=useRef<HTMLDivElement>(null);
   const positions=useRef<Partial<Record<DeveloperTab,number>>>({});
-  const computing=useLiveGroup("computing",COMPUTING_IDS,1000,tab==="Services");
+  const computing=useLiveGroup(COMPUTING_IDS,tab==="Services");
   const registry=useRegistry(),{status:dataStatus,sessionState,control,takeControl,releaseControl}=useDataRuntime();
   const lease=control.view;
   const action=control.action;

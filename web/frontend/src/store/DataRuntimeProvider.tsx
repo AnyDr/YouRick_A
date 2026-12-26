@@ -66,19 +66,19 @@ export type LiveGroupView = {
 const EMPTY: Readonly<Record<string,DataRecord|null>> = Object.freeze({});
 // Only visible consumers subscribe. One store listener per selected ID; the
 // immutable composite snapshot changes solely when a selected record changes.
-export function useLiveGroup(group: string, ids: readonly string[], interval: number | null, enabled=true): LiveGroupView {
+export function useLiveGroup(ids: readonly string[], enabled=true): LiveGroupView {
   const store = useWebStateStore();
   const {transport,status,revision,demandAvailable,syncFailure} = useDataRuntime();
   useEffect(() => {
     if (!enabled || !demandAvailable || !transport.demandAvailable) return;
     try {
-      const handle = transport.acquire(group,"Screen",interval);
-      return () => handle.release();
+      const handles = transport.acquireIds(ids,"Screen");
+      return () => handles.forEach(handle=>handle.release());
     } catch (error) {
       // A changed/missing group must not crash or invent data in the HUD.
-      console.error("Preview data subscription unavailable",group,error);
+      console.error("Preview data subscription unavailable",ids,error);
     }
-  },[enabled,demandAvailable,revision,transport,group,interval]);
+  },[enabled,demandAvailable,revision,transport,ids]);
   const selected = useMemo(() => {
     let cached: Readonly<Record<string,DataRecord|null>> = EMPTY;
     return {
@@ -97,5 +97,5 @@ export function useLiveGroup(group: string, ids: readonly string[], interval: nu
     };
   },[store,ids,enabled]);
   const records = useSyncExternalStore(selected.subscribe,selected.getSnapshot);
-  return {records,status,syncFailure,requestMs:enabled?transport.getGroupRequestMs(group):null};
+  return {records,status,syncFailure,requestMs:null};
 }

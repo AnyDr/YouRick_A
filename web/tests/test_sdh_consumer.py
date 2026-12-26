@@ -87,6 +87,26 @@ class ProjectionTests(unittest.TestCase):
         by_id(networks[0])[INTERFACES]["value"]["interfaces"].append("bad")
         self.assertEqual(by_id(self.gateway.snapshot("network"))[INTERFACES]["value"], {"interfaces":[]})
 
+    def test_group_sample_sequence_ignores_unrelated_versions_and_tracks_source_epoch(self):
+        from copy import deepcopy
+        self.source.frame, self.source.available = frame(), True
+        first = self.gateway.snapshot("computing")
+        storage = self.gateway.snapshot("storage")
+        records = deepcopy(self.source.frame.records)
+        # Another group's observation increments the global SDH version.
+        records[INTERFACES]["value"] = {"interfaces": [{"name": "eth0"}]}
+        self.source.frame = Frame("old", 2, self.source.now, records)
+        self.assertEqual(self.gateway.snapshot("computing")["sample_sequence"], first["sample_sequence"])
+        self.assertEqual(self.gateway.snapshot("storage")["sample_sequence"], storage["sample_sequence"])
+        # A same-value producer restart must not be hidden by equal receipt
+        # timestamps (UTC precision is not the producer identity).
+        self.source.frame = Frame("old", 3, self.source.now, records, {CPU: ("fresh-epoch", 1)})
+        advanced = self.gateway.snapshot("computing")
+        self.assertGreater(advanced["sample_sequence"], first["sample_sequence"])
+        self.assertEqual(self.gateway.snapshot("storage")["sample_sequence"], storage["sample_sequence"])
+        self.source.frame = Frame("old", 4, self.source.now, records, {CPU: ("fresh-epoch", 1)})
+        self.assertEqual(self.gateway.snapshot("computing")["sample_sequence"], advanced["sample_sequence"])
+
     def test_loss_then_new_generation_empty_then_fresh(self):
         self.source.frame, self.source.available = frame(), True
         before = self.gateway.snapshot("computing")

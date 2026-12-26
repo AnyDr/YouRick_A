@@ -4,7 +4,7 @@ Only this thread touches the YCL client. Request handlers never wait for IPC,
 and an unavailable source never starts a second (OS or TEST) producer.
 """
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 import logging
 from pathlib import Path
@@ -47,6 +47,9 @@ class Frame:
     version: int
     publication_ns: int
     records: dict  # private; copied on projection, never returned directly
+    # Keep wire producer epoch/sequence internally, not new public DataRecord
+    # fields. Receipt times alone are not unique evidence of a source restart.
+    producer_evidence: dict = field(default_factory=dict)
 
     def record(self, data_id, registry, now_ns, available):
         record = deepcopy(self.records[data_id])
@@ -71,6 +74,7 @@ def project_snapshot(snapshot, registry, producers, wire):
     if snapshot.store_mode != wire.LIVE or snapshot.registry_revision != registry.revision:
         raise ValueError("Unexpected SDH source or registry")
     records = {}
+    producer_evidence = {}
     publication_time = utc_ns(snapshot.publication_utc_ns)
     for record in snapshot.records:
         if record.id not in producers:
@@ -91,6 +95,9 @@ def project_snapshot(snapshot, registry, producers, wire):
                 for name in ("age_ms", "received_age_ms")}
         if any(age is not None and age > MAX_SAFE_INTEGER for age in ages.values()):
             raise ValueError("SDH age outside JSON integer range")
+        producer_evidence[record.id] = (
+            record.producer_generation or None,
+            record.producer_sequence if record.HasField("producer_sequence") else None)
         records[record.id] = {
             "id": record.id, "value": value, "validity": validity, "source": source,
             "provenance": provenance, "producer": record.producer or None,
@@ -100,16 +107,17 @@ def project_snapshot(snapshot, registry, producers, wire):
         }
     if set(records) != set(producers):
         raise ValueError("Incomplete SDH projection")
-    return Frame(snapshot.generation, snapshot.version, snapshot.publication_monotonic_ns, records)
+    return Frame(snapshot.generation, snapshot.version, snapshot.publication_monotonic_ns, records, producer_evidence)
 
 
 def evidence_key(frame, ids, connected):
     # Age and aggregate publication time are NOT new source evidence.
     return (connected, None if frame is None else frame.generation,
             () if frame is None else tuple(
-                tuple(frame.records[data_id][key] for key in
-                      ("value", "validity", "source", "producer", "provenance",
-                       "measurement_time", "received_time"))
+                (frame.producer_evidence.get(data_id),
+                 tuple(frame.records[data_id][key] for key in
+                       ("value", "validity", "source", "producer", "provenance",
+                        "measurement_time", "received_time")))
                 for data_id in ids))
 
 

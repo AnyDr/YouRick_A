@@ -50,8 +50,8 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
   // acquire periodic demand until the Runtime permits it. No independent gate.
   const visibleData=sessionState.confirmedAccess&&!logoutRequested&&
     (session==="AUTHENTICATED"||session==="LOCAL_PREVIEW")&&link.status==="CONNECTED";
-  const computing=useLiveGroup("computing",STARTUP_COMPUTING_IDS,1000,visibleData);
-  const storage=useLiveGroup("storage",STORAGE_IDS,5000,visibleData);
+  const computing=useLiveGroup(STARTUP_COMPUTING_IDS,visibleData);
+  const storage=useLiveGroup(STORAGE_IDS,visibleData);
   const {cpu,radio,disk}=startupIndicators(sessionState,link,computing.records,storage.records);
   const statuses:Partial<Record<string,Indicator>>={cpu,radio,storage:disk};
   return <main className="startup">

@@ -54,7 +54,7 @@ function App() {
   const archiveReturn=useRef<WorkScreen>("main");
   const archiveOrigin=useRef<"setup"|"main"|"lighting">("main");
   const [statusReturn, setStatusReturn] = useState<WorkScreen>("startup");
-  const programGroup=useLiveGroup("program",PROGRAM_IDS,null,workAllowed&&!observer);
+  const programGroup=useLiveGroup(PROGRAM_IDS,workAllowed&&!observer);
   const program=programGroup.status==="READY"?readProgram(programGroup.records[PROGRAM_IDS[0]]):null;
   const [modeRequest,setModeRequest]=useState<{mode:ProgramMode;instance:string;revision:number;status:string}|null>(null);
   const modeBusy=useRef(false);

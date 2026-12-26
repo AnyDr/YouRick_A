@@ -66,8 +66,8 @@ test("source wiring uses selective reads only, not polling or command paths",()=
   assert.match(panels,/power\.battery\.\$\{battery\}\.soc/);
   assert.match(tray,/Remote battery charge unknown/);
   assert.match(tray,/safetyPresentation\(safety.records\[SAFETY_IDS\[0\]\]/);
-  assert.match(tray,/useLiveGroup\("computing",SAFETY_IDS,1000,sessionState.workAllowed\)/);
+  assert.match(tray,/useLiveGroup\(SAFETY_IDS,sessionState.workAllowed\)/);
   assert.match(main,/mission\.maxSpeed/);
   assert.match(main,/mission\.startOffset/);
-  assert.match(panels,/useLiveGroup\("network",NETWORK_IDS,1000\)/);
+  assert.match(panels,/useLiveGroup\(NETWORK_IDS\)/);
 });

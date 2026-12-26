@@ -194,3 +194,6 @@ Target follow-up at `4bbc6ae`: 60/60 Python YCL tests PASS in each interpreter (
 ### R02.G.2.A — C++ subscriber for existing SDH State (staged, 26 December 2026)
 
 Connect-only C++ LocalSubscriber reuses Endpoint ownership, exact SharedAccess/private DAC checks, HWM 4, 64 KiB single frames, bounded wait, owner thread and LINGER 0. No new socket path, wire schema, new server or credential; no ACK/retransmission. SSM requires an explicit correlated SDH snapshot, using announcements only as relevant-state wake evidence; independent heartbeat remains. Native Python PUB/C++ SUB idle/receipt and shared-UID SSM acceptance pending on Pi in both Python runtimes. No native build locally. Existing ROUTER/DEALER paths unchanged; rerun native interoperability regression.
+
+
+R02.G.2.A target at `11d775c`: 60/60 Python regression and seven native C++/Python interop checks (including PYTHON_PUB_CPP_SUB) PASS in both system and Web runtimes. Existing shared-UID SSM integration and event/heartbeat fences PASS. No hardware used or installed changes.

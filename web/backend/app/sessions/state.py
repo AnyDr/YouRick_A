@@ -260,10 +260,11 @@ class StateConnections:
                                 if (group in event_groups and kind == "state.delta" and entry.error is None
                                         and entry.semantic == semantic
                                         and entry.receipts is not None
-                                        and all(entry.receipts.get(key) != value for key, value in receipts.items())
-                                        and all(record["validity"] == "VALID" and record["source"] == "LIVE"
-                                                for record in view["records"])):
+                                        and any(entry.receipts.get(key) != value for key, value in receipts.items())
+                                        and all(record["source"] == "LIVE" for record in view["records"])):
                                     # Independent producer liveness evidence, not a repeated state value.
+                                    # An unchanged invalid field stays invalid; unchanged receipts
+                                    # must not extend other fields' freshness at the consumer.
                                     kind = "state.event"
                                     payload = {**view, "event": "SOURCE_FRESHNESS", "records": [
                                         {key: record[key] for key in ("id", "measurement_time", "received_time",

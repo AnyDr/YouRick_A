@@ -189,11 +189,12 @@ class DataGateway:
             # Web view sequence never resets on SDH restart. Only new source
             # publication, loss/recovery, profile refresh or validity change
             # advances it. The source receipt/publication times remain intact.
-            key = (None if frame is None else (frame.generation, frame.version, frame.publication_ns),
-                   available, cache.last_attempt_ns, tuple(r["validity"] for r in records))
-            if cache.mode == "ON_CHANGE":
-                key = (evidence_key(frame, LIVE_GROUPS[group], available),
-                       tuple(r["validity"] for r in records))
+            # Source identity/receipt evidence belongs to this group, not
+            # to unrelated global SDH updates or announcement timestamps.
+            # The legacy Network root-view sample remains distinct until TD-05.
+            ids = tuple(data_id for data_id in LIVE_GROUPS[group] if data_id in SDH_PRODUCERS)
+            key = (evidence_key(frame, ids, available), cache.last_attempt_ns,
+                   tuple(r["validity"] for r in records))
             if key != cache.sdh_key:
                 cache.sample_sequence += 1
                 cache.sdh_key = key

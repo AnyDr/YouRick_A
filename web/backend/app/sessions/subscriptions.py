@@ -1,5 +1,6 @@
 """One State socket's subscription and publication plan; no device I/O."""
 from dataclasses import dataclass
+from math import floor
 from app.data_registry import positive_integer
 from app.protocol import ErrorCode, ProtocolError, valid_id
 
@@ -20,7 +21,18 @@ class ActiveSubscription:
     receipts: dict[str, tuple] | None = None
 
     def attempted(self, now: float) -> None:
-        self.due_at = None if self.interval_ms is None else now + self.interval_ms / 1000
+        if self.interval_ms is None:
+            self.due_at = None
+        else:
+            period = self.interval_ms / 1000
+            # Keep the cadence anchored to the scheduled deadline, skipping
+            # missed ticks rather than drifting or generating catch-up jobs.
+            due = self.due_at if self.due_at is not None else now
+            if due > now:  # an in-flight read preceded a rate change
+                return
+            self.due_at = due + period * (floor((now - due) / period) + 1)
+            if self.due_at <= now:  # floating-point equality at a boundary
+                self.due_at += period
 
 
 class SubscriptionPlan:
@@ -94,7 +106,7 @@ class SubscriptionPlan:
             elif previous.interval_ms != interval:
                 previous.interval_ms = interval
                 if previous.sample_sequence and previous.resync_request_id is None:
-                    previous.attempted(now)
+                    previous.due_at = None if interval is None else now + interval / 1000
         else:
             if "interval_ms" in payload:
                 raise ProtocolError(ErrorCode.INVALID_REQUEST)

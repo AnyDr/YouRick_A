@@ -107,9 +107,10 @@ test("local Preview does not issue logout; failed PIN retains explicit auth stat
 test("mounted WSS provider preserves demand eligibility and owns session lifecycle",()=>{
   const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
   const provider=read("store/DataRuntimeProvider.tsx"),main=read("app/main.tsx");
+  assert.match(provider,/transport.acquireIds\(ids,"Screen"\)/);
   assert.match(provider,/new PreviewSession\(transport/);
   assert.match(provider,/demandAvailable:transport.demandAvailable/);
-  assert.match(provider,/\[enabled,demandAvailable,revision,transport,group,interval\]/);
+  assert.match(provider,/\[enabled,demandAvailable,revision,transport,ids\]/);
   assert.match(main,/<WebStateProvider><WssDataRuntimeProvider><PowerProgressProvider><App/);
   assert.doesNotMatch(provider,/new DataTransport\(/);
   assert.match(provider,/session.start\(\)/);

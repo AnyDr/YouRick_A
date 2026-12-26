@@ -21,9 +21,9 @@ function DiagnosticIcon({name}:{name:string}) {
 }
 export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
   const {control}=useDataRuntime();
-  const computing=useLiveGroup("computing",COMPUTING_IDS,1000);
-  const storage=useLiveGroup("storage",STORAGE_IDS,5000);
-  const safety=useLiveGroup("computing",SAFETY_IDS,1000);
+  const computing=useLiveGroup(COMPUTING_IDS);
+  const storage=useLiveGroup(STORAGE_IDS);
+  const safety=useLiveGroup(SAFETY_IDS);
   const sys=safetyPresentation(safety.records[SAFETY_IDS[0]],safety.status==="READY");
   const c=computing.records,s=storage.records;
   const cpu=c["system.cpu.utilization"],temp=c["system.cpu.temperature"],free=s["system.storage.free"];
@@ -168,7 +168,7 @@ export function PeripheralsPanel() {
   </>;
 }
 export function NetworkPanel() {
-  const view=useLiveGroup("network",NETWORK_IDS,1000);
+  const view=useLiveGroup(NETWORK_IDS);
   const {link,status,sessionState,control}=useDataRuntime();
   const [viewport,setViewport] = useState(() => window.innerWidth+" × "+window.innerHeight);
   useEffect(() => {

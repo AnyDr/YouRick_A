@@ -47,8 +47,8 @@ test("logout, HTTPS loss and access denial cannot expose cached protected state"
 });
 test("HUD-00 uses existing authorized group lifecycle, no acquisition or navigation owner",()=>{
   const s=readFileSync(new URL("../frontend/src/screens/startup/StartupScreen.tsx",import.meta.url),"utf8");
-  assert.match(s,/useLiveGroup\("computing",STARTUP_COMPUTING_IDS,1000,visibleData\)/);
-  assert.match(s,/useLiveGroup\("storage",STORAGE_IDS,5000,visibleData\)/);
+  assert.match(s,/useLiveGroup\(STARTUP_COMPUTING_IDS,visibleData\)/);
+  assert.match(s,/useLiveGroup\(STORAGE_IDS,visibleData\)/);
   assert.match(s,/Green ✓ · Confirmed Preview function, not full subsystem readiness/);
   assert.doesNotMatch(s,/fetch\(|new WebSocket|setTimeout\(|setInterval\(/);
 });

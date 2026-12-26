@@ -2,8 +2,22 @@
 from app.gateways.data_gateway import DataUnavailable, LIVE_GROUPS
 from app.sessions.preview import Role
 
-# Explicit approved current LIVE groups. New groups require a permission decision.
-OBSERVER_GROUPS = frozenset({"computing", "storage", "network"})
+# Approved read-only Data ID scope, independent of delivery cadence/grouping.
+# New Data IDs require a separate owner decision, including new LIVE IDs in
+# an existing group. Program and all TEST/unassigned data stay out of scope.
+OBSERVER_DATA_IDS = frozenset({
+    "system.safety.status", "system.identity.model", "system.uptime",
+    "system.cpu.utilization", "system.cpu.cores", "system.cpu.temperature",
+    "system.cpu.load_average", "system.cooling.fan_speed", "system.memory.total",
+    "system.memory.available", "system.memory.swap.total", "system.memory.swap.free",
+    "system.storage.total", "system.storage.free", "system.storage.used",
+    "network.interfaces", "network.profile",
+})
+
+
+def observer_group_allowed(group: str) -> bool:
+    ids = LIVE_GROUPS.get(group)
+    return bool(ids) and all(data_id in OBSERVER_DATA_IDS for data_id in ids)
 REGISTRY_PATH = "/api/v1/registry"
 LEGACY_REGISTRY_PATH = "/api/v1/development/data/registry"
 LEGACY_SNAPSHOT_PREFIX = "/api/v1/development/data/snapshot/"
@@ -12,7 +26,7 @@ LEGACY_SNAPSHOT_PREFIX = "/api/v1/development/data/snapshot/"
 def observer_rest_allowed(method: str, path: str) -> bool:
     return method == "GET" and (path in (REGISTRY_PATH, LEGACY_REGISTRY_PATH)
                                 or path.startswith(LEGACY_SNAPSHOT_PREFIX)
-                                and path[len(LEGACY_SNAPSHOT_PREFIX):] in OBSERVER_GROUPS)
+                                and observer_group_allowed(path[len(LEGACY_SNAPSHOT_PREFIX):]))
 
 
 def state_allowed(role: Role | None) -> bool:
@@ -30,7 +44,8 @@ def registry_view(payload: dict, role: Role | None) -> dict:
         return payload
     assignments = payload["assignments"]
     groups = [group for group in payload["groups"]
-              if group["id"] in OBSERVER_GROUPS and group["mode"] == "PERIODIC"
+              if observer_group_allowed(group["id"])
+              and tuple(group["data_ids"]) == LIVE_GROUPS[group["id"]]
               and all(assignments.get(id) == "LIVE" for id in group["data_ids"])]
     ids = {id for group in groups for id in group["data_ids"]}
     return {**payload, "preview_generation": scoped_generation(payload["preview_generation"], role),
@@ -52,7 +67,7 @@ def snapshot_view(payload: dict, role: Role | None) -> dict:
             record["source"] is None and record["validity"] == "UNINITIALIZED"
             and all(record[key] is None for key in ("value", "producer", "provenance",
                      "measurement_time", "received_time", "age_ms", "received_age_ms")))
-    if (group not in OBSERVER_GROUPS
+    if (not observer_group_allowed(group)
             or tuple(record["id"] for record in records) != LIVE_GROUPS[group]
             or not all(live_or_empty(record) for record in records)):
         raise DataUnavailable("Observer LIVE group unavailable")

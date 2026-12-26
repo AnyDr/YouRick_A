@@ -5,8 +5,8 @@ import { COMPUTING_IDS, STORAGE_IDS, SAFETY_IDS, safetyPresentation, liveNumber,
 import { rootCapacity } from "../startup/startupStatus";
 
 export function ComputingScreen() {
-  const computing=useLiveGroup("computing",COMPUTING_IDS,1000);
-  const storage=useLiveGroup("storage",STORAGE_IDS,5000);
+  const computing=useLiveGroup(COMPUTING_IDS);
+  const storage=useLiveGroup(STORAGE_IDS);
   const c=computing.records,s=storage.records;
   const n=(id:string)=>liveNumber(c[id]);
   const cpu=c["system.cpu.utilization"],coreRecord=c["system.cpu.cores"];
@@ -64,7 +64,7 @@ export function ComputingScreen() {
 
 export function ServiceMonitor({view}:{view:LiveGroupView}) {
   const {sessionState,link,control}=useDataRuntime();
-  const safety=useLiveGroup("computing",SAFETY_IDS,1000);
+  const safety=useLiveGroup(SAFETY_IDS);
   const ssm=safetyPresentation(safety.records[SAFETY_IDS[0]],safety.status==="READY");
   return <Card title="Service Monitor" className="span-full">
     <Metric label="Web Backend">{webSessionLabel(sessionState)}</Metric>

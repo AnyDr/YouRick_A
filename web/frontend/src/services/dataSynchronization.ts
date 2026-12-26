@@ -11,6 +11,14 @@ export type RegistryResponse = { preview_generation: string; registry: DataRegis
 type Snapshot = { preview_generation: string; registry_revision: number; group: string;
   sample_sequence: number; records: DataRecord[] };
 type GroupState = { group: Group; sequence: number; requestMs: number | null; wireRecords: DataRecord[] | null };
+/** Map actual screen demand to the authorized Registry groups. A screen
+ * may use IDs spanning several independent publication policies. Missing or
+ * unassigned IDs do not acquire a source. No duplicate group consumers.
+ */
+export function liveGroupsForIds(groups: readonly Group[], ids: readonly string[]): Group[] {
+  const wanted = new Set(ids);
+  return groups.filter(group=>group.mode!=="STATIC" && group.data_ids.some(id=>wanted.has(id)));
+}
 export class ResyncRequired extends Error {}
 export const positive = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -118,7 +126,7 @@ export class DataSynchronization {
    * clock. In neither case invent physical age or replace source timestamps.
    * Return false for a non-new sample, including after a loss latch.
    */
-  accept(group: string, body: unknown, elapsed: number | null): boolean {
+  accept(group: string, body: unknown, elapsed: number | null, unchangedEvidence?: ReadonlySet<string>): boolean {
     const p = this.#groups.get(group);
     if (!p) throw new Error("Unknown snapshot group");
     if (elapsed !== null && (!Number.isFinite(elapsed) || elapsed < 0))
@@ -145,12 +153,18 @@ export class DataSynchronization {
       if (!object(r) || !expected.delete(r.id) ||
           (!emptyLive && r.source !== (p.group.mode === "STATIC" ? "TEST" : "LIVE")))
         throw new Error("Invalid snapshot membership");
+      if (unchangedEvidence?.has(r.id) && this.#store.getData(r.id)?.validity === "SIGNAL_LOST")
+        return {...r, validity: "SIGNAL_LOST" as const};
       if (r.source !== "LIVE" || r.validity !== "VALID") return r;
       const age = r.age_ms ?? r.received_age_ms;
       if (typeof age !== "number" || !Number.isSafeInteger(age) || age < 0)
         throw new Error("Missing LIVE freshness basis");
       // HTTP includes the full request duration; WSS transit remains unknown.
-      const deadline = now + this.#limits.get(r.id)! - age - (elapsed ?? 0);
+      let deadline = now + this.#limits.get(r.id)! - age - (elapsed ?? 0);
+      // A metadata-only event can carry newer evidence for just part of a
+      // group. Unchanged evidence may never extend or revive a local deadline.
+      if (unchangedEvidence?.has(r.id))
+        deadline = Math.min(deadline, this.#deadlines.get(r.id) ?? now);
       if (deadline <= now) return {...r, validity: "STALE" as const};
       proposed.set(r.id, deadline);
       return r;
@@ -186,14 +200,18 @@ export class DataSynchronization {
         throw new Error("Invalid freshness metadata");
       metadata.set(r.id,r);
     }
+    const unchanged = new Set<string>();
     const records = p.wireRecords.map(old => {
       const current = metadata.get(old.id);
-      if (!current || old.source !== "LIVE" || old.validity !== "VALID" ||
-          (current.received_time === old.received_time && current.measurement_time === old.measurement_time))
-        throw new Error("No new producer evidence");
+      if (!current || old.source !== "LIVE") throw new Error("Invalid producer evidence");
+      if (current.received_time === old.received_time && current.measurement_time === old.measurement_time)
+        unchanged.add(old.id);
+      else if (typeof current.received_time !== "string" || !current.received_time)
+        throw new Error("Missing producer receipt");
       return {...old,...current};
     });
-    return this.accept(group,{...body,records},null);
+    if (unchanged.size === records.length) throw new Error("No new producer evidence");
+    return this.accept(group,{...body,records},null,unchanged);
   }
 
   markLost(group: string): void {

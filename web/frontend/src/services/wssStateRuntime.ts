@@ -2,7 +2,7 @@
 // revokes start/stop; no login loop, control authority or mounted HUD wiring.
 import { StateConnection, type LinkSnapshot, type PreviewHello } from "./stateConnection";
 import { WssDataTransport } from "./wssDataTransport";
-import { DataSynchronization, parseRegistry } from "./dataSynchronization";
+import { DataSynchronization, parseRegistry, liveGroupsForIds } from "./dataSynchronization";
 import { decodeRestMessage } from "./stateProtocol";
 import { SubscriptionManager, type SubscriptionClass, type SubscriptionHandle, type TimerDriver } from "./subscriptionManager";
 import type { WebStateStore } from "../store/webStateStore";
@@ -76,6 +76,18 @@ export class WssStateRuntime {
     if (!this.#manager || !this.#contextReady)
       throw new Error("State not synchronized");
     return this.#manager.acquire(group,category,intervalMs);
+  }
+  acquireIds(ids: readonly string[],category: SubscriptionClass): SubscriptionHandle[] {
+    if (!this.#manager || !this.#contextReady) throw new Error("State not synchronized");
+    const handles: SubscriptionHandle[] = [];
+    try {
+      for (const group of liveGroupsForIds(this.#data.getGroups(),ids))
+        handles.push(this.#manager.acquire(group.id,category,group.interval_ms));
+      return handles;
+    } catch (error) {
+      handles.forEach(handle=>handle.release());
+      throw error;
+    }
   }
   resync(): boolean { return this.#status==="READY" && (this.#adapter?.requestResync()??false); }
   #setStatus(status: RuntimeStatus): void {

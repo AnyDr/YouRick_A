@@ -157,6 +157,24 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(view["preview_generation"],full["payload"]["preview_generation"])
         self.assertEqual((await self.maintenance.power(self.request({"action":"reboot"},token=token),self.access)).status_code,403)
 
+    def test_observer_scope_independent_of_publication_policy(self):
+        from app.sessions.permissions import OBSERVER_DATA_IDS, registry_view, observer_rest_allowed
+        body = fixture_gateway().registry_payload()
+        # A change in one existing group's delivery policy must not remove
+        # its authorized IDs or confer authorization on Program.
+        computing = next(g for g in body["groups"] if g["id"]=="computing")
+        computing.update(mode="ON_CHANGE", interval_ms=None)
+        view = registry_view(body, Role.OBSERVER)
+        self.assertEqual(set(view["assignments"]), OBSERVER_DATA_IDS)
+        self.assertEqual(len(view["assignments"]), 17)
+        self.assertNotIn("robot.program.status", view["assignments"])
+        self.assertTrue(observer_rest_allowed("GET", "/api/v1/development/data/snapshot/computing"))
+        self.assertFalse(observer_rest_allowed("GET", "/api/v1/development/data/snapshot/program"))
+        self.assertFalse(observer_rest_allowed("POST", "/api/v1/development/data/snapshot/computing"))
+        # No permission expansion when a group gains an unauthorized ID.
+        computing["data_ids"].append("robot.program.status")
+        self.assertNotIn("computing", {g["id"] for g in registry_view(body, Role.OBSERVER)["groups"]})
+
     async def test_observer_wss_rejects_test_and_elevation_replaces_projection(self):
         from app.protocol import encode_message
         token = self.token((await self.access.observe(self.request())),Role.OBSERVER)

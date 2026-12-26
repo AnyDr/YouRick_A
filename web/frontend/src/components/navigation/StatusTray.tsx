@@ -38,8 +38,8 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
 }) {
   const {volume,onVolume}=useContext(AudioDraftContext);
   const {sessionState,link,control}=useDataRuntime();
-  const storage=useLiveGroup("storage",STORAGE_IDS,5000,sessionState.workAllowed&&sessionState.role!=="OBSERVER");
-  const safety=useLiveGroup("computing",SAFETY_IDS,1000,sessionState.workAllowed);
+  const storage=useLiveGroup(STORAGE_IDS,sessionState.workAllowed&&sessionState.role!=="OBSERVER");
+  const safety=useLiveGroup(SAFETY_IDS,sessionState.workAllowed);
   const sys=safetyPresentation(safety.records[SAFETY_IDS[0]],safety.status==="READY");
   const disk=startupIndicators(sessionState,link,{},storage.records).disk;
   const role=sessionState.role;

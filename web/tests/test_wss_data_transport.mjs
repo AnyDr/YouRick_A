@@ -9,7 +9,7 @@ import {once} from "node:events";
 import {fileURLToPath} from "node:url";
 import {PreviewSession} from "../frontend/src/services/previewSession.ts";
 import {WebStateStore} from "../frontend/src/store/webStateStore.ts";
-import {DataSynchronization,parseRegistry} from "../frontend/src/services/dataSynchronization.ts";
+import {DataSynchronization,parseRegistry,liveGroupsForIds} from "../frontend/src/services/dataSynchronization.ts";
 
 const hook=registerHooks({resolve(specifier,context,next){
   return next((context.parentURL?.endsWith("/stateConnection.ts") && specifier==="./stateProtocol") ||
@@ -82,6 +82,54 @@ function setup(options={},registryBody=raw){
     ready(){ack();message("state.snapshot",snapshot("test"));assert.equal(transport.status,"READY");},
     subscribe(group="computing",rate=1000){const handle=transport.acquire(group,"Screen",rate);time.advance(100);ack();return handle;}};
 }
+
+test("data ID demand follows authorized Registry groups across independent policies",()=>{
+  const mixed=[
+    {id:"dynamic",mode:"PERIODIC",interval_ms:1000,data_ids:[CPU,"system.uptime"]},
+    {id:"identity",mode:"ON_CHANGE",interval_ms:null,data_ids:["system.identity.model"]},
+    {id:"safety",mode:"ON_CHANGE",interval_ms:null,data_ids:["system.safety.status"]},
+    {id:"test",mode:"STATIC",interval_ms:null,data_ids:[TEST]}
+  ];
+  assert.deepEqual(liveGroupsForIds(mixed,[CPU,CPU,"system.identity.model",TEST,"robot.program.status"])
+    .map(g=>[g.id,g.interval_ms]),[["dynamic",1000],["identity",null]]);
+});
+test("partial ON_CHANGE evidence never renews an unchanged receipt or invalid value",()=>{
+  const safety="system.safety.status",program="robot.program.status",time=clock();
+  const store=new WebStateStore(),data=new DataSynchronization(store,time.now,time);
+  // Explicit test-only group with mixed evidence; production Registry is untouched.
+  const testRegistry=structuredClone(registry);
+  const entry=testRegistry.parameters.find(e=>e.id===safety);
+  entry.update_policy="ON_CHANGE";entry.update_interval_ms=null;
+  const ids=[safety,program],group={id:"events",mode:"ON_CHANGE",interval_ms:null,data_ids:ids};
+  data.initialize(parseRegistry({preview_generation:"g",registry:testRegistry,
+    assignments:Object.fromEntries(testRegistry.parameters.map(e=>[e.id,ids.includes(e.id)?"LIVE":null])),groups:[group]}));
+  const base={preview_generation:"g",registry_revision:testRegistry.registry_revision,group:"events"};
+  const r=id=>({id,value:{current:true},source:"LIVE",validity:"VALID",provenance:"REPORTED",producer:"test",
+    measurement_time:null,received_time:"2026-12-26T14:00:00Z",publication_time:"2026-12-26T14:00:00Z",
+    age_ms:null,received_age_ms:0});
+  data.accept("events",{...base,sample_sequence:1,records:ids.map(r)},null);
+  const metadata=(id,changed)=>({id,measurement_time:null,
+    received_time:changed?"2026-12-26T14:00:02Z":"2026-12-26T14:00:00Z",
+    publication_time:"2026-12-26T14:00:02Z",age_ms:null,received_age_ms:0});
+  time.advance(2000);
+  data.acceptFreshness("events",{...base,event:"SOURCE_FRESHNESS",sample_sequence:2,
+    records:[metadata(safety,false),metadata(program,true)]});
+  time.advance(1000);
+  assert.equal(store.getData(safety).validity,"STALE");
+  assert.equal(store.getData(program).validity,"VALID");
+  const unavailable={...r(safety),value:null,validity:"UNKNOWN",received_time:"2026-12-26T14:00:03Z"};
+  data.accept("events",{...base,sample_sequence:3,records:[unavailable,{...r(program),received_time:"2026-12-26T14:00:03Z"}]},null);
+  const fresh=(id)=>({...metadata(id,true),received_time:"2026-12-26T14:00:04Z"});
+  data.acceptFreshness("events",{...base,event:"SOURCE_FRESHNESS",sample_sequence:4,records:ids.map(fresh)});
+  assert.equal(store.getData(safety).validity,"UNKNOWN");
+  assert.throws(()=>data.acceptFreshness("events",{...base,event:"SOURCE_FRESHNESS",sample_sequence:5,records:ids.map(fresh)}));
+  data.markLost("events");
+  data.acceptFreshness("events",{...base,event:"SOURCE_FRESHNESS",sample_sequence:5,
+    records:[fresh(safety),{...fresh(program),received_time:"2026-12-26T14:00:05Z"}]});
+  assert.equal(store.getData(safety).validity,"SIGNAL_LOST");
+  assert.equal(store.getData(program).validity,"VALID");
+  data.reset();
+});
 
 test("Program event group receives state change and independent source evidence, never timed polling",()=>{
   const id="robot.program.status", group={id:"program",mode:"ON_CHANGE",interval_ms:null,data_ids:[id]};
@@ -386,6 +434,19 @@ function runtimeSetup(){
   async function ready(){runtime.start();await connect();baseline();releaseBootstrap();}
   return {runtime,time,store,sockets,requests,states,state,connect,message,ack,sample,stop,ready,baseline,releaseBootstrap};
 }
+
+test("Runtime acquires exactly one consumer per authorized group for a selected Data ID set",async()=>{
+  const s=runtimeSetup();await s.ready();
+  const handles=s.runtime.acquireIds([CPU,"system.uptime","system.storage.total",CPU,TEST,"robot.program.status"],"Screen");
+  assert.equal(handles.length,2);
+  assert.equal(s.runtime.getStats().subscriptions.consumers,2);
+  const socket=s.sockets.at(-1);
+  s.time.advance(100);assert.equal(socket.sent.at(-1).payload.group,"computing");s.ack();
+  s.time.advance(100);assert.equal(socket.sent.at(-1).payload.group,"storage");s.ack();
+  handles.forEach(h=>h.release());
+  assert.equal(s.runtime.getStats().subscriptions.consumers,0);
+  s.stop();
+});
 
 test("Runtime same identity reconnect retains one manager and handles, no redundant Resync",async()=>{
   const s=runtimeSetup();await s.ready();const handle=s.runtime.acquire("computing","Screen",1000);
