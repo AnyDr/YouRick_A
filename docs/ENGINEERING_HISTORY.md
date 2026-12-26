@@ -541,3 +541,7 @@ Owner accepted source 51636dc after Pi CTest 1/1 PASS (seven groups in the singl
 ### R02.B.2 — isolated SDH local transport implementation
 
 Owner approved local C++ SDH data receiver, snapshot request and ZMQ PUB/SUB under §19.F. Added typed Protobuf contract, three private YCL endpoints, static binding and generation/sequence fence, bounded aggregate snapshot admission, periodic expiry and repeated full announcements, reference Python read-side resync and isolated acceptance launcher. Same-UID cooperative trust only; no deployed SDH, real producers, Web integration or hardware. Existing RAM StateStore/registry unchanged. Executor core/header syntax, generator 6/6, Web registry 10/10, state 16/16, Python syntax PASS; new native/proto build and wire tests pending Pi. [SDH handover](../core/sdh/Developing.md). R02.B.3 remains separately gated.
+
+### R02.B.2 — target acceptance
+
+Owner accepted 2341138 on Pi 5: native build/CTest 1/1 (seven groups), SDH IPC 8/8 and C++/Python YCL 6/6 per runtime, YCL regression 57/57 per runtime, generator 6/6, Web registry 10/10, state 16/16, Web active. Isolated transport scope only; operational producer lifecycle/authorization and Web cutover remain open. R02.B.3 independent C++17 System Monitor approved for 15 existing Linux data IDs with unchanged Web and Network Management ownership.
