@@ -19,7 +19,8 @@ from app.sessions.network_management import NetworkManagement
 from app.sessions.state import StateConnections
 from app.sessions.control import ControlConnections
 from app.protocol import ErrorCode, ProtocolError, encode_message, error_body, read_boot_id
-from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup
+from app.gateways.data_gateway import DataGateway, DataUnavailable, UnknownGroup, SDH_PRODUCERS
+from app.data_registry import load_registry
 from app.gateways.media_gateway import MEDIA_PREFIX, MediaGateway
 from app.gateways.capture_gateway import CAPTURE_STATUS_PREFIX, CaptureGateway
 from app.gateways.preview_gateway import PreviewGateway
@@ -30,12 +31,20 @@ from vision.capture_authority import uuid4_id
 async def lifespan(_app):
     try:
         preview_gateway.start()
+        if data_source_mode() != "LEGACY":
+            try:
+                get_data_gateway()  # starts reader; never waits for SDH readiness
+            except DataUnavailable:
+                pass  # diagnostic source failure must not stop Web startup
         yield
     finally:
         try:
             await preview_gateway.close()
         finally:
-            await capture_gateway.close()
+            try:
+                await capture_gateway.close()
+            finally:
+                await asyncio.to_thread(close_data_gateway)
 
 
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None,
@@ -188,11 +197,15 @@ async def development_status():
 
 @app.get("/api/v1/development/computing")
 def development_computing():
+    if data_source_mode() != "LEGACY":
+        return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
     return JSONResponse(snapshot(), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/v1/development/network")
 def development_network():
+    if data_source_mode() != "LEGACY":
+        return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
     return JSONResponse(network_snapshot(), headers={"Cache-Control": "no-store"})
 
 
@@ -202,13 +215,37 @@ _gateway_attempted = False
 _gateway: DataGateway | None = None
 
 
+def data_source_mode():
+    return os.environ.get("YORIK_DATA_SOURCE", "LEGACY")
+
+
+def close_data_gateway():
+    global _gateway, _gateway_attempted
+    with _gateway_lock:
+        if _gateway is not None:
+            _gateway.close()  # do not admit replacement before old reader stops
+        _gateway = None
+        _gateway_attempted = False
+
+
 def get_data_gateway():
     global _gateway, _gateway_attempted
     with _gateway_lock:
         if not _gateway_attempted:
             _gateway_attempted = True
             try:
-                _gateway = DataGateway()
+                mode = data_source_mode()
+                if mode == "LEGACY":
+                    gateway = DataGateway()
+                elif mode == "SDH":
+                    from app.gateways.sdh_consumer import configured_consumer
+                    registry = load_registry()
+                    gateway = DataGateway(registry=registry, sdh_consumer=configured_consumer(
+                        registry, SDH_PRODUCERS, os.environ))
+                else:
+                    raise ValueError("Unknown YORIK_DATA_SOURCE")
+                gateway.start()
+                _gateway = gateway
             except Exception:
                 logging.getLogger(__name__).exception("Preview data gateway initialization failed")
         if _gateway is None:

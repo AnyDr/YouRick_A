@@ -1,4 +1,4 @@
-"""Read-only development gateway. Shared latest OS samples; no SDH or commands."""
+"""Read-only HUD projection; explicit legacy or SDH source, never fallback."""
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import logging
@@ -25,6 +25,10 @@ LIVE_GROUPS = MappingProxyType({
     "network": ("network.interfaces", "network.profile"),
 })
 LIVE_IDS = frozenset(data_id for ids in LIVE_GROUPS.values() for data_id in ids)
+SDH_PRODUCERS = MappingProxyType({
+    data_id: "system.monitor." + group
+    for group, ids in LIVE_GROUPS.items() for data_id in ids if data_id != "network.profile"
+})
 
 
 class DataUnavailable(RuntimeError):
@@ -43,6 +47,7 @@ class GroupCache:
     last_attempt_ns: int | None = None
     failed: bool = False
     sample_sequence: int = 0
+    sdh_key: tuple | None = None
 
 
 def utc_now():
@@ -137,7 +142,7 @@ class DataGateway:
     def __init__(
         self, *, registry: DataRegistry | None = None, fixture_path=None,
         computing_reader=None, storage_reader=None, network_reader=None,
-        clock=monotonic_ns, wall_clock=utc_now,
+        clock=monotonic_ns, wall_clock=utc_now, sdh_consumer=None, profile_reader=None,
     ):
         self.registry = registry if registry is not None else load_registry()
         self.generation = uuid4().hex  # Preview process identity, NOT robot Boot ID.
@@ -147,7 +152,7 @@ class DataGateway:
             "computing": computing_reader or (lambda: computing.snapshot(include_storage=False)),
             "storage": storage_reader or computing.root_storage,
             "network": network_reader or network.snapshot,
-        }
+        } if sdh_consumer is None else {}
         self._groups = {}
         for group, ids in LIVE_GROUPS.items():
             entries = [self.registry.entries[data_id] for data_id in ids]
@@ -163,6 +168,16 @@ class DataGateway:
             for data_id in self.registry.entries
         }
         self._previous_cpu = None  # Only the preceding cumulative counter set.
+        self._sdh = sdh_consumer
+        self._profile_reader = profile_reader or network.profile_status
+
+    def start(self):
+        if self._sdh is not None:
+            self._sdh.start()
+
+    def close(self):
+        if self._sdh is not None:
+            self._sdh.close()
 
     def registry_payload(self):
         return {
@@ -327,6 +342,52 @@ class DataGateway:
             published_ns, published = self._clock(), self._wall_clock()
             return cache.sample_sequence, [r.snapshot(self.registry, now_ns=published_ns, publication_time=published) for r in cache.records]
 
+    def _sdh_snapshot(self, group):
+        cache = self._groups[group]
+        with cache.lock:
+            now = self._clock()
+            # Network Management still owns the verified profile. Read only
+            # that redacted view, never network.snapshot() or OS interfaces.
+            if group == "network" and (cache.last_attempt_ns is None or
+                    now - cache.last_attempt_ns >= cache.interval_ms * 1_000_000):
+                try:
+                    raw = self._profile_reader()
+                    cache.records = (self._normalized("network.profile", raw, Provenance.REPORTED,
+                        "network.management", self._clock(), self._wall_clock(), normalize_profile),)
+                except Exception:
+                    if not cache.failed:
+                        LOG.exception("Network profile view unavailable")
+                    cache.records = (self._record("network.profile", None, Provenance.REPORTED,
+                        "network.management", self._clock(), self._wall_clock(), Validity.UNKNOWN),)
+                    cache.failed = True
+                else:
+                    cache.failed = False
+                cache.last_attempt_ns = self._clock()
+            frame, available, now = self._sdh.view()
+            if frame is None and group != "network":
+                raise DataUnavailable("SDH initial snapshot unavailable")
+            records = []
+            for data_id in LIVE_GROUPS[group]:
+                if data_id == "network.profile":
+                    records.append(cache.records[0].snapshot(self.registry, now_ns=now,
+                                                             publication_time=self._wall_clock()))
+                elif frame is None:
+                    records.append(make_record(self.registry, data_id).snapshot(self.registry, now_ns=now))
+                else:
+                    try:
+                        records.append(frame.record(data_id, self.registry, now, available))
+                    except (ValueError, KeyError) as error:
+                        raise DataUnavailable("Invalid SDH projection") from error
+            # Web view sequence never resets on SDH restart. Only new source
+            # publication, loss/recovery, profile refresh or validity change
+            # advances it. The source receipt/publication times remain intact.
+            key = (None if frame is None else (frame.generation, frame.version, frame.publication_ns),
+                   available, cache.last_attempt_ns, tuple(r["validity"] for r in records))
+            if key != cache.sdh_key:
+                cache.sample_sequence += 1
+                cache.sdh_key = key
+            return cache.sample_sequence, records
+
     def snapshot(self, group):
         if group == "test":
             sequence = 1  # Static fixture has one sample per generation.
@@ -334,7 +395,8 @@ class DataGateway:
             records = [r.snapshot(self.registry, now_ns=now, publication_time=published)
                        for r in self._fixture.values()]
         elif group in self._groups:
-            sequence, records = self._live_snapshot(group)
+            sequence, records = (self._sdh_snapshot(group) if self._sdh is not None
+                                 else self._live_snapshot(group))
         else:
             raise UnknownGroup(group)
         return {

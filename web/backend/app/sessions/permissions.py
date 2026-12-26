@@ -1,5 +1,5 @@
 """Role-specific read-only State projection; no command or lease authority."""
-from app.gateways.data_gateway import DataUnavailable
+from app.gateways.data_gateway import DataUnavailable, LIVE_GROUPS
 from app.sessions.preview import Role
 
 # Explicit approved current LIVE groups. New groups require a permission decision.
@@ -43,8 +43,18 @@ def registry_view(payload: dict, role: Role | None) -> dict:
 def snapshot_view(payload: dict, role: Role | None) -> dict:
     if role != Role.OBSERVER:
         return payload
-    if (payload["group"] not in OBSERVER_GROUPS
-            or not all(record["source"] == "LIVE" for record in payload["records"])):
+    group = payload["group"]
+    records = payload["records"]
+    # Assignment is LIVE even before the first measurement. SDH represents
+    # that fact with an empty uninitialized record, not a fabricated producer.
+    def live_or_empty(record):
+        return record["source"] == "LIVE" or (
+            record["source"] is None and record["validity"] == "UNINITIALIZED"
+            and all(record[key] is None for key in ("value", "producer", "provenance",
+                     "measurement_time", "received_time", "age_ms", "received_age_ms")))
+    if (group not in OBSERVER_GROUPS
+            or tuple(record["id"] for record in records) != LIVE_GROUPS[group]
+            or not all(live_or_empty(record) for record in records)):
         raise DataUnavailable("Observer LIVE group unavailable")
     return {**payload, "preview_generation": scoped_generation(payload["preview_generation"], role)}
 

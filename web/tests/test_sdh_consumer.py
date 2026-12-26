@@ -1,0 +1,320 @@
+"""SDH gateway projection and fault handling; no deployed service."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from threading import Event, current_thread
+import time
+import os
+import unittest
+from unittest.mock import patch
+
+from app.data_registry import load_registry
+from app.gateways.data_gateway import DataGateway, DataUnavailable, SDH_PRODUCERS
+from app.gateways.sdh_consumer import Frame, SdhConsumer, project_snapshot
+
+CPU = "system.cpu.utilization"
+PROFILE = "network.profile"
+INTERFACES = "network.interfaces"
+BASE = "2026-12-26T01:00:00+00:00"
+
+
+def frame(generation="old", version=1, ns=1_000_000_000, empty=False):
+    records = {data_id: {
+        "id": data_id, "value": None, "validity": "UNINITIALIZED", "source": None,
+        "provenance": None, "producer": None, "measurement_time": None, "received_time": None,
+        "publication_time": BASE, "age_ms": None, "received_age_ms": None
+    } for data_id in SDH_PRODUCERS}
+    if not empty:
+        records[CPU].update(value=33.5, validity="VALID", source="LIVE",
+                            provenance="CALCULATED", producer=SDH_PRODUCERS[CPU],
+                            received_time=BASE, age_ms=200, received_age_ms=100)
+        records[INTERFACES].update(value={"interfaces": []}, validity="VALID", source="LIVE",
+                                  provenance="REPORTED", producer=SDH_PRODUCERS[INTERFACES],
+                                  received_time=BASE, received_age_ms=100)
+    return Frame(generation, version, ns, records)
+
+
+def by_id(body):
+    return {r["id"]: r for r in body["records"]}
+
+
+def forbidden():
+    raise AssertionError("Unexpected second acquisition source")
+
+
+class Source:
+    def __init__(self):
+        self.now = 1_000_000_000
+        self.frame, self.available = None, False
+
+    def view(self):
+        return self.frame, self.available, self.now
+
+
+class ProjectionTests(unittest.TestCase):
+    def setUp(self):
+        self.source = Source()
+        self.profile_calls = 0
+
+        def profile():
+            self.profile_calls += 1
+            return {"active": "development", "confirmed": "development", "phase": "STABLE"}
+
+        self.gateway = DataGateway(sdh_consumer=self.source, profile_reader=profile,
+            computing_reader=forbidden, storage_reader=forbidden, network_reader=forbidden,
+            clock=lambda: self.source.now, wall_clock=lambda: datetime.fromisoformat(BASE))
+
+    def test_initial_unavailable_no_fallback_profile_independent(self):
+        for group in ("computing", "storage"):
+            with self.assertRaises(DataUnavailable):
+                self.gateway.snapshot(group)
+        network = by_id(self.gateway.snapshot("network"))
+        self.assertEqual(network[PROFILE]["validity"], "VALID")
+        self.assertEqual(network[INTERFACES]["validity"], "UNINITIALIZED")
+        self.assertIsNone(network[INTERFACES]["value"])
+        self.assertNotIn(CPU, by_id(self.gateway.snapshot("test")))
+
+    def test_five_readers_preserve_times_and_one_profile_acquisition(self):
+        self.source.frame, self.source.available = frame(), True
+        self.source.now += 350_000_000
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            bodies = list(pool.map(lambda _: self.gateway.snapshot("computing"), range(5)))
+            networks = list(pool.map(lambda _: self.gateway.snapshot("network"), range(5)))
+        self.assertTrue(all(b == bodies[0] for b in bodies))
+        self.assertTrue(all(b == networks[0] for b in networks))
+        self.assertEqual(self.profile_calls, 1)
+        record = by_id(bodies[0])[CPU]
+        self.assertEqual((record["age_ms"], record["received_age_ms"]), (550, 450))
+        self.assertEqual(record["received_time"], BASE)
+        self.assertEqual(record["publication_time"], BASE)
+        # Consumers cannot mutate the latest source.
+        by_id(networks[0])[INTERFACES]["value"]["interfaces"].append("bad")
+        self.assertEqual(by_id(self.gateway.snapshot("network"))[INTERFACES]["value"], {"interfaces":[]})
+
+    def test_loss_then_new_generation_empty_then_fresh(self):
+        self.source.frame, self.source.available = frame(), True
+        before = self.gateway.snapshot("computing")
+        self.source.now += 500_000_000
+        self.source.available = False
+        lost = self.gateway.snapshot("computing")
+        self.assertGreater(lost["sample_sequence"], before["sample_sequence"])
+        self.assertEqual(by_id(lost)[CPU]["validity"], "SIGNAL_LOST")
+        self.assertEqual(by_id(lost)[CPU]["received_time"], BASE)
+        self.assertEqual(by_id(lost)[CPU]["value"], 33.5)
+        network = by_id(self.gateway.snapshot("network"))
+        self.assertEqual(network[INTERFACES]["validity"], "SIGNAL_LOST")
+        self.assertEqual(network[PROFILE]["validity"], "VALID")
+        self.source.frame = frame("new", 0, self.source.now, empty=True)
+        self.source.available = True
+        initial = self.gateway.snapshot("computing")
+        self.assertGreater(initial["sample_sequence"], lost["sample_sequence"])
+        self.assertEqual(initial["preview_generation"], before["preview_generation"])
+        self.assertEqual(by_id(initial)[CPU]["validity"], "UNINITIALIZED")
+        self.assertIsNone(by_id(initial)[CPU]["value"])
+        self.source.frame = frame("new", 1, self.source.now)
+        new = self.gateway.snapshot("computing")
+        self.assertGreater(new["sample_sequence"], initial["sample_sequence"])
+        self.assertEqual(by_id(new)[CPU]["validity"], "VALID")
+
+    def test_observer_empty_live_assignment_not_test_or_private_data(self):
+        from app.sessions.permissions import snapshot_view
+        from app.sessions.preview import Role
+        self.source.frame, self.source.available = frame(empty=True), True
+        body = self.gateway.snapshot("computing")
+        self.assertTrue(all(r["validity"] == "UNINITIALIZED" for r in
+                            snapshot_view(body, Role.OBSERVER)["records"]))
+        for key, value in (("source", "TEST"), ("value", 999), ("producer", "private"),
+                           ("id", "power.battery.a.voltage"), ("received_time", BASE)):
+            bad = self.gateway.snapshot("computing")
+            bad["records"][0][key] = value
+            with self.assertRaises(DataUnavailable):
+                snapshot_view(bad, Role.OBSERVER)
+        with self.assertRaises(DataUnavailable):
+            snapshot_view(self.gateway.snapshot("test"), Role.OBSERVER)
+
+    def test_age_without_new_publication(self):
+        initial = frame()
+        registry = self.gateway.registry
+        self.assertEqual(initial.record(CPU, registry, initial.publication_ns, True)["validity"], "VALID")
+        limit = registry.entries[CPU]["freshness_limit_ms"]
+        self.assertEqual(initial.record(CPU, registry, initial.publication_ns + limit*1_000_000,
+                                        True)["validity"], "STALE")
+
+
+class ThreadTests(unittest.TestCase):
+    def test_single_owner_reconnect_and_bounded_close(self):
+        fail = Event()
+        clients = []
+        retired = Event()
+
+        class Client:
+            def __init__(self):
+                self.owner = current_thread()
+                self.index = len(clients)
+                self.closed = False
+                clients.append(self)
+                if self.index:
+                    assert clients[-2].closed
+
+            def check(self):
+                assert current_thread() is self.owner and not self.closed
+
+            def sync(self):
+                self.check()
+                return frame(str(self.index), ns=time.monotonic_ns())
+
+            def poll(self, timeout):
+                self.check()
+                if self.index == 0 and fail.wait(timeout/1000):
+                    raise RuntimeError("simulated failure")
+                time.sleep(.02)
+                return self.sync()
+
+            def close(self):
+                self.check()
+                self.closed = True
+                if self.index == 0:
+                    retired.set()
+
+        source = SdhConsumer(Client, lambda x: x, max_age_ns=2_500_000_000)
+        source.start()
+        self.addCleanup(source.close)
+
+        def wait(predicate):
+            deadline = time.monotonic()+3
+            while time.monotonic()<deadline:
+                if predicate():
+                    return
+                time.sleep(.01)
+            self.fail("source did not converge")
+
+        wait(lambda: source.view()[1])
+        fail.set()
+        self.assertTrue(retired.wait(2))
+        wait(lambda: source.view()[0].generation == "1" and source.view()[1])
+        source.close()
+        self.assertTrue(all(c.closed for c in clients))
+        self.assertFalse(source.view()[1])
+        self.assertTrue(all(c.owner is clients[0].owner for c in clients))
+
+
+    def test_reconnect_cannot_regress_same_generation(self):
+        fail = Event()
+        rejected = Event()
+        initial = frame("same", 10, time.monotonic_ns())
+        clients = []
+
+        class Client:
+            def __init__(self):
+                self.index = len(clients)
+                clients.append(self)
+
+            def sync(self):
+                if self.index == 0:
+                    return initial
+                return frame("same", 9, time.monotonic_ns())
+
+            def poll(self, timeout):
+                if fail.wait(timeout/1000):
+                    raise RuntimeError("retire reader")
+                return initial
+
+            def close(self):
+                if self.index:
+                    rejected.set()
+
+        source = SdhConsumer(Client, lambda value: value, max_age_ns=2_500_000_000)
+        source.start()
+        self.addCleanup(source.close)
+        deadline = time.monotonic()+2
+        while not source.view()[1] and time.monotonic()<deadline:
+            time.sleep(.01)
+        self.assertTrue(source.view()[1])
+        fail.set()
+        self.assertTrue(rejected.wait(2))
+        newest, available, _ = source.view()
+        self.assertEqual(newest.version, 10)
+        self.assertFalse(available)
+
+
+class ExplicitModeTests(unittest.TestCase):
+    def test_sdh_selection_no_raw_os_routes_and_lifecycle(self):
+        from app import main
+        source = Source()
+        source.start, source.close = unittest.mock.Mock(), unittest.mock.Mock()
+        with (patch.dict(os.environ, {"YORIK_DATA_SOURCE":"SDH"}),
+              patch.object(main, "_gateway", None), patch.object(main, "_gateway_attempted", False),
+              patch("app.gateways.sdh_consumer.configured_consumer", return_value=source) as factory,
+              patch.object(main, "snapshot", side_effect=AssertionError("legacy OS reader")),
+              patch.object(main, "network_snapshot", side_effect=AssertionError("legacy network reader"))):
+            gateway = main.get_data_gateway()
+            self.assertIs(gateway, main.get_data_gateway())
+            factory.assert_called_once()
+            source.start.assert_called_once()
+            self.assertEqual(main.development_computing().status_code, 503)
+            self.assertEqual(main.development_network().status_code, 503)
+            self.assertEqual(len(gateway.registry_payload()["registry"]["parameters"]), len(load_registry().entries))
+            with self.assertRaises(DataUnavailable):
+                gateway.snapshot("computing")
+            main.close_data_gateway()
+            source.close.assert_called_once()
+            self.assertIsNone(main._gateway)
+
+    def test_missing_sdh_dependency_does_not_select_legacy(self):
+        from app import main
+        with (patch.dict(os.environ, {"YORIK_DATA_SOURCE":"SDH"}),
+              patch.object(main, "_gateway", None), patch.object(main, "_gateway_attempted", False),
+              patch("app.gateways.sdh_consumer.configured_consumer", side_effect=ImportError("test"))):
+            with self.assertLogs("app.main", level="ERROR"):
+                with self.assertRaises(DataUnavailable):
+                    main.get_data_gateway()
+            self.assertIsNone(main._gateway)
+            self.assertEqual(main.development_computing().status_code, 503)
+
+
+try:
+    import sdh_state_v1_pb2 as wire
+except ImportError:
+    wire = None
+
+
+@unittest.skipIf(wire is None, "generated SDH Protobuf runtime required")
+class WireTests(unittest.TestCase):
+    def setUp(self):
+        self.registry = load_registry()
+        self.snapshot = wire.Snapshot(schema_version=1, registry_revision=self.registry.revision,
+            generation="11111111-1111-4111-8111-111111111111", version=1,
+            publication_utc_ns=1798246800000000000, publication_monotonic_ns=1_000_000_000,
+            store_mode=wire.LIVE)
+        for data_id in SDH_PRODUCERS:
+            self.snapshot.records.add(id=data_id, validity=wire.UNINITIALIZED)
+
+    def test_real_wire_types_and_invalid_projection(self):
+        record = next(r for r in self.snapshot.records if r.id == CPU)
+        record.validity, record.source, record.provenance = wire.VALID, wire.LIVE, wire.CALCULATED
+        record.producer = SDH_PRODUCERS[CPU]
+        record.value.real = 14.5
+        record.received_utc_ns = self.snapshot.publication_utc_ns
+        record.received_age_ms = 25
+        result = project_snapshot(self.snapshot, self.registry, SDH_PRODUCERS, wire)
+        self.assertEqual(result.records[CPU]["value"], 14.5)
+        self.assertIsNone(result.records[CPU]["age_ms"])
+        record.value.text = "14.5"
+        with self.assertRaises(ValueError):
+            project_snapshot(self.snapshot, self.registry, SDH_PRODUCERS, wire)
+        record.value.real = 14.5
+        record.producer = "wrong.owner"
+        with self.assertRaises(ValueError):
+            project_snapshot(self.snapshot, self.registry, SDH_PRODUCERS, wire)
+
+    def test_duplicate_nested_keys_rejected(self):
+        record = next(r for r in self.snapshot.records if r.id == INTERFACES)
+        record.validity, record.source, record.provenance = wire.VALID, wire.LIVE, wire.REPORTED
+        record.producer = SDH_PRODUCERS[INTERFACES]
+        for _ in range(2):
+            record.value.object.entries.add(key="interfaces").value.array.SetInParent()
+        with self.assertRaises(ValueError):
+            project_snapshot(self.snapshot, self.registry, SDH_PRODUCERS, wire)
+
+
+if __name__ == "__main__":
+    unittest.main()
