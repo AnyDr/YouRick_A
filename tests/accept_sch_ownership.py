@@ -398,6 +398,12 @@ def probe():
     elif mode == 'supervised_web':
         result = asyncio.run(async_web(req, gid))
     elif mode == 'actual_web':
+        home = Path.home()
+        info = home.lstat()
+        check(home == Path(req['home']) and home.resolve(strict=True) == home and
+              stat.S_ISDIR(info.st_mode) and info.st_uid == uid and info.st_gid == gid and
+              stat.S_IMODE(info.st_mode) == 0o700 and not any(home.iterdir()),
+              'fresh private Web test home')
         for name in ('web/backend', 'web/tests', 'webdeps'):
             sys.path.append(str(ROOT / name))
         from accept_sch_web import scenario as web_scenario
@@ -491,8 +497,16 @@ def main():
         # must be loaded from the same disposable exec-enabled root as the probe.
         staged = binary_root / 'stage'
         stage(staged)
+        web_home = None
         if args.web_integration:
             stage_web(staged)
+            # Numeric test UID has no passwd entry. Web resolves PIN/media
+            # paths at import; use a private empty home, never the real user's
+            # home or the root-owned executable/code stage.
+            web_home = root / 'web-home'
+            web_home.mkdir(mode=0o700)
+            os.chown(web_home, web, web_gid)
+            web_home.chmod(0o700)
         private, shared = root / 'sch-private', root / 'web'
         private.mkdir(); os.chown(private, owner, owner_gid); private.chmod(0o700)
         shared.mkdir(); os.chown(shared, owner, web_gid); shared.chmod(0o2750)
@@ -507,14 +521,19 @@ def main():
         def run(mode, identity, **extra):
             data = dict(mode=mode, identity=identity, cmd=str(cmd), private=str(private), owner=owner,
                         instances=ids, runtime=runtime(), admin=str(admin), admin_instance=admin_instance, **extra)
+            env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C',
+                   'PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION': runtime()[-1]}
+            if mode == 'actual_web':
+                check(web_home is not None and identity == (web, web_gid), 'Web home identity')
+                env['HOME'] = str(web_home)
+                data['home'] = str(web_home)
             process = subprocess.run(
                 [str(Path(sys.executable).resolve(strict=True)), '-I', '-S', '-B', '-c',
                  'import sys; sys.path[:0] = sys.argv[1:3]; from accept_sch_ownership import probe; probe()',
                  str(staged), str(staged / 'tests')],
                 input=json.dumps(data).encode(), stdout=subprocess.PIPE, check=True, timeout=60 if mode == "actual_web" else 20,
                 user=identity[0], group=identity[1], extra_groups=(), cwd=staged, umask=0o077,
-                env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C',
-                     'PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION': runtime()[-1]})
+                env=env)
             return json.loads(process.stdout)
 
         def start(supervised=False):
