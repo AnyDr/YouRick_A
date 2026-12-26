@@ -2,7 +2,9 @@
 
 [Русский](README.ru.md)
 
-Topics can progress independently and in parallel. [Chapter 18](../en/18_System_Integration.md) defines acceptance.
+Topics can progress independently where their dependencies permit. [Chapter 18](../en/18_System_Integration.md) defines acceptance.
+
+**Current dependency (26 Dec 2026):** following the accepted [Vision audit](05_Vision/Audit.md), prioritize [M1 Core Integration](04_Core_Integration/Developing.md) and [Robot Logic](08_Robot_Logic/Developing.md) for shared command/state/mission contracts. The [remediation sequence](05_Vision/RemediationPlan.md) gates further Vision implementation: minimum core and shared Storage first, restricted CAM01 manual capture/archive/tablet milestone next, multi-camera scaling only after separate review.
 
 - Keep one English `Developing.md` per topic. Summarize progress, next steps, active technical debt, ideas and practical notes. Omit empty sections.
 - Leave technical chapters unchanged when implementation matches the design. Document approved, verified deviations in the original EN/RU chapters and affected [registers](../registers/). Link to them from the working note.

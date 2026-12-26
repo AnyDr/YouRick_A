@@ -1,5 +1,9 @@
 # Inspection logic
 
+## Next development dependency — 26 December 2026
+
+Review Robot Logic jointly with [M1 Core Integration](../04_Core_Integration/Developing.md) under [R01 of the accepted-audit remediation plan](../05_Vision/RemediationPlan.md#r01--shared-architecture-and-contract-review-p0-design-gate). Base work on the existing [D02.B Mission Lifecycle](../01_Operator_HUD/MissionLifecycle.md) and §§19/21/03: authoritative Mission/Program state, Capture Point/attempt identities, completeness, TEST separation, command admission and durable completion/recovery. Reconcile design/implementation discrepancies and agree minimum R02 core supporting a later manual CAM01 capture/archive path. Do not start AUTO, motion, multi-camera orchestration or duplicate peripheral state/command logic. Separate approval required for contract and code changes.
+
 **Progress** — Chapter 21 remains a review draft.
 
 **Open** — Resolve remaining P1–P3 and P5 before implementing the affected behavior; P4 is approved in B.05.06 and P6 in D02.A.03. Start with MAN and the capture cycle.

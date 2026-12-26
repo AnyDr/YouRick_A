@@ -1,5 +1,9 @@
 # Vision — development handover
 
+## 26 December 2026 · Audit checkpoint
+
+The owner accepted the [critical engineering audit](../docs/Build_Development/05_Vision/Audit.md) and requested the [core-first remediation sequence](../docs/Build_Development/05_Vision/RemediationPlan.md). Future work follows that plan; earlier entries below preserve their isolated verification scope. Next: shared system command/state/mission contract (R01), minimal core and durable Storage boundaries; restricted CAM01 HUD/video/manual photo/real TEST archive and full-resolution tablet viewing follows at R04. V06.B.1 remains open, iPad failure unlocalized, no further camera scaling or MIME change authorized.
+
 ## 24 December 2026 · V05.C.1
 
 Owner approved universal provider and native Picamera2 adapter. C.1 code

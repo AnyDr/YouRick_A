@@ -1,0 +1,192 @@
+# SubS05 — Audit remediation and development sequence
+
+Date: 26 December 2026 · Audit baseline: [723d682](https://github.com/AnyDr/YouRick_A/commit/723d682eaab9f7d2ab92ef1285d74b5406189b52)  
+Status: audit accepted; owner requested this plan and a return to the shared system core before further peripheral expansion. **Planning only; each implementation block, contract change and physical test requires separate approval.**  
+Sources: [accepted audit](Audit.md), [§03 Storage](../../en/03_Storage.md), [§16 Safety and Diagnostics](../../en/16_Safety_and_Diagnostics.md), [§19 Software Architecture](../../en/19_Software_Architecture.md), [§21 Robot Logic](../../en/21_Robot_Logic.md), [approved Mission Lifecycle](../01_Operator_HUD/MissionLifecycle.md). This plan governs future sequencing; [previous ImplementationPlan](ImplementationPlan.md) remains the evidence/history of earlier steps. It does not replace approved runtime/design contracts.
+
+## 1. Decision and scope
+
+Freeze multi-camera expansion and supplementary Vision features at the current stop point. The foundational robot command, state and mission model was not completed before peripheral implementation. Correct dependency order, not the entire codebase. Existing Web authentication, role/lease, Control Channel, YCL, durability, Media and native provider implementations remain reusable where verified. Do not copy CAM01 BENCH orchestration across five cameras or add provisional frontend/gateway authority.
+
+The first useful **limited CAM01 milestone** (R04) is:
+1. Show actual CAM01 live video in MainHUD on the tablet with valid source/health and independent Control Channel.
+2. Authorized operator presses the real camera button, receives a truthful final capture outcome and durable storage acknowledgement.
+3. Full native-resolution photograph and metadata survive restart, are visible as a real archived photo and can be opened on the tablet at original image dimensions with 1:1 zoom/pan, not a thumbnail or preview frame.
+
+This milestone is bounded by the core and shared storage foundations below. It does not require the other four cameras, AUTO, navigation or motion dispatch, full multi-camera panorama, production Mission Video, final server sync or optimization of the entire processing pipeline. Without real position/lighting telemetry, use the approved TEST/Development distinction and mark fields unavailable; never present the test as a completed operational inspection. The owner-visible archive entry must be real and durable, visibly segregated as TEST; production archive and manifest acceptance remain R06. No hardware movement or lighting control enabled as part of this milestone.
+
+## 2. Target responsibility boundaries (to specify and approve in R01)
+
+Do not add another independently authoritative registry or a camera-specific state machine that duplicates general Robot Logic. Names below refer to existing intended components under §19/§21, not new service mandates.
+
+| Component | Authority / owned state | Must not own |
+|---|---|---|
+| Robot Logic | Mission identity/context, independent Mission OPEN/CLOSED and Program IDLE/RUN/PAUSE lifecycles, Capture Point membership and completeness, planned/additional/recapture semantics, FINISH coordination. | Native handles, Web role management, storage commit implementation, physical safety decisions. |
+| SCH / command path | Canonical command catalogue/dispatch, admission result and correlation, active intent/authority context, cancellation/timeout/reconciliation; one authoritative interpretation of command and lease policy. Existing Web authentication supplies verified identity/lease facts. | Invented physical confirmation, private mission copy, independent role rules in every gateway. |
+| SSM | Safety/inhibit state and permission for relevant physical action, priority of protective stops, distinction of unsupported/not yet qualified inputs. No positive assumption from missing data. | UI rendering, automatic recovery authorization, media file transactions. |
+| SDH / Data Registry | Shared state projection and data contracts: source, unit, value, sample timestamp, validity, revision and freshness; first tick after session/link establishment; change publication, independent health per resource. Owners produce observations; SDH distributes authoritative facts. | Acting as a second writer of provider, mission or command state; using TEST as a substitute for unavailable LIVE. |
+| Vision / Camera Manager / Provider | Logical binding/capabilities, exclusive device ownership, per-camera lifecycle/native calls, bounded latest-frame preview, per-attempt execution observations, raw acquisition and confirmed release. | Acting as mission coordinator or system authorization owner, direct Web state or shared database ownership. |
+| Storage Service / Catalogue | Admission/reservations, durable operations, original/metadata records and receipt lookup, reconciliation, immutable archive/manifest and later sync/retention. One writer boundary per authoritative catalogue. | Native camera control or deciding whether a robot command is permitted. |
+| Image Processing | Bounded work execution, deterministic recipe identity, output/quality evidence; storage publication through defined interface. | Separate authoritative archive or duplicate source retention rules. |
+| Web Backend / HUD | Authenticate users, submit intents through shared gate, subscribe/read state, mediate authorized streams/media, render presentation and user inputs; retain existing control UX. | Turning an HTTP or UI state into physical authorization, shadow mission/command lifecycle, false live telemetry. |
+
+Process/thread layout follows fault isolation, native library constraints and measured cost; logical boundaries do not require a separate daemon for every box. Use one canonical state representation per owner, shared command contract with stable request ID, operation/attempt IDs and generation. Define the command lifecycle explicitly: receipt of intent, admission/denial, queued/executing where applicable, durable completion/failure, cancelled/unknown and reconciliation. Exact states, transitions, timeouts, ownership of clocks, persistence, API and safety preconditions are R01 deliverables, not new final contract in this plan. Acknowledgement of admission never implies exposure or durable commit. No automatic replay of physical actions on restart; reconcile original identity before retry. Safety-related motion dispatch remains unavailable until its own qualification under M1.
+
+## 3. Prioritized implementation blocks
+
+Blocks are dependent gates, not parallel code authorization. P0 findings are addressed before scaling; P1/P2 items needed for those gates are resolved with them. Lower priority items that affect acceptance are pulled forward; cosmetic/optimization debt stays behind the critical path. No code change without the usual scope, affected files, risk and acceptance review.
+
+### R00 — Baseline and stop-work checkpoint (documentation only)
+
+- Preserve audit and evidence at audited revision; distinguish current remote HEAD from unverified Pi deployment. Record all 47 findings as open.
+- Read-only inventory of actual Pi services, environment roots/sockets and previous D.4 final rollback status before any new interactive session; compare actual repository revision and service processes. Do not replace unrelated existing Media root or remove files blindly.
+- Stop V06.B.1 before unapproved MIME fix and remaining camera scale. Do not reopen passed tests gratuitously; use them as non-regression baseline.
+- Deliverable: audit and remediation plan linked by the relevant subsystem and project handovers. R00 acceptance is documentation publication only, not hardware readiness.
+
+### R01 — Shared architecture and contract review (P0; design gate)
+
+Owner checkpoints: [M1 Core Integration](../04_Core_Integration/Developing.md), [Robot Logic](../08_Robot_Logic/Developing.md), with Storage, Vision and Web affected. Start here for next engineering session.
+
+- Inventory actual current state owners, existing Web control ownership/permission data, Data Registry, YCL message envelope/transports and Storage schema. Mark implemented vs. target, local-only vs. remote and transitional BENCH mechanisms. Map every command producer and intended consumer; include motion, light, navigation, maintenance and future camera nodes without implementing their handlers.
+- Specify common command/state boundaries in §19/§21/approved Mission Lifecycle: SCH, SSM, SDH, Robot Logic, Storage; create a minimal cross-component state/command contract with exact ownership and precedence, no hidden duplicate authority and no generic framework detached from real use cases.
+- Define scope, allowed operations, role/lease/inhibit/revocation, missing input policy, deadline/cancellation/restart/uncertain-outcome semantics. Define operation IDs and idempotent admission versus physical execution versus durable ACK. Review YCL/Protobuf reuse; compare simpler alternatives only against documented requirements and failure modes.
+- Specify authoritative Mission → Capture Point → attempt/frame/media identities and per-member completeness, with approved lifecycle (including TEST when unregistered MAN, not invented production missions). RESUME, FINISH and stop semantics must remain consistent with D02.B. Reconcile §21 older capture JPEG wording with V05.A; this is a design discrepancy, not license to change policy. Clarify 680 frames vs stations, expected latency, quality, capture frequency and acceptable processing duration with owner.
+- Define per-component failure domains, independent observation/readiness and local/remote time domains. Specify actual telemetry source/validity and limits for shared-state changes; state projection shall not refresh measured timestamps on query.
+- Deliverable: approved ownership/command/state/mission/storage contract and dependency diagram, exact proposed changes and non-regression gates. Update authoritative design chapters in EN/RU only for specifically approved deviations. No physical handlers or new service layout assumed.
+- Primary P0 design: VIS-001–006; related VIS-014, 016–020, 035, 036, 040, 041. Later stages implement and verify them. Exit only after approval of R01, including minimal R02 implementation scope.
+
+### R02 — Implement minimum common command/state/mission core (P0)
+
+Requires R01 acceptance. Scope is a reusable system-level vertical slice, not all robot functions. Preserve working Web auth/leases/Control Channel, network management and isolated maintenance; bring the relevant admission/state ownership into shared contracts rather than cloning those mechanisms. Explicitly document where physical safety cannot yet be verified.
+
+- Implement canonical state/command routing with authoritative SCH admission and SSM restrictions, stable IDs, bounded lifecycle and failure/restart reporting. Authentication and operator lease are inputs, not replacements for SCH decision. Provisional capture fence remains until the successor is verified; fail closed during migration. No untested motion enable or physical stop claim.
+- Implement minimal Robot Logic state and identity required by manual camera use, TEST/Mission segregation and Capture Point/attempt model. Real registered Mission/Program transitions implemented only to approved scope; production multi-camera sequencing and FINISH completeness cannot be marked closed by a one-camera test.
+- SDH authoritative projection with source/validity/time/health, distinguish unsupported, unavailable, stale and TEST; project command facts and camera health through existing Data Registry/transport. Initial full-state sync; Web/HUD consume, not own, system state.
+- Introduce stable command lookup/reconciliation interface; durable completion receipts still belong to Storage (R03). Define endpoint identity/trust and authorized control separate from read-only observations. Observer can watch video/current permitted inspection media, never trigger capture. Full historical archive access remains existing approved role policy.
+- Tests: unauthorized/missing permits, lease revoke and epoch/restart, explicit unknown transitions, duplicate identifiers, no physical action on restart, single authority, coherent initial sync and Control Channel non-regression. Fake executor/isolated test only until R03.
+- Primary VIS-002, 003, 004, 016, 018, 020, 035, 036, 040, 041. VIS-002/003/020 remain partially open until durable multi-member/mission integration in R03/R05/R06. AT01, AT02 (core semantics), AT06 (core portion). Acceptance: approved core actually used by exercise path, not two competing implementations.
+
+### R03 — Shared Storage boundary and CAM01 execution readiness (P0/P1)
+
+Requires R02 minimum contracts. Keep existing catalogue/publication durability where justified; migration must preserve evidence, IDs, SHA-256, immutable results and working sources. Establish one writable storage owner, separate camera owner/fault domain. Decide whether existing processes can be separated by a narrow in-process boundary or require a supervised process; choose the smallest sufficient solution. No independent storage database per camera.
+
+- Implement bounded admission, reservations, immutable result publication and durable receipt lookup through Storage. Read-only queries must never require native owner or startup mutation. Enforce namespace/root, request idempotency, durable replay and no false ACK. Respect disk reserve, return usable pressure/readiness diagnostics.
+- Define recovery for admitted/sealed/unsettled operations, file/DB mismatch, crash before/after commit and lost response; no abandonment of unresolved evidence. Provide explicit operator reconciliation, bounded automatic recovery and safe independent diagnostic/preview operation when possible. R02/SCH owns ambiguous command state; never retry an uncertain exposure as if known unstarted.
+- Keep one physical CAM01 owner, enforce verified binding/exclusivity (including probes), explicit readiness and health; bound native acquisition/cancel/cleanup/restart. Distinguish settled AF failure from uncertain native owner; allow preview recovery only on confirmed safe settlement. Maintain generation fencing and actual acquisition/sample time.
+- Fix status/read path and remove necessary private storage access in affected critical path. Distinguish true sensor observation from IPC response. Diagnostic query and media read remain separate from admission.
+- Minimal reproducible isolated service/config lifecycle for R04: correct system Python/provider and Web venv, validated roots, endpoint permissions, process readiness, bounded stop and exact rollback. Existing deployment/maintenance fault boundary preserved. Full install/autostart/remote hardware deployment is R07.
+- Primary VIS-001, 005, 006, 008, 010, 012, 015, 017, 023, 030, 033, 034; jointly close VIS-020. Subsequent R05 tests validate the broader failure-domain claim. AT03, AT04, AT05, AT06, AT07, AT08. Exit: proven bounded single-camera/Storage lifecycle with fake and target isolated tests, no pending unsafe ambiguity and documented cleanup. Do not mark unrelated production capabilities accepted.
+
+### R04 — CAM01 manual photo, live HUD and real archive on tablet (restricted milestone)
+
+Requires sufficient R02/R03 authority, isolation, durable capture and read path acceptance. Resolve current iPad integration only after these foundations; do not resume broader V06.B.1 or camera scaling automatically.
+
+**R04.A — diagnose and restore video**
+
+- On same verified deployment and session, reproduce current iPad SIGNAL LOST alongside Firefox reference. Instrument status/auth, HTTP response/header, body/chunk arrival, frame boundary parsing, JPEG decoding, canvas rendering, timing and visibility/abort/retry. Distinguish no frame, stale generation, protocol, decoder and permission failure. Keep logs bounded and free of credentials/media contents.
+- Determine actual browser behavior before choosing transport or altering Content-Type. Current multipart parser and exact header/geometry are candidate failure points, not established cause. Prefer the simplest standards-compatible path that passes real Safari and desktop tests while maintaining freshness/authorization/slow-reader bounds. Compare alternatives only if evidence requires; no blanket switch to a different streaming stack.
+- Use authoritative camera health and separate local rendering health, accurate capture pause, signal loss and reconnect. Keep one selected stream per viewer and one shared encode source. Existing Control Channel and roles must remain functional; no fake motion telemetry or false LIVE badge. Test Firefox, real iPad Safari and later Chromium/Android WebView as target devices become available.
+- Primary VIS-013, 038, 039, 043, 044; integrates VIS-040/041 and VIS-037 demand policy as appropriate to the one-camera scenario. AT11, AT12 (single camera). Exit: real iPad sustained live view and recoverable interruption, measured source/render age plus no stale-as-live. If not achieved, milestone remains open.
+
+**R04.B — actual photo button and full-resolution archive**
+
+- Use existing MainHUD photo action and MediaViewer/Inspection Archive; do not invent another HUD. D02.B defines panorama action as multi-camera inspection-point capture; for this restricted CAM01 TEST milestone explicitly agree how the existing photo control maps to a single-camera test action without implying panorama or completed production point. Preserve current control roles, guard and gesture policy; inspection/production controls not yet supported remain disabled or clearly TEST.
+- Authorized Inspector or Developer holding required control authority issues one intent. Show admission, focus/acquisition/saving and actual terminal outcome. Confirm AF/quality status, native RAW 4608 × 2592 capture, metadata/telemetry validity (unavailable when not measured), Storage commit/ACK and source IDs. Show failed/unknown outcome truthfully; repeated request ID returns existing result without repeat exposure. Review capture failure and camera preview resume.
+- Record original DNG and metadata durably under isolated TEST context using shared catalogue. Expose a real archive entry with provenance and visible TEST label, not a synthetic fixture/thumbnail. An archived result must be a durable, immutable, decodable full-resolution derivative linked to source; use the approved V05.A photo format choice (JPEG or AVIF) after qualification. Prefer the simplest browser-compatible full-native-dimension render from the retained DNG; no thumbnail upscaling. Agree actual quality/codec settings, color processing and whether additional lossless viewing is required; do not imply RAW can be displayed without rendering or JPEG is lossless. Keep DNG untouched for maximum source quality; derive at full 4608 × 2592. R04 may render one image on demand/within bounded post-capture work; use existing qualified code as a starting point, not automatic TIFF archive policy. If final derivative fails, preserve original, report pending/error; do not label archive ready. No server-confirmation/cleanup shortcut and no new destructive retention rule.
+- On actual iPad, open the real captured file by authorized Media ID, display full native dimensions, permit zoom/pan at 1:1 source pixels, verify visible detail (tablet physical display need not show all pixels simultaneously), hash/source linkage, correct orientation/color and no fallback to test SVG. Use thumbnails only for listing. Verify reload/restart and repeated query return the same result. Observers permitted current inspection media only as approved, no historical rights expanded.
+- Minimum prototype quality check: native dimensions, successful decode, exposure/focus observation, visible representative detail; not proof of final inspection quality. Full quality thresholds and workload qualification remain R05/R06. No need to run an hour of automatic inspection or finish processing all 680 images in R04.
+- Primary VIS-045; initial VIS-011 and VIS-025 archive slice, VIS-009 profile/quality constraints and VIS-014 metadata validity. AT13, plus durable/replay/read-only portions of AT04–08. Owner acceptance on real tablet: successful photo button → correct durable archive entry → full-native-resolution viewing, independently of live stream and without unauthorized physical action.
+
+**Stop and review at R04.** Deliver evidence, identify remaining restrictions and obtain decision on starting multi-camera work. V06.B.1 only closes if its actual agreed test conditions are met, not because R04.B succeeds. R04 is a maximum immediate scope, not approval of R05–R07 implementations.
+
+### R05 — Camera scale and multi-camera execution (P0/P1)
+
+After restricted CAM01 milestone and P0 boundaries verified at single-camera scope, and only after owner approves hardware/scale scope.
+
+- Stable CAM01–CAM05 logical bindings and capability/health registry; qualify actual mapping for two CSI/remote/USB candidates against approved hardware. Do not assume identical provider controls. Confirm each device owner, independent course camera requirements and network/USB bandwidth; no fixed per-client limit inherited from two-viewer prototype. Implement selection/subscription against shared state, one encode per required source where supported.
+- Remote node contract: unique node/boot identity, authenticated endpoint as required, receiver-local deadlines and clock synchronization with uncertainty, generation/capture IDs, bounded spooling and transfer reconciliation, safe independent restart. No cross-host direct monotonic comparison. Verify actual sensor time mapping and exposure-time metadata.
+- Extend shared Capture Point coordinator to required four inspection cameras when approved; CAM05 course/video independent, preserve partial point state, retries and provenance. Coordinate stopped capture/confirmed telemetry and lighting via Robot Logic and SSM, never claim actual motion or pose when unavailable. Test failure of one camera without loss of other independent streams/storage/control.
+- Qualify bounded adaptive/manual exposure, AF, WB and capture quality on actual blade-representative targets, distances/lighting and motion/stop conditions; define criteria and operator retake logic. Avoid a new adaptive lighting controller in Vision.
+- Measure one/two/five cameras progressively, one selected source per each of up to five terminals (1 Inspector, 1 Developer, 3 Observers); additional simultaneous subscriptions only if approved. Include simultaneous read/preview/capture, slow clients and Control Channel load, source drops/latency/gap, CPU/RAM/NVMe/USB/CSI/ISP/network/temp/throttle. Establish thresholds before test, compare to no-video baseline. Qualified limits constrain scheduling.
+- Primary VIS-007, 009, 011, 014, 019, 037; broader closure VIS-002, 003, 006, 008, 010, 012, 013, 015, 016, 018, 039, 040. AT02, AT03, AT09, AT10, AT12, AT14, AT15. Exit: qualified hardware and fault isolation at agreed scale, no false mission completeness. Additional camera/remote-node availability remains owner-dependent.
+
+### R06 — Processing, complete mission archive, sync and resource efficiency (P1/P2)
+
+Design and isolated benchmarks may be prepared earlier without changing admitted runtime behavior; operational processing scheduling follows shared ownership, actual capture workload and owner-approved priorities. Do not block R04 on full production processing.
+
+- Confirm real mission throughput/duration target: ~680 originals/60 min means ~5.29 s/frame equivalent, measured current processing ~10.67 s/frame. Agree acceptable post-FINISH duration. V05.A currently specifies batch after FINISH; any background processing during inspection requires explicit tradeoff and qualification that capture/control/thermal/resource gates are met. No automatic scheduling change based on estimates alone.
+- Reuse LibRaw/ImageMagick only if measured quality, provenance and throughput justify them. Benchmark alternate recipes/format/compression and limited workers with matching quality tests; avoid gratuitous dependencies, TIFF intermediate copies and repeated native package queries. Measure CPU, peak RSS, disk writes/space, thermal behavior and failures. Consider one verified staging copy, preserve independent durable verification. Keep VM/process/library replacement targeted.
+- Bind toolchain version to recipe identity/compatibility; persistent workspace ownership before expensive work; explicit incomplete scratch recovery. Implement scalable bounded queue including repeated mission job lifecycle, per-item retry/failure, safe continuation of independent tasks, global failure stop, read-only status. Do not drop historical provenance to bypass cap.
+- Implement complete §03 V05.A pipeline: final immutable format, qualified quality checks and real Mission/Point metadata+manifest, provenance and retention; final result failure preserves originals. Server independently verifies current revision, IDs, sizes, digests and metadata before authorization for cleanup. HDD transfer alone cannot authorize deletion. Verify archive reader integrity age/identity and same-size corruption, without full rehash at every ordinary UI read.
+- Simplify read access/API, hashing/copies and query plans after measuring; remove duplicate abstractions only with scoped approval and regression coverage. Migration and recovery preserve originals, receipts and stable media IDs.
+- Primary VIS-021, 022, 024, 025, 026, 027, 028, 029, 031, 032, 047; jointly close remaining VIS-003, 011, 023, 030 and 033. AT16, AT17, AT18, plus mixed-load AT15/AT20. Exit: actual representative mission-scale job and storage tests meet agreed durability/quality/performance/resource budget; final archive and sync/retention policy validated. No claim of production archive from single TEST photo.
+
+### R07 — Deployment, integration and final audit closure (P1/P2/P3)
+
+- Complete repeatable configuration and supervised service deployment, readiness, shutdown, restart and rollback. Validate correct Python environments, system package versions, separate BENCH/Development/Production roots and access control, no leftovers or manual config ambiguity. Exercise failure injection and clean/unclean recovery while protecting operational data.
+- Verify mixed load: all qualified sources, five terminals under role policy, representative inspection capture and storage, processing/recording only in approved combinations, critical control and safety paths. Browser matrix: Firefox, Chromium, actual Safari/iPad, target Android WebView; document any absent hardware or environment. Baselines for CPU/RAM, NVMe, temperature, FPS/frame age, control RTT/heartbeats, storage/recovery duration and resource pressure. No physical movement without relevant M1/SSM acceptance.
+- Consolidate handovers into current pointers, keep audit IDs and test evidence in canonical documents, mark superseded BENCH code/config and remove only after approved replacement and non-regression. For debt not required by the accepted scope, record reason, actual risk, owner, mitigation and revisit trigger. No blanket closure based on PASS counts or implementation alone.
+- Primary VIS-042, 046; retest remaining deployment and mixed-load P0/P1. AT19, AT20 and unresolved AT01–18. Re-audit contracts/source and actual target results independently; check all 47 unique IDs and reconcile severity changes with owner. Owner accepts closure/deferrals and separately decides production readiness.
+
+## 4. Finding-to-work-package traceability
+
+Each finding has one primary implementation work package for tracking; some need multiple gates. R01 defines P0 design first; R04 intentionally implements only a slice of final archive and quality. All findings OPEN at publication.
+
+| ID | Priority | Primary | Closure evidence / disposition |
+|---|---|---|---|
+| VIS-001 | P0 | R03 | Single storage authority, independent camera producer; AT04/05/08/15. |
+| VIS-002 | P0 | R02 | Core point/attempt model then R05 required-member orchestration; AT02/14/15. |
+| VIS-003 | P0 | R02 | Authoritative identity/state then R03 durable linkage and R06 mission archive; AT02/05/18. |
+| VIS-004 | P0 | R02 | Shared SCH/SSM admission and no shadow Web authority; AT01/06/20. |
+| VIS-005 | P0 | R03 | Restart/reconciliation with preserved unresolved evidence; AT05/06/08. |
+| VIS-006 | P0 | R03 | Independent host fault domains then R05 multi-camera proof; AT07/08/14/15. |
+| VIS-007 | P1 | R05 | Dynamic verified binding and health; AT03/14. |
+| VIS-008 | P1 | R03 | Exclusive local owner, R05 remote supervision; AT03/07/14. |
+| VIS-009 | P1 | R05 | Qualified focus/exposure/WB profiles; AT10. |
+| VIS-010 | P1 | R03 | Safe preview restore after settled AF failure; AT07. |
+| VIS-011 | P1 | R05 | Quality/retake criteria after R04 minimum decode/detail; AT10/13/17. |
+| VIS-012 | P1 | R03 | Bounded driver timeout/settlement/escalation; AT07/19. |
+| VIS-013 | P1 | R04 | Accurate pause/age and course independence at scale; AT11/12/15. |
+| VIS-014 | P1 | R05 | Exposure-time metadata and uncertainty, R04 validity; AT09/10/13. |
+| VIS-015 | P1 | R03 | Bounded shutdown/restart, verified in R07; AT07/19. |
+| VIS-016 | P1 | R02 | Observation timestamps distinct from query; AT09/11. |
+| VIS-017 | P1 | R03 | Receipt/status separate from camera slot; AT04/06. |
+| VIS-018 | P1 | R02 | Approved local identity/authority, deploy and remote test; AT01/14/19. |
+| VIS-019 | P1 | R05 | Remote clock/epoch/deadline contract; AT09/14. |
+| VIS-020 | P1 | R02 | Persistent authoritative outcome integrated with R03; AT05/06. |
+| VIS-021 | P1 | R06 | Bounded workload and repeated mission records; AT16. |
+| VIS-022 | P1 | R06 | Item failure isolation and explicit global stop; AT16/17. |
+| VIS-023 | P1 | R03 | Pure read-only diagnostics independent of owner; R06 scheduler status; AT04/16. |
+| VIS-024 | P1 | R06 | Agreed measured throughput/resource budget; AT15/16/17. |
+| VIS-025 | P1 | R06 | Full archive/manifest/verified retention; R04 isolated archive slice; AT13/18. |
+| VIS-026 | P2 | R06 | Measured digest reduction preserving verification; AT05/16/17. |
+| VIS-027 | P2 | R06 | Reduced redundant staging I/O with safe identity; AT16/17. |
+| VIS-028 | P2 | R06 | Verified cached native identity; AT16/17. |
+| VIS-029 | P2 | R06 | Reproducible recipe and version identity; AT17. |
+| VIS-030 | P2 | R03 | Durable ownership/scratch recovery contract; R06 native job tests; AT05/17. |
+| VIS-031 | P2 | R06 | Supported common read API, no unnecessary reopen; AT04/16/18. |
+| VIS-032 | P2 | R06 | Integrity age/identity and verification policy; AT08/18. |
+| VIS-033 | P2 | R03 | Replace private Storage boundary access in critical path; finish processing in R06; AT04/17. |
+| VIS-034 | P2 | R03 | Validated isolated configuration, full R07 deployment; AT19. |
+| VIS-035 | P2 | R02 | Separate BENCH and operational dispatch state; AT01/20. |
+| VIS-036 | P2 | R02 | One shared permissions decision, endpoint enforcement; AT01/12. |
+| VIS-037 | P2 | R05 | Demand-aware resources respecting course/other live requirements; AT12/15. |
+| VIS-038 | P2 | R04 | Typed tablet stage diagnostics; AT11. |
+| VIS-039 | P2 | R04 | Source/generation freshness and bounded delayed frames; AT11/12/15. |
+| VIS-040 | P2 | R02 | SDH camera state authority, UI projection R04/R05; AT11/15. |
+| VIS-041 | P2 | R02 | Explicit namespace, no TEST as LIVE; R04/05 integration; AT01/13/20. |
+| VIS-042 | P2 | R07 | Repeatable deployment/rollback and boot; AT19. |
+| VIS-043 | P3 | R04 | One useful video status and classified error; AT11. |
+| VIS-044 | P3 | R04 | Evidence-driven protocol/geometry compatibility; AT11. |
+| VIS-045 | P3 | R04 | Actual authorized full-resolution media, explicit empty/error; AT13. |
+| VIS-046 | P3 | R07 | Canonical current checkpoints and preserved evidence; documentation review. |
+| VIS-047 | P3 | R06 | Query-plan/workload evidence, approved safe index migration or documented non-removal; AT16/18. |
+
+## 5. Acceptance and debt policy
+
+- A finding can be closed only when its required implementation boundary, relevant fault-injection/physical evidence and affected regressions have passed. Proposed thresholds must be approved prior to tests. State explicitly if verification is unavailable. Use existing regression suites and targeted additional cases rather than duplicating tests.
+- R04 is a deliberately bounded usable subsystem demonstration, not production admission. R05–R07 remain mandatory to qualify five-camera operational use. Production safety and data-integrity P0 findings cannot be deferred as ordinary technical debt.
+- Consider deferring measured noncritical optimizations (e.g. VIS-026–028, VIS-047), fixture cleanup outside live paths and broader handover deduplication (VIS-046) only with explicit owner disposition, evidence and revisit trigger. Never remove verified durability, auth, freshness or integrity checks for a benchmark alone.
+- Record results against audit IDs and AT01–20 with revision, environment, commands, conditions, measured result, failures, dependencies, and remaining restrictions. No claim of implementation merely because a plan is written. Do not update old PASS statements to inflate scope.
+
+**Next step:** R01 architecture review in M1 / Robot Logic, including a concrete state-owner and command matrix for the system. Return to camera code only when the necessary core and storage gates allow R04. 

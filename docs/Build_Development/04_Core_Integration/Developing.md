@@ -1,5 +1,9 @@
 # M1 · End-to-end control
 
+## Next development dependency — 26 December 2026
+
+The accepted [Vision audit](../05_Vision/Audit.md) identifies missing shared command authority, state ownership and failure boundaries as blockers to further peripheral expansion. Start [R01](../05_Vision/RemediationPlan.md#r01--shared-architecture-and-contract-review-p0-design-gate) with Robot Logic: review and agree SCH, SSM, SDH, command/authority lifecycle, owner/source/validity of state, durable outcome reconciliation, and trust boundaries across existing YCL/Web/Storage. Specify a minimal reusable R02 core before returning to CAM01. M1 physical motion/stop qualification remains separate and open; no implementation or motion admission authorized by this checkpoint.
+
 **Progress** — M1 open. Remote SSH is available for development. Operator control has not been tested.
 
 **Next** — Define the first command and feedback path, including lease loss and stop confirmation.

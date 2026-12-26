@@ -1,5 +1,7 @@
 # SubS05 — Vision implementation plan
 
+> **26 December 2026 — sequencing superseded.** The owner accepted the [critical engineering audit](Audit.md) at 723d682 and requested a core-first [Remediation Plan](RemediationPlan.md). This earlier plan remains historical implementation/verification evidence, not the next execution order. V06.B.1 remains open; freeze other camera integration until R01–R04 gates are completed and the owner approves further work. No implementation here is authorized by the new plan alone.
+
 Date: 2026-12-24 · Status: V05.A approved; V05.B.1 target verification passed; V05.B.2 target verification passed; V05.B.3 target verification passed; V05.B.4 target NVMe synthetic benchmark PASS; V05.C.1 target verification passed; V05.C.2 automated executor and target verification passed; V05.C.3 isolated target CAM01 acceptance PASS; **each block requires owner approval before code changes**. Source audit: [56142e9](https://github.com/AnyDr/YouRick_A/commit/56142e90d8bc71ba7a2e30b6853baf3dae92cdf9), main. This is a working plan, not a new authoritative runtime contract.
 
 ## 1. Baseline and audit

@@ -1,5 +1,9 @@
 # SubS05 · Vision and data
 
+## Current checkpoint — 26 December 2026
+
+**Critical audit accepted; V06.B.1 remains open.** See [Audit](Audit.md) (47 findings, baseline 723d682) and [Remediation Plan](RemediationPlan.md) for the governing future sequence. Freeze additional camera integration and unapproved browser transport changes. Next engineering work: system-level command/state/mission ownership and core design (R01; [M1](../04_Core_Integration/Developing.md), [Robot Logic](../08_Robot_Logic/Developing.md)), then minimal common core and shared durable Storage boundary. The first restricted camera milestone is actual CAM01 video on tablet, authorized manual photo via HUD, durable TEST archive and full-native-resolution viewing (R04); no production Mission or five-camera acceptance. All subsequent implementation requires separate approval. iPad defect and earlier D.4 final rollback remain unconfirmed; previous isolated PASS evidence below is historical and scope-limited.
+
 ## Current checkpoint — 24 December 2026
 
 **CAM-01 bench complete; V04.G — ACCEPT for continued development (owner decision).** Camera Module 3 Standard / IMX708 remains the inspection-camera technology. One native CSI channel on Pi 5 only; no claim of production inspection quality or qualification of other camera nodes. No operational media service, network/auth/control changes or motion integration.
