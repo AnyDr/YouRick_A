@@ -1,4 +1,4 @@
-# System Command Hub — R02.D.2.A staged
+# System Command Hub — R02.D.2.A target accepted
 
 26 December 2026 · Owner authorized combined Command Registry, C++17 SCH Core and local YCL CMD/EXEC/protection IPC under [§19.G–I](../../docs/en/19_Software_Architecture.md), [§21](../../docs/en/21_Robot_Logic.md) and [CommandControl](../../docs/Build_Development/01_Operator_HUD/CommandControl.md). This is an isolated TEST vertical slice, not operational authority. The existing Web session/lease owner remains unchanged until R02.D; no native hardware, SDH producer, Vision, Storage, SSM, Web changes or service installation.
 
@@ -68,3 +68,7 @@ Owner approved R02.D.2 after R02.D.1 target acceptance. Pi preflight at `9263b88
 - Executor strict C++17 Release unchanged Core/Ownership groups 7+6 PASS, SCH/SDH registry 6+6 PASS, core runtime 11 PASS; Python AST PASS. Executor has no CMake/protoc/C++ libzmq/Protobuf headers or Python wire dependencies, so changed native service/probe, Python wire/client tests and real IPC checks require Pi acceptance in both runtimes. No claim of pass for these tests yet.
 
 Next: Pi native and both-runtime ownership/client/IPC/YCL regression. Then integrate real Web session, State/Control binding, heartbeat/recovery, take/release and logout with this transport in an isolated Web instance, preserving roles/UI and independently gating isolated power/network. Resolve identity mapping, credentials and dedicated Web service staging without exposing private home or keys, validate actual policy, then controlled cutover; remove legacy ownership and disable legacy direct BENCH capture only on verified successor. Existing Web and systemd services unchanged; R02.D.2 not closed, no Vision audit finding closed. R02.E/F, R03/R04 remain gated.
+
+### R02.D.2.A target acceptance
+
+Pi `d4ef040`: native GNU 14.2.0 / Protobuf 3.21.12 / libzmq 4.3.5 Release build PASS; CTest 2/2 (seven Core and six Ownership groups). Both system Python 3.13.5 (pyzmq 26.4.0, libzmq 4.3.5, Protobuf 4.21.12/cpp) and Web venv (pyzmq 27.3.0, libzmq 4.3.5, Protobuf 7.37.1/upb): SCH client 6/6 (0.034 / 0.031 s), supervised/native Ownership IPC 8/8, ordinary SCH IPC 6/6, C++/Python YCL interoperability 6/6 and YCL regression 60/60 (1.069 / 1.067 s). All isolated processes READY/CLEAN_STOP; no hardware commands or persistent configuration changes; deployed SDH, Monitor and Web active. R02.D.2.A target criteria met for the isolated logical-only mode, not actual Web session migration or operational authority. No Vision audit finding closed; R02.D.2 overall remains open.
