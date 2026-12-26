@@ -310,3 +310,16 @@
 /* Cyan identifies observed filesystem capacity, not MEM OK or write readiness. */
 .compact-tray .tray-group>button[data-filesystem="confirmed"]{color:#22d3ee}
 .compact-tray .tray-group>button[data-filesystem="stale"],.compact-tray .tray-group>button[data-filesystem="invalid"],.compact-tray .tray-group>button[data-filesystem="unavailable"]{color:#facc15}
+
+/* Larger program controls on the operator's landscape HUD; other controls unchanged. */
+@media(min-width:1000px) and (min-height:650px){
+  .main-hud .mission-bar{grid-template-columns:208px auto 160px 176px;gap:20px}
+  .main-hud .mode-segment{gap:8px}
+  .main-hud .mission-bar .hold-control,.main-hud .program-state{min-height:112px}
+  .main-hud .mission-bar .hold-control{font-size:28px;padding:0 10px}
+  .main-hud .mission-bar .hold-control::before,.main-hud .mission-bar .hold-outline{inset:16px 0}
+  .main-hud .mission-bar .hold-outline{height:calc(100% - 32px)}
+  .main-hud .program-state{padding:0 8px;gap:6px}
+  .main-hud .program-state small{font-size:22px}
+  .main-hud .program-state strong{font-size:30px}
+}

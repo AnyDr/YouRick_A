@@ -244,7 +244,8 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
                                             stream_id=stream))
             await asyncio.sleep(.4)
             sample.set_result(body)
-            snapshot = await peer.next_message(include_heartbeat=True)
+            # A completed read must interrupt the wait for incoming traffic.
+            snapshot = await peer.next_message(timeout=.35, include_heartbeat=True)
             self.assertEqual(snapshot["type"], "state.snapshot")
             self.assertEqual(snapshot["payload"], body)
             sent = loop.time()

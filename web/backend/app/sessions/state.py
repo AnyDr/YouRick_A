@@ -152,7 +152,10 @@ class StateConnections:
                     timeout = min(timeout, max(0, pending[3] - now))
                 elif due is not None:
                     timeout = min(timeout, max(0, due[1].due_at - now))
-                done, _ = await asyncio.wait(waiters, timeout=timeout)
+                # Socket receive and source-read completion are independent events.
+                # Never hold a completed sample until the heartbeat deadline.
+                done, _ = await asyncio.wait(waiters, timeout=timeout,
+                                             return_when=asyncio.FIRST_COMPLETED)
                 if not self._authorized(socket, access):
                     break
 
