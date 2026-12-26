@@ -1,10 +1,10 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react";
 import {useDataRuntime} from "../../store/DataRuntimeProvider";
-import {sendMaintenancePower,type PowerAction,type PowerReceipt} from "../../services/developerMaintenance";
-import {powerPhase,type PowerPhase} from "./powerProgress";
+import {sendMaintenancePower,useDeveloperMaintenance,type PowerAction,type PowerReceipt} from "../../services/developerMaintenance";
+import {powerPhase,powerCapabilityReady,type PowerPhase} from "./powerProgress";
 
 type Tracking={action:PowerAction;boot:string;receipt:PowerReceipt|"SENDING";expired:boolean};
-type ProgressContext={tracking:boolean;canStart:boolean;begin:(action:PowerAction)=>boolean;show:()=>void};
+type ProgressContext={tracking:boolean;canStart:boolean;maintenance:ReturnType<typeof useDeveloperMaintenance>;begin:(action:PowerAction)=>boolean;show:()=>void};
 const Context=createContext<ProgressContext|null>(null);
 export function usePowerProgress(){
   const value=useContext(Context);
@@ -49,7 +49,9 @@ export function PowerProgressProvider({children}:{children:ReactNode}){
   const timeout=useRef<ReturnType<typeof setTimeout>|null>(null);
   const bootId=link.hello?.boot_id??null;
   const connected=link.status==="CONNECTED";
-  const canStart=sessionState.state==="AUTHENTICATED"&&sessionState.workAllowed&&connected&&bootId!==null&&control.view?.owned===true&&!control.view.link_warning&&control.view.lease_id!==null;
+  const eligible=sessionState.state==="AUTHENTICATED"&&sessionState.workAllowed&&connected&&bootId!==null&&control.view?.owned===true&&!control.view.link_warning&&!control.view.protection_active&&control.view.lease_id!==null;
+  const maintenance=useDeveloperMaintenance(eligible?JSON.stringify([bootId,control.stream,control.view?.generation,control.view?.lease_id]):null);
+  const canStart=powerCapabilityReady(eligible,maintenance.state,maintenance.pending);
   const phase=tracking?powerPhase(tracking.action,tracking.boot,tracking.receipt,tracking.expired,
     {state:sessionState.state,workAllowed:sessionState.workAllowed,connected,bootId}):null;
   function clear(){
@@ -83,7 +85,7 @@ export function PowerProgressProvider({children}:{children:ReactNode}){
   // Style only: existing power phase and all observation/admission decisions stay unchanged.
   const tone=phase==="RESTORED"?"status-success":phase==="REJECTED"||phase==="UNCHANGED"?"status-danger":phase==="AUTH_REQUIRED"||phase==="SHUTDOWN_OFFLINE"?"status-warning":"status-info";
   const waiting=tone==="status-info";
-  return <Context.Provider value={{tracking:tracking!==null,canStart,begin,show:()=>setVisible(true)}}>
+  return <Context.Provider value={{tracking:tracking!==null,canStart,maintenance,begin,show:()=>setVisible(true)}}>
     {children}
     {tracking&&visible&&phase&&<div className={"power-progress-layer"+(compact?" power-progress-compact":"")} onClick={e=>e.stopPropagation()}>
       <section className={"dialog power-dialog power-progress status-panel "+tone} role="dialog" aria-modal={!compact} aria-labelledby="power-progress-title">

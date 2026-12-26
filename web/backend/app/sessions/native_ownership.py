@@ -127,8 +127,10 @@ class NativeOwnership:
         held = v.state == wire.HELD
         owned = held and v.subject_session_id == canonical(session.session_id)
         role = wire.TerminalRole.Name(v.subject_role) if v.subject_role else None
-        return {"state": wire.OwnershipState.Name(v.state), "generation": v.generation,
-                "lease_id": v.lease_id if owned else None, "owner_role": role if held else None,
+        # Native UUIDs remain canonical on IPC. Browser protocol 1.0 uses
+        # opaque compact IDs; incoming browser IDs are canonicalized in event().
+        return {"state": wire.OwnershipState.Name(v.state), "generation": UUID(canonical(v.generation)).hex,
+                "lease_id": UUID(canonical(v.lease_id)).hex if owned else None, "owner_role": role if held else None,
                 "owned": owned, "link_warning": v.link_warning, "reason": v.reason,
                 "protection_active": v.protection_active, "accepted": accepted,
                 "reserved_role": role if v.state == wire.RESERVED else None,

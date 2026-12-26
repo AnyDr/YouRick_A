@@ -88,3 +88,18 @@ test("one server-derived status for all screens; no false override on Developer 
   f.sockets[0].onclose();assert.equal(controlStatus("INSPECTOR",f.channel.snapshot),"LOST");
   f.channel.stop();
 });
+
+test("Control diagnostics separate protocol, transport, authority and deadlines; valid rebind clears failure",()=>{
+  const f=fixture();
+  f.msg("control.snapshot",2,f.view(true,{generation:"malformed"}));
+  assert.equal(f.channel.snapshot.failure,"PROTOCOL");
+  f.fire();f.msg("control.hello",1,{hardware_dispatch:false});f.msg("control.snapshot",2,f.view());
+  assert.equal(f.channel.snapshot.failure,null);
+  for(const [code,cause] of [[4002,"AUTHORITY_UNAVAILABLE"],[4001,"TIMEOUT"],[1011,"TRANSPORT"],[1008,"SESSION_OR_STREAM_FENCE"],[1002,"PROTOCOL"],[1006,"TRANSPORT"]]){
+    f.sockets.at(-1).onclose({code});
+    assert.equal(f.channel.snapshot.failure,cause);
+    f.fire();f.msg("control.hello",1,{hardware_dispatch:false});f.msg("control.snapshot",2,f.view());
+  }
+  f.fire();f.fire();assert.equal(f.channel.snapshot.failure,"TIMEOUT");
+  f.channel.stop();assert.equal(f.channel.snapshot.failure,null);
+});

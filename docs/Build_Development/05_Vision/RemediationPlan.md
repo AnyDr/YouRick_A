@@ -233,3 +233,6 @@ Each finding has one primary implementation work package for tracking; some need
 **R02.D.2.C.2 operational acceptance PASS:** Pi `9579955` backend 355/355 and actual `SCH_OPERATIONAL_HTTPS_PASS` including read-only Network and automatic Web/SCH restart/recovery; all four services active, physical execution disabled. ERR-005 closed. Boot/HUD acceptance and legacy code cleanup remain prerequisites to R02.D closure. No Vision audit finding closed; R02.E/F and R03/R04 remain gated.
 
 **R02.D.2.C.2 reboot startup acceptance PASS:** Pi `994e7e1` distinct boot ID, operational boot-check and all four services active. Actual desktop/iPad HUD and legacy cleanup remain R02.D gates; no Vision finding closure or physical authority.
+
+
+**R02.D.2.C.2 compatibility correction staged (ERR-006):** HUD Control LOST and State initial/empty sync defects reproduced through production browser parsers; focused boundary fixes, diagnostics, Power capability fence, cross-layer acceptance and installed Web update procedure implemented. Native core contracts unchanged. Pi build/regression, real HTTPS/WSS and browser rendering checks remain required; no physical authority enabled. R02.D and subsequent R02.E/F, R03/R04 remain gated.

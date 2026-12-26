@@ -117,9 +117,13 @@ class Wire:
             return result["payload"]
 
 
-async def state_sync(state):
+async def state_sync(state, *, include_test=True):
+    snapshots = []
     await state.hello("state.hello")
-    for group, interval in (("test", None), ("computing", 60000), ("storage", 60000), ("network", 60000)):
+    groups = (("computing", 60000), ("storage", 60000), ("network", 60000))
+    if include_test:
+        groups = (("test", None),) + groups
+    for group, interval in groups:
         await state.send("state.subscribe", {"group": group, "interval_ms": interval})
         ack = sample = False
         while not (ack and sample):
@@ -131,8 +135,11 @@ async def state_sync(state):
             elif kind == "state.snapshot":
                 check(p["group"] == group, "Unexpected snapshot group")
                 sample = True
+                snapshots.append(p)
             else:
                 check(kind == "state.heartbeat", "State synchronization failed")
+
+    return snapshots
 
 
 async def drain(state):

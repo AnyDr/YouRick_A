@@ -4,12 +4,13 @@ const PATH="/api/v1/development/maintenance";
 export type PowerAction="reboot"|"shutdown";
 type Result={state:string;hardware_dispatch?:boolean};
 const states=new Set(["DISABLED","AUTH_REQUIRED","LEASE_REQUIRED","READY","FORBIDDEN","INVALID_REQUEST","POWER_PENDING","POWER_ACCEPTED","POWER_UNCONFIRMED"]);
-export function useDeveloperMaintenance(){
+export function useDeveloperMaintenance(key:string|null){
   const [state,setState]=useState("CHECKING"),[pending,setPending]=useState(false),[message,setMessage]=useState("");
   const active=useRef<AbortController|null>(null);
+  const [checkedKey,setCheckedKey]=useState<string|null>(null);
   function check(){
-    if(active.current)return;
-    const controller=new AbortController();active.current=controller;setPending(true);setMessage("");
+    if(active.current||key===null)return;
+    const controller=new AbortController();active.current=controller;setCheckedKey(key);setState("CHECKING");setPending(true);setMessage("");
     const timeout=setTimeout(()=>controller.abort(),5000);
     void (async()=>{
       try{
@@ -21,8 +22,9 @@ export function useDeveloperMaintenance(){
       finally{clearTimeout(timeout);if(active.current===controller){active.current=null;setPending(false);}}
     })();
   }
-  useEffect(()=>{check();return ()=>{const c=active.current;active.current=null;c?.abort();};},[]);
-  return {state,pending,message,check};
+  useEffect(()=>{if(key===null){setCheckedKey(null);setPending(false);}else check();return ()=>{const c=active.current;active.current=null;c?.abort();};},[key]);
+  const current=key!==null&&checkedKey===key;
+  return {state:key===null?"LEASE_REQUIRED":current?state:"CHECKING",pending:key!==null&&(!current||pending),message:current?message:"",check};
 }
 export type PowerReceipt="ACCEPTED"|"UNCONFIRMED"|"REJECTED";
 export async function sendMaintenancePower(action:PowerAction,generation:string,lease_id:string):Promise<PowerReceipt>{

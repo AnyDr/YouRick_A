@@ -43,7 +43,7 @@ export function WssDataRuntimeProvider({ children }: { children: ReactNode }) {
   useEffect(()=>{if(controlStream)control.start(controlStream);else control.stop();return ()=>control.stop();},[control,controlStream]);
   const controlState=control.snapshot;
   const failure=transport.failure;
-  const value:Runtime={transport,session,sessionState,link,control:controlStream&&controlState.stream===controlStream?controlState:{view:null,busy:false,connected:false,stream:null,action:null,lost:sessionState.confirmedAccess&&!sessionState.workAllowed},
+  const value:Runtime={transport,session,sessionState,link,control:controlStream&&controlState.stream===controlStream?controlState:{view:null,busy:false,connected:false,stream:null,action:null,lost:sessionState.confirmedAccess&&!sessionState.workAllowed,failure:null},
     takeControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.take(),releaseControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.release(),
     status:presentationStatus(transport.status),revision:transport.revision,
     demandAvailable:transport.demandAvailable,

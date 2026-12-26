@@ -134,8 +134,14 @@ export class DataSynchronization {
     const proposed = new Map<string, number>();
     const now = this.#now();
     const records = s.records.map(r => {
+      // LIVE assignment does not imply that a producer has published a sample.
+      // Only a genuinely empty UNINITIALIZED LIVE record may have no source.
+      const emptyLive = p.group.mode === "PERIODIC" && r?.source === null &&
+        r.validity === "UNINITIALIZED" && r.value === null && r.producer === null &&
+        r.provenance === null && r.measurement_time === null && r.received_time === null &&
+        r.age_ms === null && r.received_age_ms === null;
       if (!object(r) || !expected.delete(r.id) ||
-          r.source !== (p.group.mode === "STATIC" ? "TEST" : "LIVE"))
+          (!emptyLive && r.source !== (p.group.mode === "STATIC" ? "TEST" : "LIVE")))
         throw new Error("Invalid snapshot membership");
       if (r.source !== "LIVE" || r.validity !== "VALID") return r;
       const age = r.age_ms ?? r.received_age_ms;

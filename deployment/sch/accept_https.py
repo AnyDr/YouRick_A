@@ -6,6 +6,8 @@ Reuses existing wire test client, not ASGI mocks or camera hardware.
 import asyncio
 from contextlib import AsyncExitStack
 import json
+import os
+import subprocess
 from pathlib import Path
 import ssl
 import sys
@@ -44,6 +46,11 @@ async def scenario(pins, origin=ORIGIN, cert=CERT, operational=False):
             open_timeout=4, close_timeout=1, proxy=None))
         return Wire(ws, STATE_SERVER_TYPES if channel=="state" else CONTROL_SERVER_TYPES)
     tasks = []
+    browser_states = []
+    async def record_state(client, snapshots):
+        if operational:
+            registry = await asyncio.to_thread(client.json, "/api/v1/registry")
+            browser_states.append({"registry":registry["payload"], "snapshots":snapshots})
     pulse_stop = asyncio.Event()
     async def pulse_loop(control, held):
         seq = 0
@@ -54,7 +61,7 @@ async def scenario(pins, origin=ORIGIN, cert=CERT, operational=False):
             await asyncio.sleep(.2)
     async def bind(stack, client):
         state = await open_wire(stack, client, "state")
-        await state_sync(state)
+        await record_state(client, await state_sync(state))
         tasks.append(asyncio.create_task(drain(state)))
         control = await open_wire(stack, client, "control")
         await control.hello("control.hello")
@@ -115,16 +122,10 @@ async def scenario(pins, origin=ORIGIN, cert=CERT, operational=False):
             # Three actual read-only State peers in addition to two controllers.
             for c in observers:
                 w = await open_wire(stack, c, "state")
-                await w.hello("state.hello")
-                await w.send("state.subscribe", {"group":"computing", "interval_ms":1000})
-                ack = sample = False
-                while not (ack and sample):
-                    m = await w.receive()
-                    if m["payload"].get("group")=="computing":
-                        ack |= m["type"]=="state.subscription"
-                        if m["type"]=="state.snapshot":
-                            sample = any(r["id"]=="system.cpu.utilization" and r["source"]=="LIVE"
-                                         and r["validity"]=="VALID" for r in m["payload"]["records"])
+                snapshots = await state_sync(w, include_test=False)
+                check(any(r["id"]=="system.cpu.utilization" and r["source"]=="LIVE" and r["validity"]=="VALID"
+                          for s in snapshots for r in s["records"]), "Observer LIVE sample missing")
+                await record_state(c, snapshots)
                 tasks.append(asyncio.create_task(drain(w)))
             dc, dv = await bind(stack, developer)
             check(not dv["owned"] and dv["owner_role"]=="INSPECTOR", "Elevation took control")
@@ -136,7 +137,8 @@ async def scenario(pins, origin=ORIGIN, cert=CERT, operational=False):
             take = await dc.exchange("control.take", {"generation":dv["generation"]}, "control.snapshot")
             check(take["owned"] and take["owner_role"]=="DEVELOPER" and lease(take)!=lease(held),
                   "Explicit takeover failed")
-            check(not (await ic.exchange("control.heartbeat", {**lease(held), "sequence":999}, "control.snapshot"))["accepted"],
+            superseded = await ic.exchange("control.heartbeat", {**lease(held), "sequence":999}, "control.snapshot")
+            check(not superseded["accepted"],
                   "Old lease still accepted")
             result = await dc.exchange("control.request",
                 {"request_id":str(uuid4()), "command_id":"camera.capture", **lease(take)}, "control.receipt")
@@ -149,6 +151,10 @@ async def scenario(pins, origin=ORIGIN, cert=CERT, operational=False):
                 for c in (inspector, *observers):
                     await asyncio.to_thread(c.json, NETWORK, status=403)
                 print("NETWORK_PROFILE_READ_ONLY_PASS", flush=True)
+            if operational:
+                maintenance = await asyncio.to_thread(developer.json, MAINT)
+                check(maintenance["state"]=="DISABLED" and maintenance["hardware_dispatch"] is False,
+                      "Native maintenance capability incorrectly enabled")
             # Read-only tests: deny before dispatch. Invalid action values also
             # ensure no physical command even if an unexpected adapter is loaded.
             for path, body in ((MAINT+"/power", {"action":"qualification-invalid", **lease(take)}),
@@ -162,6 +168,11 @@ async def scenario(pins, origin=ORIGIN, cert=CERT, operational=False):
             check(restored["owned"] and restored["lease_id"]!=held["lease_id"], "Inspector not restored")
             check((await req(developer, "/logout", {}))["state"]=="AUTH_REQUIRED", "Logout not confirmed")
             print("FIVE_HTTPS_SESSIONS_LIVE_SDH_TAKE_RELEASE_AND_DENIAL PASS", flush=True)
+            if operational:
+                probe = Path(__file__).resolve().parents[2]/"web/tests/contract_probe.mjs"
+                await asyncio.to_thread(subprocess.run, [os.environ["YORIK_TEST_NODE"], str(probe)],
+                    input=json.dumps({"controls":[held,dv,now,take,superseded,released,restored],
+                                      "states":browser_states}), text=True, timeout=10, check=True)
             # Leave one authenticated cookie for the parent restart fence.
             return inspector.cookie()
         finally:

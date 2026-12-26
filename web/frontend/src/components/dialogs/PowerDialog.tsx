@@ -2,7 +2,7 @@ import {useContext,useEffect,useRef,useState,type PointerEvent} from "react";
 import {slideOffset,slideReleased,type SlideDrag} from "./powerSlide";
 import {usePowerProgress} from "./PowerProgressProvider";
 import {WorkInputBlocked} from "../controls/WorkInputContext";
-import {useDeveloperMaintenance,type PowerAction} from "../../services/developerMaintenance";
+import {type PowerAction} from "../../services/developerMaintenance";
 
 function PowerSlide({action,disabled,onComplete}:{action:PowerAction;disabled:boolean;onComplete:()=>void}){
   const track=useRef<HTMLDivElement>(null);
@@ -61,9 +61,9 @@ function PowerSlide({action,disabled,onComplete}:{action:PowerAction;disabled:bo
 
 export function PowerDialog({onClose,onSubmitted}:{onClose:()=>void;onSubmitted:()=>void}){
   const blocked=useContext(WorkInputBlocked);
-  const maintenance=useDeveloperMaintenance();
   const [confirm,setConfirm]=useState(false);
   const progress=usePowerProgress();
+  const maintenance=progress.maintenance;
   useEffect(()=>{if(blocked)onClose();},[blocked,onClose]);
   const {state,pending,message}=maintenance;
   function submit(action:PowerAction){

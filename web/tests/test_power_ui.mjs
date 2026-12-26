@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {powerPhase} from "../frontend/src/components/dialogs/powerProgress.ts";
+import {powerPhase,powerCapabilityReady} from "../frontend/src/components/dialogs/powerProgress.ts";
 import {slideOffset,slideReleased} from "../frontend/src/components/dialogs/powerSlide.ts";
 
 test("power slide requires matching pointer and near-full upward travel on release",()=>{
@@ -50,4 +50,12 @@ test("loss of network does not confirm shutdown",()=>{
   assert.equal(powerPhase("shutdown","old","ACCEPTED",false,ready),"SHUTDOWN_WAIT");
   assert.equal(powerPhase("shutdown","old","ACCEPTED",true,{...ready,connected:false,workAllowed:false}),"SHUTDOWN_OFFLINE");
   assert.equal(powerPhase("shutdown","old","UNCONFIRMED",true,ready),"UNCHANGED");
+});
+
+test("logical ownership is insufficient for isolated Power admission",()=>{
+  assert.equal(powerCapabilityReady(true,"DISABLED",false),false);
+  assert.equal(powerCapabilityReady(true,"UNAVAILABLE",false),false);
+  assert.equal(powerCapabilityReady(true,"READY",true),false);
+  assert.equal(powerCapabilityReady(false,"READY",false),false);
+  assert.equal(powerCapabilityReady(true,"READY",false),true);
 });

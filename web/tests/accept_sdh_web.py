@@ -37,6 +37,7 @@ async def reader():
     from app.gateways.data_gateway import DataUnavailable
     from app.protocol import CONTROL_SERVER_TYPES, decode_message, encode_message
     from app.sessions.control import ControlConnections
+    from app.sessions.permissions import registry_view
     from app.sessions.preview import PreviewAccess, Role, Session
     from app.sessions.state import StateConnections
     from test_state_connection import SocketPeer, HOST, ORIGIN
@@ -150,7 +151,13 @@ async def reader():
         before = await phase("VALID","LIVE_READY")
         lost = await phase("SIGNAL_LOST","LOSS_READY",before)
         empty = await phase("UNINITIALIZED","EMPTY_READY",lost)
-        await phase("VALID","RECOVERED",empty)
+        recovered = await phase("VALID","RECOVERED",empty)
+        states = [{"registry":registry_view(gateway.registry_payload(), role),
+                   "snapshots":[before[i],lost[i],empty[i],recovered[i]]}
+                  for i,role in enumerate(roles)]
+        probe = Path(__file__).with_name("contract_probe.mjs").resolve()
+        await asyncio.to_thread(subprocess.run,[os.environ["YORIK_TEST_NODE"],str(probe)],
+                                input=json.dumps({"states":states}),text=True,check=True,timeout=5)
         status_task.cancel()
         results = await asyncio.gather(status_task, return_exceptions=True)
         check(isinstance(results[0], asyncio.CancelledError), "control heartbeat failed")
@@ -211,7 +218,7 @@ def supervisor(args):
             env = {"PATH":"/usr/bin:/bin","HOME":pwd.getpwuid(reader_uid).pw_dir,
                    "PYTHONPATH":os.environ["PYTHONPATH"],"YORIK_DATA_SOURCE":"SDH",
                    "YORIK_SDH_ROOT":str(ipc),"YORIK_SDH_UID":str(sdh_uid),
-                   "YORIK_SDH_READ_GID":str(reader_gid),"LC_ALL":"C"}
+                   "YORIK_SDH_READ_GID":str(reader_gid),"LC_ALL":"C","YORIK_TEST_NODE":str(args.node)}
             with subprocess.Popen([sys.executable,"-B",str(Path(__file__).resolve()),"--reader"],
                   user=reader_uid, group=reader_gid, extra_groups=(), close_fds=True,
                   env=env, text=True, stdout=subprocess.PIPE) as web:
@@ -226,6 +233,7 @@ def supervisor(args):
                     marker(web,"EMPTY_READY")
                     replacement = stack.enter_context(child(binroot/"monitor",monitor_uid,monitor_gid,*monitor_command()))
                     marker(web,"RECOVERED")
+                    marker(web,"BROWSER_CONTRACT_PASS",timeout=8)
                     check(web.wait(timeout=8)==0,"Web reader failed cleanup")
                     stop_clean(replacement,"SYSTEM_MONITOR_CLEAN_STOP")
                     stop_clean(fresh,"SDH_LOCAL_CLEAN_STOP")
@@ -233,7 +241,7 @@ def supervisor(args):
                     if web.poll() is None:
                         web.kill()
                         web.wait(timeout=5)
-    print(json.dumps({"result":"SDH_WEB_GATEWAY_PASS","state_peers":5,"control_heartbeat_during_loss":True,
+    print(json.dumps({"result":"SDH_WEB_GATEWAY_PASS","state_peers":5,"control_heartbeat_during_loss":True,"browser_contract":True,
                       "persistent_configuration_changed":False,"hardware_commands":False},indent=2))
 
 
@@ -242,9 +250,11 @@ if __name__ == "__main__":
     parser.add_argument("--reader",action="store_true")
     parser.add_argument("--sdh",type=Path)
     parser.add_argument("--monitor",type=Path)
+    parser.add_argument("--node",type=Path)
     args = parser.parse_args()
     if args.reader:
         asyncio.run(reader())
     else:
-        check(args.sdh and args.monitor,"native binaries required")
+        check(args.sdh and args.monitor and args.node and args.node.is_absolute() and args.node.is_file(),
+              "Native binaries and explicit Node executable required")
         supervisor(args)

@@ -206,6 +206,7 @@ export class PreviewSession {
     }else{
       this.#message=result.state==="PIN_LOCKED"?"Too many incorrect attempts. Retry after "+Math.ceil((result.retryAfter??900)/60)+" min.":
         result.state==="RETRY_LATER"?"Wait a moment and retry.":
+        result.state==="AUTHORITY_UNAVAILABLE"?"System Command Hub unavailable. Wait for recovery and log in again.":
         result.state==="INSPECTOR_OCCUPIED"?"Another Inspector session is active. Use Observe if needed.":
         result.state==="OBSERVER_LIMIT"?"Observer limit reached.":
         result.state==="DEVELOPER_OCCUPIED"?"Another Developer session is active.":

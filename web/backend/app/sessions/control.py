@@ -151,6 +151,7 @@ class ControlConnections:
             await asyncio.wait_for(socket.send_text(encode_message(kind, payload, stream_id=stream, seq=seq)),
                                    IO_TIMEOUT_SECONDS)
 
+        close_code = 1008  # expired credential, stale pair or rejected request
         try:
             await asyncio.wait_for(socket.accept(), IO_TIMEOUT_SECONDS)
             await send("control.hello", {"hardware_dispatch": False})
@@ -247,7 +248,13 @@ class ControlConnections:
                            "reserved_role": view.reserved_role.value if view.reserved_role is not None else None,
                            "reservation_seconds": view.reservation_seconds,
                            "hardware_dispatch": False})
-        except (WebSocketDisconnect, OSError, TimeoutError, ProtocolError, NativeUnavailable, ValueError):
+        except NativeUnavailable:
+            close_code = 4002
+        except (ProtocolError, ValueError):
+            close_code = 1002
+        except TimeoutError:
+            close_code = 4001
+        except (WebSocketDisconnect, OSError):
             pass
         finally:
             # An old socket closing after credential rotation cannot revoke
@@ -261,4 +268,6 @@ class ControlConnections:
                         control.control_lost(session, generation=view.generation, lease_id=view.lease_id)
             finally:
                 self._active.pop(token, None)
-                await StateConnections._close(socket, 1008)
+                if access.native is not None and not access.native.available:
+                    close_code = 4002
+                await StateConnections._close(socket, close_code)

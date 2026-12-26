@@ -20,10 +20,12 @@ from runtime import CREDENTIALS, Endpoint, INSTALL, Identities, Runtime, require
 
 
 def main():
-    require(os.getuid()==0 and (len(sys.argv)==3 or
-            len(sys.argv)==4 and sys.argv[3]=="--boot-check"),
-            "sudo accept_operational.py WEB_PYTHON GENERATED [--boot-check]")
-    boot_check = len(sys.argv)==4
+    require(os.getuid()==0 and len(sys.argv)==4,
+            "sudo accept_operational.py WEB_PYTHON GENERATED NODE|--boot-check")
+    boot_check = sys.argv[3]=="--boot-check"
+    if not boot_check:
+        node = Path(sys.argv[3])
+        require(node.is_absolute() and node.is_file() and os.access(node,os.X_OK), "Explicit Node executable required")
     original_uid, original_gid = int(os.environ["SUDO_UID"]), int(os.environ["SUDO_GID"])
     require(original_uid>0, "Original nonroot developer required")
     repo = HERE.parents[1]
@@ -119,7 +121,7 @@ assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
         os.chown(ca,original_uid,original_gid)
         ca.chmod(0o600)
         output = folder/"cookie"
-        env = {"PATH":"/usr/bin:/bin","PYTHONPATH":":".join(map(str,
+        env = {"PATH":"/usr/bin:/bin","YORIK_TEST_NODE":str(node),"PYTHONPATH":":".join(map(str,
             (repo,repo/"web/backend",repo/"web/tests",repo/"tests",Path(sys.argv[2]).resolve())))}
         subprocess.run([sys.argv[1],"-B",str(HERE/"accept_https.py"),str(output),origin,str(ca)],
                        cwd=repo,input=json.dumps(pins),text=True,check=True,timeout=65,

@@ -16,3 +16,8 @@ export function powerPhase(action:PowerAction,previousBoot:string,receipt:PowerR
   if(expired)return "UNCHANGED";
   return action==="shutdown"?"SHUTDOWN_WAIT":"WAIT_REBOOT";
 }
+
+// An owned logical lease alone does not permit the isolated Power endpoint.
+export function powerCapabilityReady(eligible:boolean,state:string,pending:boolean):boolean {
+  return eligible&&state==="READY"&&!pending;
+}
