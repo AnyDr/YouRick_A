@@ -127,10 +127,10 @@ class Wire:
             raise AssertionError("Control push deadline")
 
 
-async def state_sync(state, *, include_test=True, include_program=False):
+async def state_sync(state, *, include_test=True, include_program=False, periodic_ms=60000):
     snapshots = []
     await state.hello("state.hello")
-    groups = (("computing",60000),("identity",None),("safety",None),("storage",60000),("storage_capacity",None),("network",None),("network_profile",None))
+    groups = (("computing",periodic_ms),("identity",None),("safety",None),("storage",periodic_ms),("storage_capacity",None),("network",None),("network_profile",None))
     if include_program:
         groups += (("program", None),)
     if include_test:
