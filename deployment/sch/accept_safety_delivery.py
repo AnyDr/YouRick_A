@@ -247,8 +247,8 @@ async def peer_scenario(origin, ca, pins):
                 for role, client in clients.items():
                     state = await open_wire(stack, client, "state")
                     try:
-                        snaps = await state_sync(state, include_test=False,
-                                                 include_program=program_allowed(role), periodic_ms=1000)
+                        registry = (await asyncio.to_thread(client.json, "/api/v1/registry"))["payload"]
+                        snaps = await state_sync(state, registry_groups=registry["groups"])
                     except AssertionError as error:
                         raise AssertionError(f"{role}: {error}") from error
                     samples = [r for s in snaps if s["group"] == "safety" for r in s["records"]]
@@ -343,7 +343,7 @@ def run_phase(action, expected, client, sample, previous_seq, child, release):
     raise RuntimeError("Monitor transition or stable Safety evidence deadline: "+action)
 
 
-# TD-06/27: bounded diagnostic-only run against installed Registry 8.
+# TD-06/27: bounded diagnostic-only run against installed Registry 9 (Core groups only).
 CADENCE_SECONDS = 60
 IDLE_SECONDS = 15
 PERIODIC = {"computing": 1000, "storage": 5000}
@@ -361,12 +361,15 @@ def percentile(values):
 class CadenceTrace:
     def __init__(self, role, registry):
         self.role, self.generation = role, registry["preview_generation"]
-        require(registry["registry"]["registry_revision"] == 8, "Unexpected Registry revision")
-        self.specs = {g["id"]:g for g in registry["groups"]}
+        require(registry["registry"]["registry_revision"] == 9, "Unexpected Registry revision")
+        all_specs = {g["id"]:g for g in registry["groups"]}
+        additional = {"vision", "storage_service", "storage_service_capacity"}
+        self.specs = {g: spec for g, spec in all_specs.items() if g not in additional}
+        self.additional = additional
         expected = set(PERIODIC) | EVENT_GROUPS
         if not program_allowed(role):
             expected.remove("program")
-        require(set(self.specs)==expected and len(self.specs)==len(registry["groups"]),
+        require(set(self.specs)==expected and set(all_specs)==expected | additional and len(all_specs)==len(registry["groups"]),
                 f"{role}: unexpected group scope")
         self.limits = {p["id"]:p["freshness_limit_ms"] for p in registry["registry"]["parameters"]}
         self.ids = {i for g in self.specs.values() for i in g["data_ids"]}
@@ -396,8 +399,14 @@ class CadenceTrace:
         if kind=="state.heartbeat":
             return
         group = p.get("group")
+        # TD-06 measures unchanged Core sources, not optional new peripherals.
+        # R03.C7 qualifies their independent liveness and delivery.
+        if group in self.additional:
+            require(p["registry_revision"] == 9 and p["preview_generation"] == self.generation,
+                    f"{self.role}: unexpected peripheral registry/generation")
+            return
         require(group in self.specs and kind in ("state.snapshot","state.delta","state.event")
-                and p["registry_revision"]==8 and p["preview_generation"]==self.generation,
+                and p["registry_revision"]==9 and p["preview_generation"]==self.generation,
                 f"{self.role}: unexpected group/generation {group}")
         require(type(p["sample_sequence"]) is int and p["sample_sequence"]>self.seq.get(group,0),
                 f"{self.role}/{group}: non-increasing sample sequence")
@@ -634,7 +643,7 @@ def cadence_run(web_python,uid,gid,env,origin,ca,pins,states,release,before,ids,
     def native_ages():
         snapshot=client.sync()
         require(snapshot.generation==ids["monitor"]["generation"],"Native SDH generation changed")
-        rows=[r for r in snapshot.records if r.source==wire.LIVE]
+        rows=[r for r in snapshot.records if r.source==wire.LIVE and not r.id.startswith(("camera.", "storage.service."))]
         require(len(rows)==18, "Unexpected native LIVE coverage")
         return {"unknown_measurement_age_ids":sorted(r.id for r in rows if not r.HasField("age_ms")),
                 "unknown_measurement_time_ids":sorted(r.id for r in rows if not r.HasField("measurement_utc_ns")),

@@ -74,6 +74,11 @@ class FixtureSdh:
         timestamp = (self.origin_utc + timedelta(seconds=tick)).isoformat()
         records = {}
         for data_id, producer in SDH_PRODUCERS.items():
+            if data_id not in self.values:
+                records[data_id] = {"id": data_id, "value": None, "validity": "UNINITIALIZED",
+                    "source": None, "provenance": None, "producer": None, "measurement_time": None,
+                    "received_time": None, "publication_time": timestamp, "age_ms": None, "received_age_ms": None}
+                continue
             value = self.values[data_id]
             provenance = (
                 "CALCULATED" if data_id in ("system.cpu.utilization", "system.cpu.cores") else

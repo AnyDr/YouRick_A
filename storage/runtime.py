@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import storage_service_v1_pb2 as wire
 
+from libraries.sdh.producer import ObservationDelivery
 from libraries.ycl.protocol import ProtocolError
 from libraries.ycl.transport import LocalRouter, TransportError, MAX_TIMEOUT_MS, reconcile_stale_endpoint
 from storage.protocol import respond
@@ -52,7 +53,26 @@ def _reply(router, routed, data):
         # The durable result remains available through Lookup; no replay.
 
 
-def serve(root, *, reserve_bytes, max_unsettled, spool_budget_bytes, stop):
+def storage_observation(status):
+    """Separate semantic writer/reader state from actual working-volume bytes."""
+    capacity = None
+    if status.HasField("capacity"):
+        capacity = {key: getattr(status.capacity, key) for key in
+                    ("total_bytes", "free_bytes", "reserved_bytes", "reserve_bytes",
+                     "admissible_bytes", "pressure")}
+    error = ("STORAGE_UNAVAILABLE" if capacity is None else
+             "WRITER_PROGRESS_STALE" if status.phase == wire.READY and not status.writer_ready else
+             "STORAGE_FAILED" if status.phase == wire.FAILED else None)
+    # Writer readiness is not proof of future fsync or admission. A volume
+    # without verified production mount/write evidence is not declared writable.
+    value = {"state": wire.Phase.Name(status.phase), "writer_ready": status.writer_ready,
+             "writable": False if capacity is not None and capacity["admissible_bytes"] == 0 else None,
+             "unresolved_count": status.unsettled_count if status.HasField("unsettled_count") else None,
+             "capacity_state": None if capacity is None else capacity["pressure"], "error_code": error}
+    return value, capacity
+
+
+def serve(root, *, reserve_bytes, max_unsettled, spool_budget_bytes, stop, status_producers_factory=None):
     base, _ = _private(root)
     if not base.name.startswith("yorik-storage-"):
         raise ValueError("isolated sacrificial yorik-storage-* root required")
@@ -80,10 +100,29 @@ def serve(root, *, reserve_bytes, max_unsettled, spool_budget_bytes, stop):
             s.writer_ready = (s.phase == wire.READY and
                               time.monotonic_ns() - s.progress_monotonic_ns <= MAX_TIMEOUT_MS * 10**6)
             return s
+        deliveries = ()
+        next_observation_ns = 0
         try:
+            # Optional, trusted composition only. Sockets are owned by this
+            # reader thread; acquisition is not driven by Web/IPC requests.
+            if status_producers_factory is not None:
+                status_producer, capacity_producer = status_producers_factory()
+                deliveries = (ObservationDelivery(status_producer, interval_ms=1000, on_change=True),
+                              ObservationDelivery(capacity_producer, interval_ms=5000, on_change=False))
             with LocalRouter(ipc / "read.sock", hwm=1) as router:
                 query_started.set()
                 while not stop.is_set():
+                    if any(d.producer is not None for d in deliveries) and time.monotonic_ns() >= next_observation_ns:
+                        observed = status()
+                        mono, utc = time.monotonic_ns(), time.time_ns()
+                        next_observation_ns = mono + 1_000_000_000
+                        for delivery, value in zip(deliveries, storage_observation(observed)):
+                            try:
+                                delivery.observe(value, utc, mono)
+                            except Exception as exc:
+                                # Loss of publication cannot replay a write or
+                                # mutate the catalogue; SDH expires its evidence.
+                                print("STORAGE_SDH_PUBLICATION_RETIRED", str(exc)[:256], flush=True)
                     routed = _receive(router)
                     if routed is not None:
                         try:
@@ -96,6 +135,8 @@ def serve(root, *, reserve_bytes, max_unsettled, spool_budget_bytes, stop):
             stop.set()
             raise
         finally:
+            for delivery in deliveries:
+                delivery.close()
             query_started.set()
 
     owner = thread = None

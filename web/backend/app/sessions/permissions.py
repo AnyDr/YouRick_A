@@ -12,6 +12,8 @@ OBSERVER_DATA_IDS = frozenset({
     "system.memory.available", "system.memory.swap.total", "system.memory.swap.free",
     "system.storage.total", "system.storage.free", "system.storage.used",
     "network.interfaces", "network.profile",
+    *(f"camera.cam{i:02}.status" for i in range(1, 6)),
+    "storage.service.status", "storage.service.capacity",
 })
 
 

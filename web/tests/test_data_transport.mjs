@@ -25,7 +25,7 @@ for(const e of registry.parameters){
   }
 }
 const fixtures = JSON.parse(readFileSync(new URL("./test_data.json", import.meta.url), "utf8")).values;
-const assignments = Object.fromEntries(registry.parameters.map(e => [e.id, e.id==="robot.program.status" ? null : Object.hasOwn(fixtures,e.id) ? "TEST" : "LIVE"]));
+const assignments = Object.fromEntries(registry.parameters.map(e => [e.id, (e.id==="robot.program.status"||e.id.startsWith("camera.")||e.id.startsWith("storage.service.")) ? null : Object.hasOwn(fixtures,e.id) ? "TEST" : "LIVE"]));
 const groups = [
   {id:"computing",mode:"PERIODIC",interval_ms:1000,data_ids:registry.parameters.filter(e => assignments[e.id]==="LIVE" && e.id.startsWith("system.") && !e.id.startsWith("system.storage.")).map(e=>e.id)},
   {id:"storage",mode:"PERIODIC",interval_ms:5000,data_ids:registry.parameters.filter(e=>e.id.startsWith("system.storage.")).map(e=>e.id)},
@@ -81,11 +81,11 @@ function setup() {
 async function ready() {const s=setup();await s.start();assert.equal(s.transport.status,"READY");return s;}
 function demand(s,group="computing",rate=1000){return s.transport.acquire(group,"Screen",rate);}
 
-test("explicit sync loads 42 IDs and static fixture only; no LIVE requests without demand",async()=>{
+test("explicit sync loads 49 IDs and static fixture only; no LIVE requests without demand",async()=>{
   const s=setup();assert.equal(s.calls.length,0);await s.start();
   assert.equal(s.transport.status,"READY");
   assert.deepEqual(s.calls.map(c=>c.name),["registry","test"]);
-  assert.equal(s.store.getStats().registered,42);assert.equal(s.store.getStats().records,24);
+  assert.equal(s.store.getStats().registered,49);assert.equal(s.store.getStats().records,24);
   assert.equal(s.store.getData(TEST).source,"TEST");
   for(const {init} of s.calls)assert.deepEqual([init.method,init.cache,init.credentials],["GET","no-store","same-origin"]);
   await s.timers.advance(60000);assert.equal(s.calls.length,2);
@@ -471,7 +471,7 @@ test("shared group metadata is isolated from later mutation and registry remains
   const raw=parseRegistry(structuredClone(envelope()));
   data.initialize(raw);raw.groups[0].data_ids.length=0;
   assert.equal(data.accept("computing",snapshot("computing"),null),true);
-  assert.equal(store.getStats().registered,42);
+  assert.equal(store.getStats().registered,49);
   assert.throws(()=>data.accept("computing",snapshot("computing",2),NaN));
   data.reset();
 });

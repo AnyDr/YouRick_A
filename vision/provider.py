@@ -99,6 +99,8 @@ class CameraStatus:
     observed_ns: int
     error_code: str | None = None
     detail: str | None = None
+    observed_monotonic_ns: int | None = None
+    model: str | None = None
 
 
 class CameraProvider(Protocol):

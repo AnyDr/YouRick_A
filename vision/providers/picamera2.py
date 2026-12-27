@@ -210,7 +210,8 @@ class Picamera2Provider:
 
     def _set_status(self, state, owned, error=None, *, capture_ready=False):
         self._status = CameraStatus(self.binding, state, owned, capture_ready, time.time_ns(),
-                                    error.code if error else None, error.detail if error else None)
+                                    error.code if error else None, error.detail if error else None,
+                                    time.monotonic_ns(), self._caps.device.model if self._caps else None)
 
     def _claim(self):
         with self._claim_lock:

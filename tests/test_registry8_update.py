@@ -26,6 +26,13 @@ class Registry8UpdateTests(unittest.TestCase):
 
     def test_exact_policy_and_no_other_change(self):
         new = json.loads((update.ROOT/"contracts/data_registry.json").read_bytes())
+        if new["registry_revision"] == 9:
+            new["registry_revision"] = 8
+            additions = {*(f"camera.cam{i:02}.status" for i in range(1,6)),
+                         "storage.service.status", "storage.service.capacity"}
+            new["parameters"] = [row for row in new["parameters"] if row["id"] not in additions]
+            self.assertEqual(update.blob((json.dumps(new, ensure_ascii=False, indent=2)+"\n").encode()),
+                             update.NEW_REGISTRY)
         old = json.loads(json.dumps(new))
         old["registry_revision"] = 7
         for e in old["parameters"]:
@@ -63,10 +70,21 @@ class Registry8UpdateTests(unittest.TestCase):
                 (dist/"assets"/name).write_text("asset")
             registry = Path(work)/"old.json"
             registry.write_bytes(b"old")
+            # This is a historical deployment fixture. The real installer
+            # keeps its pinned Registry 8 runtime hash; use a disposable
+            # candidate here to exercise exact-digest and build-path checks.
+            runtime = build/"core_runtime.py"
+            runtime.write_bytes(b"historical runtime fixture")
+            entries[update.CORE/"core_runtime.py"] = (runtime,0o644)
             with patch.object(update, "REGISTRIES", (registry,)), \
-                 patch.object(update, "policy_transition"):
+                 patch.object(update, "policy_transition"), \
+                 patch.object(update, "NEW_RUNTIME", update.blob(runtime.read_bytes())):
                 entries[registry] = (update.ROOT/"contracts/data_registry.json",0o644)
                 update.build_checks(build,entries)
+                runtime.write_bytes(b"wrong runtime")
+                with self.assertRaisesRegex(RuntimeError, "Candidate Core runtime differs"):
+                    update.build_checks(build,entries)
+                runtime.write_bytes(b"historical runtime fixture")
                 (dist/"assets"/names[0]).unlink()
                 with self.assertRaisesRegex(RuntimeError, "Not the accepted"):
                     update.build_checks(build,entries)

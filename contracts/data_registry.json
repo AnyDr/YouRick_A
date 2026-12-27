@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "registry_revision": 8,
+  "registry_revision": 9,
   "parameters": [
     {
       "id": "system.safety.status",
@@ -461,6 +461,83 @@
       "update_policy": "ON_CHANGE",
       "update_interval_ms": null,
       "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "camera.cam01.status",
+      "owner": "vision.camera",
+      "type": "object",
+      "unit": null,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "camera.cam02.status",
+      "owner": "vision.camera",
+      "type": "object",
+      "unit": null,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "camera.cam03.status",
+      "owner": "vision.camera",
+      "type": "object",
+      "unit": null,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "camera.cam04.status",
+      "owner": "vision.camera",
+      "type": "object",
+      "unit": null,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "camera.cam05.status",
+      "owner": "vision.video",
+      "type": "object",
+      "unit": null,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "storage.service.status",
+      "owner": "storage.service",
+      "type": "object",
+      "unit": null,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
+      "freshness_limit_ms": 3000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "storage.service.capacity",
+      "owner": "storage.service",
+      "type": "object",
+      "unit": null,
+      "update_policy": "PERIODIC",
+      "update_interval_ms": 5000,
+      "freshness_limit_ms": 15000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1
     }

@@ -139,9 +139,9 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             status, registry = await call(main.REGISTRY_PATH)
             self.assertEqual(status,200)
             view = registry["payload"]
-            self.assertEqual(len(view["registry"]["parameters"]),17)
+            self.assertEqual(len(view["registry"]["parameters"]),24)
             self.assertEqual(set(view["assignments"].values()),{"LIVE"})
-            self.assertEqual({g["id"] for g in view["groups"]},{"computing","identity","safety","storage","storage_capacity","network","network_profile"})
+            self.assertEqual({g["id"] for g in view["groups"]},{"computing","identity","safety","storage","storage_capacity","network","network_profile","vision","storage_service","storage_service_capacity"})
             self.assertEqual((await call("/api/v1/development/data/registry")),(200,view))
             for group,count in (("computing",8),("identity",3),("safety",1),("storage",2),("storage_capacity",1),("network",1),("network_profile",1)):
                 status, snapshot = await call("/api/v1/development/data/snapshot/"+group)
@@ -153,7 +153,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await call(path))[0],403)
             status, full = await call(main.REGISTRY_PATH,inspector)
             self.assertEqual(status,200)
-            self.assertEqual(len(full["payload"]["registry"]["parameters"]),42)
+            self.assertEqual(len(full["payload"]["registry"]["parameters"]),49)
             self.assertNotEqual(view["preview_generation"],full["payload"]["preview_generation"])
         self.assertEqual((await self.maintenance.power(self.request({"action":"reboot"},token=token),self.access)).status_code,403)
 
@@ -166,7 +166,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
         computing.update(mode="ON_CHANGE", interval_ms=None)
         view = registry_view(body, Role.OBSERVER)
         self.assertEqual(set(view["assignments"]), OBSERVER_DATA_IDS)
-        self.assertEqual(len(view["assignments"]), 17)
+        self.assertEqual(len(view["assignments"]), 24)
         self.assertNotIn("robot.program.status", view["assignments"])
         self.assertTrue(observer_rest_allowed("GET", "/api/v1/development/data/snapshot/computing"))
         self.assertFalse(observer_rest_allowed("GET", "/api/v1/development/data/snapshot/program"))

@@ -39,7 +39,7 @@ def required_record(snapshots, group, data_id):
 
 
 async def http_startup_ready(client):
-    # Registry 8 separates Computing and Safety delivery. A bounded acceptance
+    # Registry separates Computing and Safety delivery. A bounded acceptance
     # read checks each independently; it does not change runtime acquisition.
     snapshots = []
     for group in ("computing", "safety"):
@@ -49,7 +49,7 @@ async def http_startup_ready(client):
                 return False
             check(response.code == 200, f"Unexpected {group} SDH HTTP response: {response.code}")
             body = json.load(response)
-        check(body["group"] == group and body["registry_revision"] == 8,
+        check(body["group"] == group and body["registry_revision"] == 9,
               f"Unexpected {group} snapshot contract")
         snapshots.append(body)
     check(snapshots[0]["preview_generation"] == snapshots[1]["preview_generation"],
@@ -89,7 +89,7 @@ async def scenario(pins, origin, cert):
             program_events.append((time.monotonic(), message))
     async def record_state(client, snapshots):
         registry = await asyncio.to_thread(client.json, "/api/v1/registry")
-        check(registry["payload"]["registry"]["registry_revision"]==8, "Operational registry mismatch")
+        check(registry["payload"]["registry"]["registry_revision"]==9, "Operational registry mismatch")
         sample = required_record(snapshots, "safety", "system.safety.status")
         value = sample["value"]
         check(sample["source"]=="LIVE" and sample["validity"]=="VALID"
@@ -141,7 +141,8 @@ async def scenario(pins, origin, cert):
             await asyncio.sleep(.2)
     async def bind(stack, client, on_message=None):
         state = await open_wire(stack, client, "state")
-        snapshots = await state_sync(state, include_test=False, include_program=True)
+        registry = (await asyncio.to_thread(client.json, "/api/v1/registry"))["payload"]
+        snapshots = await state_sync(state, registry_groups=registry["groups"])
         record = required_record(snapshots, "program", "robot.program.status")
         check(record["source"]=="LIVE" and record["validity"]=="VALID" and
               record["producer"]=="robot.logic.program" and record["value"]["namespace"]=="LIVE",
@@ -232,7 +233,8 @@ async def scenario(pins, origin, cert):
             # Three actual read-only State peers in addition to two controllers.
             for c in observers:
                 w = await open_wire(stack, c, "state")
-                snapshots = await state_sync(w, include_test=False)
+                registry = (await asyncio.to_thread(c.json, "/api/v1/registry"))["payload"]
+                snapshots = await state_sync(w, registry_groups=registry["groups"])
                 check(any(r["id"]=="system.cpu.utilization" and r["source"]=="LIVE" and r["validity"]=="VALID"
                           for s in snapshots for r in s["records"]), "Observer LIVE sample missing")
                 await record_state(c, snapshots)

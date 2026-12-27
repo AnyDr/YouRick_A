@@ -160,7 +160,11 @@ class CadenceAcceptanceTests(unittest.TestCase):
         registry=json.loads((test.ROOT/"contracts/data_registry.json").read_text())
         groups=[{"id":group,"data_ids":list(ids),"interval_ms":test.PERIODIC.get(group),
                  "mode":"PERIODIC" if group in test.PERIODIC else "ON_CHANGE"} for group,ids in live.items()]
-        assignments={i:"LIVE" for ids in live.values() for i in ids}
+        groups.extend([
+            {"id":"vision","data_ids":[f"camera.cam{i:02}.status" for i in range(1,6)],"mode":"ON_CHANGE","interval_ms":None},
+            {"id":"storage_service","data_ids":["storage.service.status"],"mode":"ON_CHANGE","interval_ms":None},
+            {"id":"storage_service_capacity","data_ids":["storage.service.capacity"],"mode":"PERIODIC","interval_ms":5000}])
+        assignments={i:"LIVE" for g in groups for i in g["data_ids"]}
         return {"preview_generation":"generation","registry":registry,"groups":groups,"assignments":assignments}
 
     def message(self, trace, group="identity", seq=1, kind="state.snapshot", receipt=None):
@@ -169,7 +173,7 @@ class CadenceAcceptanceTests(unittest.TestCase):
                   "provenance":"REPORTED","measurement_time":None,"received_time":receipt,
                   "publication_time":receipt,"age_ms":None,"received_age_ms":0}
                  for i in trace.specs[group]["data_ids"]]
-        payload={"preview_generation":"generation","registry_revision":8,"group":group,
+        payload={"preview_generation":"generation","registry_revision":9,"group":group,
                  "sample_sequence":seq,"records":records}
         if kind=="state.event":
             payload["records"]=[{k:v for k,v in r.items() if k in test.RECEIPT_KEYS} for r in records]

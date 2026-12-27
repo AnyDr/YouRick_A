@@ -83,6 +83,48 @@ def valid_profile(value):
                  or (value["phase"] in ("PENDING", "RECOVERY") and value["active"] in profiles)))
 
 
+def _uint(value):
+    return type(value) is int and 0 <= value <= MAX_SAFE_INTEGER
+
+
+def _error_code(value):
+    return value is None or (isinstance(value, str) and re.fullmatch(r"[A-Z0-9_]{1,128}", value) is not None)
+
+
+def valid_diagnostic(data_id, value):
+    """Only bounded public status/capacity fields; no paths, IDs or error detail."""
+    if not isinstance(value, dict):
+        return False
+    if data_id.startswith("camera.cam"):
+        return (set(value) == {"state", "capture_ready", "owns_device", "preview_state",
+                               "model", "error_code", "revision"}
+                and value["state"] in ("UNAVAILABLE", "INITIALIZING", "READY", "BUSY", "ERROR", "STOPPING")
+                and type(value["capture_ready"]) is bool
+                and (value["owns_device"] is None or type(value["owns_device"]) is bool)
+                and value["preview_state"] in ("STOPPED", "STARTING", "STREAMING", "PAUSED", "STOPPING", "ERROR")
+                and (value["model"] is None or isinstance(value["model"], str)
+                     and 0 < len(value["model"]) <= 256 and value["model"].isprintable())
+                and _error_code(value["error_code"]) and _uint(value["revision"]) and value["revision"] > 0)
+    if data_id == "storage.service.status":
+        return (set(value) == {"state", "writer_ready", "writable", "unresolved_count",
+                               "capacity_state", "error_code", "revision"}
+                and value["state"] in ("STARTING", "RECOVERING", "READY", "WRITING", "STOPPING", "FAILED")
+                and type(value["writer_ready"]) is bool
+                and (not value["writer_ready"] or value["state"] == "READY")
+                and (value["writable"] is None or type(value["writable"]) is bool)
+                and (value["unresolved_count"] is None or _uint(value["unresolved_count"]))
+                and value["capacity_state"] in (None, "NORMAL", "WARNING", "CRITICAL")
+                and _error_code(value["error_code"]) and _uint(value["revision"]) and value["revision"] > 0)
+    if data_id == "storage.service.capacity":
+        fields = {"total_bytes", "free_bytes", "reserved_bytes", "reserve_bytes", "admissible_bytes"}
+        return (set(value) == fields | {"pressure"} and all(_uint(value[key]) for key in fields)
+                and 0 <= value["free_bytes"] <= value["total_bytes"] and value["total_bytes"] > 0
+                and value["admissible_bytes"] == max(0, value["free_bytes"] - value["reserved_bytes"] - value["reserve_bytes"])
+                and value["pressure"] == ("CRITICAL" if (value["total_bytes"] - value["free_bytes"]) * 100 >= value["total_bytes"] * 90
+                    else "WARNING" if (value["total_bytes"] - value["free_bytes"]) * 100 >= value["total_bytes"] * 80 else "NORMAL"))
+    return False
+
+
 def project_snapshot(snapshot, registry, producers, wire):
     """SnapshotClient has fenced the generation and wire envelope; validate JSON."""
     if snapshot.store_mode != wire.LIVE or snapshot.registry_revision != registry.revision:
@@ -107,6 +149,9 @@ def project_snapshot(snapshot, registry, producers, wire):
         if record.id == "network.profile" and (value is not None or validity == "VALID") and not valid_profile(value):
             # Reject extra/private fields without poisoning unrelated OS groups.
             # Native producer normally performs the same structural redaction.
+            value, validity = None, "INVALID"
+        if (record.id.startswith("camera.cam") or record.id.startswith("storage.service.")) and (
+                value is not None or validity == "VALID") and not valid_diagnostic(record.id, value):
             value, validity = None, "INVALID"
         registry.validate_value(record.id, value)
         ages = {name: getattr(record, name) if record.HasField(name) else None

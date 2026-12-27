@@ -21,8 +21,13 @@ PRODUCERS = ("system.monitor.computing", "system.monitor.storage", "system.monit
              "network.management.profile")
 SAFETY_PRODUCERS = ("system.safety.monitor",)
 LOGIC_PRODUCERS = ("robot.logic.program",)
+VISION_PRODUCERS = ("vision.camera.cam01",)
+STORAGE_PRODUCERS = ("storage.service.status", "storage.service.capacity")
+PRINCIPAL_PRODUCERS = {"system": PRODUCERS, "safety": SAFETY_PRODUCERS, "logic": LOGIC_PRODUCERS,
+                       "vision": VISION_PRODUCERS, "storage": STORAGE_PRODUCERS}
+USERS = ("yorik-sdh", "yorik-monitor", "yorik-ssm", "yorik-logic", "yorik-vision", "yorik-storage")
 GROUPS = ("yorik-sdh", "yorik-sdh-read", "yorik-sdh-admin", "yorik-sdh-system",
-          "yorik-sdh-safety", "yorik-sdh-logic")
+          "yorik-sdh-safety", "yorik-sdh-logic", "yorik-sdh-vision", "yorik-sdh-storage")
 GRANT_BYTES = 4096
 
 
@@ -43,29 +48,36 @@ class Identities:
     safety_gid: int
     logic_uid: int
     logic_gid: int
+    vision_uid: int
+    vision_gid: int
+    storage_uid: int
+    storage_gid: int
 
     @classmethod
     def load(cls):
-        sdh, monitor, ssm, logic = (pwd.getpwnam(n) for n in ("yorik-sdh", "yorik-monitor", "yorik-ssm", "yorik-logic"))
+        users = tuple(pwd.getpwnam(n) for n in USERS)
+        sdh, monitor, ssm, logic, vision, storage = users
         groups = [grp.getgrnam(n) for n in GROUPS]
         gids = [g.gr_gid for g in groups]
-        require(min(sdh.pw_uid, monitor.pw_uid, ssm.pw_uid, logic.pw_uid) > 0
-                and len({sdh.pw_uid, monitor.pw_uid, ssm.pw_uid, logic.pw_uid}) == 4
-                and all(g > 0 for g in gids) and len(set(gids)) == 6,
+        require(min(u.pw_uid for u in users) > 0
+                and len({u.pw_uid for u in users}) == len(users)
+                and all(g > 0 for g in gids) and len(set(gids)) == len(GROUPS),
                 "Core identity overlap")
-        require(sdh.pw_gid == gids[0] and monitor.pw_gid == gids[3] and ssm.pw_gid == gids[4] and logic.pw_gid == gids[5],
+        require(sdh.pw_gid == gids[0] and monitor.pw_gid == gids[3] and ssm.pw_gid == gids[4] and logic.pw_gid == gids[5]
+                and vision.pw_gid == gids[6] and storage.pw_gid == gids[7],
                 "Unexpected core primary group")
-        for user in (sdh, monitor, ssm, logic):
+        for user in users:
             require(user.pw_dir == "/nonexistent" and user.pw_shell == "/usr/sbin/nologin",
                     "Unexpected core service account")
         require(all(not g.gr_mem for g in groups), "Unexpected core group membership")
         for user in pwd.getpwall():
             if user.pw_gid in gids:
-                require(user.pw_name in ("yorik-sdh", "yorik-monitor", "yorik-ssm", "yorik-logic"), "Unrelated primary group")
+                require(user.pw_name in USERS, "Unrelated primary group")
         for group in grp.getgrall():
-            require(not ({"yorik-sdh", "yorik-monitor", "yorik-ssm", "yorik-logic"} & set(group.gr_mem)),
+            require(not (set(USERS) & set(group.gr_mem)),
                     "Unexpected service supplementary groups")
-        return cls(sdh.pw_uid, gids[0], monitor.pw_uid, gids[1], gids[2], gids[3], ssm.pw_uid, gids[4], logic.pw_uid, gids[5])
+        return cls(sdh.pw_uid, gids[0], monitor.pw_uid, gids[1], gids[2], gids[3], ssm.pw_uid, gids[4], logic.pw_uid, gids[5],
+                   vision.pw_uid, gids[6], storage.pw_uid, gids[7])
 
     def endpoints(self, ipc):
         return ((ipc / "read/snapshot.sock", self.reader_gid),
@@ -73,7 +85,9 @@ class Identities:
                 (ipc / "admin/lifecycle.sock", self.admin_gid),
                 (ipc / "system/receiver.sock", self.writer_gid),
                 (ipc / "safety/receiver.sock", self.safety_gid),
-                (ipc / "logic/receiver.sock", self.logic_gid))
+                (ipc / "logic/receiver.sock", self.logic_gid),
+                (ipc / "vision/receiver.sock", self.vision_gid),
+                (ipc / "storage/receiver.sock", self.storage_gid))
 
 
 def directory(path, uid, gid, mode):
@@ -104,7 +118,7 @@ class Grant:
 
     @classmethod
     def from_state(cls, state, principal="system"):
-        producers = {"system": PRODUCERS, "safety": SAFETY_PRODUCERS, "logic": LOGIC_PRODUCERS}[principal]
+        producers = PRINCIPAL_PRODUCERS[principal]
         require(state.principal == principal and set(dict(state.epochs)) == set(producers)
                 and len(state.epochs) == len(producers), "Unexpected producer group")
         return cls(state.sdh_generation, tuple((p, dict(state.epochs)[p]) for p in producers))
@@ -190,8 +204,10 @@ class Runtime:
         registry = json.loads((install / "data_registry.json").read_text())
         self.revision = registry["registry_revision"]
         self.all_ids = {entry["id"] for entry in registry["parameters"]}
-        require(self.revision==8 and {"system.safety.status", "robot.program.status"} <= self.all_ids,
-                "Operational Core requires Data Registry revision 8")
+        require(self.revision==9 and {"system.safety.status", "robot.program.status",
+                "storage.service.status", "storage.service.capacity",
+                *(f"camera.cam{i:02}.status" for i in range(1, 6))} <= self.all_ids,
+                "Operational Core requires Data Registry revision 9")
         self.producer_ids = {entry["id"]: ("system.monitor.storage" if entry["id"].startswith("system.storage.")
                              else "system.monitor.computing") for entry in registry["parameters"]
                              if entry["owner"] == "system.computing"}
@@ -203,7 +219,8 @@ class Runtime:
         directory(self.run, 0, 0, 0o755)
         directory(self.ipc, 0, 0, 0o755)
         for group, gid in (("read", self.ids.reader_gid), ("admin", self.ids.admin_gid),
-                           ("system", self.ids.writer_gid), ("safety", self.ids.safety_gid), ("logic", self.ids.logic_gid)):
+                           ("system", self.ids.writer_gid), ("safety", self.ids.safety_gid), ("logic", self.ids.logic_gid),
+                           ("vision", self.ids.vision_gid), ("storage", self.ids.storage_gid)):
             directory(self.ipc / group, self.ids.sdh_uid, gid, 0o2750)
 
     def root(self):
@@ -255,17 +272,16 @@ class Runtime:
             print("SDH_ENDPOINT", path.name, outcome, flush=True)
         binary = self.install / "bin/yorik_sdh"
         os.execv(binary, [str(binary), "--local", str(self.ipc), str(self.ids.reader_gid),
-                         str(self.ids.admin_gid), str(self.ids.writer_gid), str(self.ids.safety_gid), str(self.ids.logic_gid)])
+                         str(self.ids.admin_gid), str(self.ids.writer_gid), str(self.ids.safety_gid), str(self.ids.logic_gid),
+                         str(self.ids.vision_gid), str(self.ids.storage_gid)])
 
     def sdh_ready(self):
         self.root()
-        state = self.status()
-        safety = self.status(principal="safety")
-        logic = self.status(principal="logic")
-        require(not state.active and not safety.active and not logic.active
-                and state.sdh_generation == safety.sdh_generation == logic.sdh_generation,
+        states = [self.status(principal=p) for p in PRINCIPAL_PRODUCERS]
+        require(all(not state.active for state in states)
+                and len({state.sdh_generation for state in states}) == 1,
                 "New SDH must start with inactive producer epochs")
-        print("SDH_SERVICE_READY", state.sdh_generation, flush=True)
+        print("SDH_SERVICE_READY", states[0].sdh_generation, flush=True)
 
     def monitor_prepare(self):
         self.root()

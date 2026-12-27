@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from app.data_registry import load_registry
 from app.gateways.data_gateway import DataGateway, DataUnavailable, SDH_PRODUCERS, UnknownGroup
-from app.gateways.sdh_consumer import Frame, SdhConsumer, project_snapshot
+from app.gateways.sdh_consumer import Frame, SdhConsumer, project_snapshot, valid_diagnostic
 
 CPU = "system.cpu.utilization"
 PROFILE = "network.profile"
@@ -54,6 +54,26 @@ class ProjectionTests(unittest.TestCase):
         self.source = Source()
         self.gateway = DataGateway(sdh_consumer=self.source,
             clock=lambda: self.source.now, wall_clock=lambda: datetime.fromisoformat(BASE))
+
+    def test_diagnostic_schema_and_uninitialized_camera_scope(self):
+        camera = {"state":"READY","capture_ready":False,"owns_device":True,
+                  "preview_state":"STREAMING","model":"imx708","error_code":None,"revision":1}
+        self.assertTrue(valid_diagnostic("camera.cam01.status", camera))
+        self.assertFalse(valid_diagnostic("camera.cam01.status", {**camera, "device_path":"/dev/test"}))
+        self.assertFalse(valid_diagnostic("camera.cam01.status", {**camera, "revision":True}))
+        storage = {"state":"READY","writer_ready":True,"writable":None,"unresolved_count":0,
+                   "capacity_state":"NORMAL","error_code":None,"revision":1}
+        self.assertTrue(valid_diagnostic("storage.service.status", storage))
+        self.assertFalse(valid_diagnostic("storage.service.status", {**storage,"state":"FAILED"}))
+        capacity = {"total_bytes":1000,"free_bytes":300,"reserved_bytes":50,"reserve_bytes":50,
+                    "admissible_bytes":200,"pressure":"NORMAL"}
+        self.assertTrue(valid_diagnostic("storage.service.capacity", capacity))
+        self.assertFalse(valid_diagnostic("storage.service.capacity", {**capacity,"admissible_bytes":201}))
+        self.source.frame, self.source.available = frame(), True
+        records = self.gateway.snapshot("vision")["records"]
+        self.assertEqual(len(records),5)
+        self.assertTrue(all(r["validity"]=="UNINITIALIZED" and r["source"] is None for r in records))
+        self.assertEqual(SDH_PRODUCERS["camera.cam05.status"],"vision.video.cam05")
 
     def test_initial_unavailable_no_fallback(self):
         for group in ("computing", "storage", "program", "network", "network_profile", "identity", "safety", "storage_capacity"):

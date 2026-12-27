@@ -6,3 +6,5 @@ d /run/yorik-core/ipc/admin 2750 yorik-sdh yorik-sdh-admin -
 d /run/yorik-core/ipc/system 2750 yorik-sdh yorik-sdh-system -
 d /run/yorik-core/ipc/safety 2750 yorik-sdh yorik-sdh-safety -
 d /run/yorik-core/ipc/logic 2750 yorik-sdh yorik-sdh-logic -
+d /run/yorik-core/ipc/vision 2750 yorik-sdh yorik-sdh-vision -
+d /run/yorik-core/ipc/storage 2750 yorik-sdh yorik-sdh-storage -

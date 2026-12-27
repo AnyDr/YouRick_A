@@ -12,6 +12,7 @@ from threading import Event, Lock, Thread
 import time
 from uuid import uuid4
 
+from libraries.sdh.producer import ObservationDelivery
 from libraries.ycl.protocol import ProtocolError
 from libraries.ycl.transport import LocalRouter, TransportError, reconcile_stale_endpoint
 from storage.catalogue import Catalogue
@@ -188,6 +189,11 @@ class CameraWorker:
             failure = phase
             LOG.error("%s: %s", phase, str(exc)[:512])
             changes = {"state": "ERROR", "error_code": failure}
+            if provider is not None:
+                try:
+                    changes["camera"] = provider.status()
+                except Exception:
+                    changes["camera"] = None
             if phase.startswith("STORAGE_"):
                 changes["storage_state"] = "STORAGE_ERROR"
                 if self.storage_factory is not None:
@@ -257,12 +263,29 @@ def _serve_one(router, timeout_ms, respond):
             raise
 
 
-def serve(path, worker):
+def camera_observation(snapshot, preview):
+    """Report only a provider observation, never synthesize age from IPC reads."""
+    camera = snapshot.camera
+    if camera is None or camera.observed_monotonic_ns is None:
+        return None
+    return ({"state": camera.state.value, "capture_ready": camera.capture_ready,
+             "owns_device": camera.owns_device, "preview_state": preview.state.value,
+             "model": camera.model, "error_code": camera.error_code},
+            camera.observed_ns, camera.observed_monotonic_ns)
+
+
+def serve(path, worker, *, status_producer=None):
     """Existing IPC thread owns both sockets; one nonblocking preview per control turn."""
     generation = str(uuid4())
     worker.generation = generation
     thread = Thread(target=worker.run, name="vision-owner", daemon=False)
+    status_delivery = (None if status_producer is None else
+                       ObservationDelivery(status_producer, interval_ms=1000, on_change=True))
     with ExitStack() as stack:
+        # Only a caller holding the trusted grant can supply a writer; the
+        # isolated CLI continues without SDH or any operational authority.
+        if status_delivery is not None:
+            stack.callback(status_delivery.close)
         router = stack.enter_context(LocalRouter(path))
         preview = None
         if worker.preview_enabled is True:
@@ -279,6 +302,15 @@ def serve(path, worker):
                     if not warned and time.monotonic() >= stop_deadline:
                         LOG.error("SHUTDOWN_PENDING: owner still active; no clean shutdown confirmed")
                         warned = True
+                if status_delivery is not None:
+                    observation = camera_observation(worker.snapshot(), worker.preview_snapshot())
+                    if observation is not None:
+                        try:
+                            status_delivery.observe(*observation)
+                        except Exception as exc:
+                            LOG.error("VISION_SDH_PUBLICATION_RETIRED: %s", str(exc)[:256])
+                            status_delivery.close()
+                            status_delivery = None
                 _serve_one(router, PREVIEW_CONTROL_POLL_MS if preview is not None else IPC_POLL_MS,
                            lambda data: respond_vision(data, generation, worker.snapshot(),
                                                        capture=worker.capture_execution))

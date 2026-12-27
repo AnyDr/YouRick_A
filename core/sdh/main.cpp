@@ -11,8 +11,8 @@ void stop(int) { running = 0; }
 }
 int main(int argc, char** argv) {
     using namespace yorik;
-    if ((argc != 6 && argc != 7 && argc != 8) || std::string(argv[1]) != "--local") {
-        std::cerr << "Usage: yorik_sdh --local ROOT READ_GID ADMIN_GID SYSTEM_GID [SSM_GID [LOGIC_GID]]\n";
+    if ((argc != 6 && argc != 7 && argc != 8 && argc != 10) || std::string(argv[1]) != "--local") {
+        std::cerr << "Usage: yorik_sdh --local ROOT READ_GID ADMIN_GID SYSTEM_GID [SSM_GID [LOGIC_GID [VISION_GID STORAGE_GID]]]\n";
         return 2;
     }
     try {
@@ -30,9 +30,17 @@ int main(int argc, char** argv) {
             bindings.push_back({"system.safety","system.safety.monitor",ycl::uuid4(),sdh::Source::Live,{"system.safety.status"}});
             access.writers.push_back({"safety",sdh::local_identity(argv[6]),{"system.safety.monitor"}});
         }
-        if (argc == 8) {
+        if (argc >= 8) {
             bindings.push_back({"robot.logic","robot.logic.program",ycl::uuid4(),sdh::Source::Live,{"robot.program.status"}});
             access.writers.push_back({"logic",sdh::local_identity(argv[7]),{"robot.logic.program"}});
+        }
+        if (argc == 10) {
+            // CAM02--05 are registered but deliberately have no active owner.
+            bindings.push_back({"vision.camera","vision.camera.cam01",ycl::uuid4(),sdh::Source::Live,{"camera.cam01.status"}});
+            access.writers.push_back({"vision",sdh::local_identity(argv[8]),{"vision.camera.cam01"}});
+            bindings.push_back({"storage.service","storage.service.status",ycl::uuid4(),sdh::Source::Live,{"storage.service.status"}});
+            bindings.push_back({"storage.service","storage.service.capacity",ycl::uuid4(),sdh::Source::Live,{"storage.service.capacity"}});
+            access.writers.push_back({"storage",sdh::local_identity(argv[9]),{"storage.service.status","storage.service.capacity"}});
         }
         sdh::Service service(argv[2], bindings, access);
         std::cout << "SDH_LOCAL_READY\n" << std::flush;

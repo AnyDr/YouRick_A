@@ -1,4 +1,4 @@
-"""Registry 8 operational acceptance contract, without devices/services/PINs."""
+"""Registry 9 operational acceptance contract, without devices/services/PINs."""
 from io import BytesIO
 import json
 import unittest
@@ -7,7 +7,7 @@ from deployment.sch.accept_https import http_startup_ready, required_record
 
 
 def snapshot(group, records, generation="current"):
-    return {"group":group,"registry_revision":8,"preview_generation":generation,"records":records}
+    return {"group":group,"registry_revision":9,"preview_generation":generation,"records":records}
 
 
 class FakeClient:
@@ -103,7 +103,7 @@ class SafetyPeerScopeTests(unittest.IsolatedAsyncioTestCase):
                 actual = Role(role.upper()) if role in ("Inspector","Developer") else Role.OBSERVER
                 projected = registry_view(registry,actual)
                 wire = ProjectedWire(projected)
-                await state_sync(wire,include_test=False,include_program=program_allowed(role),periodic_ms=1000)
+                await state_sync(wire,registry_groups=projected["groups"])
                 self.assertEqual(set(wire.requested), {g["id"] for g in projected["groups"]})
                 self.assertEqual("program" in wire.requested,actual!=Role.OBSERVER)
         # Reproduce the original invalid subscription, without changing permissions.

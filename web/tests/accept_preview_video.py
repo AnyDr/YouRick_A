@@ -134,7 +134,8 @@ async def concurrent_viewers(inspector, developer, observers, context):
     rtts = []
     async with connect(wss+"/ws/v1/state", **kwargs) as ss:
         state = Wire(ss, STATE_SERVER_TYPES)
-        await state_sync(state, include_test=False)
+        registry = await asyncio.to_thread(inspector.json, "/api/v1/registry")
+        await state_sync(state, registry_groups=registry["payload"]["groups"])
         async with connect(wss+"/ws/v1/control", **kwargs) as cs:
             control = Wire(cs, CONTROL_SERVER_TYPES)
             await control.hello("control.hello")

@@ -24,6 +24,9 @@ LIVE_GROUPS = MappingProxyType({
     "network": ("network.interfaces",),
     "network_profile": ("network.profile",),
     "program": ("robot.program.status",),
+    "vision": tuple(f"camera.cam{i:02}.status" for i in range(1, 6)),
+    "storage_service": ("storage.service.status",),
+    "storage_service_capacity": ("storage.service.capacity",),
 })
 LIVE_IDS = frozenset(data_id for ids in LIVE_GROUPS.values() for data_id in ids)
 _GROUP_PRODUCERS = {
@@ -31,10 +34,14 @@ _GROUP_PRODUCERS = {
     "safety": "system.safety.monitor", "storage": "system.monitor.storage",
     "storage_capacity": "system.monitor.storage", "network": "system.monitor.network",
     "network_profile": "network.management.profile", "program": "robot.logic.program",
+    "storage_service": "storage.service.status",
+    "storage_service_capacity": "storage.service.capacity",
 }
 SDH_PRODUCERS = MappingProxyType({
-    data_id: _GROUP_PRODUCERS[group]
-    for group, ids in LIVE_GROUPS.items() for data_id in ids
+    **{data_id: _GROUP_PRODUCERS[group]
+       for group, ids in LIVE_GROUPS.items() if group != "vision" for data_id in ids},
+    **{f"camera.cam{i:02}.status":
+       f"vision.camera.cam{i:02}" if i < 5 else "vision.video.cam05" for i in range(1, 6)}
 })
 
 class DataUnavailable(RuntimeError):
