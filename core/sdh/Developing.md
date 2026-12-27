@@ -53,7 +53,7 @@ Test-only follow-up: the Web Python runtime emitted a multithreaded `os.fork()` 
 
 ## R02.B.4.2.A — staged read-only Web integration
 
-[Web consumer and acceptance](../../web/Developing.md#r02b42a--staged-sdh-web-consumer) reuse existing read endpoints and SnapshotClient, one owner thread and one latest frame. All 15 Monitor IDs projected, no SDH/Monitor/YCL runtime or contract change. Network Management retains profile ownership. Isolated target acceptance at `29a8596` passed (five ASGI State peers, continuous logical Control heartbeat through SDH loss/restart, fresh empty state and new real Monitor observations); all 341 Web regression tests covered across the full run and one separately executed skipped Vision IPC test. Systemd provisioning/cutover and legacy removal follow separately gated verification. No deployed service change.
+[Web consumer and acceptance](https://github.com/AnyDr/YouRick_A/blob/0a4ded999bfb43556d39f00191ff37e8218f31ed/web/Developing.md#r02b42a--staged-sdh-web-consumer) reuse existing read endpoints and SnapshotClient, one owner thread and one latest frame. All 15 Monitor IDs projected, no SDH/Monitor/YCL runtime or contract change. Network Management retains profile ownership. Isolated target acceptance at `29a8596` passed (five ASGI State peers, continuous logical Control heartbeat through SDH loss/restart, fresh empty state and new real Monitor observations); all 341 Web regression tests covered across the full run and one separately executed skipped Vision IPC test. Systemd provisioning/cutover and legacy removal follow separately gated verification. No deployed service change.
 
 ## R02.B.4.2.B/C — operational supervision and Web migration (staged)
 

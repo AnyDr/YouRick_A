@@ -4,7 +4,7 @@
 
 Topics can progress independently where their dependencies permit. [Chapter 18](../en/18_System_Integration.md) defines acceptance.
 
-**Current dependency (26 Dec 2026):** operational logical Core accepted at `57401b7`. [Consolidated Engineering Audit & Remediation Plan](EngineeringAudit.md) is the sole active corrective sequence: G0 and R02.G core hardening before R03/R04; each implementation block requires separate approval. Full M1/physical and Mission qualification remain open.
+**Current dependency (27 Dec 2026):** logical Core, diagnostic CAM01, bench power and Network Admission accepted within documented scope. [Consolidated Engineering Audit & Remediation Plan](EngineeringAudit.md): S01 reliability/evidence, then S02/S03 Mission/Storage; H01 independent chassis track. Each block needs separate approval. Full M1 and Mission remain unqualified.
 
 - Keep one English `Developing.md` per topic. Summarize progress, next steps, active technical debt, ideas and practical notes. Omit empty sections.
 - Leave technical chapters unchanged when implementation matches the design. Document approved, verified deviations in the original EN/RU chapters and affected [registers](../registers/). Link to them from the working note.

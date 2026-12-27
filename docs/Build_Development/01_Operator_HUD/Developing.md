@@ -1,13 +1,12 @@
 # Operator HUD — development index
 
-**Current handover — 26 December 2026:** [Web operational checkpoint](../../../web/Developing.md#current-implementation-checkpoint--26-december-2026), accepted Pi baseline `57401b7`. Actual SCH logical ownership and SDH Program state, ON_CHANGE delivery and physical restrictions; no fictitious TEST readings in deployed state. Earlier Preview acceptance below is historical. Next Vision diagnostics / camera capture / archive after independent audit review, not MainHUD camera selection.
+**Current handover — 27 December 2026:** [Web operational checkpoint](../../../web/Developing.md). Logical Core, Vision diagnostics/CAM01 real receipt, bench power, network admission and hostname release accepted in documented scope. Mission, current-Mission Observer media, actual export and further device integration remain open; Safari preview owner-deferred. [Single active audit](../EngineeringAudit.md).
 
-D02.A–C approved. HUD visual Preview, data/communication, logical authorization/ownership, isolated Pi power and guarded network switching accepted within documented scope on 24 December 2026. Full hardware integration and G1–G3 remain open.
+- [Chapter 20 — screen specifications](../../en/20_Operator_HUD.md) · [RU](../../ru/20_Operator_HUD.md)
+- [Data Model](DataModel.md), [Communication](Communication.md), [Command Control](CommandControl.md), [Mission Lifecycle](MissionLifecycle.md)
+- [Video/Media](VideoMedia.md), [Storage/Mission/Sync](StorageMissionSync.md), [Terminal/Deployment](TerminalDeployment.md)
+- [Original D02.C implementation contracts and environment evidence](https://github.com/AnyDr/YouRick_A/blob/0a4ded999bfb43556d39f00191ff37e8218f31ed/docs/Build_Development/01_Operator_HUD/ImplementationContracts.md)
+- [Historical D02.D Preview verification](https://github.com/AnyDr/YouRick_A/blob/0a4ded999bfb43556d39f00191ff37e8218f31ed/docs/Build_Development/01_Operator_HUD/PreviewVerification.md)
+- [Prior development index](https://github.com/AnyDr/YouRick_A/blob/0a4ded999bfb43556d39f00191ff37e8218f31ed/docs/Build_Development/01_Operator_HUD/Developing.md)
 
-- [Chapter 20 — current screenshots and screen specifications](../../en/20_Operator_HUD.md) · [RU](../../ru/20_Operator_HUD.md)
-- [Implementation contracts](ImplementationContracts.md)
-- [Preview verification and outstanding gaps](PreviewVerification.md)
-- [Current web handover](../../../web/Developing.md)
-- [Prior detailed progress index](https://github.com/AnyDr/YouRick_A/blob/3fc5048a1d6f64240ce3ff8193d93010634ca192/docs/Build_Development/01_Operator_HUD/Developing.md)
-
-Existing code is authoritative for implemented behavior. Design files describe intended complete-system requirements and historical drawings are reference only. See current web handover before using any earlier workflow.
+Current Web handover records active constraints, source and remaining work. Earlier preview tests do not establish physical or current operational qualification. No duplicate progress log.

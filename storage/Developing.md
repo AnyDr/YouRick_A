@@ -8,7 +8,7 @@ Earlier checkpoints below are historical evidence; follow the current canonical 
 
 ## 27 December 2026 · R03.B C6.2 / bounded C7 accepted
 
-Owner-reported combined Pi marker `=== C6.2 / C7 ACCEPTANCE PASS ===` at `dc5d2a1`. Independent supervised Storage on the verified NVMe data root, actual diagnostic status/capacity via Registry 9, read-only IPC and stop/restart independent of camera preview qualified within the prescribed acceptance. Isolated TEST wire acceptance passed in both runtimes. Operational mutation socket remained disabled; no actual new photo durable receipt or power-loss/stuck-I/O/long-run qualification. See the [canonical sequence](../docs/Build_Development/05_Vision/DeferredWork.md) for limits. Next R03.C: bind the existing writer endpoint exclusively to the authorized Vision capability and verify durable real CAM01 receipt; retain same catalogue, spool and diagnostic layout.
+Owner-reported combined Pi marker `=== C6.2 / C7 ACCEPTANCE PASS ===` at `dc5d2a1`. Independent supervised Storage on the verified NVMe data root, actual diagnostic status/capacity via Registry 9, read-only IPC and stop/restart independent of camera preview qualified within the prescribed acceptance. Isolated TEST wire acceptance passed in both runtimes. Operational mutation socket remained disabled; no actual new photo durable receipt or power-loss/stuck-I/O/long-run qualification. See the [historical C1–C7 sequence](https://github.com/AnyDr/YouRick_A/blob/2cc1be72660cfd9a00e70db31f46f9d29a1b2493/docs/Build_Development/05_Vision/DeferredWork.md) for limits. Next R03.C: bind the existing writer endpoint exclusively to the authorized Vision capability and verify durable real CAM01 receipt; retain same catalogue, spool and diagnostic layout.
 
 ## 27 December 2026 · R03.A.3 — Camera integration receipt and spool
 
@@ -16,7 +16,7 @@ The independent Camera Manager consumes the typed Storage API, never opens the C
 
 ## 27 December 2026 · R03.A.2 — isolated independent Storage owner
 
-Scope C2/C3 under the [canonical engineering plan](../docs/Build_Development/EngineeringAudit.md) and [Vision work sequence](../docs/Build_Development/05_Vision/DeferredWork.md). Source staged; target IPC, deployment and operational qualification OPEN.
+Scope C2/C3 under the [canonical engineering plan](../docs/Build_Development/EngineeringAudit.md) and [Vision work sequence](https://github.com/AnyDr/YouRick_A/blob/2cc1be72660cfd9a00e70db31f46f9d29a1b2493/docs/Build_Development/05_Vision/DeferredWork.md). Source staged; target IPC, deployment and operational qualification OPEN.
 
 - Explicit service catalogue v6 = v5 diagnostic path semantics plus immutable operation resolutions. Write only to an explicitly created compatible root; no implicit upgrade of v3/v4/v5, no second catalogue. Read-only MediaReader supports v6. ABANDONED_EVIDENCE_RETAINED keeps operation, frame, files and metadata; releases the reservation only after an explicit durable disposition. CONFIRMED_UNSTARTED requires positive matching executor generation/request evidence and absence of registered frame/media. Both freeze the request ID, exclude it from outstanding/clean-shutdown checks and reject later mutation. Abandonment is an internal owner method only, not a remote endpoint; production maintenance authority remains to be bound. Unresolved ordinary reservations remain reserved; NOT_FOUND or RESERVED does not prove no physical exposure.
 - One StorageOwner, Catalogue/Publication/Recovery, one process, one synchronous writer. Separate private YCL ROUTER for Status/Lookup with bounded independent read-only WAL snapshots, not a second DB writer; write endpoint Admit/Commit/CancelUnused. Typed Protobuf v1 reuses YCL framing/version/deadline/generation/correlation; HWM 1 per peer, no service-side mutation backlog; no automatic retry/exposure. Missing reply requires explicit current-generation Lookup (historical receipt, not present file-availability proof). Query reads actual pinned data filesystem and durable reservations; writer progress monotonic times are not refreshed by query. writer_ready describes the writer loop, not guaranteed capacity or control authority. Read errors omit capacity rather than substituting zero.
@@ -237,7 +237,7 @@ All entries below are min / median / max, milliseconds except throughput.
   No claim of actual stop-to-resume, multi-camera throughput, media quality
   or sudden-power-loss qualification. Measure full camera critical path in V08.
 
-[Vision implementation plan](../docs/Build_Development/05_Vision/ImplementationPlan.md).
+[Vision implementation plan](https://github.com/AnyDr/YouRick_A/blob/0a4ded999bfb43556d39f00191ff37e8218f31ed/docs/Build_Development/05_Vision/ImplementationPlan.md).
 Next: approve V05.C provider scope. No storage optimization before CAM01
 integration; revisit with measured end-to-end timings in V08.
 Production configuration and service integration remain pending. Isolated

@@ -462,7 +462,7 @@ unchanged; intermediate TRANSITION visibility must still be verified. No full
 TD-05 PASS until the physical acceptance is supplied.
 
 
-## N06 — Fixed operator hostname (target acceptance pending)
+## N06 — Fixed operator hostname (limited target acceptance)
 
 Owner confirmed Development → Standalone switching and explicit confirmation after
 re-acquiring Developer Control Ownership. The network transaction, independent
@@ -490,5 +490,4 @@ stopping Web. `deployment/sch/update_hostname.py` exchanges the verified Web
 release, leaf and Avahi settings during an idle network transaction, preserves
 all unrelated services, checks the numeric endpoint and local mDNS/TLS/session
 health, and retains the old release for explicit rollback. No CA or PIN change.
-Actual iPad, Android and Windows browser acceptance, both profile transitions
-and DNS cache/reconnect behavior remain target checks.
+Owner reported YORIK_HOSTNAME_READY and endpoint access from phone and iPad. On Windows, 27 December: `ping -4 -n 1 yorik-a.local` and `Test-NetConnection yorik-a.local -Port 8000` failed name resolution; numeric `192.168.178.88:8000` TCP succeeded from `192.168.178.22` on Wi-Fi. This is a Windows/LAN resolution observation, not evidence of a Firefox TLS failure. Exact mDNS cause unconfirmed. Keep numeric fallback, do not hardcode a fixed hosts entry or weaken TLS/firewall. Windows mDNS diagnosis, cross-profile alias/rollback and reconnect remain TD-24 qualification.
