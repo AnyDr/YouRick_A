@@ -399,7 +399,8 @@ class PowerClientTests(unittest.IsolatedAsyncioTestCase):
             if field=="ownership_query":
                 return wire.Reply(ownership=wire.OwnershipSnapshot(
                     code="OK",state=wire.HELD,logical_authority=True,generation=generation,
-                    subject_session_id=session,lease_id=lease,adapter_sequence=0))
+                    subject_session_id=session,subject_role=wire.INSPECTOR,lease_id=lease,
+                    deadline_monotonic_ns=monotonic_ns()+10**9,adapter_sequence=0))
             self.assertEqual(field,"submit")
             self.assertEqual((payload.command_id,payload.registry_revision,payload.power.action),
                              ("system.power",5,wire.REBOOT))
