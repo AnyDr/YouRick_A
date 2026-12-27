@@ -10,6 +10,7 @@ add_custom_command(
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/generate_registry.py"
             --registry "${REGISTRY}" --output "${GENERATED}"
     DEPENDS "${REGISTRY}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_registry.py"
+            "${ROOT}/vision/capture_profiles.py" "${ROOT}/vision/provider.py"
     VERBATIM)
 add_library(yorik_sch_core STATIC core.cpp ownership.cpp "${GENERATED}")
 target_compile_features(yorik_sch_core PUBLIC cxx_std_17)

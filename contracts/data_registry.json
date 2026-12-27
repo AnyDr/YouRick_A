@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "registry_revision": 9,
+  "registry_revision": 10,
   "parameters": [
     {
       "id": "system.safety.status",
@@ -538,6 +538,17 @@
       "update_policy": "PERIODIC",
       "update_interval_ms": 5000,
       "freshness_limit_ms": 15000,
+      "access_policy": "PREVIEW_READ",
+      "schema_version": 1
+    },
+    {
+      "id": "vision.configuration.capture_preset",
+      "owner": "vision.configuration",
+      "type": "object",
+      "unit": null,
+      "update_policy": "ON_CHANGE",
+      "update_interval_ms": null,
+      "freshness_limit_ms": 3000,
       "access_policy": "PREVIEW_READ",
       "schema_version": 1
     }

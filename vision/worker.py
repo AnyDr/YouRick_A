@@ -40,7 +40,7 @@ class CameraWorker:
     def __init__(self, root, binding, stop, *, provider_factory,
                  catalogue_factory=Catalogue, recovery_factory=Recovery, capture_profile=None,
                  preview_enabled=False, storage_factory=None, storage_lookup=None, retry_missing=False,
-                 operational_capture=False):
+                 operational_capture=False, selection_store=None, selection=None):
         self.root, self.binding, self.stop = root, binding, stop
         if (storage_factory is None) != (storage_lookup is None):
             raise ValueError("independent Storage requires both writer client and reader")
@@ -52,10 +52,12 @@ class CameraWorker:
         self.catalogue_factory = catalogue_factory
         self.recovery_factory = recovery_factory
         self._lock = Lock()
+        self._configuration_caps = None
         if type(preview_enabled) is not bool:
             raise ValueError("preview opt-in must be boolean")
         self.preview_enabled = preview_enabled
-        if operational_capture and (storage_factory is None or capture_profile is None or not preview_enabled):
+        if operational_capture and (storage_factory is None or
+                                    (capture_profile is None and selection_store is None) or not preview_enabled):
             raise ValueError("trusted LIVE composition requires a profile and independent Storage with preview")
         self.operational_capture = operational_capture
         if type(retry_missing) is not bool or (retry_missing and capture_profile is not None and not operational_capture):
@@ -63,8 +65,9 @@ class CameraWorker:
         self.retry_missing = retry_missing
         self._preview_reader = None
         # No profile means deny-all. D.3.4 explicitly resolves the isolated BENCH profile.
-        self.capture_execution = (CaptureExecution(binding, capture_profile, stop, storage_lookup=storage_lookup)
-                                  if capture_profile is not None else None)
+        self.capture_execution = (CaptureExecution(binding, capture_profile, stop, storage_lookup=storage_lookup,
+                                                    selection_store=selection_store, selection=selection)
+                                  if capture_profile is not None or selection_store is not None else None)
         self._snapshot = WorkerSnapshot(binding, "STARTING", time.monotonic_ns(), "NOT_OPEN",
                                         capture_activity="DISABLED",
                                         independent_storage=storage_factory is not None)
@@ -78,6 +81,24 @@ class CameraWorker:
                                observed_ns=(snapshot.observed_ns if snapshot.independent_storage
                                             else time.monotonic_ns()))
         return snapshot
+
+    def profile_applicable(self, profile):
+        # Probe capabilities are not configured-stream control guarantees.
+        # The provider validates actual ranges again before capture.
+        with self._lock:
+            caps = self._configuration_caps
+            camera = self._snapshot.camera
+        if (caps is None or camera is None or camera.owns_device is not True
+                or camera.state != ProviderState.READY or self.stop.is_set()):
+            return False
+        controls = {c.key for c in caps.controls}
+        needed = {"auto_exposure", "exposure_time", "analogue_gain", "auto_white_balance",
+                  "autofocus_mode", "autofocus_trigger"}
+        if profile.colour_gains is not None:
+            needed.add("colour_gains")
+        return (caps.native_resolution == profile.resolution and caps.autofocus_advertised
+                and caps.raw_modes_advertised and needed <= controls
+                and any(m.resolution == profile.resolution for m in caps.sensor_modes))
 
     def preview_snapshot(self):
         # The only cross-thread provider operation is its immutable slot getter.
@@ -151,10 +172,11 @@ class CameraWorker:
                     phase = "PREVIEW_SETUP_FAILED"
                     while not self.stop.is_set():
                         try:
-                            provider.initialize()
+                            caps = provider.initialize()
                             provider.start_preview()
                             with self._lock:
                                 self._preview_reader = provider.preview_snapshot
+                                self._configuration_caps = caps
                             self._publish(camera=provider.status())
                             break
                         except ProviderError as error:
@@ -229,6 +251,7 @@ class CameraWorker:
             manager = None
             with self._lock:
                 self._preview_reader = None
+                self._configuration_caps = None
             if failure is None:
                 self._publish(state="STOPPING")
             if provider is not None:
@@ -300,7 +323,7 @@ def camera_observation(snapshot, preview):
 
 
 def serve(path, worker, *, status_producer=None, preview_path=None, preview_access=None, supervised=False,
-          watchdog=None, capture_adapter=None):
+          watchdog=None, capture_adapter=None, configuration_producer=None):
     """Existing IPC thread owns both sockets; one nonblocking preview per control turn."""
     if worker.operational_capture != (capture_adapter is not None):
         raise ValueError("LIVE worker must use its SCH adapter exclusively")
@@ -309,7 +332,11 @@ def serve(path, worker, *, status_producer=None, preview_path=None, preview_acce
     thread = Thread(target=worker.run, name="vision-owner", daemon=False)
     status_delivery = (None if status_producer is None else
                        ObservationDelivery(status_producer, interval_ms=1000, on_change=True))
+    configuration_delivery = (None if configuration_producer is None else
+        ObservationDelivery(configuration_producer, interval_ms=1000, on_change=True))
     with ExitStack() as stack:
+        if configuration_delivery is not None:
+            stack.callback(configuration_delivery.close)
         # Only a caller holding the trusted grant can supply a writer; the
         # isolated CLI continues without SDH or any operational authority.
         if status_delivery is not None:
@@ -352,6 +379,15 @@ def serve(path, worker, *, status_producer=None, preview_path=None, preview_acce
                     break
                 if capture_adapter is not None and not worker.stop.is_set():
                     capture_adapter.step(worker)
+                    if configuration_delivery is not None and capture_adapter.configuration_registered:
+                        snapshot=worker.capture_execution.configuration_readback()
+                        value=capture_adapter._configuration_value(snapshot)
+                        # Confirm the existing in-memory owner state on the
+                        # normal 1 s acquisition cadence; never poll disk or Web.
+                        public=None if value is None else {"preset_id":value.preset_id,
+                            "preset_revision":value.preset_revision,
+                            "configuration_revision":value.revision}
+                        configuration_delivery.observe(public,time.time_ns(),time.monotonic_ns())
                 _serve_one(router, PREVIEW_CONTROL_POLL_MS if preview is not None else IPC_POLL_MS,
                            lambda data: respond_vision(data, generation, worker.snapshot(),
                                                        capture=None if worker.operational_capture else worker.capture_execution))

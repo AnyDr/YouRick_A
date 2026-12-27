@@ -59,7 +59,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(payload["assignments"],
                          {i: "LIVE" if i in LIVE_IDS else None for i in gateway.registry.entries})
         self.assertEqual({group["id"] for group in payload["groups"]},
-                         {"computing","identity","safety","storage","storage_capacity","network","network_profile","program","vision","storage_service","storage_service_capacity"})
+                         {"computing","identity","safety","storage","storage_capacity","network","network_profile","program","vision","vision_configuration","storage_service","storage_service_capacity"})
         for available in (True, False):
             self.source.available = available
             with self.assertRaises(UnknownGroup):
@@ -88,11 +88,11 @@ class GatewayTests(unittest.TestCase):
 
     def test_registry_assignments_groups_and_generation(self):
         payload = self.gateway.registry_payload()
-        self.assertEqual(len(payload["registry"]["parameters"]), 49)
+        self.assertEqual(len(payload["registry"]["parameters"]), 50)
         self.assertEqual({k for k,v in payload["assignments"].items() if v == "LIVE"}, LIVE_IDS)
         self.assertEqual(payload["assignments"]["robot.program.status"],"LIVE")
         self.assertEqual([(g["id"],g["interval_ms"],len(g["data_ids"])) for g in payload["groups"]],
-                         [("computing",1000,8),("identity",None,3),("safety",None,1),("storage",5000,2),("storage_capacity",None,1),("network",None,1),("network_profile",None,1),("program",None,1),("vision",None,5),("storage_service",None,1),("storage_service_capacity",5000,1),("test",None,24)])
+                         [("computing",1000,8),("identity",None,3),("safety",None,1),("storage",5000,2),("storage_capacity",None,1),("network",None,1),("network_profile",None,1),("program",None,1),("vision",None,5),("vision_configuration",None,1),("storage_service",None,1),("storage_service_capacity",5000,1),("test",None,24)])
         self.assertEqual(self.gateway.snapshot("test")["preview_generation"], payload["preview_generation"])
         self.assertEqual(self.gateway.snapshot("test")["registry_revision"], payload["registry"]["registry_revision"])
         self.assertNotEqual(fixture_gateway().generation, self.gateway.generation)
@@ -180,7 +180,7 @@ class GatewayHTTPTests(unittest.TestCase):
         status, registry, headers=self.get("/data/registry")
         self.assertEqual(status,200)
         self.assertEqual(headers["Cache-Control"],"no-store")
-        self.assertEqual(len(registry["registry"]["parameters"]),49)
+        self.assertEqual(len(registry["registry"]["parameters"]),50)
         for group,count in (("computing",8),("identity",3),("safety",1),("storage",2),("storage_capacity",1),("network",1),("network_profile",1)):
             status, data, _=self.get("/data/snapshot/"+group)
             self.assertEqual(status,200)
@@ -231,8 +231,8 @@ class GatewayHTTPTests(unittest.TestCase):
         legacy_status, legacy, _ = self.get("/data/registry")
         self.assertEqual(legacy_status, 200)
         self.assertEqual(raw["payload"], legacy)
-        self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 49)
-        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 25)
+        self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 50)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 26)
         self.assertEqual(list(raw["payload"]["assignments"].values()).count("TEST"), 0)
         self.assertEqual(list(raw["payload"]["assignments"].values()).count(None), 24)
 

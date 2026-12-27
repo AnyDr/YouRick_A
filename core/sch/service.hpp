@@ -74,7 +74,8 @@ private:
     std::unique_ptr<ycl::LocalRouter> capture_router_;
     std::unique_ptr<ycl::LocalPublisher> capture_notice_;
     std::string capture_instance_;
-    bool capture_active_=false;
+    bool capture_active_=false, configuration_observed_=false;
+    std::optional<ConfigurationValue> configuration_; // confirmed Vision readback for current grant
     std::string capture_notice_instance_;
     bool capture_notice_active_=false, capture_notice_pending_=false, capture_notice_evidence_=false;
     Ns capture_notice_sequence_=0, next_capture_notice_=0;

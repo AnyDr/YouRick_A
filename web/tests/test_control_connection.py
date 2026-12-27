@@ -156,14 +156,14 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hello["payload"]["capture_presets"],capture_catalog())
         profiles=hello["payload"]["capture_presets"]
         self.assertEqual(len(profiles),3)
-        self.assertEqual([p["camera_ids"] for p in profiles],[["CAM01"],[],[]])
-        self.assertEqual({p["preset_id"] for p in profiles},{"L09_DIAGNOSTIC","L09_BENCH","L09B_BENCH"})
+        self.assertEqual([p["camera_ids"] for p in profiles],[["CAM01"],["CAM01"],["CAM01"]])
+        self.assertEqual({p["preset_id"] for p in profiles},{"L05_AUTO","L09_FAST","L09B_QUALITY"})
         peer.stream=hello["stream_id"]
         await peer.incoming.put({"type":"websocket.receive","text":encode_message("control.bind",{"state_stream":"state"},stream_id=peer.stream)})
         await self.message(peer)
         group=str(uuid4())[:-2]+"00"
         targets=[{"request_id":generation+":123456789:"+group[:-2]+f"{i:02}","camera_id":f"CAM{i:02}",
-                  "preset_id":"L09_DIAGNOSTIC","preset_revision":1} for i in range(1,6)]
+                  "preset_id":"L09_FAST","preset_revision":1} for i in range(1,6)]
         payload={"generation":generation,"lease_id":str(uuid4()),"group_id":group,"targets":targets}
         for invalid in ([targets[0]]*2,targets+[targets[0]],[]):
             with self.assertRaises(ValueError): capture_group({**payload,"targets":invalid})
@@ -179,6 +179,41 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.message(peer))["payload"]["state"],"COMPLETED")
         native.capture_status.assert_awaited_once_with(targets[0]["request_id"])
         self.assertEqual(native.capture.await_count,5)
+        await peer.disconnect()
+
+    async def test_configuration_selection_is_correlated_and_notice_driven(self):
+        token=self.token(Role.INSPECTOR)
+        self.state.synchronized=Mock(return_value=True)
+        native=self.access.native
+        native.namespace="LIVE"
+        generation=str(uuid4())
+        native.grant=SimpleNamespace(generation=generation)
+        native.event.return_value=SimpleNamespace(code="OK",generation=generation,ownership_revision=1)
+        native.public=Mock(return_value={})
+        rid=generation+":123456789:"+str(uuid4())
+        lease=str(uuid4())
+        native.configuration=AsyncMock(return_value={"request_id":rid,"state":"QUEUED","reason":""})
+        native.configuration_status=AsyncMock(return_value={"request_id":rid,"state":"COMPLETED",
+            "reason":"CONFIGURATION_COMMITTED","active":{"preset_id":"L05_AUTO","preset_revision":1,"revision":2}})
+        peer=self.control(token)
+        await self.hello(peer)
+        await peer.incoming.put({"type":"websocket.receive","text":encode_message("control.bind",
+            {"state_stream":"state"},stream_id=peer.stream)})
+        await self.message(peer)
+        await peer.incoming.put({"type":"websocket.receive","text":encode_message("control.configuration.select",
+            {"generation":generation,"lease_id":lease,"request_id":rid,"preset_id":"L05_AUTO",
+             "preset_revision":1,"expected_revision":1},stream_id=peer.stream)})
+        result=await self.message(peer)
+        self.assertEqual(result["type"],"control.configuration.receipt")
+        self.assertEqual(result["payload"]["state"],"QUEUED")
+        native.configuration.assert_awaited_once_with(self.access.sessions[token],generation,lease,rid,"L05_AUTO",1,1)
+        native.configuration_status.assert_not_called()
+        native.capture_revision=1
+        self.controls._active[token].wake.set()
+        result=await self.message(peer)
+        self.assertEqual(result["payload"]["active"]["revision"],2)
+        native.configuration_status.assert_awaited_once_with(rid)
+        native.configuration.assert_awaited_once()
         await peer.disconnect()
 
     async def test_power_dispatch_is_only_correlated_native_command(self):

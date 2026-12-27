@@ -10,7 +10,7 @@ import type { DataRecord } from "./webStateStore";
 type SyncFailure = Readonly<{stage:string;kind:string}>;
 type Runtime = { transport: WssStateRuntime; status: TransportStatus; revision: number;
   demandAvailable: boolean; syncFailure: SyncFailure | null; session: PreviewSession;
-  sessionState: SessionSnapshot; link: LinkSnapshot; control: ControlSnapshot; takeControl:()=>boolean; releaseControl:()=>boolean;capturePhoto:(camera:CaptureCamera,preset:CapturePreset)=>boolean;captureGroup:(cameras:readonly CaptureCamera[],preset:CapturePreset)=>boolean;requestPower:(action:PowerAction)=>string|null;clearPower:()=>void };
+  sessionState: SessionSnapshot; link: LinkSnapshot; control: ControlSnapshot; takeControl:()=>boolean; releaseControl:()=>boolean;capturePhoto:(camera:CaptureCamera,preset:CapturePreset)=>boolean;captureGroup:(cameras:readonly CaptureCamera[],preset:CapturePreset)=>boolean;selectCapturePreset:(preset:CapturePreset,expectedRevision:number)=>boolean;requestPower:(action:PowerAction)=>string|null;clearPower:()=>void };
 export function presentationStatus(status: RuntimeStatus): TransportStatus {
   switch(status) {
     case "CONNECTING": return "SYNCING";
@@ -51,6 +51,7 @@ export function WssDataRuntimeProvider({ children }: { children: ReactNode }) {
     takeControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.take(),releaseControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.release(),
     clearPower:()=>control.clearPower(),
     requestPower:action=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream?control.requestPower(action):null,
+    selectCapturePreset:(preset,expectedRevision)=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream&&control.selectPreset(preset,expectedRevision),
     capturePhoto:(camera,preset)=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream&&control.capture(camera,preset),
     captureGroup:(cameras,preset)=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream&&control.captureGroup(cameras,preset),
     status:presentationStatus(transport.status),revision:transport.revision,

@@ -1,5 +1,5 @@
 [Unit]
-Description=YORIK-A CAM01 Vision (diagnostic preview and SCH capture)
+Description=YORIK-A CAM01 Vision (preview, configuration and SCH capture)
 Wants=yorik-sdh.service yorik-sch.service
 After=yorik-sdh.service yorik-sch.service
 PartOf=yorik-sdh.service yorik-sch.service
@@ -25,7 +25,7 @@ NoNewPrivileges=yes
 ProtectHome=yes
 ProtectSystem=strict
 PrivateTmp=yes
-ReadWritePaths=/run/yorik-core /run/yorik-vision /srv/yorik-spool
+ReadWritePaths=/run/yorik-core /run/yorik-vision /srv/yorik-spool /var/lib/yorik/vision
 UMask=0077
 
 [Install]

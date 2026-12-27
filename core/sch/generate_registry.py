@@ -2,6 +2,10 @@
 import argparse
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from vision.capture_profiles import OPERATIONAL_PRESETS
 
 
 def unique_object(pairs):
@@ -24,17 +28,18 @@ def render(path):
             and type(data["registry_revision"]) is int
             and 1 <= data["registry_revision"] <= 2**32-1, "registry revision")
     commands = data["commands"]
-    require(type(commands) is list and len(commands) == 4
+    require(type(commands) is list and len(commands) == 5
             and all(type(c) is dict for c in commands), "R02.C command set")
     by_id = {c.get("id"): c for c in commands}
-    require(set(by_id) == {"camera.capture", "motion.stop", "program.transition", "system.power"}, "R02.C command IDs")
+    require(set(by_id) == {"camera.capture", "motion.stop", "program.transition", "system.power", "vision.preset.select"}, "R02.C command IDs")
     capture, stop, program = by_id["camera.capture"], by_id["motion.stop"], by_id["program.transition"]
     common = {"id", "schema_version", "target", "type", "parameters", "allowed_sources",
               "allowed_roles", "allowed_modes", "lease_required", "required_capabilities",
               "preconditions", "priority", "execution_policy", "admission_window_ms",
               "execution_timeout_ms", "confirmation_policy"}
     power = by_id["system.power"]
-    for c in (capture, stop, program, power):
+    config = by_id["vision.preset.select"]
+    for c in (capture, stop, program, power, config):
         require(set(c) == common and type(c["schema_version"]) is int
                 and c["schema_version"] == 1, "command fields/schema")
         require(type(c["admission_window_ms"]) is int and 1 <= c["admission_window_ms"] <= 5000
@@ -87,6 +92,23 @@ def render(path):
         "priority": "P2", "execution_policy": "BOOT_SCOPED_LATCH",
         "admission_window_ms": 5000, "execution_timeout_ms": 10000,
         "confirmation_policy": "OS_REQUEST_ACCEPTANCE"}, "power policy")
+    require(config == {
+        "id": "vision.preset.select", "schema_version": 1, "target": "camera",
+        "type": "DISCRETE_ACTION", "parameters": {
+            "preset_id": {"type": "identifier", "max_length": 128},
+            "preset_revision": {"type": "uint32", "minimum": 1, "maximum": 4294967295},
+            "expected_revision": {"type": "uint64", "minimum": 1, "maximum": 9007199254740991}},
+        "allowed_sources": ["OPERATOR"], "allowed_roles": ["INSPECTOR", "DEVELOPER"],
+        "allowed_modes": ["MAN", "AUTO"], "lease_required": True,
+        "required_capabilities": ["vision.configuration"],
+        "preconditions": ["CURRENT_AUTHORITY", "PROGRAM_IDLE", "CONFIGURATION_READY",
+                          "NO_UNSETTLED_DEPENDENT_OPERATIONS", "NO_PROTECTIVE_INHIBIT"],
+        "priority": "P2", "execution_policy": "BOUNDED_FIFO", "admission_window_ms": 5000,
+        "execution_timeout_ms": 5000, "confirmation_policy": "PERSISTED_CONFIG_REVISION"},
+        "configuration policy")
+    require(all(type(config["parameters"][p][k]) is int for p,k in (
+        ("preset_id","max_length"),("preset_revision","minimum"),("preset_revision","maximum"),
+        ("expected_revision","minimum"),("expected_revision","maximum"))), "configuration numeric type")
     params = capture["parameters"]
     require(type(params) is dict and set(params) == {"camera_id", "preset_id", "preset_revision"},
             "capture parameters")
@@ -116,6 +138,13 @@ def render(path):
         f"inline constexpr char program_id[] = {json.dumps(program['id'])};",
         f"inline constexpr auto program_window_ms = {program['admission_window_ms']}u;",
         f"inline constexpr auto program_timeout_ms = {program['execution_timeout_ms']}u;",
+        "struct PresetIdentity { std::string_view id; std::uint32_t revision; };",
+        "inline constexpr std::array configuration_presets{" +
+        ", ".join("PresetIdentity{" + json.dumps(p.profile.preset_id) + ", " +
+                  str(p.profile.revision) + "u}" for p in OPERATIONAL_PRESETS) + "};",
+        f"inline constexpr char configuration_id[] = {json.dumps(config['id'])};",
+        f"inline constexpr auto configuration_window_ms = {config['admission_window_ms']}u;",
+        f"inline constexpr auto configuration_timeout_ms = {config['execution_timeout_ms']}u;",
         f"inline constexpr char power_id[] = {json.dumps(power['id'])};",
         f"inline constexpr auto power_window_ms = {power['admission_window_ms']}u;",
         f"inline constexpr auto power_timeout_ms = {power['execution_timeout_ms']}u;",

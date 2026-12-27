@@ -4,6 +4,8 @@ import {registerHooks} from "node:module";
 const hook=registerHooks({resolve(specifier,context,next){return next(context.parentURL?.endsWith("/controlChannel.ts")&&specifier==="./stateProtocol"?"./stateProtocol.ts":specifier,context);}});
 const {ControlChannel}=await import("../frontend/src/services/controlChannel.ts");hook.deregister();
 
+const groupPreset={preset_id:"L09_FAST",preset_revision:1,camera_ids:["CAM01"],resolution:[4608,2592],exposure_us:50000,analogue_gain:1.123,colour_gains:[2.30,1.35]};
+
 function fixture(){
   const sockets=[],timers=new Map();let id=0,now=0;
   const channel=new ControlChannel({origin:"https://192.168.10.2:8000",onChange:()=>{},
@@ -15,7 +17,7 @@ function fixture(){
   const msg=(type,seq,payload,s=sockets.at(-1))=>s.onmessage({data:JSON.stringify({version:"1.0",type,stream_id:stream,seq,payload})});
   const view=(owned=true,other={})=>({state:owned?"HELD":"INHIBITED",generation,lease_id:owned?lease:null,owner_role:owned?"INSPECTOR":null,owned,link_warning:false,reason:"INITIAL",protection_active:false,accepted:true,hardware_dispatch:false,reserved_role:null,reservation_seconds:null,...other});
   channel.start(stateStream);
-  msg("control.hello",1,{hardware_dispatch:false});
+  msg("control.hello",1,{hardware_dispatch:false,capture_presets:[groupPreset]});
   assert.equal(sockets[0].sent[0].type,"control.bind");
   assert.equal(sockets[0].sent[0].payload.state_stream,stateStream);
   return {channel,sockets,timers,fire,advance,jump:ms=>{now+=ms;},msg,view,generation,lease};
@@ -145,8 +147,8 @@ test("late buffered anchor or action ACK cannot revive a local deadline",()=>{
 test("LIVE capture sends one immutable request, accepts durable receipt independent of heartbeat",()=>{
   const f=fixture(),clock={sch_generation:"8ad21a9c-8260-4b89-8fba-4cfd4dad39c2",monotonic_ns:"1234567890000"};
   f.msg("control.snapshot",2,f.view(true,{capture_clock:clock}));
-  assert.equal(f.channel.capture(),true);
-  assert.equal(f.channel.capture(),false);
+  assert.equal(f.channel.capture("CAM01",groupPreset),true);
+  assert.equal(f.channel.capture("CAM01",groupPreset),false);
   const request=f.sockets[0].sent.at(-1);
   assert.equal(request.type,"control.request");
   assert.equal(request.payload.request_id.split(":")[0],clock.sch_generation);
@@ -165,7 +167,6 @@ test("LIVE capture sends one immutable request, accepts durable receipt independ
 });
 
 const groupClock={sch_generation:"8ad21a9c-8260-4b89-8fba-4cfd4dad39c2",monotonic_ns:"1234567890000"};
-const groupPreset={preset_id:"L09_DIAGNOSTIC",preset_revision:1,camera_ids:["CAM01"],resolution:[4608,2592],exposure_us:50000,analogue_gain:1.123,colour_gains:[2.30,1.35]};
 test("five selected cameras share one bounded intent; per-member durable confirmation; no silent omission",()=>{
   const f=fixture();
   // Rebind with the actual operational catalogue.
@@ -174,7 +175,7 @@ test("five selected cameras share one bounded intent; per-member durable confirm
   assert.deepEqual(f.channel.snapshot.capturePresets,[groupPreset]);
   assert.equal(f.channel.captureGroup(["CAM01","CAM01"],groupPreset),false);
   assert.equal(f.channel.captureGroup(["CAM01","CAM02","CAM03","CAM04","CAM05"],groupPreset),true);
-  assert.equal(f.channel.capture(),false);
+  assert.equal(f.channel.capture("CAM01",groupPreset),false);
   const request=f.sockets.at(-1).sent.at(-1);
   assert.equal(request.type,"control.capture.group");
   const targets=request.payload.targets;
@@ -231,9 +232,9 @@ test("older WebKit secure random fallback keeps capture identity valid",()=>{
   Object.defineProperty(globalThis,"crypto",{configurable:true,value:{getRandomValues:b=>original.getRandomValues(b)}});
   try{
     f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
-    assert.equal(f.channel.capture(),true);
+    assert.equal(f.channel.capture("CAM01",groupPreset),true);
     assert.match(f.sockets[0].sent.at(-1).payload.request_id,/:([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/);
-    assert.equal(f.channel.capture(),false);
+    assert.equal(f.channel.capture("CAM01",groupPreset),false);
     assert.match(f.channel.snapshot.captureError,/Previous capture/);
   }finally{Object.defineProperty(globalThis,"crypto",{configurable:true,value:original});f.channel.stop();}
 });
@@ -251,7 +252,25 @@ test("bench references are visible but never become live capture targets",()=>{
 test("capture with a stale SCH clock reports why nothing was sent",()=>{
   const f=fixture();f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
   f.jump(2100);
-  assert.equal(f.channel.capture(),false);
+  assert.equal(f.channel.capture("CAM01",groupPreset),false);
   assert.match(f.channel.snapshot.captureError,/clock unavailable or stale/);
   assert.equal(f.sockets[0].sent.length,1);f.channel.stop();
+});
+
+test("configuration CAS sends one intent; reconnect only queries status",()=>{
+  const f=fixture();
+  f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
+  assert.equal(f.channel.selectPreset(groupPreset,3),true);
+  assert.equal(f.channel.selectPreset(groupPreset,3),false);
+  const mutation=f.sockets[0].sent.at(-1);
+  assert.equal(mutation.type,"control.configuration.select");
+  assert.equal(mutation.payload.expected_revision,3);
+  assert.equal(f.channel.capture("CAM01",groupPreset),false);
+  f.sockets[0].onclose();f.fire();f.msg("control.hello",1,{hardware_dispatch:false,capture_presets:[groupPreset]});
+  f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
+  assert.deepEqual(f.sockets.at(-1).sent.map(m=>m.type),["control.bind","control.configuration.status"]);
+  assert.equal(f.sockets.at(-1).sent.at(-1).payload.request_id,mutation.payload.request_id);
+  f.msg("control.configuration.receipt",3,{request_id:mutation.payload.request_id,state:"COMPLETED",reason:"CONFIGURATION_COMMITTED",active:{preset_id:groupPreset.preset_id,preset_revision:1,revision:4}});
+  assert.equal(f.channel.snapshot.configuration.active.revision,4);
+  f.channel.stop();
 });

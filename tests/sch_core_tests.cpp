@@ -424,6 +424,80 @@ void operational_program_test() {
     check(h.core.submit_program(rid("new"),registry::program_id,ctx,{ProgramAction::SelectAuto,1,next.logic_instance},start_by,next,base).code=="OK","new epoch admission");
     check(h.core.claim(Lane::Normal,next.logic_instance,next,base, all_targets).code=="OK","old uncertain operation cannot block fresh stopped logical process");
 }
+void configuration_test() {
+    const std::string vision="a1000000-0000-4000-8000-000000000001";
+    const std::string replacement="b1000000-0000-4000-8000-000000000001";
+    const ConfigurationValue before{"L09_FAST","PROVISION",1,1};
+    const ConfigurationSelection choice{"L05_AUTO",1,1};
+    const Capture old_capture{"CAM01","L09_FAST",1};
+    auto live=authority;
+    live.logic_ready=true; live.logic_instance="logic-instance"; live.program_idle=true;
+    live.capture_instance=vision; live.configuration=before; live.ready_profile=old_capture;
+    live.power_ready=true;
+    unsigned n=0;
+    Core core("generation",[&]{return "config-"+std::to_string(++n);});
+    const auto request=rid("config");
+    auto submit=[&](const Authority& a,const ConfigurationSelection& p=ConfigurationSelection{"L05_AUTO",1,1}) {
+        return core.submit_configuration(request,registry::configuration_id,ctx,p,start_by,a,base);
+    };
+    auto observer=live; observer.role=Role::Observer;
+    auto busy=live; busy.program_idle=false;
+    auto absent=live; absent.configuration.reset();
+    check(submit(observer).code=="AUTHORITY_DENIED","observer config denied");
+    check(submit(busy).code=="PROGRAM_NOT_IDLE","IDLE_ONLY");
+    check(submit(absent).code=="CONFIGURATION_REVISION_CONFLICT","no active revision");
+    check(submit(live,{"L05_AUTO",1,2}).code=="CONFIGURATION_REVISION_CONFLICT","stale expected revision");
+    auto admitted=submit(live);
+    check(admitted.operation&&admitted.operation->configuration&&core.configuration_pending(),"config admitted in camera ledger");
+    check(submit(live).replay,"no duplicate config admission");
+    check(core.submit(rid("new-photo"),registry::capture_id,ctx,old_capture,start_by,live,base,true).code==
+          "CONFIGURATION_PENDING","no photo during apply");
+    check(core.submit_program(rid("start"),registry::program_id,ctx,{ProgramAction::Start,1,live.logic_instance},
+          start_by,live,base).code=="CONFIGURATION_PENDING","program cannot leave IDLE during apply");
+    check(core.submit_power(rid("power"),registry::power_id,ctx,PowerAction::Reboot,start_by,live,base).code==
+          "OPERATIONS_PENDING","power cannot interrupt apply");
+    check(core.claim(Lane::Normal,replacement,live,base,camera_targets).code=="NO_WORK","wrong capability");
+    auto op=core.claim(Lane::Normal,vision,live,base,camera_targets).operation.value();
+    check(core.begin(Lane::Normal,request,op.operation_id,vision,live,base,camera_targets).permit_until==0,
+          "no generic or physical permit");
+    check(core.prepare_capture(request,op.operation_id,vision,live,base,camera_targets).permit_until==0,
+          "no exposure preparation");
+    check(core.begin_configuration(request,op.operation_id,vision,live,base).permit_until>base,"one config permit");
+    check(core.begin_configuration(request,op.operation_id,vision,live,base).permit_until==0,"no retry permit");
+    check(core.report(Lane::Normal,request,op.operation_id,vision,Outcome::Completed,base,camera_targets).code==
+          "CONFIRMATION_DOMAIN_MISMATCH","no TEST confirmation");
+    ConfigurationValue wrong{"L05_AUTO","wrong",1,2};
+    check(core.report_configuration(request,op.operation_id,vision,ConfigurationDisposition::Applied,wrong,
+          "OK",base).code=="CONFIGURATION_EVIDENCE_CONFLICT","exact durable identity required");
+    ConfigurationValue after{"L05_AUTO",request,1,2};
+    auto done=core.report_configuration(request,op.operation_id,vision,ConfigurationDisposition::Applied,after,"OK",base);
+    check(done.operation&&done.operation->state==State::Completed&&!core.configuration_pending(),"confirmed commit");
+    auto selected=live; selected.configuration=after; selected.ready_profile={"CAM01","L05_AUTO",1};
+    check(submit(selected).replay,"lookup/replay cannot reapply");
+    check(core.submit(rid("stale-photo"),registry::capture_id,ctx,old_capture,start_by,selected,base,true).code==
+          "CAPABILITY_UNAVAILABLE","old profile rejected");
+    check(core.submit(rid("fresh-photo"),registry::capture_id,ctx,selected.ready_profile,start_by,selected,base,true).code==
+          "OK","new profile accepted");
+    check(core.submit_configuration(rid("change"),registry::configuration_id,ctx,{"L09B_QUALITY",1,2},
+          start_by,selected,base).code=="DEPENDENT_OPERATIONS_PENDING","queued shot not rebound");
+
+    Core uncertain("generation",[&]{return "uncertain-"+std::to_string(++n);});
+    check(uncertain.submit_configuration(request,registry::configuration_id,ctx,choice,start_by,live,base).code=="OK",
+          "uncertain config admitted");
+    auto active=uncertain.claim(Lane::Normal,vision,live,base,camera_targets).operation.value();
+    check(uncertain.begin_configuration(request,active.operation_id,vision,live,base).permit_until>base,"one permit");
+    check(uncertain.report_configuration(request,active.operation_id,vision,ConfigurationDisposition::Unknown,
+          std::nullopt,"UNCONFIRMED",base).operation->state==State::Uncertain,"uncertainty held");
+    uncertain.retire_capture(vision,base+ms);
+    selected.capture_instance=replacement;
+    auto recover=uncertain.claim(Lane::Normal,replacement,selected,base+ms,camera_targets);
+    check(recover.code=="RECONCILE"&&!recover.permit_until,"replacement can only reconcile");
+    check(uncertain.begin_configuration(request,active.operation_id,replacement,selected,base+ms).permit_until==0,
+          "replacement cannot reapply");
+    check(uncertain.report_configuration(request,active.operation_id,replacement,ConfigurationDisposition::Applied,
+          after,"OK",base+ms,&selected).operation->state==State::Completed,"durable readback reconciliation");
+    check(!uncertain.configuration_pending(),"reconciled configuration releases camera");
+}
 void operational_capture_test() {
     const std::string vision="a1000000-0000-4000-8000-000000000001";
     const std::string other="b1000000-0000-4000-8000-000000000001";
@@ -559,6 +633,7 @@ void operational_capture_test() {
 } // namespace
 int main() {
     try {
+        configuration_test(); std::cout << "CONFIGURATION_IDLE_CAS_DURABLE_REVISION_FENCES PASS\n";
         power_fences(); std::cout << "POWER_ADMISSION_STORAGE_AND_BOOT_FENCES PASS\n";
         program_test(); std::cout << "TEST_PROGRAM_AUTHORITY_AND_LEDGER PASS\n";
         operational_program_test(); std::cout << "OPERATIONAL_PROGRAM_DOMAIN_AND_LEDGER PASS\n";

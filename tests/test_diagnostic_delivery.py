@@ -42,15 +42,19 @@ class ObservationTests(TestCase):
 
     def test_registry_contract(self):
         data = json.loads((ROOT / "contracts/data_registry.json").read_text())
-        self.assertEqual(data["registry_revision"], 9)
+        self.assertEqual(data["registry_revision"], 10)
         entries = {x["id"]:x for x in data["parameters"]}
-        self.assertEqual(len(entries),49)
+        self.assertEqual(len(entries),50)
         for i in range(1,6):
             row = entries[f"camera.cam{i:02}.status"]
             self.assertEqual(row["owner"],"vision.camera" if i<5 else "vision.video")
             self.assertEqual((row["type"],row["update_policy"],row["update_interval_ms"],
                               row["freshness_limit_ms"],row["access_policy"]),
                              ("object","ON_CHANGE",None,3000,"PREVIEW_READ"))
+        config=entries["vision.configuration.capture_preset"]
+        self.assertEqual((config["owner"],config["type"],config["update_policy"],
+                          config["update_interval_ms"],config["freshness_limit_ms"],config["access_policy"]),
+                         ("vision.configuration","object","ON_CHANGE",None,3000,"PREVIEW_READ"))
         status = entries["storage.service.status"]
         capacity = entries["storage.service.capacity"]
         self.assertEqual((status["owner"],status["update_policy"],status["freshness_limit_ms"]),

@@ -25,6 +25,7 @@ LIVE_GROUPS = MappingProxyType({
     "network_profile": ("network.profile",),
     "program": ("robot.program.status",),
     "vision": tuple(f"camera.cam{i:02}.status" for i in range(1, 6)),
+    "vision_configuration": ("vision.configuration.capture_preset",),
     "storage_service": ("storage.service.status",),
     "storage_service_capacity": ("storage.service.capacity",),
 })
@@ -34,6 +35,7 @@ _GROUP_PRODUCERS = {
     "safety": "system.safety.monitor", "storage": "system.monitor.storage",
     "storage_capacity": "system.monitor.storage", "network": "system.monitor.network",
     "network_profile": "network.management.profile", "program": "robot.logic.program",
+    "vision_configuration": "vision.configuration",
     "storage_service": "storage.service.status",
     "storage_service_capacity": "storage.service.capacity",
 }

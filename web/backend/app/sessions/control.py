@@ -1,7 +1,7 @@
 """Bounded logical Control transport; direct capture dispatch retired."""
 import asyncio
 from dataclasses import dataclass, field
-from vision.capture_profiles import L09, L09B, L09_DIAGNOSTIC
+from vision.capture_profiles import OPERATIONAL_PRESETS, operational_preset
 from time import monotonic, monotonic_ns
 from uuid import uuid4
 
@@ -27,6 +27,8 @@ class ControlPeer:
     sync_revision: int = 0
     captures: dict[str, dict] = field(default_factory=dict)
     capture_revision: int = -1
+    configuration: dict | None = None
+    configuration_revision: int = -1
     wake: asyncio.Event = field(default_factory=asyncio.Event)
 
 
@@ -34,26 +36,35 @@ class ControlPeer:
 # They remain visible; only a changed source revision or explicit resync queries.
 CAPTURE_TERMINAL = frozenset({"COMPLETED","REJECTED","EXPIRED","FAILED","CANCELLED"})
 
+def configuration_settled(receipt):
+    return receipt["state"] in CAPTURE_TERMINAL or receipt["state"]=="NOT_FOUND" or (
+        receipt["state"]=="OUTCOME_UNKNOWN" and receipt.get("reason")=="GENERATION_CHANGED")
+
+
 CAMERAS = frozenset({"CAM01","CAM02","CAM03","CAM04","CAM05"})
 
 def capture_catalog():
-    # Display all measured recipes; only the separately qualified diagnostic
-    # identity is executable. Bench references cannot acquire LIVE authority.
     return [{"preset_id":p.preset_id,"preset_revision":p.revision,
-             "label":label,"camera_ids":cameras,"resolution":list(p.resolution),
+             "label":entry.label,"camera_ids":["CAM01"],"resolution":list(p.resolution),
              "exposure_us":p.exposure_us,"analogue_gain":p.analogue_gain,
-             "colour_gains":list(p.colour_gains)}
-            for p,label,cameras in (
-                (L09_DIAGNOSTIC,"4500 K · Diagnostic single shot",["CAM01"]),
-                (L09,"4500 K · Bench JPEG reference",[]),
-                (L09B,"6500 K · Bench RAW reference",[]))]
+             "colour_gains":None if p.colour_gains is None else list(p.colour_gains)}
+            for entry in OPERATIONAL_PRESETS for p in (entry.profile,)]
+
+
+def registered_recipe(p):
+    if (type(p.get("preset_id")) is not str or type(p.get("preset_revision")) is not int):
+        return False
+    try:
+        operational_preset(f"{p['preset_id']}@{p['preset_revision']}")
+        return True
+    except ValueError:
+        return False
 
 
 def capture_target(p):
     return (type(p) is dict and set(p)=={"request_id","camera_id","preset_id","preset_revision"}
             and sch_request_id(p["request_id"]) and type(p["camera_id"]) is str
-            and p["camera_id"] in CAMERAS and p["preset_id"]==L09_DIAGNOSTIC.preset_id
-            and type(p["preset_revision"]) is int and p["preset_revision"]==L09_DIAGNOSTIC.revision)
+            and p["camera_id"] in CAMERAS and registered_recipe(p))
 
 def capture_group(p):
     """Validate the entire bounded intent before submitting any member."""
@@ -258,6 +269,16 @@ class ControlConnections:
                                         peer.captures[rid] = receipt
                                     if receipt["state"] in CAPTURE_TERMINAL:
                                         del peer.captures[rid]
+                            if peer.configuration and revision != peer.configuration_revision:
+                                peer.configuration_revision=revision
+                                receipt=await access.native.configuration_status(peer.configuration["request_id"])
+                                if not current() or not self.ready(session):
+                                    return
+                                if receipt!=peer.configuration:
+                                    await send("control.configuration.receipt",receipt)
+                                    peer.configuration=receipt
+                                if configuration_settled(receipt):
+                                    peer.configuration=None
                             if view is None:
                                 if not access.native.available:
                                     break
@@ -285,6 +306,35 @@ class ControlConnections:
                 if raw["stream_id"] != stream:
                     break
                 kind, p = raw["type"], raw["payload"]
+                if kind in ("control.configuration.select","control.configuration.status") and self.ready(session):
+                    rid=p.get("request_id")
+                    if session.role not in ("INSPECTOR","DEVELOPER") or not sch_request_id(rid):
+                        break
+                    if kind=="control.configuration.select":
+                        if (set(p)!={"request_id","generation","lease_id","preset_id","preset_revision","expected_revision"}
+                                or not registered_recipe(p) or type(p["expected_revision"]) is not int
+                                or not 1<=p["expected_revision"]<9007199254740991):
+                            break
+                        if peer.configuration is not None:
+                            if peer.configuration["request_id"]==rid:
+                                await send("control.configuration.receipt",peer.configuration)
+                            else:
+                                await send("control.configuration.receipt",{"request_id":rid,
+                                    "state":"REJECTED","reason":"CONFIGURATION_PENDING"})
+                            continue
+                        peer.configuration_revision=getattr(access.native,"capture_revision",0)
+                        receipt=await access.native.configuration(session,canonical(p["generation"]),
+                            canonical(p["lease_id"]),rid,p["preset_id"],p["preset_revision"],p["expected_revision"])
+                    else:
+                        if set(p)!={"request_id"} or (peer.configuration and peer.configuration["request_id"]!=rid):
+                            break
+                        peer.configuration_revision=getattr(access.native,"capture_revision",0)
+                        receipt=await access.native.configuration_status(rid)
+                    if not current() or not self.ready(session):
+                        return
+                    peer.configuration=None if configuration_settled(receipt) else receipt
+                    await send("control.configuration.receipt",receipt)
+                    continue
                 if kind=="control.power" and self.ready(session):
                     rid=p.get("request_id")
                     if (session.role not in ("INSPECTOR","DEVELOPER") or

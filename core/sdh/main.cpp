@@ -37,7 +37,8 @@ int main(int argc, char** argv) {
         if (argc == 10) {
             // CAM02--05 are registered but deliberately have no active owner.
             bindings.push_back({"vision.camera","vision.camera.cam01",ycl::uuid4(),sdh::Source::Live,{"camera.cam01.status"}});
-            access.writers.push_back({"vision",sdh::local_identity(argv[8]),{"vision.camera.cam01"}});
+            bindings.push_back({"vision.configuration","vision.configuration",ycl::uuid4(),sdh::Source::Live,{"vision.configuration.capture_preset"}});
+            access.writers.push_back({"vision",sdh::local_identity(argv[8]),{"vision.camera.cam01","vision.configuration"}});
             bindings.push_back({"storage.service","storage.service.status",ycl::uuid4(),sdh::Source::Live,{"storage.service.status"}});
             bindings.push_back({"storage.service","storage.service.capacity",ycl::uuid4(),sdh::Source::Live,{"storage.service.capacity"}});
             access.writers.push_back({"storage",sdh::local_identity(argv[9]),{"storage.service.status","storage.service.capacity"}});

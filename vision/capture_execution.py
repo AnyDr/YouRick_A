@@ -13,6 +13,7 @@ import time
 from storage.catalogue import InsufficientSpace
 from vision.capture_authority import CaptureAuthorityFence, CaptureIdentity, Challenge, uuid4_id, identifier
 from vision.provider import CaptureProfile, ProviderError, ProviderState
+from vision.capture_profiles import operational_preset
 
 LOG = logging.getLogger(__name__)
 WAIT_S = .05  # bound observation of the existing stop Event without another timer/thread
@@ -106,10 +107,14 @@ def storage_observation(result):
 
 
 class CaptureExecution:
-    def __init__(self, binding, profile, stop, *, storage_lookup=None):
-        if not isinstance(profile, CaptureProfile):
+    def __init__(self, binding, profile, stop, *, storage_lookup=None, selection_store=None, selection=None):
+        if not isinstance(profile, CaptureProfile) and not (profile is None and selection_store is not None):
             raise TypeError("resolved capture profile required")
         self.binding, self.profile, self.stop = binding, profile, stop
+        self.selection_store = selection_store
+        self.selection = selection
+        if selection_store is not None:
+            self.profile = operational_preset(selection.active.value).profile if selection else None
         self.storage_lookup = storage_lookup  # independent IPC-thread reader; None = legacy BENCH
         self._cv = Condition()
         self._ready = False
@@ -127,12 +132,52 @@ class CaptureExecution:
                 return "UNSETTLED", self._blocked_request_id
             if isinstance(self._job, Intent):
                 return "ACTIVE", self._job.request_id
-            if not self._ready or self.stop.is_set():
+            if not self._ready or self.stop.is_set() or self.profile is None:
                 return "UNSETTLED", None
             return "IDLE", None
 
     def _available(self):
-        return self._ready and not self._blocked and not self.stop.is_set()
+        return self._ready and not self._blocked and not self.stop.is_set() and self.profile is not None
+
+    def configuration_readback(self):
+        with self._cv:
+            return self.selection
+
+    def apply_configuration(self, *, expected_revision, value, request_id, source, role,
+                            permit_deadline_ns, applicable):
+        """Serialize recipe publication with the existing single capture slot.
+
+        No camera I/O or exposure is authorized here. The next capture uses
+        exactly the immutable, durably committed selection.
+        """
+        with self._cv:
+            before = self.selection
+            if (self.selection_store is None or before is None):
+                return "UNKNOWN", None, "CONFIGURATION_UNAVAILABLE"
+            if (not self._available() or self._job is not None
+                    or time.monotonic_ns() >= permit_deadline_ns):
+                return "REJECTED", before, "CONFIGURATION_NOT_IDLE"
+            try:
+                profile = operational_preset(value).profile
+                snapshot = self.selection_store.commit(
+                    expected_revision=expected_revision, value=value,
+                    request_id=request_id, source=source, role=role,
+                    confirm=lambda _: not self.stop.is_set()
+                    and time.monotonic_ns() < permit_deadline_ns
+                    and applicable(profile))
+            except Exception as exc:
+                LOG.warning("CONFIGURATION_COMMIT_FAILED: %s", str(exc)[:256])
+                try:
+                    if self.selection_store.read() == before:
+                        return "REJECTED", before, "CONFIGURATION_NOT_COMMITTED"
+                except Exception:
+                    pass
+                # A replacement may have occurred without a durable reply.
+                # A fresh supervised owner must restore it, never replay.
+                self.selection = self.profile = None
+                return "UNKNOWN", None, "CONFIGURATION_UNCONFIRMED"
+            self.selection, self.profile = snapshot, profile
+            return "APPLIED", snapshot, "CONFIGURATION_COMMITTED"
 
     def start(self, intent):
         with self._cv:
@@ -153,6 +198,10 @@ class CaptureExecution:
                 return Observation(rid, "REJECTED", error_code="CAPTURE_UNAVAILABLE")
             if self._job is not None:
                 return Observation(rid, "BUSY", error_code="CAPTURE_BUSY")
+            if self.selection_store is not None and (
+                    intent.camera_id, intent.preset_id, intent.revision) != (
+                    self.binding.camera_id, self.profile.preset_id, self.profile.revision):
+                return Observation(rid, "REJECTED", error_code="UNSUPPORTED_CAPTURE_PROFILE")
             self._intent = self._job = intent
             self._lookup = None
             self._latest = Observation(rid, "ACCEPTED")

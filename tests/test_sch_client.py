@@ -282,7 +282,7 @@ class ProgramClientTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(_generation,grant.generation)
             self.assertEqual(payload.request_id.rsplit(":",1)[0],
                              f"{grant.generation}:{payload.start_by_monotonic_ns}")
-            self.assertEqual(payload.registry_revision,5)
+            self.assertEqual(payload.registry_revision,6)
             self.assertEqual(payload.context.session_id,session)
             self.assertEqual(payload.context.epoch,generation)
             self.assertEqual(payload.program.expected_logic_instance,instance)
@@ -403,7 +403,7 @@ class PowerClientTests(unittest.IsolatedAsyncioTestCase):
                     deadline_monotonic_ns=monotonic_ns()+10**9,adapter_sequence=0))
             self.assertEqual(field,"submit")
             self.assertEqual((payload.command_id,payload.registry_revision,payload.power.action),
-                             ("system.power",5,wire.REBOOT))
+                             ("system.power",6,wire.REBOOT))
             self.assertEqual(payload.request_id,request)
             raise ProtocolError("INJECTED_LOST_REPLY")
         client._peer.exchange=exchange

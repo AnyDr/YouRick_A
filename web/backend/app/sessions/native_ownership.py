@@ -178,6 +178,26 @@ class NativeOwnership:
         except Exception:
             return capture_unknown(request_id)
 
+    async def configuration(self, session, generation, lease, request_id, preset_id,
+                            preset_revision, expected_revision):
+        from libraries.sch.client import configuration_unknown
+        if not self.available or self.namespace!="LIVE":
+            return configuration_unknown(request_id,"CONFIGURATION_UNAVAILABLE")
+        try:
+            return await self.client.configuration(canonical(session.session_id),canonical(generation),
+                canonical(lease),request_id,preset_id,preset_revision,expected_revision)
+        except Exception:
+            return configuration_unknown(request_id)
+
+    async def configuration_status(self, request_id):
+        from libraries.sch.client import configuration_unknown
+        if not self.available or self.namespace!="LIVE":
+            return configuration_unknown(request_id,"CONFIGURATION_UNAVAILABLE")
+        try:
+            return await self.client.configuration_status(request_id)
+        except Exception:
+            return configuration_unknown(request_id)
+
     async def power(self, session, generation, lease, request_id, action):
         base={"request_id":request_id,"namespace":"LIVE","action":action,
               "state":"OUTCOME_UNKNOWN","reason":"SCH_UNCONFIRMED"}

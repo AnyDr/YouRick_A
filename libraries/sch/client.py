@@ -19,6 +19,7 @@ from libraries.ycl.transport import LocalDealer, LocalSubscriber, SharedAccess
 
 WIRE_LIMIT = 8192
 RPC_MS = 250
+COMMAND_REGISTRY_REVISION = 6
 PENDING_LIMIT = 8
 EVENT_AGE_NS = 1_000_000_000
 NOTICE_LIMIT = 512
@@ -410,7 +411,7 @@ class AsyncOwnershipClient:
                     context=wire.Context(session_id=session_id, lease_id=lease_id, epoch=generation),
                     program=wire.ProgramTransition(action=action, expected_revision=revision,
                                                    expected_logic_instance=logic_instance),
-                    start_by_monotonic_ns=deadline, registry_revision=5)
+                    start_by_monotonic_ns=deadline, registry_revision=COMMAND_REGISTRY_REVISION)
                 try:
                     reply = await asyncio.to_thread(self._peer.exchange, "submit", submit, "result", self._generation)
                     self._check()
@@ -452,7 +453,7 @@ class AsyncOwnershipClient:
                 submit=wire.Submit(request_id=request_id,command_id="camera.capture",
                     context=wire.Context(session_id=session_id,lease_id=lease_id,epoch=generation),
                     capture=wire.Capture(camera_id=camera_id,preset_id=preset_id,preset_revision=preset_revision),
-                    start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=5)
+                    start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=COMMAND_REGISTRY_REVISION)
                 try:
                     r=await asyncio.to_thread(self._peer.exchange,"submit",submit,"result",self._generation)
                     self._check()
@@ -484,7 +485,7 @@ class AsyncOwnershipClient:
                 submit=wire.Submit(request_id=request_id,command_id="system.power",
                     context=wire.Context(session_id=session_id,lease_id=lease_id,epoch=generation),
                     power=wire.PowerRequest(action=wire.PowerAction.Value(action)),
-                    start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=5)
+                    start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=COMMAND_REGISTRY_REVISION)
                 try:
                     r=await asyncio.to_thread(self._peer.exchange,"submit",submit,"result",self._generation)
                     self._check()
@@ -493,7 +494,8 @@ class AsyncOwnershipClient:
                         return {**base,"state":"REJECTED","reason":result.code}
                     if result.code!="OK" or not result.HasField("operation") or any((
                             result.test_permit_until_monotonic_ns,result.logical_permit_until_monotonic_ns,
-                            result.capture_prepare_until_monotonic_ns,result.capture_exposure_until_monotonic_ns)):
+                            result.capture_prepare_until_monotonic_ns,result.capture_exposure_until_monotonic_ns,
+                            result.configuration_permit_until_monotonic_ns)):
                         raise ProtocolError("POWER_RESULT_DOMAIN")
                     view=power_public(result.operation)
                     if view["request_id"]!=request_id or view["action"]!=action:
@@ -501,6 +503,62 @@ class AsyncOwnershipClient:
                     return view
                 except Exception:
                     return {**base,"state":"OUTCOME_UNKNOWN","reason":"SCH_UNCONFIRMED"}
+        finally:
+            self._pending-=1
+
+    async def configuration(self, session_id, generation, lease_id, request_id,
+                            preset_id, preset_revision, expected_revision):
+        from vision.capture_authority import sch_request_id
+        from vision.capture_profiles import operational_preset
+        operational_preset(f"{preset_id}@{preset_revision}")
+        if (not sch_request_id(request_id) or self._peer.namespace!="LIVE"
+                or type(preset_revision) is not int or type(expected_revision) is not int
+                or not 1<=expected_revision<9007199254740991
+                or not all(_valid_id(x) for x in (session_id,generation,lease_id))):
+            raise ValueError("Invalid live configuration")
+        if request_id.split(":")[0]!=self._generation:
+            return configuration_unknown(request_id,"GENERATION_CHANGED")
+        self._admit()
+        try:
+            async with self._lock:
+                self._check()
+                v=await self._query()
+                if v.adapter_sequence!=self._sequence:
+                    self._failed=True
+                    raise ProtocolError("ADAPTER_SEQUENCE_MISMATCH")
+                if not v.logical_authority or (v.subject_session_id,v.generation,v.lease_id)!=(session_id,generation,lease_id):
+                    return {"request_id":request_id,"state":"REJECTED","reason":"AUTHORITY_DENIED"}
+                submit=wire.Submit(request_id=request_id,command_id="vision.preset.select",
+                    context=wire.Context(session_id=session_id,lease_id=lease_id,epoch=generation),
+                    configuration=wire.ConfigurationSelection(preset_id=preset_id,preset_revision=preset_revision,
+                        expected_revision=expected_revision),
+                    start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=COMMAND_REGISTRY_REVISION)
+                try:
+                    r=await asyncio.to_thread(self._peer.exchange,"submit",submit,"result",self._generation)
+                    self._check()
+                    return configuration_public(r.result,self._generation,request_id)
+                except Exception:
+                    return configuration_unknown(request_id)
+        finally:
+            self._pending-=1
+
+    async def configuration_status(self, request_id):
+        from vision.capture_authority import sch_request_id
+        if not sch_request_id(request_id) or self._peer.namespace!="LIVE":
+            raise ValueError("Invalid configuration lookup")
+        if request_id.split(":")[0]!=self._generation:
+            return configuration_unknown(request_id,"GENERATION_CHANGED")
+        self._admit()
+        try:
+            async with self._lock:
+                self._check()
+                try:
+                    r=await asyncio.to_thread(self._peer.exchange,"lookup",wire.Lookup(request_id=request_id),
+                                             "result",self._generation)
+                    self._check()
+                    return configuration_public(r.result,self._generation,request_id)
+                except Exception:
+                    return configuration_unknown(request_id)
         finally:
             self._pending-=1
 
@@ -545,7 +603,7 @@ def capture_public(result, generation, request_id):
     """Read-only receipt projection. Never export executor permits."""
     if (not result.code or result.test_permit_until_monotonic_ns or
             result.logical_permit_until_monotonic_ns or result.capture_prepare_until_monotonic_ns or
-            result.capture_exposure_until_monotonic_ns):
+            result.capture_exposure_until_monotonic_ns or result.configuration_permit_until_monotonic_ns):
         raise ProtocolError("CAPTURE_RESULT_DOMAIN")
     view={"request_id":request_id,"namespace":"LIVE"}
     if not result.HasField("operation"):
@@ -554,6 +612,8 @@ def capture_public(result, generation, request_id):
         return {**view,"state":"NOT_FOUND" if result.code=="NOT_FOUND" else "REJECTED",
                 "error_code":result.code}
     op=CaptureExecutorClient.operation(result,generation,request_id)
+    if not op.HasField("capture"):
+        raise ProtocolError("CAPTURE_RESULT_DOMAIN")
     view.update(state=wire.State.Name(op.state),operation_id=op.operation_id,
                 error_code=None if result.code=="OK" else result.code,
                 reason=op.reason,confirmed_unstarted=op.confirmed_unstarted)
@@ -568,6 +628,46 @@ def capture_public(result, generation, request_id):
             "original_metadata_revision":r.original_metadata_revision,
             "sidecar_metadata_revision":r.sidecar_metadata_revision,
             "committed_realtime_ns":str(r.committed_realtime_ns)}
+    return view
+
+
+def configuration_unknown(request_id, reason="SCH_UNCONFIRMED"):
+    return {"request_id":request_id,"state":"OUTCOME_UNKNOWN","reason":reason}
+
+
+def configuration_value(value):
+    from vision.capture_authority import sch_request_id
+    from vision.capture_profiles import operational_preset
+    try:
+        operational_preset(f"{value.preset_id}@{value.preset_revision}")
+    except ValueError as exc:
+        raise ProtocolError("INVALID_CONFIGURATION_RECIPE") from exc
+    if (not 1<=value.revision<=9007199254740991
+            or value.request_id!="PROVISION" and not sch_request_id(value.request_id)):
+        raise ProtocolError("INVALID_CONFIGURATION_READBACK")
+    return {"preset_id":value.preset_id,"preset_revision":value.preset_revision,
+            "revision":value.revision,"request_id":value.request_id}
+
+
+def configuration_public(result, generation, request_id):
+    if (not result.code or any((result.test_permit_until_monotonic_ns,result.logical_permit_until_monotonic_ns,
+            result.capture_prepare_until_monotonic_ns,result.capture_exposure_until_monotonic_ns,
+            result.configuration_permit_until_monotonic_ns))):
+        raise ProtocolError("CONFIGURATION_RESULT_DOMAIN")
+    base={"request_id":request_id}
+    if not result.HasField("operation"):
+        if result.code=="OK":
+            raise ProtocolError("MISSING_CONFIGURATION_OPERATION")
+        return {**base,"state":"NOT_FOUND" if result.code=="NOT_FOUND" else "REJECTED","reason":result.code}
+    op=CaptureExecutorClient.operation(result,generation,request_id)
+    if not op.HasField("configuration"):
+        raise ProtocolError("CONFIGURATION_RESULT_DOMAIN")
+    view={**base,"state":wire.State.Name(op.state),"reason":op.reason}
+    if op.HasField("configuration_result"):
+        value=configuration_value(op.configuration_result)
+        view["active"]={k:value[k] for k in ("preset_id","preset_revision","revision")}
+    if op.state==wire.COMPLETED and "active" not in view:
+        raise ProtocolError("MISSING_CONFIGURATION_RESULT")
     return view
 
 
@@ -621,38 +721,78 @@ class CaptureExecutorClient:
         self.grant = grant
         self._peer = _Peer(path, grant.instance, access, namespace="LIVE")
 
+    def observe_configuration(self, active):
+        observation=wire.ConfigurationObservation()
+        if active is not None:
+            configuration_value(active)
+            observation.active.CopyFrom(active)
+        answer=self._peer.exchange("configuration_observe",observation,"configuration_observation",
+                                   self.grant.generation).configuration_observation
+        if answer!=observation:
+            raise ProtocolError("CONFIGURATION_OBSERVATION_FENCE")
+
     @staticmethod
     def operation(result, generation, request_id=None, operation_id=None):
-        # Actual business IDs are canonical generation:deadline:nonce. The
-        # transport correlation and operation UUID remain separate.
         from vision.capture_authority import sch_request_id
+        from vision.capture_profiles import operational_preset
         if not result.HasField("operation"):
-            raise ProtocolError("MISSING_CAPTURE_OPERATION")
-        op = result.operation
-        if (not sch_request_id(op.request_id) or op.request_id.split(":")[0] != generation
-                or int(op.request_id.split(":")[1]) != op.start_by_monotonic_ns
-                or not _valid_id(op.operation_id) or not op.operational_capture
-                or op.operational_logic or op.logical_confirmation or op.test_confirmation
-                or op.command_id != "camera.capture" or op.lane != wire.NORMAL or not op.HasField("capture")
-                or (op.capture.camera_id, op.capture.preset_id, op.capture.preset_revision)
-                    != ("CAM01", "L09_DIAGNOSTIC", 1)
-                or request_id is not None and op.request_id != request_id
-                or operation_id is not None and op.operation_id != operation_id):
-            raise ProtocolError("CAPTURE_OPERATION_FENCE")
+            raise ProtocolError("MISSING_CAMERA_OPERATION")
+        op=result.operation
+        if (not sch_request_id(op.request_id) or op.request_id.split(":")[0]!=generation
+                or int(op.request_id.split(":")[1])!=op.start_by_monotonic_ns
+                or not _valid_id(op.operation_id) or op.operational_logic or op.logical_confirmation
+                or op.test_confirmation or op.lane!=wire.NORMAL
+                or request_id is not None and op.request_id!=request_id
+                or operation_id is not None and op.operation_id!=operation_id):
+            raise ProtocolError("CAMERA_OPERATION_FENCE")
+        if op.HasField("configuration"):
+            q=op.configuration
+            try:
+                operational_preset(f"{q.preset_id}@{q.preset_revision}")
+            except ValueError as exc:
+                raise ProtocolError("INVALID_CONFIGURATION_RECIPE") from exc
+            if (op.command_id!="vision.preset.select" or op.operational_capture
+                    or not op.HasField("configuration_before")
+                    or not _valid_id(op.configuration_source)
+                    or op.configuration_role not in (wire.INSPECTOR,wire.DEVELOPER)):
+                raise ProtocolError("CONFIGURATION_OPERATION_FENCE")
+            before=configuration_value(op.configuration_before)
+            if before["revision"]!=q.expected_revision:
+                raise ProtocolError("CONFIGURATION_REVISION_FENCE")
+            if op.HasField("configuration_result"):
+                configuration_value(op.configuration_result)
+        elif op.HasField("capture"):
+            c=op.capture
+            try:
+                operational_preset(f"{c.preset_id}@{c.preset_revision}")
+            except ValueError as exc:
+                # The retired diagnostic ID is readable for historical evidence,
+                # not an active selection or a new exposure after cutover.
+                if (c.preset_id,c.preset_revision)!=("L09_DIAGNOSTIC",1):
+                    raise ProtocolError("CAPTURE_PROFILE_FENCE") from exc
+            if not op.operational_capture or op.command_id!="camera.capture" or c.camera_id!="CAM01":
+                raise ProtocolError("CAPTURE_OPERATION_FENCE")
+        else:
+            raise ProtocolError("CAMERA_OPERATION_DOMAIN")
         return op
 
     def call(self, field, payload):
-        r = self._peer.exchange(field, payload, "result", self.grant.generation).result
-        prep, expose = r.capture_prepare_until_monotonic_ns, r.capture_exposure_until_monotonic_ns
+        r=self._peer.exchange(field,payload,"result",self.grant.generation).result
+        prep,expose,config=(r.capture_prepare_until_monotonic_ns,r.capture_exposure_until_monotonic_ns,
+                            r.configuration_permit_until_monotonic_ns)
         if (not r.code or r.test_permit_until_monotonic_ns or r.logical_permit_until_monotonic_ns
-                or (prep and (field!="capture_prepare" or expose or r.replay or r.code!="OK"))
-                or (expose and (field!="begin" or prep or r.replay or r.code!="OK"))):
-            raise ProtocolError("CAPTURE_PERMIT_DOMAIN")
+                or sum(bool(x) for x in (prep,expose,config))>1
+                or any((prep,expose,config)) and (r.replay or r.code!="OK")
+                or prep and field!="capture_prepare" or expose and field!="begin"
+                or config and field!="configuration_begin"):
+            raise ProtocolError("CAMERA_PERMIT_DOMAIN")
         if r.HasField("operation"):
-            op = self.operation(r, self.grant.generation)
-            if prep and op.state!=wire.PREPARING or expose and op.state!=wire.EXECUTING:
-                raise ProtocolError("CAPTURE_PERMIT_STATE")
-        if field in ("capture_prepare", "begin") and r.code=="OK":
-            if not (prep if field=="capture_prepare" else expose):
-                raise ProtocolError("MISSING_CAPTURE_PERMIT")
+            op=self.operation(r,self.grant.generation)
+            if (prep and (op.state!=wire.PREPARING or not op.HasField("capture"))
+                    or expose and (op.state!=wire.EXECUTING or not op.HasField("capture"))
+                    or config and (op.state!=wire.EXECUTING or not op.HasField("configuration"))):
+                raise ProtocolError("CAMERA_PERMIT_STATE")
+        if field in ("capture_prepare","begin","configuration_begin") and r.code=="OK":
+            if not {"capture_prepare":prep,"begin":expose,"configuration_begin":config}[field]:
+                raise ProtocolError("MISSING_CAMERA_PERMIT")
         return r

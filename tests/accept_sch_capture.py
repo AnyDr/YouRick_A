@@ -59,13 +59,16 @@ def scenario(binary):
         held = cmd.event(wire.SYNCHRONIZE, ref)
         sch.check(held.logical_authority, "held")
         seq = 0
+        active=wire.ConfigurationValue(preset_id="L09_FAST",preset_revision=1,revision=1,request_id="PROVISION")
+        observed=vision.call("configuration_observe",wire.ConfigurationObservation(active=active))
+        sch.check(observed.configuration_observation.active==active,"restored preset observed")
 
         def pulse(manual=True, evidence=True):
             nonlocal seq
             seq += 1
             cmd.event(wire.HEARTBEAT, ref, heartbeat_sequence=seq)
             p = logic.call("logic_pulse", wire.LogicPulse(sequence=seq, observed_monotonic_ns=time.monotonic_ns(),
-                                                        diagnostic_manual_idle=manual))
+                                                        diagnostic_manual_idle=manual,program_idle=True))
             sch.check(p.logic_receipt.sequence == seq, "logic pulse")
             now = time.monotonic_ns()
             p = safety.call("safety_restriction", wire.SafetyRestriction(sequence=seq, observed_monotonic_ns=now,
@@ -78,7 +81,7 @@ def scenario(binary):
             req = wire.Submit(request_id=sch.request_id(cmd.generation, deadline), command_id="camera.capture",
                 registry_revision=sch.REGISTRY["registry_revision"], start_by_monotonic_ns=deadline,
                 context=wire.Context(session_id=held.subject_session_id, lease_id=held.lease_id, epoch=held.generation),
-                capture=wire.Capture(camera_id="CAM01", preset_id="L09_DIAGNOSTIC", preset_revision=1))
+                capture=wire.Capture(camera_id="CAM01", preset_id=active.preset_id, preset_revision=active.preset_revision))
             return cmd.result("submit", req, code)
 
         pulse(manual=False)
@@ -94,6 +97,32 @@ def scenario(binary):
             power=wire.PowerRequest(action=wire.REBOOT))))
         sch.check(denied.header.result!=sch.ycl_wire.OK and not (root/"private/power.fence").exists(),
                   "isolated camera launcher cannot dispatch power")
+        choice=wire.Submit(request_id=sch.request_id(cmd.generation,deadline:=time.monotonic_ns()+3_000_000_000),
+            command_id="vision.preset.select",registry_revision=sch.REGISTRY["registry_revision"],
+            start_by_monotonic_ns=deadline,
+            context=wire.Context(session_id=held.subject_session_id,lease_id=held.lease_id,epoch=held.generation),
+            configuration=wire.ConfigurationSelection(preset_id="L05_AUTO",preset_revision=1,expected_revision=1))
+        selected=cmd.result("submit",choice)
+        sch.check(selected.operation.HasField("configuration") and not selected.operation.operational_capture,
+                  "separate configuration domain")
+        submit("CONFIGURATION_PENDING")
+        op=vision.result("claim",wire.Claim()).operation
+        identity=wire.OperationRef(request_id=op.request_id,operation_id=op.operation_id)
+        bad=logic.exchange(logic.request("configuration_begin",identity))
+        sch.check(bad.header.result!=sch.ycl_wire.OK,"configuration capability fence")
+        vision.result("capture_prepare",identity,"EXECUTOR_FENCE")
+        permit=vision.result("configuration_begin",identity)
+        sch.check(permit.configuration_permit_until_monotonic_ns and
+                  not permit.capture_prepare_until_monotonic_ns and not permit.capture_exposure_until_monotonic_ns,
+                  "configuration permit only")
+        vision.result("configuration_begin",identity,"BEGIN_DENIED")
+        active=wire.ConfigurationValue(preset_id="L05_AUTO",preset_revision=1,revision=2,request_id=op.request_id)
+        done=vision.result("configuration_report",wire.ConfigurationReport(operation=identity,
+            disposition=wire.CONFIGURATION_APPLIED,active=active,reason="CONFIGURATION_COMMITTED"))
+        sch.check(done.operation.state==wire.COMPLETED and done.operation.configuration_result==active,
+                  "correlated configuration readback")
+        sch.check(cmd.lookup(op.request_id).configuration_result==active,"operator result")
+        print("SCH_CONFIGURATION_ISOLATED_WIRE_PASS hardware_commands=false synthetic_readback=true")
         accepted = submit()
         def wake():
             data = sub.receive(50)
@@ -138,6 +167,8 @@ def scenario(binary):
         c1 = admin.call("capture_lifecycle", wire.CaptureLifecycle(
             action=wire.ADAPTER_ACTIVATE, expected_instance=c0.instance)).capture_status
         new = peer("vision/exec.sock", c1.instance, vc)
+        obs=new.call("configuration_observe",wire.ConfigurationObservation(active=active))
+        sch.check(obs.configuration_observation.active==active,"restored active identity")
         bad = vision.exchange(vision.request("capture_report", report))
         sch.check(bad.error_code == "INSTANCE_FENCE", "retired grant denied")
         rec = new.result("claim", wire.Claim(), "RECONCILE")

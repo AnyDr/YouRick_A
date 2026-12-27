@@ -176,7 +176,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((hello["version"], hello["type"], hello["seq"]), ("1.0", "state.hello", 1))
         payload = hello["payload"]
         self.assertEqual(payload["preview_generation"], self.gateway.generation)
-        self.assertEqual(payload["registry_revision"], 9)
+        self.assertEqual(payload["registry_revision"], 10)
         self.assertIsNone(payload["robot_id"])
         self.assertFalse(payload["hardware_dispatch"])
         self.assertEqual(payload["mode"], "DEVELOPMENT")
@@ -202,7 +202,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.access.sessions[token] = Session(role, time.monotonic()+60)
             peer = self.peer(token=token, provider=lambda:gateway)
             groups = registry_view(gateway.registry_payload(), role)["groups"]
-            self.assertEqual(len(groups),10 if role == Role.OBSERVER else 11)
+            self.assertEqual(len(groups),11 if role == Role.OBSERVER else 12)
             self.assertEqual(groups[-1]["id"],"storage_service_capacity")
             sessions.append((peer,token,groups))
 
@@ -369,7 +369,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["group"], group)
             self.assertEqual(len(payload["records"]), count)
             self.assertEqual(payload["preview_generation"], self.gateway.generation)
-            self.assertEqual(payload["registry_revision"], 9)
+            self.assertEqual(payload["registry_revision"], 10)
             self.assertTrue(all(r["source"] == ("TEST" if group == "test" else "LIVE") for r in payload["records"]))
             ids.update(r["id"] for r in payload["records"])
             ack = await peer.reply(encode_message("state.unsubscribe", {"group": group}, stream_id=stream))

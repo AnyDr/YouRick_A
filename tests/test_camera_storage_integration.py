@@ -14,7 +14,7 @@ from test_camera_preview import Backend
 from storage.service import StorageOwner, FRAME_BYTES
 from vision.capture_execution import CaptureExecution, Intent, storage_observation
 from vision.capture_authority import CaptureIdentity, Checkpoint, sch_request_id, capture_scope
-from vision.capture_profiles import L09, L09_DIAGNOSTIC
+from vision.capture_profiles import L09, L09_FAST, L09_DIAGNOSTIC
 from vision.manager import CameraManager
 from vision.provider import CameraBinding, ProviderState, PreviewState, ProviderError
 from vision.providers.picamera2 import Picamera2Provider
@@ -120,11 +120,13 @@ class Integration(unittest.TestCase):
             self.owner.admit(self.rid,"scope","CAM01","L09_DIAGNOSTIC",1)
         with self.assertRaises(ValueError):
             self.owner.admit(request,scope,"CAM01","L09_BENCH",1)
+        with self.assertRaises(ValueError):
+            self.owner.admit(request,scope,"CAM01","L09_DIAGNOSTIC",1)
         checkpoints=[]
         manager=CameraManager(self.provider,storage=self.storage,namespace="LIVE",
             checkpoint_check=lambda s,p,o: checkpoints.append((s,p,o)) or True,
             preview_priority=True)
-        result=manager.capture(request,scope,L09_DIAGNOSTIC)
+        result=manager.capture(request,scope,L09_FAST)
         receipt=result["receipt"]
         self.assertEqual(checkpoints,[(scope,Checkpoint.ADMISSION,None),
                                        (scope,Checkpoint.BEFORE_EXPOSURE,receipt["operation_id"])])
@@ -133,8 +135,8 @@ class Integration(unittest.TestCase):
         self.assertEqual(len(paths),2)
         md=json.loads(next(p for p in paths if p.suffix==".json").read_bytes())
         self.assertEqual((md["namespace"],md["material_purpose"],md["request_id"]),("LIVE","TEST",request))
-        self.assertEqual(md["requested_profile"]["preset_id"],"L09_DIAGNOSTIC")
-        self.assertEqual(manager.capture(request,scope,L09_DIAGNOSTIC)["receipt"],receipt)
+        self.assertEqual(md["requested_profile"]["preset_id"],"L09_FAST")
+        self.assertEqual(manager.capture(request,scope,L09_FAST)["receipt"],receipt)
         self.assertEqual(self.backend.events.count("capture"),1)
         self.assertEqual(list(self.spool.iterdir()),[])
 

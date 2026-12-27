@@ -257,14 +257,21 @@ class StorageOwner:
         request_id, authority_scope = _identifier(request_id), _identifier(authority_scope)
         params = self._parameters(camera_id, preset_id, preset_revision)
         if self.operational:
-            # Production write endpoint accepts only the approved diagnostic
-            # identity. Existing isolated/private BENCH-style writer unchanged.
+            # Registered recipes only. Historical diagnostic operations can
+            # still be looked up/reconciled, never admitted as a new exposure.
+            from vision.capture_profiles import operational_preset
+            try:
+                operational_preset(f"{preset_id}@{preset_revision}")
+                recipe_registered = True
+            except ValueError:
+                recipe_registered = ((preset_id,preset_revision)==("L09_DIAGNOSTIC",1)
+                    and self.catalogue.operation_by_request(request_id) is not None)
             parts=request_id.split(":")
             if (len(parts)!=3 or authority_scope!="LIVE:"+parts[0] or
                     not re.fullmatch(r"[1-9][0-9]{0,19}",parts[1]) or
                     int(parts[1])>2**64-1 or _uuid(parts[0])!=parts[0] or _uuid(parts[2])!=parts[2] or
-                    (camera_id,preset_id,preset_revision)!=("CAM01","L09_DIAGNOSTIC",1)):
-                raise ValueError("invalid operational diagnostic identity")
+                    camera_id != "CAM01" or not recipe_registered):
+                raise ValueError("invalid operational capture identity")
         if self.catalogue.operation_by_request(request_id) is None:
             total, count = self._spool_usage()
             if total + FRAME_BYTES > self.spool_budget_bytes or count + 2 > 2 * self.max_unsettled:

@@ -28,6 +28,15 @@ bool valid_capture(const Capture& c) {
     return identifier(c.camera, registry::camera_max) && identifier(c.preset, registry::preset_max)
         && c.revision >= registry::revision_min && c.revision <= registry::revision_max;
 }
+bool operational_preset(std::string_view id,std::uint32_t revision) {
+    return std::any_of(registry::configuration_presets.begin(),registry::configuration_presets.end(),
+        [&](const auto& p){return p.id==id && p.revision==revision;});
+}
+bool valid_configuration(const ConfigurationValue& v) {
+    return operational_preset(v.preset,v.preset_revision) && identifier(v.preset, registry::preset_max) && identifier(v.request_id,160) &&
+        v.preset_revision>=registry::revision_min && v.preset_revision<=registry::revision_max &&
+        v.revision && v.revision<=9007199254740991ULL;
+}
 bool uuid4(const std::string& id) {
     if (id.size()!=36 || id[14]!='4' || std::string_view("89ab").find(id[19])==std::string_view::npos) return false;
     for (std::size_t i=0;i<id.size();++i) {
@@ -93,6 +102,15 @@ std::string Core::authority_error(const Operation& op, const Authority& a, Ns no
     if (inhibited()) return "PROTECTIVE_INHIBIT";
     if (!context_valid(context) || !(context == a.context) || now >= a.expires ||
         (a.role != Role::Inspector && a.role != Role::Developer)) return "AUTHORITY_DENIED";
+    if (op.configuration) {
+        if (!uuid4(a.capture_instance) || a.capture_instance!=op.capture_instance)
+            return "CONFIGURATION_INSTANCE_FENCE";
+        if (!a.logic_ready || !a.program_idle) return "PROGRAM_NOT_IDLE";
+        if (!a.configuration || !valid_configuration(*a.configuration)) return "CONFIGURATION_UNAVAILABLE";
+        if (!op.configuration_before || !(*op.configuration_before==*a.configuration))
+            return "CONFIGURATION_REVISION_CONFLICT";
+        return {};
+    }
     if (op.program) {
         if (op.operational_logic)
             return a.logic_ready && !a.test_logic_ready && !a.logic_instance.empty() &&
@@ -108,7 +126,7 @@ std::string Core::authority_error(const Operation& op, const Authority& a, Ns no
     return {};
 }
 void Core::capture_changed(const Operation& op) {
-    if (!op.operational_capture) return;
+    if (!op.operational_capture && !op.configuration) return;
     if (capture_revision_ == std::numeric_limits<Ns>::max()) throw std::overflow_error("Capture revision exhausted");
     ++capture_revision_;
 }
@@ -187,7 +205,7 @@ void Core::retire_capture(const std::string& instance, Ns now) {
     auto& active=resources_.at(registry::capture_target).active;
     if (!active) return;
     auto& op=ledger_.at(*active);
-    if (!op.operational_capture || op.executor!=instance) return;
+    if ((!op.operational_capture && !op.configuration) || op.executor!=instance) return;
     if (op.state==State::Dispatched) {
         change(op,State::Rejected,"VISION_RETIRED_BEFORE_PREPARE",now);
         active.reset(); // no preparation or exposure was authorized
@@ -201,7 +219,7 @@ bool Core::capture_work_pending() const {
     const auto& r=resources_.at(registry::capture_target);
     if (!r.active) return !r.queue.empty();
     const auto& op=ledger_.at(*r.active);
-    return op.operational_capture && op.capture_retired && op.state==State::Uncertain;
+    return (op.operational_capture || op.configuration) && op.capture_retired && op.state==State::Uncertain;
 }
 void Core::advance_protection(Ns now) {
     for (auto& stop : stops_) if (stop) update(*stop, Authority{}, now);
@@ -216,6 +234,7 @@ Result Core::submit(const std::string& request, const std::string& command,
     op.request_id=request; op.command_id=command; op.target=registry::capture_target; op.context=context; op.capture=capture; op.start_by=start_by;
     op.operational_capture=operational_capture;
     if (operational_capture) op.capture_instance=a.capture_instance;
+    if (configuration_pending()) return deny("CONFIGURATION_PENDING");
     return admit(std::move(op),a,now);
 }
 Result Core::submit_program(const std::string& request, const std::string& command,
@@ -228,8 +247,48 @@ Result Core::submit_program(const std::string& request, const std::string& comma
     Operation op;
     op.request_id=request; op.command_id=command; op.target=registry::program_target; op.context=context; op.program=program; op.start_by=start_by;
     op.operational_logic=a.logic_ready || !program.expected_instance.empty();
+    // IDLE_ONLY configuration holds its dependent program transitions, not
+    // unrelated protective activity or future independent peripheral resources.
+    if (configuration_pending()) return deny("CONFIGURATION_PENDING");
     return admit(std::move(op),a,now);
 }
+bool Core::configuration_pending() const {
+    const auto& camera=resources_.at(registry::capture_target);
+    if (camera.active && ledger_.at(*camera.active).configuration) return true;
+    return std::any_of(camera.queue.begin(),camera.queue.end(),[&](const auto& id) {
+        return ledger_.at(id).configuration.has_value();
+    });
+}
+
+Result Core::submit_configuration(const std::string& request,const std::string& command,
+        const Context& context,const ConfigurationSelection& selection,Ns start_by,const Authority& a,Ns now) {
+    advance(a,now);
+    if (command!=registry::configuration_id || !context_valid(context) ||
+        !operational_preset(selection.preset,selection.preset_revision) ||
+        !selection.expected_revision || selection.expected_revision>=9007199254740991ULL)
+        return deny("INVALID_CONFIGURATION");
+    if (power_fenced_ || inhibited() || !(context==a.context) || now>=a.expires ||
+        (a.role!=Role::Inspector && a.role!=Role::Developer)) return deny("AUTHORITY_DENIED");
+    if (auto* old=find(Lane::Normal,request)) {
+        return old->configuration && *old->configuration==selection && old->context==context &&
+            old->start_by==start_by && old->command_id==command ? okay(*old,true) : deny("REQUEST_CONFLICT");
+    }
+    if (!a.configuration || selection.expected_revision!=a.configuration->revision)
+        return deny("CONFIGURATION_REVISION_CONFLICT");
+    // Camera and program are the two dependencies of this IDLE_ONLY change.
+    // Uncertain work is not idle; no queued capture can be silently rebound.
+    for (const auto& [id, prior] : ledger_) {
+        (void)id;
+        if ((prior.target==registry::capture_target || prior.target==registry::program_target)
+             && unresolved(prior.state)) return deny("DEPENDENT_OPERATIONS_PENDING");
+    }
+    Operation op;
+    op.request_id=request; op.command_id=command; op.target=registry::capture_target; op.context=context;
+    op.start_by=start_by; op.capture_instance=a.capture_instance; op.configuration=selection;
+    op.configuration_before=a.configuration; op.configuration_role=a.role;
+    return admit(std::move(op),a,now);
+}
+
 Result Core::admit(Operation op,const Authority& a,Ns now) {
     // One ledger and admission path; only conflicting resources serialize.
     const auto reason=authority_error(op,a,now);
@@ -237,7 +296,8 @@ Result Core::admit(Operation op,const Authority& a,Ns now) {
     if (auto* old=find(Lane::Normal,op.request_id)) {
         if (!(old->context==op.context)||!(old->capture==op.capture)||!(old->program==op.program)||
             old->command_id!=op.command_id||old->start_by!=op.start_by||old->operational_logic!=op.operational_logic||
-            old->operational_capture!=op.operational_capture||old->capture_instance!=op.capture_instance) return deny("REQUEST_CONFLICT");
+            old->operational_capture!=op.operational_capture||old->capture_instance!=op.capture_instance||
+            !(old->configuration==op.configuration)) return deny("REQUEST_CONFLICT");
         return okay(*old,true);
     }
     // A replay cannot become fresh after retention expiry or SCH restart.
@@ -245,7 +305,8 @@ Result Core::admit(Operation op,const Authority& a,Ns now) {
     const auto identity = parse_request_id(op.request_id);
     if (!identity || identity->generation != generation_ || identity->start_by != op.start_by)
         return deny("INVALID_REQUEST_ID");
-    const auto window=op.program?registry::program_window_ms:registry::capture_window_ms;
+    const auto window=op.configuration?registry::configuration_window_ms:
+        op.program?registry::program_window_ms:registry::capture_window_ms;
     if (op.start_by<=now||op.start_by-now>window*ms) return deny("INVALID_START_DEADLINE");
     auto& resource = resources_.at(op.target);
     // Equal fixed quotas reserve capacity for every registered resource.
@@ -352,7 +413,7 @@ Result Core::claim(Lane lane, const std::string& executor, const Authority& a, N
             const auto& active=resources_.at(registry::capture_target).active;
             if (active) {
                 const auto& old=ledger_.at(*active);
-                if (old.operational_capture && old.capture_retired && old.state==State::Uncertain && old.executor!=executor)
+                if ((old.operational_capture || old.configuration) && old.capture_retired && old.state==State::Uncertain && old.executor!=executor)
                     return {"RECONCILE",old,false,0};
             }
         }
@@ -361,7 +422,7 @@ Result Core::claim(Lane lane, const std::string& executor, const Authority& a, N
             if (std::find(targets.begin(), targets.end(), target) == targets.end() ||
                 resource.active || resource.queue.empty()) continue;
             const auto& next=ledger_.at(resource.queue.front());
-            if (next.operational_capture && next.capture_instance!=executor) continue;
+            if ((next.operational_capture || next.configuration) && next.capture_instance!=executor) continue;
             if (!chosen || ledger_.at(resource.queue.front()).admitted <
                            ledger_.at(chosen->queue.front()).admitted) chosen = &resource;
         }
@@ -383,6 +444,7 @@ Result Core::begin(Lane lane, const std::string& request, const std::string& ope
     if (!op || op->operation_id != operation || op->executor != executor ||
         (lane == Lane::Normal && std::find(targets.begin(), targets.end(), op->target) == targets.end()))
         return deny("EXECUTOR_FENCE");
+    if (op->configuration) return deny("CONFIRMATION_DOMAIN_MISMATCH");
     if (op->operational_capture) {
         if (op->state!=State::Preparing || !uuid4(storage_operation)) return deny("BEGIN_DENIED");
         const auto restriction=authority_error(*op,a,now);
@@ -411,6 +473,65 @@ Result Core::begin(Lane lane, const std::string& request, const std::string& ope
     change(*op, State::Executing, "", now);
     ++diag_.begun;
     return okay(*op, false, until);
+}
+Result Core::begin_configuration(const std::string& request,const std::string& operation,
+        const std::string& executor,const Authority& a,Ns now) {
+    advance(a,now);
+    auto* op=find(Lane::Normal,request);
+    if (!op || !op->configuration || op->operation_id!=operation ||
+        op->executor!=executor || op->capture_instance!=executor)
+        return deny("EXECUTOR_FENCE");
+    if (op->state!=State::Dispatched || test_timeout_) return deny("BEGIN_DENIED");
+    const auto until=std::min({after(now,begin_window),op->start_by,a.expires});
+    if (until<=now) return deny("BEGIN_DENIED");
+    op->started=now; op->result_by=after(now,registry::configuration_timeout_ms*ms);
+    change(*op,State::Executing,"CONFIGURATION_APPLYING",now);
+    ++diag_.begun;
+    return okay(*op,false,until);
+}
+Result Core::report_configuration(const std::string& request,const std::string& operation,
+        const std::string& executor,ConfigurationDisposition disposition,const std::optional<ConfigurationValue>& observed,
+        const std::string& reason,Ns now,const Authority* reconciliation_authority) {
+    auto* op=find(Lane::Normal,request);
+    if (!op || !op->configuration || !op->configuration_before || op->operation_id!=operation)
+        return deny("EXECUTOR_FENCE");
+    if (reconciliation_authority) {
+        if (!op->capture_retired || op->executor==executor || !uuid4(executor) ||
+            reconciliation_authority->capture_instance!=executor || !observed || disposition==ConfigurationDisposition::Unknown)
+            return deny("EXECUTOR_FENCE");
+    } else if (op->capture_retired || op->executor!=executor) return deny("EXECUTOR_FENCE");
+    if (!identifier(reason)) return deny("INVALID_RESULT_REASON");
+    if (op->configuration_result)
+        return observed && *observed==*op->configuration_result &&
+            ((disposition==ConfigurationDisposition::Applied && op->state==State::Completed) ||
+             (disposition==ConfigurationDisposition::Rejected && op->state==State::Cancelled && op->reason==reason))
+            ? okay(*op,true) : deny("RESULT_CONFLICT");
+    if (op->state!=State::Dispatched && op->state!=State::Executing && op->state!=State::Uncertain)
+        return deny("RESULT_CONFLICT");
+    if (disposition==ConfigurationDisposition::Unknown) {
+        if (observed) return deny("INVALID_CONFIGURATION_EVIDENCE");
+        if (op->state==State::Dispatched) return deny("RESULT_WITHOUT_BEGIN");
+        if (op->state==State::Uncertain) return okay(*op,true);
+        change(*op,State::Uncertain,"CONFIGURATION_UNCONFIRMED",now);
+        return okay(*op);
+    }
+    const auto& before=*op->configuration_before;
+    const auto& wanted=*op->configuration;
+    if (!observed || !valid_configuration(*observed)) return deny("INVALID_CONFIGURATION_EVIDENCE");
+    const bool unchanged=*observed==before;
+    const bool selected=observed->preset==wanted.preset && observed->preset_revision==wanted.preset_revision;
+    const bool committed=op->started && selected &&
+        ((unchanged) ||
+        (observed->revision==before.revision+1 && observed->request_id==op->request_id && !unchanged));
+    const bool applied=disposition==ConfigurationDisposition::Applied;
+    if ((applied && !committed) || (disposition==ConfigurationDisposition::Rejected && !unchanged))
+        return deny("CONFIGURATION_EVIDENCE_CONFLICT");
+    op->configuration_result=observed;
+    change(*op,applied?State::Completed:State::Cancelled,
+        applied?"CONFIGURATION_COMMITTED":reason.c_str(),now);
+    auto& active=resources_.at(op->target).active;
+    if (active && *active==request) active.reset();
+    return okay(*op);
 }
 Result Core::prepare_capture(const std::string& request, const std::string& operation,
                              const std::string& executor, const Authority& a, Ns now,
@@ -486,7 +607,7 @@ Result Core::report(Lane lane, const std::string& request, const std::string& op
     if (!op || op->operation_id != operation || op->executor != executor ||
         (lane == Lane::Normal && std::find(targets.begin(), targets.end(), op->target) == targets.end()))
         return deny("EXECUTOR_FENCE");
-    if (op->operational_capture || op->power) return deny("CONFIRMATION_DOMAIN_MISMATCH");
+    if (op->operational_capture || op->power || op->configuration) return deny("CONFIRMATION_DOMAIN_MISMATCH");
     const bool real=confirmation==Confirmation::Logical;
     if (real != op->operational_logic || (real && !op->program))
         return deny("CONFIRMATION_DOMAIN_MISMATCH");

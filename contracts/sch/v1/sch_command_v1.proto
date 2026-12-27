@@ -58,6 +58,34 @@ enum ProgramAction {
 }
 enum PowerAction { POWER_ACTION_UNSPECIFIED = 0; SHUTDOWN = 1; REBOOT = 2; }
 message PowerRequest { PowerAction action = 1; }
+// Configuration is an IDLE_ONLY command, never an exposure or TEST permit.
+message ConfigurationSelection {
+  string preset_id = 1;
+  uint32 preset_revision = 2;
+  uint64 expected_revision = 3;
+}
+message ConfigurationValue {
+  string preset_id = 1;
+  uint32 preset_revision = 2;
+  uint64 revision = 3;
+  string request_id = 4; // last durable change, or PROVISION at first install
+}
+message ConfigurationObservation {
+  ConfigurationValue active = 1; // absent if the owner cannot establish a trusted active value
+}
+enum ConfigurationDisposition {
+  CONFIGURATION_DISPOSITION_UNSPECIFIED = 0;
+  CONFIGURATION_APPLIED = 1;
+  CONFIGURATION_REJECTED = 2;
+  CONFIGURATION_UNKNOWN = 3;
+}
+message ConfigurationReport {
+  OperationRef operation = 1;
+  ConfigurationDisposition disposition = 2;
+  ConfigurationValue active = 3;
+  string reason = 4;
+  bool reconcile = 5; // retired owner: durable readback only
+}
 message ProgramTransition { ProgramAction action = 1; uint64 expected_revision = 2; string expected_logic_instance = 3; }
 // Read-only logical guard for the configured executor, not a permit.
 message ProgramGuardQuery {}
@@ -68,7 +96,7 @@ message Submit {
   string request_id = 1;
   string command_id = 2;
   Context context = 3;
-  oneof parameters { Capture capture = 4; ProgramTransition program = 7; PowerRequest power = 8; }
+  oneof parameters { Capture capture = 4; ProgramTransition program = 7; PowerRequest power = 8; ConfigurationSelection configuration = 9; }
   uint64 start_by_monotonic_ns = 5;
   uint32 registry_revision = 6;
 }
@@ -294,6 +322,9 @@ message Request {
     OperationRef capture_prepare = 19;
     CaptureReport capture_report = 20;
     CaptureLifecycle capture_lifecycle = 21;
+    ConfigurationObservation configuration_observe = 22;
+    OperationRef configuration_begin = 23;
+    ConfigurationReport configuration_report = 24;
   }
 }
 message Operation {
@@ -306,6 +337,7 @@ message Operation {
     Trigger trigger = 6;
     ProgramTransition program = 16;
     PowerRequest power = 25;
+    ConfigurationSelection configuration = 26;
   }
   State state = 7;
   string reason = 8;
@@ -324,6 +356,10 @@ message Operation {
   StorageReceipt storage_receipt = 22;
   bool confirmed_unstarted = 23;
   bool capture_retired = 24;
+  ConfigurationValue configuration_before = 27;
+  ConfigurationValue configuration_result = 28;
+  string configuration_source = 29;
+  TerminalRole configuration_role = 30;
 }
 message Result {
   string code = 1;
@@ -336,6 +372,7 @@ message Result {
   // Distinct one-shot replies: preparation cannot be interpreted as exposure.
   uint64 capture_prepare_until_monotonic_ns = 6;
   uint64 capture_exposure_until_monotonic_ns = 7;
+  uint64 configuration_permit_until_monotonic_ns = 8;
 }
 message Registry {
   uint32 revision = 1;
@@ -378,5 +415,6 @@ message Reply {
     LogicStatus logic_status = 13;
     LogicReceipt logic_receipt = 14;
     CaptureStatus capture_status = 15;
+    ConfigurationObservation configuration_observation = 16;
   }
 }

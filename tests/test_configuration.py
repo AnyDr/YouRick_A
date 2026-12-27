@@ -59,6 +59,36 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(capture_selection(self.directory).read(), third)
         self.assertEqual(list(self.directory.iterdir()), [self.path])
 
+    def test_owner_slot_commits_recipe_without_capture_and_restores(self):
+        from threading import Event
+        import time
+        from vision.capture_execution import CaptureExecution
+        from vision.provider import CameraBinding
+        initial=self.initialize()
+        binding=CameraBinding("CAM01","picamera2","/base/fixture")
+        slot=CaptureExecution(binding,None,Event(),selection_store=self.store,selection=initial)
+        # Controlled owner-state fixture, no camera or exposure invoked.
+        slot._ready=True
+        def apply(value, revision, request, permit=None, applicable=lambda _: True):
+            return slot.apply_configuration(expected_revision=revision,value=value,
+                request_id=request,source="operator",role="INSPECTOR",
+                permit_deadline_ns=permit if permit is not None else time.monotonic_ns()+1_000_000_000,
+                applicable=applicable)
+        self.assertEqual(apply("L05_AUTO@1",1,"expired",permit=1)[0],"REJECTED")
+        self.assertEqual(apply("L05_AUTO@1",1,"unsupported",applicable=lambda _: False)[0],"REJECTED")
+        self.assertEqual(slot.configuration_readback(),initial)
+        result=apply("L05_AUTO@1",1,"auto")
+        self.assertEqual(result[0],"APPLIED")
+        self.assertEqual(slot.profile.preset_id,"L05_AUTO")
+        self.assertIsNone(slot.profile.colour_gains)
+        self.assertEqual(apply("L09B_QUALITY@1",1,"stale")[0],"REJECTED")
+        self.assertEqual(apply("L09B_QUALITY@1",2,"quality")[0],"APPLIED")
+        restored=capture_selection(self.directory).restore(lambda _: True)
+        reopened=CaptureExecution(binding,None,Event(),selection_store=self.store,selection=restored)
+        self.assertEqual(reopened.profile.preset_id,"L09B_QUALITY")
+        self.assertEqual(reopened.configuration_readback().active.revision,3)
+        self.assertEqual(restored.previous.value,"L05_AUTO@1")
+
     def test_exact_replay_and_noop(self):
         first = self.initialize()
         identical = self.commit("L09_FAST@1")

@@ -66,7 +66,7 @@ SnapshotRecord read(StateStore& store, std::uint64_t ms, const std::string& id =
 
 void all_registry_ids() {
     Registry registry;
-    check(registry.revision() == 9 && registry.entries().size() == 49, "expected revision 9 / 49 IDs");
+    check(registry.revision() == 10 && registry.entries().size() == 50, "expected revision 10 / 50 IDs");
     const auto& program = registry.at("robot.program.status");
     check(program.update_policy == UpdatePolicy::OnChange && !program.update_interval_ms &&
           program.freshness_limit_ms == 3000, "Program ON_CHANGE, independent freshness limit");
@@ -81,7 +81,7 @@ void all_registry_ids() {
     for (auto& entry : groups) bindings.push_back(entry.second);
     StateStore store("sdh1", Mode::Live, bindings);
     auto empty = store.snapshot(at(0));
-    check(empty.records.size() == 49 && empty.version == 0, "initial cardinality/version");
+    check(empty.records.size() == 50 && empty.version == 0, "initial cardinality/version");
     for (const auto& r : empty.records)
         check(r.record.validity == Validity::Uninitialized && r.record.value.absent() &&
               !r.record.source && !r.record.received_monotonic_ns, "initial absence");
@@ -94,7 +94,7 @@ void all_registry_ids() {
         published += samples.size();
     }
     const auto snapshot = store.snapshot(at(1));
-    check(published == 49 && snapshot.version == bindings.size(), "all IDs accepted");
+    check(published == 50 && snapshot.version == bindings.size(), "all IDs accepted");
     for (const auto& r : snapshot.records) {
         check(r.record.validity == Validity::Valid && r.record.source == Source::Live &&
               r.record.producer_generation == "g1" && r.record.received_monotonic_ns == 1000000 &&
@@ -318,7 +318,7 @@ void validity_and_test_isolation() {
 
 int main() {
     const std::pair<const char*, void(*)()> tests[] = {
-        {"REGISTRY_ALL_49", all_registry_ids},
+        {"REGISTRY_ALL_50", all_registry_ids},
         {"VALUE_VALIDATION_BOUNDS", value_validation},
         {"OWNERSHIP_ATOMICITY_SEQUENCE", ownership_and_atomicity},
         {"FRESHNESS_CLOCKS_SNAPSHOTS", freshness_and_clocks},

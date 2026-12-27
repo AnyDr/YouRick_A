@@ -3,6 +3,7 @@
 #include "registry_generated.hpp"
 
 #include <google/protobuf/message.h>
+#include <algorithm>
 #include <iostream>
 #include <limits>
 #include <set>
@@ -64,6 +65,21 @@ v1::State wire_state(State value) {
     }
     throw std::logic_error("SCH unknown state");
 }
+void encode_configuration(const ConfigurationValue& value,v1::ConfigurationValue* out) {
+    out->set_preset_id(value.preset);
+    out->set_preset_revision(value.preset_revision);
+    out->set_revision(value.revision);
+    out->set_request_id(value.request_id);
+}
+std::optional<ConfigurationValue> decode_configuration(const v1::ConfigurationValue& p) {
+    const bool registered=std::any_of(registry::configuration_presets.begin(),registry::configuration_presets.end(),
+        [&](const auto& value){return value.id==p.preset_id() && value.revision==p.preset_revision();});
+    if (!registered ||
+        !p.revision() || p.revision()>9007199254740991ULL ||
+        (p.request_id()!="PROVISION" && !parse_request_id(p.request_id())))
+        return std::nullopt;
+    return ConfigurationValue{p.preset_id(),p.request_id(),p.preset_revision(),p.revision()};
+}
 void encode(const Result& value, v1::Result* out) {
     out->set_code(value.code);
     out->set_replay(value.replay);
@@ -72,7 +88,9 @@ void encode(const Result& value, v1::Result* out) {
             out->set_capture_prepare_until_monotonic_ns(value.permit_until);
         else if (value.operation->state==State::Executing)
             out->set_capture_exposure_until_monotonic_ns(value.permit_until);
-    } else if (value.operation && value.operation->operational_logic)
+    } else if (value.operation && value.operation->configuration)
+        out->set_configuration_permit_until_monotonic_ns(value.permit_until);
+    else if (value.operation && value.operation->operational_logic)
         out->set_logical_permit_until_monotonic_ns(value.permit_until);
     else out->set_test_permit_until_monotonic_ns(value.permit_until);
     if (!value.operation) return;
@@ -81,7 +99,16 @@ void encode(const Result& value, v1::Result* out) {
     p->set_request_id(op.request_id); p->set_operation_id(op.operation_id);
     p->set_command_id(op.command_id);
     p->set_lane(op.lane == Lane::Normal ? v1::NORMAL : v1::PROTECTION);
-    if (op.power) {
+    if (op.configuration) {
+        auto* configuration=p->mutable_configuration();
+        configuration->set_preset_id(op.configuration->preset);
+        configuration->set_preset_revision(op.configuration->preset_revision);
+        configuration->set_expected_revision(op.configuration->expected_revision);
+        p->set_configuration_source(op.context.session);
+        p->set_configuration_role(op.configuration_role==Role::Inspector?v1::INSPECTOR:v1::DEVELOPER);
+        if (op.configuration_before) encode_configuration(*op.configuration_before,p->mutable_configuration_before());
+        if (op.configuration_result) encode_configuration(*op.configuration_result,p->mutable_configuration_result());
+    } else if (op.power) {
         p->mutable_power()->set_action(*op.power==PowerAction::Shutdown?v1::SHUTDOWN:v1::REBOOT);
     } else if (op.program) {
         auto* program=p->mutable_program();
@@ -373,13 +400,16 @@ Authority Service::read_authority() {
         a.logic_ready=logic_ready(ycl::monotonic_ns());
         a.logic_instance=logic_instance_;
         a.power_ready=power_block(ycl::monotonic_ns()).empty();
+        a.program_idle=a.logic_ready && program_idle_;
         if (capture_config_) {
             if (capture_active_) a.capture_instance=capture_instance_;
             a.manual=a.logic_ready && diagnostic_manual_idle_;
             // SSM observed actual provider ownership and writer readiness.
-            a.capture_ready=capture_active_;
+            a.configuration=capture_active_?configuration_:std::nullopt;
+            a.capture_ready=capture_active_ && a.configuration.has_value();
             a.safety_allows_capture=safety_.capture_allowed(ycl::monotonic_ns());
-            a.ready_profile={"CAM01","L09_DIAGNOSTIC",1};
+            if (a.configuration)
+                a.ready_profile={"CAM01",a.configuration->preset,a.configuration->preset_revision};
         }
         // Explicit TEST qualification, never a physical permit. R02.E/F must
         // supply independent protection and actual readiness before actuation.
@@ -511,10 +541,10 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             if (!h.has_expected_worker_generation() || a.expected_instance()!=capture_instance_)
                 return finish(ycl::v1::INVALID_REQUEST,"VISION_INSTANCE_FENCE");
             if (a.action()==v1::ADAPTER_ACTIVATE && !capture_active_) {
-                capture_instance_=ycl::uuid4(); capture_active_=true;
+                capture_instance_=ycl::uuid4(); capture_active_=true; configuration_.reset(); configuration_observed_=false;
             } else if (a.action()==v1::ADAPTER_RETIRE && capture_active_) {
                 // Supervisor certifies that the old native owner has exited.
-                capture_active_=false;
+                capture_active_=false; configuration_.reset(); configuration_observed_=false;
                 core_.advance(read_authority(),now);
                 core_.retire_capture(capture_instance_,now);
             } else return finish(ycl::v1::INVALID_REQUEST,"VISION_TRANSITION_DENIED");
@@ -561,11 +591,12 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const bool cmd_ok=ch==Channel::Cmd && (req.has_ownership_event() || req.has_ownership_query() ||
             req.has_registry() || req.has_diagnostics() ||
             (logic_config_ && ((req.has_submit() && (req.submit().has_program() ||
-                (capture_config_ && req.submit().has_capture()) || (power_executor_ && req.submit().has_power()))) || req.has_lookup())));
+                (capture_config_ && (req.submit().has_capture() || req.submit().has_configuration())) || (power_executor_ && req.submit().has_power()))) || req.has_lookup())));
         const bool logic_ok=ch==Channel::Logic && (req.has_program_guard() || req.has_claim() ||
             req.has_begin() || req.has_report());
         const bool camera_ok=ch==Channel::Camera && (req.has_claim() || req.has_capture_prepare() ||
-            req.has_begin() || req.has_capture_report() || req.has_lookup());
+            req.has_begin() || req.has_capture_report() || req.has_lookup() ||
+            req.has_configuration_observe() || req.has_configuration_begin() || req.has_configuration_report());
         if (!cmd_ok && !logic_ok && !camera_ok) return finish(ycl::v1::INVALID_REQUEST,"LOGICAL_ONLY");
     }
     const bool protective = ch == Channel::Protect || ch == Channel::ProtectExec;
@@ -611,12 +642,18 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const auto& s = req.submit();
         if (s.registry_revision() != registry::revision)
             return finish(ycl::v1::INVALID_REQUEST, "REGISTRY_MISMATCH");
-        if (!parse_request_id(s.request_id()) || !s.has_context() || (!s.has_capture() && !s.has_program() && !s.has_power()) ||
+        if (!parse_request_id(s.request_id()) || !s.has_context() || (!s.has_capture() && !s.has_program() && !s.has_power() && !s.has_configuration()) ||
             !ycl::valid_id(s.context().session_id()) || !ycl::valid_id(s.context().lease_id()) ||
             !ycl::valid_id(s.context().epoch()))
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
         const Context context{s.context().session_id(),s.context().lease_id(),s.context().epoch()};
-        if (s.has_power()) {
+        if (s.has_configuration()) {
+            if (!capture_config_) return finish(ycl::v1::INVALID_REQUEST,"VISION_NOT_CONFIGURED");
+            const auto& choice=s.configuration();
+            encode(core_.submit_configuration(s.request_id(),s.command_id(),context,
+                {choice.preset_id(),choice.preset_revision(),choice.expected_revision()},
+                s.start_by_monotonic_ns(),authority,now),reply.mutable_result());
+        } else if (s.has_power()) {
             if (!power_executor_ || (s.power().action()!=v1::SHUTDOWN && s.power().action()!=v1::REBOOT))
                 return finish(ycl::v1::INVALID_REQUEST,"POWER_NOT_CONFIGURED");
             auto result=core_.submit_power(s.request_id(),s.command_id(),context,
@@ -666,7 +703,41 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
                             req.lookup().request_id()), reply.mutable_result());
     } else if (ch==Channel::Camera) {
         static const Core::Targets targets{registry::capture_target};
-        if (req.has_claim()) {
+        if (req.has_configuration_observe()) {
+            const auto& observed=req.configuration_observe();
+            const auto value=observed.has_active()?decode_configuration(observed.active()):std::nullopt;
+            if (observed.has_active() && !value)
+                return finish(ycl::v1::INVALID_REQUEST,"INVALID_CONFIGURATION_READBACK");
+            // Owner registration/restore only. A changed value inside the same
+            // grant must arrive via the correlated configuration report.
+            if (configuration_observed_ && value && (!configuration_ || !(*configuration_==*value)))
+                return finish(ycl::v1::INVALID_REQUEST,"CONFIGURATION_REPORT_REQUIRED");
+            configuration_=value; configuration_observed_=true;
+            auto* p=reply.mutable_configuration_observation();
+            if (value) encode_configuration(*value,p->mutable_active());
+        } else if (req.has_configuration_begin() && valid_ref(req.configuration_begin(),Lane::Normal)) {
+            const auto& r=req.configuration_begin();
+            encode(core_.begin_configuration(r.request_id(),r.operation_id(),source,authority,now),
+                   reply.mutable_result());
+        } else if (req.has_configuration_report() && req.configuration_report().has_operation()) {
+            const auto& report=req.configuration_report(); const auto& ref=report.operation();
+            if (!valid_ref(ref,Lane::Normal))
+                return finish(ycl::v1::INVALID_REQUEST,"INVALID_CONFIGURATION_IDENTITY");
+            ConfigurationDisposition disposition;
+            switch (report.disposition()) {
+            case v1::CONFIGURATION_APPLIED: disposition=ConfigurationDisposition::Applied; break;
+            case v1::CONFIGURATION_REJECTED: disposition=ConfigurationDisposition::Rejected; break;
+            case v1::CONFIGURATION_UNKNOWN: disposition=ConfigurationDisposition::Unknown; break;
+            default: return finish(ycl::v1::INVALID_REQUEST,"INVALID_CONFIGURATION_DISPOSITION");
+            }
+            const auto value=report.has_active()?decode_configuration(report.active()):std::nullopt;
+            if (report.has_active() && !value)
+                return finish(ycl::v1::INVALID_REQUEST,"INVALID_CONFIGURATION_READBACK");
+            auto result=core_.report_configuration(ref.request_id(),ref.operation_id(),source,disposition,
+                value,report.reason(),now,report.reconcile()?&authority:nullptr);
+            if (result.code=="OK" && !result.replay) configuration_=value;
+            encode(result,reply.mutable_result());
+        } else if (req.has_claim()) {
             encode(core_.claim(Lane::Normal,source,authority,now,targets),reply.mutable_result());
         } else if (req.has_capture_prepare() && valid_ref(req.capture_prepare(),Lane::Normal)) {
             const auto& r=req.capture_prepare();
@@ -678,7 +749,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
                                r.storage_operation_id()),reply.mutable_result());
         } else if (req.has_lookup() && parse_request_id(req.lookup().request_id())) {
             const auto result=core_.status(Lane::Normal,req.lookup().request_id());
-            if (result.operation && !result.operation->operational_capture)
+            if (result.operation && !result.operation->operational_capture && !result.operation->configuration)
                 return finish(ycl::v1::INVALID_REQUEST,"TARGET_FENCE");
             encode(result,reply.mutable_result());
         } else if (req.has_capture_report() && req.capture_report().has_operation()) {

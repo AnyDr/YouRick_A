@@ -33,6 +33,7 @@ class CaptureAdapter:
         self.preparation_permitted = False
         self.reconciliation_seen = None
         self.awaiting_notice_since=time.monotonic_ns()
+        self.configuration_registered=False
 
     def close(self):
         self.sub.close()
@@ -150,6 +151,77 @@ class CaptureAdapter:
         if challenge.checkpoint is Checkpoint.ADMISSION and accepted is not None and allow:
             self.preparation_permitted=True
 
+    @staticmethod
+    def _configuration_value(snapshot):
+        if snapshot is None:
+            return None
+        active=snapshot.active
+        from vision.capture_profiles import operational_preset
+        profile=operational_preset(active.value).profile
+        return wire.ConfigurationValue(preset_id=profile.preset_id,
+            preset_revision=profile.revision,revision=active.revision,
+            request_id=active.request_id)
+
+    def _configuration_report(self,op,disposition,snapshot,reason,*,reconcile=False):
+        report=wire.ConfigurationReport(operation=self._reference(op),
+            disposition=getattr(wire,"CONFIGURATION_"+disposition),
+            reason=reason,reconcile=reconcile)
+        value=self._configuration_value(snapshot)
+        if value is not None:
+            report.active.CopyFrom(value)
+        try:
+            r=self._call_for(op,"configuration_report",report)
+            if r.code=="OK" and disposition!="UNKNOWN":
+                return True
+        except Exception:
+            pass
+        try:
+            # One status-only exchange. Never retransmit a selection or permit.
+            r=self._call_for(op,"lookup",wire.Lookup(request_id=op.request_id))
+            if r.code=="OK" and r.operation.HasField("configuration"):
+                if r.operation.state in (wire.COMPLETED,wire.CANCELLED,wire.REJECTED,wire.EXPIRED):
+                    if disposition!="UNKNOWN" and (r.operation.state!=wire.COMPLETED
+                            or (value is not None and r.operation.configuration_result==value)):
+                        return True
+        except Exception:
+            pass
+        if not reconcile:
+            raise ProtocolError("CONFIGURATION_RESULT_UNCONFIRMED")
+        return False
+
+    def _configuration(self,worker,op,*,reconcile=False):
+        slot=worker.capture_execution
+        snapshot=slot.configuration_readback()
+        value=self._configuration_value(snapshot)
+        wanted=op.configuration
+        if reconcile:
+            if value is None:
+                return False
+            if value==op.configuration_before:
+                return self._configuration_report(op,"REJECTED",snapshot,
+                    "CONFIGURATION_CONFIRMED_UNCHANGED",reconcile=True)
+            if (value.revision==wanted.expected_revision+1
+                    and value.request_id==op.request_id and value.preset_id==wanted.preset_id
+                    and value.preset_revision==wanted.preset_revision):
+                return self._configuration_report(op,"APPLIED",snapshot,
+                    "CONFIGURATION_COMMITTED",reconcile=True)
+            return False
+        if value is None or value!=op.configuration_before:
+            raise ProtocolError("CONFIGURATION_BEFORE_MISMATCH")
+        try:
+            r=self._call_for(op,"configuration_begin",self._reference(op))
+            permit=r.configuration_permit_until_monotonic_ns if r.code=="OK" else 0
+        except Exception:
+            permit=0
+        if not permit or time.monotonic_ns()>=permit:
+            return self._configuration_report(op,"REJECTED",snapshot,"CONFIGURATION_BEGIN_UNCONFIRMED")
+        disposition,snapshot,reason=slot.apply_configuration(
+            expected_revision=wanted.expected_revision,
+            value=f"{wanted.preset_id}@{wanted.preset_revision}",request_id=op.request_id,
+            source=op.configuration_source,role=wire.TerminalRole.Name(op.configuration_role),
+            permit_deadline_ns=permit,applicable=worker.profile_applicable)
+        return self._configuration_report(op,disposition,snapshot,reason)
+
     def step(self, worker):
         data=self.sub.receive(0)
         new_notice=data is not None and self._observe(data)
@@ -159,6 +231,9 @@ class CaptureAdapter:
         if new_notice and not self.notice.work_pending:
             self.reconciliation_seen=None
         slot=worker.capture_execution
+        if not self.configuration_registered and slot is not None and slot.selection_store is not None:
+            self.client.observe_configuration(self._configuration_value(slot.configuration_readback()))
+            self.configuration_registered=True
         if self.current is not None:
             op=self.current
             observation=slot.status(op.request_id, capture_scope(op.request_id))
@@ -190,12 +265,19 @@ class CaptureAdapter:
                 raise ProtocolError("INVALID_CAPTURE_RECONCILIATION")
             if self.reconciliation_seen!=op.request_id:
                 self.reconciliation_seen=op.request_id
-                observed=self._lookup_storage(worker,op)
-                if observed is not None and self._report(op,observed,reconcile=True):
-                    self.reconciliation_seen=None
+                if op.HasField("configuration"):
+                    if self._configuration(worker,op,reconcile=True):
+                        self.reconciliation_seen=None
+                else:
+                    observed=self._lookup_storage(worker,op)
+                    if observed is not None and self._report(op,observed,reconcile=True):
+                        self.reconciliation_seen=None
             return
         if result.code!="OK" or op.state!=wire.DISPATCHED or op.capture_retired:
             raise ProtocolError("INVALID_CAPTURE_CLAIM")
+        if op.HasField("configuration"):
+            self._configuration(worker,op)
+            return
         self.current=op
         identity=CaptureIdentity(op.request_id,capture_scope(op.request_id),
             self.grant.generation,worker.generation,namespace="LIVE")

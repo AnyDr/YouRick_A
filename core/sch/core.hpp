@@ -25,6 +25,7 @@ enum class Outcome { Completed, Failed, Cancelled };
 enum class Confirmation { Test, Logical };
 // Native capture results are distinctly typed, never a TEST or logical ACK.
 enum class CaptureDisposition { Committed, Unstarted, Unknown };
+enum class ConfigurationDisposition { Applied, Rejected, Unknown };
 struct StorageReceipt {
     std::string operation, frame, original, metadata;
     std::uint64_t original_revision = 0, metadata_revision = 0, committed_realtime_ns = 0;
@@ -46,6 +47,25 @@ struct Capture {
     std::uint32_t revision = 0;
     bool operator==(const Capture& rhs) const {
         return camera == rhs.camera && preset == rhs.preset && revision == rhs.revision;
+    }
+};
+// Readback is a trusted Vision observation of its durable active snapshot.
+struct ConfigurationValue {
+    std::string preset, request_id;
+    std::uint32_t preset_revision = 0;
+    std::uint64_t revision = 0;
+    bool operator==(const ConfigurationValue& rhs) const {
+        return preset==rhs.preset && request_id==rhs.request_id &&
+            preset_revision==rhs.preset_revision && revision==rhs.revision;
+    }
+};
+struct ConfigurationSelection {
+    std::string preset;
+    std::uint32_t preset_revision = 0;
+    std::uint64_t expected_revision = 0;
+    bool operator==(const ConfigurationSelection& rhs) const {
+        return preset==rhs.preset && preset_revision==rhs.preset_revision &&
+            expected_revision==rhs.expected_revision;
     }
 };
 enum class PowerAction { Shutdown, Reboot };
@@ -72,6 +92,8 @@ struct Authority {
     bool logic_ready = false; // authenticated real logical executor, never physical permission
     std::string capture_instance{}; // actual supervised Vision capability, empty in TEST
     bool power_ready = false; // current scoped bench readiness
+    bool program_idle = false;
+    std::optional<ConfigurationValue> configuration{}; // current capability readback, not a local default
 };
 struct Operation {
     std::string request_id, operation_id, command_id, target;
@@ -81,6 +103,9 @@ struct Operation {
     Capture capture;
     std::optional<ProgramTransition> program;
     std::optional<PowerAction> power;
+    std::optional<ConfigurationSelection> configuration;
+    std::optional<ConfigurationValue> configuration_before, configuration_result;
+    Role configuration_role = Role::None;
     State state = State::Queued;
     std::string reason, executor;
     Ns admitted = 0, start_by = 0, dispatched = 0, started = 0, result_by = 0, updated = 0;
@@ -125,6 +150,14 @@ public:
                   const Context&, const Capture&, Ns start_by, const Authority&, Ns now, bool operational_capture = false);
     Result submit_program(const std::string& request, const std::string& command,
                           const Context&, const ProgramTransition&, Ns start_by, const Authority&, Ns now);
+    Result submit_configuration(const std::string&, const std::string&, const Context&,
+                                const ConfigurationSelection&, Ns, const Authority&, Ns);
+    bool configuration_pending() const;
+    Result begin_configuration(const std::string&, const std::string&, const std::string&,
+                               const Authority&, Ns);
+    Result report_configuration(const std::string&, const std::string&, const std::string&,
+                                ConfigurationDisposition, const std::optional<ConfigurationValue>&, const std::string&, Ns,
+                                const Authority* reconciliation_authority=nullptr);
     Result submit_power(const std::string&, const std::string&, const Context&, PowerAction, Ns,
                         const Authority&, Ns);
     bool power_fenced() const { return power_fenced_; }

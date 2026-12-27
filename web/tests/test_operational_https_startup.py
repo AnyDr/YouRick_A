@@ -7,7 +7,7 @@ from deployment.sch.accept_https import http_startup_ready, required_record
 
 
 def snapshot(group, records, generation="current"):
-    return {"group":group,"registry_revision":9,"preview_generation":generation,"records":records}
+    return {"group":group,"registry_revision":10,"preview_generation":generation,"records":records}
 
 
 class FakeClient:

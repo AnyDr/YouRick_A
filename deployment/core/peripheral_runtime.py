@@ -24,6 +24,7 @@ SCH = Path("/usr/local/libexec/yorik-sch")
 CONFIG = Path("/etc/yorik")
 STORAGE_RUN = Path("/run/yorik-storage")
 VISION_RUN = Path("/run/yorik-vision")
+VISION_STATE = Path("/var/lib/yorik/vision")
 ROOT = Path("/srv/yorik-data")
 SPOOL = Path("/srv/yorik-spool")
 RESERVE = 30 * 1024**3
@@ -34,7 +35,8 @@ SPOOL_BUDGET = UNSETTLED * FRAME
 SPEC = {
     "storage": (("storage.service.status", "storage.service.status"),
                 ("storage.service.capacity", "storage.service.capacity")),
-    "vision": (("vision.camera.cam01", "camera.cam01.status"),),
+    "vision": (("vision.camera.cam01", "camera.cam01.status"),
+               ("vision.configuration", "vision.configuration.capture_preset")),
 }
 SHARED_GROUPS = ("yorik-storage-read", "yorik-storage-spool", "yorik-vision-preview", "yorik-storage-write", "yorik-storage-media")
 
@@ -422,7 +424,8 @@ class Runtime:
         from vision.worker import CameraWorker, serve
         from storage.client import StorageClient
         from vision.storage_capture import CaptureStorage
-        from vision.capture_profiles import L09_DIAGNOSTIC
+        from vision.capture_profiles import operational_preset
+        from vision.configuration import capture_selection
         from vision.sch_capture import CaptureAdapter
         cfg = vision_config(read_config(CONFIG/"vision.json"))
         require(cfg["provider_id"] == PROVIDER_ID, "Unexpected provider ID")
@@ -446,20 +449,33 @@ class Runtime:
                 seen = client.status()
                 return client.lookup(request_id, scope, generation=seen["generation"])
 
+        selection_store = capture_selection(VISION_STATE)
+        selection = None
+        try:
+            # Source of truth is the private durable revision on the configured
+            # NVMe, never the default or an ephemeral terminal selection.
+            trusted_directory(VISION_STATE.parent)
+            _, device = self.storage_config().device_identity()
+            require(VISION_STATE.stat().st_dev == device, "Configuration on wrong filesystem")
+            selection = selection_store.restore(lambda value: bool(operational_preset(value)))
+        except Exception as exc:
+            print("VISION_CONFIGURATION_UNAVAILABLE:",str(exc)[:256],flush=True)
+
         worker = CameraWorker(None, binding, stop, provider_factory=Picamera2Provider,
-                              preview_enabled=True, capture_profile=L09_DIAGNOSTIC,
+                              preview_enabled=True, selection_store=selection_store, selection=selection,
                               storage_factory=create_storage, storage_lookup=lookup, retry_missing=True,
                               operational_capture=True)
-        (producer,) = self.producers(principal, grant)
+        producer, config_producer = self.producers(principal, grant)
         try:
             self.sch.layout()
             adapter=CaptureAdapter(self.sch.capture,self.capture_grant(),
                 SharedAccess(self.sch.ids.sch_uid,self.sch.ids.capture_gid))
             result = serve(control, worker, status_producer=producer, preview_path=preview,
                            preview_access=preview_access, supervised=True, watchdog=watchdog.progress,
-                           capture_adapter=adapter)
+                           capture_adapter=adapter, configuration_producer=config_producer)
         finally:
             producer.close()
+            config_producer.close()
         require(result.state == "STOPPED", "Vision owner failed: " + str(result.error_code))
 
     def ready(self, principal):

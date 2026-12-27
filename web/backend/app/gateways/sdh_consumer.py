@@ -95,6 +95,16 @@ def valid_diagnostic(data_id, value):
     """Only bounded public status/capacity fields; no paths, IDs or error detail."""
     if not isinstance(value, dict):
         return False
+    if data_id == "vision.configuration.capture_preset":
+        from vision.capture_profiles import operational_preset
+        if set(value) != {"preset_id","preset_revision","configuration_revision","revision"} or not all(
+                _uint(value[k]) and value[k]>0 for k in ("preset_revision","configuration_revision","revision")):
+            return False
+        try:
+            operational_preset(f"{value['preset_id']}@{value['preset_revision']}")
+            return True
+        except ValueError:
+            return False
     if data_id.startswith("camera.cam"):
         return (set(value) == {"state", "capture_ready", "owns_device", "preview_state",
                                "model", "error_code", "revision"}
@@ -150,7 +160,7 @@ def project_snapshot(snapshot, registry, producers, wire):
             # Reject extra/private fields without poisoning unrelated OS groups.
             # Native producer normally performs the same structural redaction.
             value, validity = None, "INVALID"
-        if (record.id.startswith("camera.cam") or record.id.startswith("storage.service.")) and (
+        if (record.id.startswith("camera.cam") or record.id.startswith("storage.service.") or record.id == "vision.configuration.capture_preset") and (
                 value is not None or validity == "VALID") and not valid_diagnostic(record.id, value):
             value, validity = None, "INVALID"
         registry.validate_value(record.id, value)
