@@ -6,9 +6,10 @@ import json
 import os
 from pathlib import Path
 import pwd
-import subprocess
 import tempfile
 import time
+
+from gi.repository import Gio, GLib
 
 from update_vision_hud import (CORE,CMD,SDH,SCH,MON,SSM,LOGIC,WEB,UNITS,JOURNAL,
     ROOT,DIST,REGISTRY,sync_parent,new_file,trusted,check,match,digest,ctl,properties,
@@ -116,22 +117,41 @@ def unblock(created):
     MARK.unlink();sync_parent(MARK);ctl("daemon-reload")
 
 def polkit_scope():
+    # A numeric pkcheck --process subject does not reliably expose the
+    # systemd unit and NoNewPrivileges attributes in Polkit 126.
+    # Transfer a kernel PIDFD for each actual service process instead.
+    bus=Gio.bus_get_sync(Gio.BusType.SYSTEM,None)
     cases=(("yorik-network-switch@standalone.service","start",True),
            ("yorik-network-switch@development.service","start",True),
+           ("yorik-network-switch@office.service","start",True),
            ("yorik-network-confirm@9e7b2bcd-5c28-4094-aa4d-bb9e7fa636ed.service","start",True),
            ("yorik-network-switch@standalone.service","stop",False),
            ("yorik-network-rollback.service","start",False),
            ("yorik-web.service","start",False))
     for unit,account,allowed in ((SCH,"yorik-sch",True),(WEB,"yorik-web",False)):
-        pid=properties(unit,"MainPID")["MainPID"]
-        tick=Path("/proc",pid,"stat").read_text().rsplit(")",1)[1].split()[19]
-        subject=f"{pid},{tick},{pwd.getpwnam(account).pw_uid}"
-        for worker,verb,permitted in cases:
-            result=subprocess.run(["/usr/bin/pkcheck","--process",subject,"--action-id",
-                "org.freedesktop.systemd1.manage-units","--detail","unit",worker,
-                "--detail","verb",verb],timeout=5,capture_output=True)
-            check(result.returncode==0 if allowed and permitted else result.returncode in (1,2),
-                  "Unexpected Polkit decision: "+account+"/"+worker+"/"+verb)
+        pid=int(properties(unit,"MainPID")["MainPID"])
+        check(pid>0,"No live service process: "+unit)
+        fd=os.pidfd_open(pid)
+        try:
+            fds=Gio.UnixFDList.new()
+            handle=fds.append(fd)
+            subject=("unix-process",{"pidfd":GLib.Variant("h",handle),
+                                     "uid":GLib.Variant("i",pwd.getpwnam(account).pw_uid)})
+            for worker,verb,permitted in cases:
+                params=GLib.Variant("((sa{sv})sa{ss}us)",
+                    (subject,"org.freedesktop.systemd1.manage-units",
+                     {"unit":worker,"verb":verb},0,""))
+                reply,_=bus.call_with_unix_fd_list_sync(
+                    "org.freedesktop.PolicyKit1","/org/freedesktop/PolicyKit1/Authority",
+                    "org.freedesktop.PolicyKit1.Authority","CheckAuthorization",
+                    params,None,Gio.DBusCallFlags.NONE,5000,fds,None)
+                authorized,_,_=reply.unpack()[0]
+                check(authorized==(allowed and permitted),
+                      "Unexpected Polkit decision: "+account+"/"+worker+"/"+verb)
+            check(int(properties(unit,"MainPID")["MainPID"])==pid,
+                  "Service process changed during Polkit verification: "+unit)
+        finally:
+            os.close(fd)
     print("SCH_NETWORK_POLKIT_SCOPE_PASS (no network request)",flush=True)
 
 def main():
