@@ -64,13 +64,13 @@ export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDra
         <label className="setup-panel setup-field"><span>Operator <b className="critical-mark">*</b></span><input value={draft.operator} onChange={e=>setField("operator",e.target.value)} placeholder="Name or initials" maxLength={200}/></label>
       </div>
       <div className="setup-columns">
-        <section className="setup-panel setup-identity"><h2>Turbine &amp; blade <small>* Critical</small></h2>
+        <section className="setup-panel setup-identity"><h2>Turbine <small>* Critical</small></h2>
           {fields.map(f=><label key={f.key} className="setup-field"><span>{f.label} {f.critical&&<b className="critical-mark">*</b>}</span>
             <input type="text" value={draft[f.key]} onChange={e=>setField(f.key,e.target.value)} placeholder="—" autoComplete="off" maxLength={200}/></label>)}
         </section>
         <div className="setup-right">
           <section className="setup-panel">
-            <div className="setup-chamber-heading"><h2>Blade &amp; chamber <b className="critical-mark">*</b><small>— / — complete</small></h2>
+            <div className="setup-chamber-heading"><h2>Blade configuration <b className="critical-mark">*</b><small>— / — complete</small></h2>
               <select className="setup-blade-select" aria-label="Blade position" value={draft.blade??""} onChange={e=>{const blade=e.target.value;if((blade==="A"||blade==="B"||blade==="C")&&blade!==draft.blade)select(blade,null);}}>
               <option value="" disabled>Select blade</option>{(["A","B","C"] as const).map(blade=><option key={blade} value={blade}>{blade}</option>)}
               </select>

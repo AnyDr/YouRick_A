@@ -115,3 +115,13 @@ test("Setup removes redundant captions without disguising unknown data or changi
   assert.match(css,/\.setup-date \.setup-field\{grid-template-columns:max-content minmax\(0,1fr\)/);
   assert.match(read("styles/startup.css"),/\.startup-footer \.startup-login\{[^}]*background:#0b121b/);
 });
+
+test("Setup date and operator fields fit their cards with consistent headings",()=>{
+  const setup=read("screens/inspection_setup/InspectionSetup.tsx"),css=read("styles/inspection-setup.css");
+  assert.match(setup,/<h2>Turbine <small>/);
+  assert.match(setup,/<h2>Blade configuration <b/);
+  assert.match(css,/\.setup-panel h2,\.setup-date \.setup-field>span\{font-size:16px;font-weight:700/);
+  assert.match(css,/\.setup-date input\[type=date\]\{[^}]*width:min\(100%,170px\)/);
+  assert.match(css,/\.setup-date input\{[^}]*min-width:0;max-width:100%;justify-self:end/);
+  assert.match(css,/\.setup-date input:not\(\[type=date\]\)\{width:90%/);
+});

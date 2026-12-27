@@ -3,10 +3,11 @@
 .setup-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 2px 8px;display:grid;gap:10px;grid-template-rows:auto minmax(min-content,1fr);align-content:stretch}
 .setup-date{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:10px}
 .setup-field input,.setup-field textarea,.setup-blade-select{font:inherit;font-size:16px;color:#f5f7fa;background:#101820;border:1px solid #475569;border-radius:6px;min-height:44px;padding:8px;max-width:100%;min-width:0}
-.setup-date input[type=date]{color-scheme:dark}
-.setup-columns{display:grid;grid-template-columns:1fr 1.05fr;gap:10px;align-items:stretch}
+
+.setup-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:10px;align-items:stretch}
 .setup-panel{background:#1e293b;border:1px solid #475569;border-radius:8px;padding:10px;display:grid;gap:8px;min-width:0}
-.setup-panel h2{font-size:16px;margin:0;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.setup-panel h2,.setup-date .setup-field>span{font-size:16px;font-weight:700;color:#f5f7fa}
+.setup-panel h2{margin:0;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .setup-panel h2 small{font-size:12px;font-weight:400;color:#cbd5e1;margin-left:auto}
 .critical-mark{color:#facc15;font-weight:500}
 .setup-field{display:grid;gap:4px;min-width:0;font-size:14px;color:#e2e8f0}
@@ -14,7 +15,10 @@
 .setup-field input:focus{text-overflow:clip}
 .setup-date .setup-field{grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:10px}
 .setup-date .setup-field span{white-space:nowrap}
-.setup-date input{min-width:0;width:100%;max-width:100%}
+.setup-date input{display:block;min-width:0;max-width:100%;justify-self:end}
+.setup-date input[type=date]{color-scheme:dark;appearance:none;-webkit-appearance:none;width:min(100%,170px);overflow:hidden}
+.setup-date input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;margin:0}
+.setup-date input:not([type=date]){width:90%}
 .setup-field textarea{width:100%;resize:vertical}
 .setup-identity{grid-template-rows:auto repeat(5,minmax(min-content,1fr));align-content:stretch}
 .setup-identity .setup-field{align-content:center}
