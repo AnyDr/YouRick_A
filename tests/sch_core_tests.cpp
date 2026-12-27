@@ -383,11 +383,110 @@ void operational_program_test() {
     check(h.core.submit_program(rid("new"),registry::program_id,ctx,{ProgramAction::SelectAuto,1,next.logic_instance},start_by,next,base).code=="OK","new epoch admission");
     check(h.core.claim(Lane::Normal,next.logic_instance,next,base, all_targets).code=="OK","old uncertain operation cannot block fresh stopped logical process");
 }
+void operational_capture_test() {
+    const std::string vision="a1000000-0000-4000-8000-000000000001";
+    const std::string other="b1000000-0000-4000-8000-000000000001";
+    const StorageReceipt receipt{"c1000000-0000-4000-8000-000000000001",
+        "c1000000-0000-4000-8000-000000000002","c1000000-0000-4000-8000-000000000003",
+        "c1000000-0000-4000-8000-000000000004",1,1,1};
+    const Capture diagnostic{"CAM01","L09_DIAGNOSTIC",1};
+    auto live=authority; live.capture_instance=vision; live.ready_profile=diagnostic;
+    unsigned n=0;
+    Core core("generation",[&]{return "capture-"+std::to_string(++n);});
+    const auto request=rid("photo");
+    auto offer=[&](const Authority& a,bool actual=true){
+        return core.submit(request,registry::capture_id,ctx,diagnostic,start_by,a,base,actual);
+    };
+    auto no_ssm=live; no_ssm.safety_allows_capture=false;
+    auto observer=live; observer.role=Role::Observer;
+    auto auto_mode=live; auto_mode.manual=false;
+    check(offer(authority).code=="CAPTURE_INSTANCE_FENCE","fixture cannot admit LIVE capture");
+    check(offer(live,false).code=="CAPTURE_INSTANCE_FENCE","LIVE cannot become TEST capture");
+    check(offer(no_ssm).code=="SSM_RESTRICTED","SSM restriction");
+    check(offer(observer).code=="AUTHORITY_DENIED","Observer denied");
+    check(offer(auto_mode).code=="MODE_DENIED","nonmanual denied");
+    auto admitted=offer(live);
+    check(admitted.operation&&admitted.operation->operational_capture,"actual capture admission");
+    check(offer(live).replay,"idempotent admission");
+    check(core.claim(Lane::Normal,other,live,base,camera_targets).code=="NO_WORK","wrong camera epoch");
+    check(core.claim(Lane::Normal,vision,live,base,logic_targets).code=="NO_WORK","wrong target");
+    auto dispatch=core.claim(Lane::Normal,vision,live,base,camera_targets);
+    check(dispatch.operation&&dispatch.operation->state==State::Dispatched,"vision claim");
+    const auto op=dispatch.operation->operation_id;
+    check(core.begin(Lane::Normal,request,op,vision,live,base,camera_targets,receipt.operation).permit_until==0,
+          "no exposure without preparation");
+    auto prep=core.prepare_capture(request,op,vision,live,base,camera_targets);
+    check(prep.operation&&prep.operation->state==State::Preparing&&prep.permit_until>base&&
+          prep.operation->started==0,"prepare is reservation only");
+    check(core.prepare_capture(request,op,vision,live,base,camera_targets).permit_until==0,"no preparation replay");
+    check(core.status(Lane::Normal,request).permit_until==0,"status not a permit");
+    // Native AF can last 10 s; preserve the immutable 5 s start window by
+    // starting the 60 s execution budget at preparation, not extending it.
+    const auto focused=base+11000*ms;
+    check(core.begin(Lane::Normal,request,op,vision,live,focused,camera_targets).permit_until==0,
+          "durable reservation required before exposure");
+    check(core.report_capture(request,op,vision,CaptureDisposition::Committed,focused,camera_targets,
+          "STORAGE_COMMITTED",receipt.operation,receipt).code=="INVALID_STORAGE_RECEIPT","receipt without Begin denied");
+    const auto begin=core.begin(Lane::Normal,request,op,vision,live,focused,camera_targets,receipt.operation);
+    check(begin.operation&&begin.operation->state==State::Executing&&begin.permit_until==focused+250*ms&&
+          begin.operation->result_by==prep.operation->result_by,"one-shot bounded exposure");
+    check(core.begin(Lane::Normal,request,op,vision,live,focused,camera_targets,receipt.operation).permit_until==0,
+          "lost Begin reply cannot repeat exposure");
+    check(core.report(Lane::Normal,request,op,vision,Outcome::Completed,focused,camera_targets).code==
+          "CONFIRMATION_DOMAIN_MISMATCH","TEST report denied");
+    core.advance(no_ssm,focused+ms);
+    check(core.status(Lane::Normal,request).operation->state==State::Uncertain,"loss is uncertainty");
+    auto mismatch=receipt; mismatch.operation=mismatch.frame;
+    check(core.report_capture(request,op,vision,CaptureDisposition::Committed,focused+ms,camera_targets,
+          "STORAGE_COMMITTED",mismatch.operation,mismatch).code=="INVALID_STORAGE_RECEIPT","wrong reservation denied");
+    auto settle=[&](const StorageReceipt& r,const std::string& executor=std::string{}) {
+        return core.report_capture(request,op,executor.empty()?vision:executor,CaptureDisposition::Committed,
+            focused+ms,camera_targets,"STORAGE_COMMITTED",r.operation,r);
+    };
+    check(settle(receipt,other).code=="EXECUTOR_FENCE","wrong Vision epoch cannot settle");
+    auto completed=settle(receipt);
+    check(completed.operation&&completed.operation->state==State::Completed&&
+          completed.operation->storage_receipt==receipt&&!completed.operation->test_confirmation,
+          "exact actual Storage receipt settles even after authority loss");
+    check(settle(receipt).replay,"durable receipt replay only");
+    auto different=receipt; different.original_revision=2;
+    check(settle(different).code=="RESULT_CONFLICT","different receipt cannot overwrite");
+    // Expiry after preparation: no late exposure, retain uncertainty until
+    // trusted explicit no-exposure/cancelled reservation evidence.
+    Core cancelled("generation",[]{return "capture-cancel";});
+    const auto r2=rid("cancel");
+    auto developer=live; developer.role=Role::Developer;
+    check(cancelled.submit(r2,registry::capture_id,ctx,diagnostic,start_by,developer,base,true).code=="OK","Developer capture admission");
+    auto d2=cancelled.claim(Lane::Normal,vision,live,base,camera_targets);
+    const auto op2=d2.operation->operation_id;
+    check(cancelled.prepare_capture(r2,op2,vision,live,base,camera_targets).permit_until>base,"second case preparation");
+    auto permit=cancelled.begin(Lane::Normal,r2,op2,vision,live,base+60000*ms,camera_targets,receipt.operation);
+    check(permit.permit_until==0 && cancelled.status(Lane::Normal,r2).operation->state==State::Uncertain,
+          "execution timeout fences Begin after long preparation");
+    auto no_shot=cancelled.report_capture(r2,op2,vision,CaptureDisposition::Unstarted,
+        base+60001*ms,camera_targets,"AF_NOT_CONFIRMED",receipt.operation);
+    check(no_shot.operation&&no_shot.operation->confirmed_unstarted&&no_shot.operation->state==State::Cancelled,
+          "positive no-exposure evidence settles pre-Begin failure");
+    // Same-owner unresolved after dispatched exposure cannot be re-claimed.
+    Core unresolved("generation",[]{return "capture-unresolved";});
+    const auto r3=rid("unknown");
+    check(unresolved.submit(r3,registry::capture_id,ctx,diagnostic,start_by,live,base,true).code=="OK","unknown case admission");
+    auto d3=unresolved.claim(Lane::Normal,vision,live,base,camera_targets);
+    const auto op3=d3.operation->operation_id;
+    check(unresolved.prepare_capture(r3,op3,vision,live,base,camera_targets).permit_until>base,"unknown case preparation");
+    check(unresolved.begin(Lane::Normal,r3,op3,vision,live,base,camera_targets,receipt.operation).permit_until>base,"unknown case Begin");
+    check(unresolved.report_capture(r3,op3,vision,CaptureDisposition::Unknown,base+ms,camera_targets,
+          "NATIVE_TIMEOUT").operation->state==State::Uncertain,"native unknown retains resource");
+    check(unresolved.report_capture(r3,op3,vision,CaptureDisposition::Unstarted,base+ms,camera_targets,
+          "NO_SHOT").code=="INVALID_UNSTARTED_EVIDENCE","no empty cancellation after Begin");
+    check(unresolved.claim(Lane::Normal,vision,live,base+ms,camera_targets).code=="NO_WORK","no redispatch unknown");
+}
 } // namespace
 int main() {
     try {
         program_test(); std::cout << "TEST_PROGRAM_AUTHORITY_AND_LEDGER PASS\n";
         operational_program_test(); std::cout << "OPERATIONAL_PROGRAM_DOMAIN_AND_LEDGER PASS\n";
+        operational_capture_test(); std::cout << "OPERATIONAL_CAPTURE_PREPARE_BEGIN_DURABLE_RECEIPT PASS\n";
         safety(); std::cout << "SSM_DENY_ONLY_FENCE PASS\n";
         request_identity_validation(); std::cout << "REQUEST_ID_CANONICAL_FORMAT PASS\n";
         validation(); std::cout << "REGISTRY_AUTHORITY_VALIDATION PASS\n";

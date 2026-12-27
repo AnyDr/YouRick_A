@@ -10,7 +10,7 @@
 namespace yorik::sch {
 namespace {
 constexpr Ns ms = 1000000;
-constexpr Ns begin_window = 250 * ms; // logical/fixture permit, not qualified hardware timing
+constexpr Ns begin_window = 250 * ms; // one-shot local checkpoint permit
 Ns after(Ns now, Ns delta) {
     return now > std::numeric_limits<Ns>::max() - delta ? std::numeric_limits<Ns>::max() : now + delta;
 }
@@ -28,8 +28,26 @@ bool valid_capture(const Capture& c) {
     return identifier(c.camera, registry::camera_max) && identifier(c.preset, registry::preset_max)
         && c.revision >= registry::revision_min && c.revision <= registry::revision_max;
 }
+bool uuid4(const std::string& id) {
+    if (id.size()!=36 || id[14]!='4' || std::string_view("89ab").find(id[19])==std::string_view::npos) return false;
+    for (std::size_t i=0;i<id.size();++i) {
+        const char c=id[i];
+        if (i==8 || i==13 || i==18 || i==23) { if (c!='-') return false; }
+        else if (!((c>='0'&&c<='9')||(c>='a'&&c<='f'))) return false;
+    }
+    return true;
+}
+bool valid_receipt(const StorageReceipt& r) {
+    const std::array ids{r.operation,r.frame,r.original,r.metadata};
+    for (std::size_t i=0;i<ids.size();++i) {
+        if (!uuid4(ids[i])) return false;
+        for (std::size_t j=0;j<i;++j) if (ids[i]==ids[j]) return false;
+    }
+    return r.original_revision && r.metadata_revision && r.committed_realtime_ns;
+}
 bool unresolved(State s) {
-    return s == State::Queued || s == State::Dispatched || s == State::Executing || s == State::Uncertain;
+    return s == State::Queued || s == State::Dispatched || s == State::Preparing ||
+        s == State::Executing || s == State::Uncertain;
 }
 State outcome_state(Outcome o) {
     switch (o) {
@@ -79,6 +97,8 @@ std::string Core::authority_error(const Operation& op, const Authority& a, Ns no
                 op.program->expected_instance==a.logic_instance ? "" : "LOGIC_UNAVAILABLE";
         return a.test_logic_ready && !a.logic_ready && op.program->expected_instance.empty() ? "" : "TEST_LOGIC_UNAVAILABLE";
     }
+    if (op.operational_capture ? (!uuid4(a.capture_instance) || a.capture_instance!=op.capture_instance)
+                               : !a.capture_instance.empty()) return "CAPTURE_INSTANCE_FENCE";
     if (!a.manual) return "MODE_DENIED";
     if (!a.capture_ready || !(capture == a.ready_profile)) return "CAPABILITY_UNAVAILABLE";
     if (!a.safety_allows_capture) return "SSM_RESTRICTED";
@@ -102,7 +122,7 @@ void Core::update(Operation& op, const Authority& a, Ns now) {
             const auto reason = authority_error(op, a, now);
             if (!reason.empty()) change(op, State::Rejected, reason.c_str(), now);
         }
-    } else if (op.state == State::Executing) {
+    } else if (op.state == State::Executing || op.state == State::Preparing) {
         if (now >= op.result_by) change(op, State::Uncertain, "RESULT_TIMEOUT", now);
         else if (op.lane == Lane::Normal) {
             const auto reason = authority_error(op, a, now);
@@ -155,12 +175,14 @@ void Core::advance_protection(Ns now) {
 }
 Result Core::submit(const std::string& request, const std::string& command,
                     const Context& context, const Capture& capture, Ns start_by,
-                    const Authority& a, Ns now) {
+                    const Authority& a, Ns now, bool operational_capture) {
     advance(a, now);
     if (!identifier(request) || command != registry::capture_id || !valid_capture(capture)
         || !context_valid(context)) return deny("INVALID_COMMAND");
     Operation op;
     op.request_id=request; op.command_id=command; op.target=registry::capture_target; op.context=context; op.capture=capture; op.start_by=start_by;
+    op.operational_capture=operational_capture;
+    if (operational_capture) op.capture_instance=a.capture_instance;
     return admit(std::move(op),a,now);
 }
 Result Core::submit_program(const std::string& request, const std::string& command,
@@ -181,7 +203,8 @@ Result Core::admit(Operation op,const Authority& a,Ns now) {
     if (!reason.empty()) return deny(reason.c_str());
     if (auto* old=find(Lane::Normal,op.request_id)) {
         if (!(old->context==op.context)||!(old->capture==op.capture)||!(old->program==op.program)||
-            old->command_id!=op.command_id||old->start_by!=op.start_by||old->operational_logic!=op.operational_logic) return deny("REQUEST_CONFLICT");
+            old->command_id!=op.command_id||old->start_by!=op.start_by||old->operational_logic!=op.operational_logic||
+            old->operational_capture!=op.operational_capture||old->capture_instance!=op.capture_instance) return deny("REQUEST_CONFLICT");
         return okay(*old,true);
     }
     // A replay cannot become fresh after retention expiry or SCH restart.
@@ -249,6 +272,8 @@ Result Core::claim(Lane lane, const std::string& executor, const Authority& a, N
         for (auto& [target, resource] : resources_) {
             if (std::find(targets.begin(), targets.end(), target) == targets.end() ||
                 resource.active || resource.queue.empty()) continue;
+            const auto& next=ledger_.at(resource.queue.front());
+            if (next.operational_capture && next.capture_instance!=executor) continue;
             if (!chosen || ledger_.at(resource.queue.front()).admitted <
                            ledger_.at(chosen->queue.front()).admitted) chosen = &resource;
         }
@@ -262,14 +287,25 @@ Result Core::claim(Lane lane, const std::string& executor, const Authority& a, N
     return {"NO_WORK", std::nullopt, false, 0};
 }
 Result Core::begin(Lane lane, const std::string& request, const std::string& operation,
-                   const std::string& executor, const Authority& a, Ns now, const Targets& targets) {
+                   const std::string& executor, const Authority& a, Ns now, const Targets& targets,
+                   const std::string& storage_operation) {
     if (lane == Lane::Protective) advance_protection(now);
     else advance(a, now);
     auto* op = find(lane, request);
     if (!op || op->operation_id != operation || op->executor != executor ||
         (lane == Lane::Normal && std::find(targets.begin(), targets.end(), op->target) == targets.end()))
         return deny("EXECUTOR_FENCE");
-    if (op->state != State::Dispatched) return deny("BEGIN_DENIED");
+    if (op->operational_capture) {
+        if (op->state!=State::Preparing || !uuid4(storage_operation)) return deny("BEGIN_DENIED");
+        const auto until=std::min({after(now,begin_window),op->result_by,a.expires});
+        if (until<=now) return deny("BEGIN_DENIED");
+        op->storage_operation=storage_operation;
+        op->started=now;
+        change(*op,State::Executing,"",now);
+        ++diag_.begun;
+        return okay(*op,false,until);
+    }
+    if (op->state != State::Dispatched || !storage_operation.empty()) return deny("BEGIN_DENIED");
     // advance() rechecked expiry, inhibition and current external authority.
     // Grant is emitted only here; even an identical repeated Begin is denied.
     const auto max_ms = lane == Lane::Normal ? (op->program ? registry::program_timeout_ms : registry::capture_timeout_ms) : registry::stop_timeout_ms;
@@ -283,6 +319,64 @@ Result Core::begin(Lane lane, const std::string& request, const std::string& ope
     ++diag_.begun;
     return okay(*op, false, until);
 }
+Result Core::prepare_capture(const std::string& request, const std::string& operation,
+                             const std::string& executor, const Authority& a, Ns now,
+                             const Targets& targets) {
+    advance(a,now);
+    auto* op=find(Lane::Normal,request);
+    if (!op || !op->operational_capture || op->operation_id!=operation || op->executor!=executor ||
+        std::find(targets.begin(),targets.end(),op->target)==targets.end()) return deny("EXECUTOR_FENCE");
+    if (op->state!=State::Dispatched || test_timeout_) return deny("PREPARE_DENIED");
+    const auto until=std::min({after(now,begin_window),op->start_by,a.expires});
+    if (until<=now) return deny("PREPARE_DENIED");
+    op->prepared=now;
+    op->result_by=after(now,registry::capture_timeout_ms*ms);
+    change(*op,State::Preparing,"",now);
+    return okay(*op,false,until);
+}
+Result Core::report_capture(const std::string& request, const std::string& operation,
+                            const std::string& executor, CaptureDisposition disposition, Ns now,
+                            const Targets& targets,const std::string& reason,
+                            const std::string& storage_operation,const std::optional<StorageReceipt>& receipt) {
+    auto* op=find(Lane::Normal,request);
+    if (!op || !op->operational_capture || op->operation_id!=operation || op->executor!=executor ||
+        std::find(targets.begin(),targets.end(),op->target)==targets.end()) return deny("EXECUTOR_FENCE");
+    if (!identifier(reason)) return deny("INVALID_RESULT_REASON");
+    switch (disposition) {
+    case CaptureDisposition::Committed:
+        if (!op->started || !receipt || !valid_receipt(*receipt) ||
+            storage_operation!=op->storage_operation || receipt->operation!=storage_operation)
+            return deny("INVALID_STORAGE_RECEIPT");
+        if (op->storage_receipt) return *op->storage_receipt==*receipt && op->reason==reason
+            ? okay(*op,true) : deny("RESULT_CONFLICT");
+        if (op->state!=State::Executing && op->state!=State::Uncertain) return deny("RESULT_CONFLICT");
+        op->storage_receipt=receipt;
+        change(*op,State::Completed,reason.c_str(),now);
+        break;
+    case CaptureDisposition::Unstarted:
+        if (receipt || (!storage_operation.empty() && !uuid4(storage_operation)) ||
+            (!op->storage_operation.empty() && op->storage_operation!=storage_operation))
+            return deny("INVALID_UNSTARTED_EVIDENCE");
+        if (op->confirmed_unstarted) return op->storage_operation==storage_operation && op->reason==reason
+            ? okay(*op,true) : deny("RESULT_CONFLICT");
+        if (op->state!=State::Dispatched && op->state!=State::Preparing &&
+            op->state!=State::Executing && op->state!=State::Uncertain) return deny("RESULT_CONFLICT");
+        op->confirmed_unstarted=true;
+        op->storage_operation=storage_operation;
+        change(*op,State::Cancelled,reason.c_str(),now);
+        break;
+    case CaptureDisposition::Unknown:
+        if (receipt || !storage_operation.empty()) return deny("INVALID_UNKNOWN_EVIDENCE");
+        if (op->state==State::Uncertain) return okay(*op,true);
+        if (op->state!=State::Preparing && op->state!=State::Executing) return deny("RESULT_CONFLICT");
+        change(*op,State::Uncertain,reason.c_str(),now);
+        return okay(*op); // hold resource; no new shot on uncertain result
+    default: return deny("INVALID_CAPTURE_DISPOSITION");
+    }
+    auto& active=resources_.at(op->target).active;
+    if (active && *active==request) active.reset();
+    return okay(*op);
+}
 Result Core::report(Lane lane, const std::string& request, const std::string& operation,
                     const std::string& executor, Outcome outcome, Ns now, const Targets& targets, const std::string& reason,
                     Confirmation confirmation) {
@@ -290,6 +384,7 @@ Result Core::report(Lane lane, const std::string& request, const std::string& op
     if (!op || op->operation_id != operation || op->executor != executor ||
         (lane == Lane::Normal && std::find(targets.begin(), targets.end(), op->target) == targets.end()))
         return deny("EXECUTOR_FENCE");
+    if (op->operational_capture) return deny("CONFIRMATION_DOMAIN_MISMATCH");
     const bool real=confirmation==Confirmation::Logical;
     if (real != op->operational_logic || (real && !op->program))
         return deny("CONFIRMATION_DOMAIN_MISMATCH");

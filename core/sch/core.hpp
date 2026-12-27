@@ -17,12 +17,23 @@ inline constexpr std::size_t ledger_capacity = 1024;
 inline constexpr Ns terminal_retention_ns = 60000000000ULL;
 
 enum class Role { None, Inspector, Developer, Observer };
-enum class State { Queued, Dispatched, Executing, Completed, Rejected, Expired, Failed, Cancelled, Uncertain };
+enum class State { Queued, Dispatched, Preparing, Executing, Completed, Rejected, Expired, Failed, Cancelled, Uncertain };
 enum class Lane { Normal, Protective };
 enum class Trigger { Protective, Emergency };
 enum class Outcome { Completed, Failed, Cancelled };
 // Evidence classes are mutually exclusive. Logical completion is not actuation.
 enum class Confirmation { Test, Logical };
+// Native capture results are distinctly typed, never a TEST or logical ACK.
+enum class CaptureDisposition { Committed, Unstarted, Unknown };
+struct StorageReceipt {
+    std::string operation, frame, original, metadata;
+    std::uint64_t original_revision = 0, metadata_revision = 0, committed_realtime_ns = 0;
+    bool operator==(const StorageReceipt& rhs) const {
+        return operation == rhs.operation && frame == rhs.frame && original == rhs.original &&
+            metadata == rhs.metadata && original_revision == rhs.original_revision &&
+            metadata_revision == rhs.metadata_revision && committed_realtime_ns == rhs.committed_realtime_ns;
+    }
+};
 
 struct Context {
     std::string session, lease, epoch;
@@ -54,10 +65,11 @@ struct Authority {
     Ns expires = 0;
     bool manual = false, capture_ready = false;
     Capture ready_profile;
-    bool safety_allows_capture = false; // only an explicit TEST fixture may allow in R02.E.2
+    bool safety_allows_capture = false; // target-specific current SSM evidence or explicit TEST fixture
     bool test_logic_ready = false; // isolated logical fixture, never physical permission
     std::string logic_instance{};
     bool logic_ready = false; // authenticated real logical executor, never physical permission
+    std::string capture_instance{}; // actual supervised Vision capability, empty in TEST
 };
 struct Operation {
     std::string request_id, operation_id, command_id, target;
@@ -72,6 +84,11 @@ struct Operation {
     bool operational_logic = false; // pinned at admission, never convertible from TEST
     bool test_confirmation = false;
     bool logical_confirmation = false;
+    bool operational_capture = false;
+    std::string capture_instance, storage_operation;
+    Ns prepared = 0;
+    std::optional<StorageReceipt> storage_receipt;
+    bool confirmed_unstarted = false;
 };
 struct Result {
     std::string code;
@@ -101,14 +118,22 @@ public:
     Core& operator=(const Core&) = delete;
 
     Result submit(const std::string& request, const std::string& command,
-                  const Context&, const Capture&, Ns start_by, const Authority&, Ns now);
+                  const Context&, const Capture&, Ns start_by, const Authority&, Ns now, bool operational_capture = false);
     Result submit_program(const std::string& request, const std::string& command,
                           const Context&, const ProgramTransition&, Ns start_by, const Authority&, Ns now);
     Result protect(const std::string& request, const std::string& command, Trigger, Ns now);
     Result status(Lane, const std::string& request) const;
     Result claim(Lane, const std::string& executor, const Authority&, Ns now, const Targets&);
     Result begin(Lane, const std::string& request, const std::string& operation,
-                 const std::string& executor, const Authority&, Ns now, const Targets&);
+                 const std::string& executor, const Authority&, Ns now, const Targets&,
+                 const std::string& storage_operation = {});
+    // Capture-only preparation starts the fixed execution deadline; never grants exposure.
+    Result prepare_capture(const std::string& request, const std::string& operation,
+                           const std::string& executor, const Authority&, Ns now, const Targets&);
+    Result report_capture(const std::string& request, const std::string& operation,
+                           const std::string& executor, CaptureDisposition, Ns now, const Targets&,
+                           const std::string& reason, const std::string& storage_operation = {},
+                           const std::optional<StorageReceipt>& receipt = std::nullopt);
     Result report(Lane, const std::string& request, const std::string& operation,
                   const std::string& executor, Outcome, Ns now, const Targets&, const std::string& reason = {},
                   Confirmation confirmation = Confirmation::Test);

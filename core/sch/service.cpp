@@ -53,6 +53,7 @@ v1::State wire_state(State value) {
     switch (value) {
     case State::Queued: return v1::QUEUED;
     case State::Dispatched: return v1::DISPATCHED;
+    case State::Preparing: return v1::PREPARING;
     case State::Executing: return v1::EXECUTING;
     case State::Completed: return v1::COMPLETED;
     case State::Rejected: return v1::REJECTED;
@@ -66,7 +67,12 @@ v1::State wire_state(State value) {
 void encode(const Result& value, v1::Result* out) {
     out->set_code(value.code);
     out->set_replay(value.replay);
-    if (value.operation && value.operation->operational_logic)
+    if (value.operation && value.operation->operational_capture) {
+        if (value.operation->state==State::Preparing)
+            out->set_capture_prepare_until_monotonic_ns(value.permit_until);
+        else if (value.operation->state==State::Executing)
+            out->set_capture_exposure_until_monotonic_ns(value.permit_until);
+    } else if (value.operation && value.operation->operational_logic)
         out->set_logical_permit_until_monotonic_ns(value.permit_until);
     else out->set_test_permit_until_monotonic_ns(value.permit_until);
     if (!value.operation) return;
@@ -92,10 +98,23 @@ void encode(const Result& value, v1::Result* out) {
     p->set_test_confirmation(op.test_confirmation);
     p->set_operational_logic(op.operational_logic);
     p->set_logical_confirmation(op.logical_confirmation);
+    p->set_operational_capture(op.operational_capture);
+    p->set_prepared_monotonic_ns(op.prepared);
+    p->set_storage_operation_id(op.storage_operation);
+    p->set_confirmed_unstarted(op.confirmed_unstarted);
+    if (op.storage_receipt) {
+        const auto& r=*op.storage_receipt;
+        auto* receipt=p->mutable_storage_receipt();
+        receipt->set_operation_id(r.operation); receipt->set_frame_id(r.frame);
+        receipt->set_original_media_id(r.original); receipt->set_metadata_media_id(r.metadata);
+        receipt->set_original_metadata_revision(r.original_revision);
+        receipt->set_sidecar_metadata_revision(r.metadata_revision);
+        receipt->set_committed_realtime_ns(r.committed_realtime_ns);
+    }
 }
 bool valid_ref(const v1::OperationRef& r, Lane lane) {
     return (lane == Lane::Normal ? parse_request_id(r.request_id()).has_value() : ycl::valid_id(r.request_id()))
-        && ycl::valid_id(r.operation_id());
+        && ycl::valid_id(r.operation_id()) && r.storage_operation_id().empty(); // existing TEST/logical route only
 }
 std::optional<OwnershipEvent> decode_event(const v1::OwnershipEvent& p) {
     OwnershipEvent e{};

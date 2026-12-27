@@ -36,6 +36,7 @@ enum State {
   FAILED = 7;
   CANCELLED = 8;
   UNCERTAIN = 9;
+  PREPARING = 10; // only actual capture, reservation/AF; no exposure permit
 }
 enum Outcome {
   OUTCOME_UNSPECIFIED = 0;
@@ -83,6 +84,31 @@ message Claim {}
 message OperationRef {
   string request_id = 1;
   string operation_id = 2;
+  // Required only for actual camera Begin, after durable reservation.
+  string storage_operation_id = 3;
+}
+message StorageReceipt {
+  string operation_id = 1;
+  string frame_id = 2;
+  string original_media_id = 3;
+  string metadata_media_id = 4;
+  uint64 original_metadata_revision = 5;
+  uint64 sidecar_metadata_revision = 6;
+  uint64 committed_realtime_ns = 7;
+}
+enum CaptureDisposition {
+  CAPTURE_DISPOSITION_UNSPECIFIED = 0;
+  STORAGE_COMMITTED = 1;
+  CONFIRMED_UNSTARTED = 2;
+  CAPTURE_OUTCOME_UNKNOWN = 3;
+}
+// Accepted only by the actual camera-target capability once wired. No generic
+// TEST/LOGICAL outcome can represent a durable capture receipt.
+message CaptureReport {
+  OperationRef operation = 1;
+  CaptureDisposition disposition = 2;
+  string reason = 3;
+  StorageReceipt receipt = 4;
 }
 message Report {
   OperationRef operation = 1;
@@ -234,6 +260,8 @@ message Request {
     ProgramGuardQuery program_guard = 16;
     LogicLifecycle logic_lifecycle = 17;
     LogicPulse logic_pulse = 18;
+    OperationRef capture_prepare = 19;
+    CaptureReport capture_report = 20;
   }
 }
 message Operation {
@@ -257,6 +285,11 @@ message Operation {
   bool test_confirmation = 15;
   bool operational_logic = 17;
   bool logical_confirmation = 18;
+  bool operational_capture = 19;
+  uint64 prepared_monotonic_ns = 20;
+  string storage_operation_id = 21;
+  StorageReceipt storage_receipt = 22;
+  bool confirmed_unstarted = 23;
 }
 message Result {
   string code = 1;
@@ -266,6 +299,9 @@ message Result {
   // TEST executor checks its local monotonic clock before acting.
   uint64 test_permit_until_monotonic_ns = 4;
   uint64 logical_permit_until_monotonic_ns = 5;
+  // Distinct one-shot replies: preparation cannot be interpreted as exposure.
+  uint64 capture_prepare_until_monotonic_ns = 6;
+  uint64 capture_exposure_until_monotonic_ns = 7;
 }
 message Registry {
   uint32 revision = 1;
