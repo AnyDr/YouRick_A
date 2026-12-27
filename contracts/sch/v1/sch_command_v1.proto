@@ -170,6 +170,21 @@ message OwnershipSnapshot {
   string last_event_code = 13; // Result of the last consumed adapter sequence.
   // Current bound, unwarned logical grant, not proof of hardware/SSM readiness.
   bool logical_authority = 14;
+  // Semantic visibility revision scoped to the SCH process generation.
+  // Normal lease ACKs do not advance it if projected ownership is unchanged.
+  uint64 ownership_revision = 15;
+}
+// Read-only Web-capability PUB/SUB wake/announcement. No lease, session,
+// command or permission payload. Confirm via a correlated OwnershipQuery.
+message OwnershipNotice {
+  uint32 protocol_version = 1;
+  string sch_generation = 2;
+  string adapter_instance = 3;
+  bool adapter_active = 4;
+  string namespace_id = 5;
+  uint64 ownership_revision = 6;
+  uint64 publication_sequence = 7;
+  uint64 published_monotonic_ns = 8;
 }
 // Deny-only SSM heartbeat. No allow or clear-latch operation in R02.E.2.
 // The configured Linux capability and supervisor instance fence are mandatory.

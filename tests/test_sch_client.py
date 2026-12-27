@@ -9,13 +9,62 @@ import unittest
 from uuid import uuid4
 
 import sch_command_v1_pb2 as wire
-from libraries.sch.client import AdapterGrant, AsyncOwnershipClient, PENDING_LIMIT, SafetyLifecycleClient, SafetyGrant, LogicLifecycleClient, LogicGrant
+from libraries.sch.client import AdapterGrant, AsyncOwnershipClient, OwnershipNoticeCursor, PENDING_LIMIT, SafetyLifecycleClient, SafetyGrant, LogicLifecycleClient, LogicGrant
 from libraries.ycl.protocol import ProtocolError
 from libraries.ycl.transport import SharedAccess
 
 
 def uid():
     return str(uuid4())
+
+
+class OwnershipNoticeTests(unittest.TestCase):
+    def setUp(self):
+        self.grant = AdapterGrant(uid(), uid(), True, False)
+        self.cursor = OwnershipNoticeCursor(self.grant)
+        self.now = 10_000_000_000
+
+    def ingest(self, **kw):
+        fields = dict(protocol_version=1, sch_generation=self.grant.generation,
+                      adapter_instance=self.grant.instance, adapter_active=True,
+                      namespace_id="TEST", ownership_revision=3,
+                      publication_sequence=10, published_monotonic_ns=self.now-1)
+        fields.update(kw)
+        return self.cursor.ingest(wire.OwnershipNotice(**fields).SerializeToString(),
+                                  now_ns=self.now)
+
+    def test_initial_anchor_duplicate_loss_and_revision(self):
+        first = self.ingest()
+        self.assertEqual((first.revision, first.sequence, first.gap), (3, 10, False))
+        self.assertIsNone(self.ingest(publication_sequence=9))
+        self.assertIsNone(self.ingest(published_monotonic_ns=self.now))
+        self.assertIs(self.cursor.last, first)
+        anchor = self.ingest(publication_sequence=11)
+        self.assertEqual((anchor.revision, anchor.gap), (3, False))
+        gap = self.ingest(publication_sequence=14, ownership_revision=5)
+        self.assertEqual((gap.revision, gap.gap), (5, True))
+
+    def test_identity_freshness_order_and_size(self):
+        first = self.ingest()
+        for field in (dict(protocol_version=2), dict(sch_generation=uid()),
+                      dict(adapter_instance=uid()), dict(adapter_active=False),
+                      dict(namespace_id="LIVE")):
+            with self.assertRaisesRegex(ProtocolError, "OWNERSHIP_NOTICE_FENCE"):
+                self.ingest(**field)
+        for field in (dict(ownership_revision=0), dict(publication_sequence=0),
+                      dict(published_monotonic_ns=0)):
+            with self.assertRaisesRegex(ProtocolError, "INVALID_OWNERSHIP_NOTICE"):
+                self.ingest(**field)
+        for timestamp in (self.now-3_000_000_000, self.now+1):
+            with self.assertRaisesRegex(ProtocolError, "OWNERSHIP_NOTICE_STALE"):
+                self.ingest(publication_sequence=11, published_monotonic_ns=timestamp)
+        for field in (dict(ownership_revision=2), dict(published_monotonic_ns=self.now-2)):
+            with self.assertRaisesRegex(ProtocolError, "INVALID_OWNERSHIP_NOTICE_ORDER"):
+                self.ingest(publication_sequence=11, **field)
+        for payload in (b"", b"x"*513, b"\x80"):
+            with self.assertRaises(ProtocolError):
+                self.cursor.ingest(payload, now_ns=self.now)
+        self.assertIs(self.cursor.last, first)
 
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):

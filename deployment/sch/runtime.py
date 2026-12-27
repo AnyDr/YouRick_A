@@ -126,6 +126,7 @@ class Runtime:
     def __init__(self, ids, run=RUN, install=INSTALL):
         self.ids, self.run, self.install = ids, run, install
         self.cmd = run/"web/cmd.sock"
+        self.ownership_notice = self.cmd.with_name("ownership.sock")
         self.lifecycle = run/"admin/lifecycle.sock"
         self.safety = run/"safety/restrictions.sock"
         self.logic = run/"logic/exec.sock"
@@ -212,8 +213,9 @@ class Runtime:
         from libraries.ycl.transport import reconcile_stale_endpoint, SharedAccess
         for name in ("protect.sock", "exec.sock", "protect-exec.sock"):
             reconcile_stale_endpoint(self.run/"private"/name)
-        for path, group in ((self.cmd, self.ids.web_gid), (self.lifecycle, self.ids.admin_gid),
-                            (self.safety, self.ids.safety_gid), (self.logic, self.ids.logic_gid)):
+        for path, group in ((self.cmd, self.ids.web_gid), (self.ownership_notice, self.ids.web_gid),
+                            (self.lifecycle, self.ids.admin_gid), (self.safety, self.ids.safety_gid),
+                            (self.logic, self.ids.logic_gid)):
             reconcile_stale_endpoint(path, access=SharedAccess(self.ids.sch_uid, group))
         instance = ident(self.read("admin.json", self.ids.sch_gid))
         binary = self.install/"bin/yorik_sch"

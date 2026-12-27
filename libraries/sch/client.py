@@ -13,14 +13,16 @@ from uuid import uuid4
 import sch_command_v1_pb2 as wire
 import ycl_transport_v1_pb2 as transport_wire
 from libraries.ycl.protocol import (
-    ProtocolError, _valid_id, make_request_header, parse_message, validate_reply_header,
+    VERSION, ProtocolError, _valid_id, make_request_header, parse_message, validate_reply_header,
 )
-from libraries.ycl.transport import LocalDealer, SharedAccess
+from libraries.ycl.transport import LocalDealer, LocalSubscriber, SharedAccess
 
 WIRE_LIMIT = 8192
 RPC_MS = 250
 PENDING_LIMIT = 8
 EVENT_AGE_NS = 1_000_000_000
+NOTICE_LIMIT = 512
+NOTICE_FRESHNESS_NS = 3_000_000_000
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,67 @@ class AdapterGrant:
     instance: str
     active: bool
     fault: bool
+
+
+@dataclass(frozen=True)
+class OwnershipNotice:
+    revision: int
+    sequence: int
+    published_ns: int
+    gap: bool
+
+
+class OwnershipNoticeCursor:
+    """One current grant; notices only wake a correlated query, never authorize."""
+    def __init__(self, grant, *, namespace="TEST"):
+        if (not grant.active or grant.fault or not _valid_id(grant.generation)
+                or not _valid_id(grant.instance) or namespace not in ("TEST", "LIVE")):
+            raise ValueError("current SCH adapter grant required")
+        self.grant, self.namespace = grant, namespace
+        self.last = None
+
+    def ingest(self, data, *, now_ns=None):
+        notice = parse_message(wire.OwnershipNotice, data, max_message_bytes=NOTICE_LIMIT)
+        if (notice.protocol_version != VERSION or notice.namespace_id != self.namespace
+                or notice.sch_generation != self.grant.generation
+                or notice.adapter_instance != self.grant.instance or not notice.adapter_active):
+            raise ProtocolError("OWNERSHIP_NOTICE_FENCE")
+        if not notice.ownership_revision or not notice.publication_sequence or not notice.published_monotonic_ns:
+            raise ProtocolError("INVALID_OWNERSHIP_NOTICE")
+        previous = self.last
+        if previous is not None and notice.publication_sequence <= previous.sequence:
+            return None  # duplicate/lower notices cannot renew liveness
+        now = monotonic_ns() if now_ns is None else now_ns
+        if not 0 <= now - notice.published_monotonic_ns < NOTICE_FRESHNESS_NS:
+            raise ProtocolError("OWNERSHIP_NOTICE_STALE")
+        if previous is not None and (notice.ownership_revision < previous.revision
+                                    or notice.published_monotonic_ns < previous.published_ns):
+            raise ProtocolError("INVALID_OWNERSHIP_NOTICE_ORDER")
+        value = OwnershipNotice(
+            notice.ownership_revision, notice.publication_sequence, notice.published_monotonic_ns,
+            previous is not None and notice.publication_sequence != previous.sequence + 1)
+        self.last = value
+        return value
+
+
+class OwnershipNoticeReader:
+    """Single-thread YCL SUB using exactly the existing Web capability."""
+    def __init__(self, command_path, grant, access, *, namespace="TEST"):
+        self.cursor = OwnershipNoticeCursor(grant, namespace=namespace)
+        self._subscriber = LocalSubscriber(Path(command_path).with_name("ownership.sock"), access=access)
+
+    def receive(self, timeout_ms=1000):
+        data = self._subscriber.receive(timeout_ms)
+        return None if data is None else self.cursor.ingest(data)
+
+    def close(self):
+        self._subscriber.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
 
 
 class _Peer:

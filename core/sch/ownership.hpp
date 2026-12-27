@@ -34,6 +34,19 @@ struct OwnershipView {
     std::uint64_t sequence = 0;
 };
 
+// Read-only semantic revision for the sole SCH owner's projection. Never
+// changes lease/session state. Independent of request sequence and lease ACKs.
+class OwnershipRevision {
+public:
+    std::uint64_t observe(const OwnershipView&, bool logical_authority,
+                          bool adapter_active, const std::string& adapter_instance);
+private:
+    std::optional<OwnershipView> previous_;
+    bool logical_ = false, active_ = false;
+    std::string instance_;
+    std::uint64_t revision_ = 0;
+};
+
 // One owner, same monotonic domain as SCH. Session facts are accepted only
 // from the trusted Web capability, never directly from a terminal.
 class Ownership {

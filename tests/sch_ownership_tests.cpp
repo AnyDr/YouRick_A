@@ -235,6 +235,36 @@ void developer_reservation_and_protection() {
     check(f.view().protection && f.view().state == OwnershipState::Inhibited &&
           f.view().lease.empty(), "protection cancels reservation");
 }
+void visibility_revision() {
+    Fixture f;
+    OwnershipRevision revision;
+    auto observe = [&](bool active = true, const std::string& instance = "adapter") {
+        return revision.observe(f.view(), f.own.authority(f.now).role != Role::None, active, instance);
+    };
+    check(observe() == 1 && observe() == 1, "initial semantic revision");
+    f.add(f.ins, Role::Inspector);
+    check(observe() == 1, "session registration/bind is not an ownership change");
+    f.action(OwnershipAction::Synchronize, f.ins);
+    check(observe() == 2, "grant advances revision");
+    const auto held = f.view();
+    f.now += 500 * ms;
+    f.heartbeat(f.ins, 1);
+    check(f.view().deadline != held.deadline && observe() == 2, "normal heartbeat is not a semantic change");
+    f.now += warning_duration;
+    check(observe() == 3 && f.view().warning, "warning changes without request or ownership-generation change");
+    f.heartbeat(f.ins, 2);
+    check(observe() == 4 && !f.view().warning, "warning clear is semantic");
+    f.now += lease_duration;
+    check(observe() == 5 && f.view().state == OwnershipState::Reserved, "autonomous lease expiry");
+    f.now += 100 * ms;
+    check(observe() == 5, "reservation countdown is not a semantic change");
+    f.now = f.view().deadline;
+    check(observe() == 6 && f.view().state == OwnershipState::Inhibited, "autonomous reservation expiry");
+    check(observe(false) == 7 && observe(false) == 7, "adapter retirement changes once");
+    check(observe(true, "new-adapter") == 8, "adapter instance change");
+    f.own.inhibit();
+    check(observe(true, "new-adapter") == 9, "protective inhibit");
+}
 void command_fence() {
     Fixture f; f.initial(); f.add(f.dev, Role::Developer);
     Core core{"generation", [&f] { return "op-" + std::to_string(++f.id); }};
@@ -257,7 +287,7 @@ void command_fence() {
 }
 int main() {
     try {
-        for (auto test : {handback, lease_and_reservation, rotation, observer_elevation, bounded_and_expiry, protection_and_gap, invalid_event_and_pending_exit, developer_reservation_and_protection, command_fence}) test();
-        std::cout << "OWNERSHIP_HANDOVER_LEASE_ROTATION_BOUNDS_PROTECTION_COMMAND_FENCES PASS (9 groups)\n";
+        for (auto test : {handback, lease_and_reservation, rotation, observer_elevation, bounded_and_expiry, protection_and_gap, invalid_event_and_pending_exit, developer_reservation_and_protection, visibility_revision, command_fence}) test();
+        std::cout << "OWNERSHIP_HANDOVER_LEASE_ROTATION_BOUNDS_PROTECTION_VISIBILITY_COMMAND_FENCES PASS (10 groups)\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

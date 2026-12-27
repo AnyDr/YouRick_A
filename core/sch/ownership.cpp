@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
+#include <tuple>
 #include <utility>
 
 namespace yorik::sch {
@@ -17,6 +19,29 @@ bool vacancy(const OwnershipView& v) {
           v.reason == "OWNER_SESSION_INVALID" || v.reason == "RESERVATION_EXPIRED"));
 }
 }
+std::uint64_t OwnershipRevision::observe(const OwnershipView& v, bool logical,
+                                         bool active, const std::string& instance) {
+    // The HELD deadline moves on every valid heartbeat. It still governs
+    // authority in Ownership; it is not a semantic change for subscribers.
+    const auto key = [](const OwnershipView& x) {
+        return std::tie(x.state, x.generation, x.lease, x.subject, x.role, x.reason,
+                        x.warning, x.protection, x.adapter_fault);
+    };
+    const bool deadline_changed = previous_ && v.state != OwnershipState::Held &&
+                                  v.deadline != previous_->deadline;
+    if (!previous_ || key(*previous_) != key(v) || deadline_changed ||
+        logical_ != logical || active_ != active || instance_ != instance) {
+        if (revision_ == std::numeric_limits<std::uint64_t>::max())
+            throw std::overflow_error("Ownership revision exhausted");
+        previous_ = v;
+        logical_ = logical;
+        active_ = active;
+        instance_ = instance;
+        ++revision_;
+    }
+    return revision_;
+}
+
 Ownership::Ownership(Core::IdFactory ids) : ids_(std::move(ids)) {
     v_.generation = ids_();
 }

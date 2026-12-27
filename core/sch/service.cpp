@@ -3,6 +3,8 @@
 #include "registry_generated.hpp"
 
 #include <google/protobuf/message.h>
+#include <iostream>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -11,6 +13,8 @@
 namespace yorik::sch {
 namespace {
 constexpr std::size_t command_wire_limit = 8192;
+constexpr std::size_t ownership_notice_limit = 512;
+constexpr Ns ownership_announcement_ns = 1000000000ULL;
 Bindings validate(Bindings value) {
     std::set<std::string> ids{value.operator_instance, value.protection_instance,
                               value.normal_executor, value.protection_executor};
@@ -191,7 +195,52 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
     }
     if (supervisor_)
         admin_ = std::make_unique<ycl::LocalRouter>(supervisor_->lifecycle_path, supervisor_->access);
+    if (native)
+        ownership_notice_ = std::make_unique<ycl::LocalPublisher>(
+            native->command_path.parent_path() / "ownership.sock", native->web_access);
 }
+
+Service::ObservedOwnership Service::observe_ownership(Ns now) {
+    const auto view = ownership_->view(now);
+    const bool logical = ownership_->authority(now).role != Role::None;
+    const auto revision = ownership_revision_.observe(view, logical, notice_active(), notice_instance());
+    return {view, logical, revision};
+}
+void Service::publish_ownership_if_due() {
+    if (!ownership_) return;
+    reconcile_ownership();
+    const auto now = ycl::monotonic_ns();
+    const auto observed = observe_ownership(now);
+    if (!ownership_notice_ ||
+        (published_ownership_revision_ == observed.revision && now < next_ownership_announcement_))
+        return;
+    if (ownership_notice_sequence_ == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Ownership notice sequence exhausted");
+    v1::OwnershipNotice notice;
+    notice.set_protocol_version(ycl::version);
+    notice.set_sch_generation(generation_);
+    notice.set_adapter_instance(notice_instance());
+    notice.set_adapter_active(notice_active());
+    notice.set_namespace_id(logic_config_ ? "LIVE" : "TEST");
+    notice.set_ownership_revision(observed.revision);
+    notice.set_publication_sequence(++ownership_notice_sequence_);
+    notice.set_published_monotonic_ns(now);
+    std::string bytes;
+    if (!notice.SerializeToString(&bytes) || bytes.size() > ownership_notice_limit)
+        throw std::logic_error("Ownership notice budget");
+    try {
+        ownership_notice_->publish(bytes);  // existing nonblocking YCL PUB
+    } catch (const ycl::Error& error) {
+        // Visibility channel loss cannot stop SCH's command/protection lanes.
+        // No false announcement or reconnect loop; the reader detects silence.
+        std::cerr << "SCH_OWNERSHIP_NOTICE_UNAVAILABLE " << error.what() << '\n';
+        ownership_notice_.reset();
+        return;
+    }
+    published_ownership_revision_ = observed.revision;
+    next_ownership_announcement_ = now + ownership_announcement_ns;
+}
+
 void Service::reconcile_ownership() {
     if (!ownership_) return;
     const auto d = core_.diagnostics();
@@ -383,10 +432,9 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             result = ownership_->apply(*event, now);
             core_.advance(read_authority(), ycl::monotonic_ns());
         }
-        const auto observed = ycl::monotonic_ns();
-        const auto view = ownership_->view(observed);
-        const bool logical_authority = ownership_->authority(observed).role != Role::None;
-        encode_ownership(view, result, logical_authority, reply.mutable_ownership());
+        const auto observed = observe_ownership(ycl::monotonic_ns());
+        encode_ownership(observed.view, result, observed.logical, reply.mutable_ownership());
+        reply.mutable_ownership()->set_ownership_revision(observed.revision);
     } else if (ch == Channel::Cmd && req.has_registry()) {
         auto* r = reply.mutable_registry();
         r->set_revision(registry::revision); r->set_canonical_json(registry::json);
@@ -528,8 +576,11 @@ void Service::step() {
     serve(cmd_, Channel::Cmd, 0);
     serve(exec_, Channel::Exec, 0);
     if (logic_router_) serve(*logic_router_,Channel::Logic,0);
+    // Last in the pass: visibility cannot precede command/protection arbitration.
+    publish_ownership_if_due();
 }
 void Service::close() {
+    if (ownership_notice_) ownership_notice_->close();
     if (logic_router_) logic_router_->close();
     if (safety_router_) safety_router_->close();
     if (admin_) admin_->close();

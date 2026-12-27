@@ -132,3 +132,7 @@ Owner approved the coordinated R02.G.2.C.3 Data Registry 7 -> 8 deployment, reta
 R02.G.2.C.3 operational acceptance retry pending: Registry 8 Computing/Safety startup mismatch in the test client corrected; five focused local tests PASS, no installed release change. See [ERR-011](../../ENGINEERING_HISTORY.md#err-011--operational-acceptance-used-the-previous-computingsafety-grouping-27-december-2026).
 
 R02.G.2.C.3 operational HTTPS/WSS/lifecycle PASS at `f73d968`; Data Registry 8 / Command Registry 4, five peers and fresh generation fences. ERR-011 closed; remaining G2 and actual network switch/rollback and cold boot pending. [Consolidated audit](../EngineeringAudit.md#td-05--network-profile-authority--duplicate-polling-p1-g2).
+
+### R02.G.2.D.1 — native Ownership visibility prerequisite (staged)
+
+Owner approved the SCH semantic revision and existing YCL PUB/SUB notice + correlated snapshot contract. `ownership.sock` reuses the Web capability; no new service/authority/Registry or lease algorithm change. Compact change notice and independent 1 s announcement; receiver rejects stale/wrong-generation/wrong-adapter notices, detects sequence gaps. Local strict pure SCH Core and Ownership tests, supervisor and registry tests PASS. Full native wire/DAC and timing on Pi pending in both Python runtimes. D.2 Web/Control WSS integration and five-session regression/measurement pending; no installation or hardware action. [Consolidated audit](../EngineeringAudit.md#td-06--state-and-control-delivery-p1-g2).

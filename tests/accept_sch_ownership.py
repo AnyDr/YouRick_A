@@ -27,7 +27,7 @@ import ycl_transport_v1_pb2 as transport_wire
 from accept_sch_ipc import Peer, check, uuid, REGISTRY, stop
 from libraries.ycl.transport import LocalDealer, SharedAccess
 from libraries.ycl.protocol import ProtocolError
-from libraries.sch.client import AdapterGrant, AsyncOwnershipClient, LifecycleClient
+from libraries.sch.client import AdapterGrant, AsyncOwnershipClient, LifecycleClient, OwnershipNoticeReader
 
 ROOT = Path(__file__).resolve().parents[1]
 S = 1_000_000_000
@@ -171,6 +171,66 @@ def denial(path):
     raise AssertionError(f'kernel allowed forbidden socket: {path}')
 
 
+def wait_notice(reader, predicate, seconds=2):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        n = reader.receive(100)
+        if n is not None and predicate(n):
+            return n
+    raise AssertionError("ownership notice deadline")
+
+
+def notice_scenario(peer, owner, gid):
+    peer.health()
+    grant = AdapterGrant(peer.generation, peer.source, True, False)
+    access = SharedAccess(owner, gid)
+    with OwnershipNoticeReader(peer.path, grant, access) as reader:
+        initial = wait_notice(reader, lambda n: True)
+        check(peer.snapshot().ownership_revision == initial.revision, "initial confirmed revision")
+        inspector = tuple(uuid() for _ in range(4))
+        peer.register(inspector, wire.INSPECTOR)
+        peer.event(wire.BIND, inspector)
+        check(peer.snapshot().ownership_revision == initial.revision, "no semantic change on empty bind")
+        before = time.monotonic_ns()
+        held = peer.event(wire.SYNCHRONIZE, inspector)
+        changed = wait_notice(reader, lambda n: n.revision > initial.revision)
+        change_ms = (time.monotonic_ns()-before)/1e6
+        check(held.state == wire.HELD and changed.revision == held.ownership_revision,
+              "grant notice confirmed by event reply")
+        stable = 0
+        end = time.monotonic() + 1.5
+        next_heartbeat = 0
+        seq = 0
+        while time.monotonic() < end:
+            if time.monotonic() >= next_heartbeat:
+                seq += 1
+                ack = peer.event(wire.HEARTBEAT, inspector, heartbeat_sequence=seq)
+                check(ack.ownership_revision == held.ownership_revision, "heartbeat not semantic change")
+                last_activity = ack.deadline_monotonic_ns-2*S
+                next_heartbeat = time.monotonic()+.25
+            notice = reader.receive(100)
+            if notice is not None:
+                check(notice.revision == held.ownership_revision, "stable announcement")
+                stable += 1
+        check(stable >= 1, "independent liveness while held")
+        # No request or renewal after last heartbeat. Native warning and expiry
+        # must arrive autonomously; snapshot reads only confirm the event.
+        warning = wait_notice(reader, lambda n: n.revision > held.ownership_revision)
+        observed = peer.snapshot()
+        check(observed.state == wire.HELD and observed.link_warning and
+              observed.ownership_revision == warning.revision, "autonomous warning confirmed")
+        reserved = wait_notice(reader, lambda n: n.revision > warning.revision)
+        observed = peer.snapshot()
+        check(observed.state == wire.RESERVED and not observed.lease_id and
+              observed.ownership_revision == reserved.revision, "autonomous expiry confirmed")
+        with OwnershipNoticeReader(peer.path, grant, access) as late:
+            anchor = wait_notice(late, lambda n: n.revision >= reserved.revision)
+            check(anchor.revision == peer.snapshot().ownership_revision, "late subscriber resync")
+        return {"grant_notice_ms": change_ms, "stable_announcements": stable,
+                "warning_publish_ms_since_heartbeat": (warning.published_ns-last_activity)/1e6,
+                "reserve_publish_ms_since_heartbeat": (reserved.published_ns-last_activity)/1e6}
+
+
 def scenario(peer):
     peer.health()
     check(peer.snapshot().state == wire.FREE, 'initial vacancy')
@@ -259,6 +319,7 @@ def rejected(function, code):
 def supervise(req, gid):
     cmd, admin = Path(req['cmd']), Path(req['admin'])
     denial(cmd)
+    denial(cmd.with_name('ownership.sock'))
     client = LifecycleClient(admin, req['admin_instance'], SharedAccess(req['owner'], gid))
     grant = client.status()
     action = req['action']
@@ -327,6 +388,9 @@ async def async_web(req, gid):
         client = AsyncOwnershipClient(cmd, grant, access)
         v = await client.snapshot()
         check(v.state == wire.FREE and v.adapter_sequence == 0 and not v.lease_id, 'fresh empty adapter')
+        with OwnershipNoticeReader(cmd, grant, access) as reader:
+            initial = wait_notice(reader, lambda n: True)
+            check(initial.revision == v.ownership_revision, 'supervised active grant notice')
         if req.get('fresh_only'):
             return True
         session, credential, state, control = (uuid() for _ in range(4))
@@ -421,6 +485,7 @@ def probe():
         result = True
     elif mode == 'supervised_intruder':
         denial(cmd)
+        denial(cmd.with_name('ownership.sock'))
         denial(Path(req['admin']))
         result = True
     elif mode == 'supervised_private':
@@ -438,6 +503,7 @@ def probe():
         result = True
     elif mode == 'intruder':
         denial(cmd)
+        denial(cmd.with_name('ownership.sock'))
         denial(private / 'protect.sock')
         result = True
     elif mode == 'protect':
@@ -460,7 +526,9 @@ def probe():
             raise AssertionError('Web identity can replace shared socket')
         p = WebPeer(cmd, ids[0], req['owner'], gid)
         try:
-            if mode == 'scenario':
+            if mode == 'notice':
+                result = notice_scenario(p, req['owner'], gid)
+            elif mode == 'scenario':
                 result = scenario(p)
             else:
                 p.health()
@@ -517,6 +585,7 @@ def main():
         admin = admin_dir / 'lifecycle.sock'
         admin_instance = uuid()
         cmd = shared / 'cmd.sock'
+        notice = shared / 'ownership.sock'
         ids = [uuid() for _ in range(4)]
         checks = []
 
@@ -548,6 +617,7 @@ def main():
             deadline = time.monotonic() + 5
             try:
                 while not (cmd.is_socket() and stat.S_IMODE(cmd.stat().st_mode) == 0o660 and
+                           notice.is_socket() and stat.S_IMODE(notice.stat().st_mode) == 0o660 and
                            (private / 'protect-exec.sock').is_socket() and
                            (not supervised or admin.is_socket() and stat.S_IMODE(admin.stat().st_mode) == 0o660)):
                     check(child.poll() is None and time.monotonic() < deadline, 'native SCH bind')
@@ -567,12 +637,19 @@ def main():
                 raise AssertionError('SCH shutdown timeout')
             check(child.returncode == 0 and 'SCH_OWNERSHIP_READY TEST' in out and
                   'SCH_OWNERSHIP_CLEAN_STOP' in out, f'SCH exit: {out} {err}')
-            check(not cmd.exists() and not admin.exists() and not any(private.glob('*.sock')), 'socket cleanup')
+            check(not cmd.exists() and not notice.exists() and not admin.exists() and not any(private.glob('*.sock')), 'socket cleanup')
             print(out.strip(), flush=True)
 
         def passed(label):
             checks.append(label); print(label + ' PASS', flush=True)
 
+        child = start()
+        try:
+            result = run('notice', (web, web_gid))
+            print("OWNERSHIP_NOTICE_TIMING " + json.dumps(result), flush=True)
+            passed('OWNERSHIP_NOTICE_CHANGE_LIVENESS_AUTONOMOUS_EXPIRY_AND_RESYNC')
+        finally:
+            finish(child)
         child = start()
         try:
             run('intruder', (intruder, intruder_gid))

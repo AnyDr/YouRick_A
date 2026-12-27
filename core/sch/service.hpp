@@ -15,8 +15,8 @@ namespace yorik::sch {
 struct Bindings {
     std::string operator_instance, protection_instance, normal_executor, protection_executor;
 };
-// Isolated native ownership launcher; only the CMD endpoint is exposed to
-// the distinct Web adapter Linux capability. Other channels stay owner-private.
+// Native ownership launcher: CMD and read-only ownership notice share the
+// existing Web capability; other channel capabilities remain distinct.
 struct AdapterSupervisor {
     std::filesystem::path lifecycle_path;
     ycl::SharedAccess access;
@@ -73,6 +73,21 @@ private:
     bool adapter_active_ = false;
     ycl::LocalRouter cmd_, protect_, exec_, protect_exec_;
     std::unique_ptr<ycl::LocalRouter> admin_;
+    std::unique_ptr<ycl::LocalPublisher> ownership_notice_;
+    OwnershipRevision ownership_revision_;
+    struct ObservedOwnership {
+        OwnershipView view;
+        bool logical;
+        std::uint64_t revision;
+    };
+    std::uint64_t published_ownership_revision_ = 0, ownership_notice_sequence_ = 0;
+    Ns next_ownership_announcement_ = 0;
+    bool notice_active() const { return !supervisor_ || adapter_active_; }
+    const std::string& notice_instance() const {
+        return supervisor_ ? adapter_instance_ : bindings_.operator_instance;
+    }
+    ObservedOwnership observe_ownership(Ns now);
+    void publish_ownership_if_due();
     std::uint64_t malformed_ = 0, reply_unavailable_ = 0, protocol_rejected_ = 0;
     Authority read_authority();
     void reconcile_ownership();
