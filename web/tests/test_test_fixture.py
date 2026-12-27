@@ -6,18 +6,9 @@ import unittest
 
 from app.data_registry import load_registry
 from app.data_state import Provenance, Source, Validity
+from app.gateways.data_gateway import LIVE_IDS  # Complete configured assignments, not current sample availability.
 from static_fixture import load_test_fixture
 
-# Known LIVE assignments for the isolated preview contract test. The actual
-# gateway must pass its complete configured assignment set even during outages.
-OS_LIVE_IDS = frozenset({
-    "system.safety.status",
-    "system.identity.model", "system.uptime", "system.cpu.utilization",
-    "system.cpu.cores", "system.cpu.temperature", "system.cpu.load_average",
-    "system.cooling.fan_speed", "system.memory.total", "system.memory.available",
-    "system.memory.swap.total", "system.memory.swap.free", "system.storage.total",
-    "system.storage.free", "system.storage.used", "network.interfaces", "network.profile",
-})
 APPROVED_VALUES = {
     "power.battery.a.voltage": 19.4,
     "power.battery.a.current": 2.8,
@@ -50,25 +41,25 @@ class TestFixtureTests(unittest.TestCase):
     def setUp(self):
         self.registry = load_registry()
 
-    def load_raw(self, raw, *, live_ids=OS_LIVE_IDS):
+    def load_raw(self, raw, *, live_ids=LIVE_IDS):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "fixture.json"
             path.write_text(raw, encoding="utf-8")
             return load_test_fixture(self.registry, path=path, live_ids=live_ids)
 
-    def load_values(self, values, *, live_ids=OS_LIVE_IDS):
+    def load_values(self, values, *, live_ids=LIVE_IDS):
         return self.load_raw(json.dumps({"schema_version": 1, "values": values}), live_ids=live_ids)
 
     def test_approved_values_registered_and_separate(self):
-        records = load_test_fixture(self.registry, live_ids=OS_LIVE_IDS)
+        records = load_test_fixture(self.registry, live_ids=LIVE_IDS)
         self.assertEqual(len(records), 24)
         self.assertEqual({key: record.value for key, record in records.items()}, APPROVED_VALUES)
-        self.assertTrue(set(records).isdisjoint(OS_LIVE_IDS))
+        self.assertTrue(set(records).isdisjoint(LIVE_IDS))
         self.assertGreaterEqual(self.registry.revision, 2)
-        self.assertEqual(set(self.registry.entries) - OS_LIVE_IDS - set(records), {"robot.program.status"})
+        self.assertEqual(set(self.registry.entries), LIVE_IDS | set(records))
 
     def test_every_record_explicitly_fixture(self):
-        records = load_test_fixture(self.registry, live_ids=OS_LIVE_IDS)
+        records = load_test_fixture(self.registry, live_ids=LIVE_IDS)
         for record in records.values():
             with self.subTest(id=record.data_id):
                 self.assertEqual((record.source, record.provenance, record.validity),
@@ -78,14 +69,14 @@ class TestFixtureTests(unittest.TestCase):
                 for key in ("measurement_time", "received_time", "age_ms", "received_age_ms"):
                     self.assertIsNone(view[key])
 
-    def test_all_initial_live_ids_rejected_even_without_live_samples(self):
-        for data_id in OS_LIVE_IDS:
+    def test_all_assigned_live_ids_rejected_even_without_live_samples(self):
+        for data_id in LIVE_IDS:
             with self.subTest(data_id=data_id), self.assertRaisesRegex(ValueError, "assigned LIVE"):
                 self.load_values({data_id: 0})
         # The loader does not take health or sample-availability inputs.
 
     def test_future_live_assignment_conflict(self):
-        assigned = OS_LIVE_IDS | {"power.battery.a.voltage"}
+        assigned = LIVE_IDS | {"power.battery.a.voltage"}
         with self.assertRaisesRegex(ValueError, "assigned LIVE"):
             load_test_fixture(self.registry, live_ids=assigned)
 
@@ -129,7 +120,7 @@ class TestFixtureTests(unittest.TestCase):
         self.assertEqual(len(self.load_values({})), 0)
 
     def test_fixture_mapping_immutable(self):
-        records = load_test_fixture(self.registry, live_ids=OS_LIVE_IDS)
+        records = load_test_fixture(self.registry, live_ids=LIVE_IDS)
         with self.assertRaises(TypeError):
             records["power.battery.b.current"] = None
 
