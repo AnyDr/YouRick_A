@@ -55,7 +55,7 @@ class PreviewVideoMiddleware:
         fetch_sites = request.headers.getlist("sec-fetch-site")
         if (not access.origin or len(request.headers.getlist("host")) != 1
                 or not access.allows_transport(request)
-                or origins not in ([], [access.origin])
+                or origins not in ([], [access.request_origin(request)])
                 or fetch_sites not in ([], ["same-origin"], ["none"])
                 or request.method != "GET"):
             await reject(ErrorCode.FORBIDDEN, 403)

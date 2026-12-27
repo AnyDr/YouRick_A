@@ -101,6 +101,17 @@ class PreviewVideoTests(unittest.IsolatedAsyncioTestCase):
             self.error(await self.request(), 403, "FORBIDDEN")
         self.assertEqual(self.gateway.calls, 0)
 
+    async def test_fixed_hostname_video_matches_origin(self):
+        with patch.object(main.access, "hostname_alias", True):
+            host="yorik-a.local:8000"
+            status, _, _ = await self.request(host=host, headers=[(b"origin", b"https://yorik-a.local:8000")],
+                                              path=STATUS_PATH)
+            self.assertEqual(status, 200)
+            self.error(await self.request(host=host, headers=[(b"origin", ORIGIN.encode())],
+                                          path=STATUS_PATH), 403, "FORBIDDEN")
+            self.error(await self.request(host=HOST, headers=[(b"origin", b"https://yorik-a.local:8000")],
+                                          path=STATUS_PATH), 403, "FORBIDDEN")
+
     async def test_invalid_queries_and_range(self):
         self.error(await self.request(query=b"x=1"), 400, "INVALID_REQUEST")
         self.error(await self.request(headers=[(b"range", b"bytes=0-5")]), 400, "INVALID_REQUEST")

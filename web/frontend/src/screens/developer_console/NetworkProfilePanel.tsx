@@ -103,7 +103,8 @@ export function NetworkProfilePanel(){
   async function send(kind:"switch"|"confirm"){
     if(requestInFlight.current||!status||(kind==="switch"?!canApply:!canConfirm))return;
     const destination=kind==="switch"?target!:pending!.target;
-    const address=status.origins[destination];
+    const fallback=status.origins[destination];
+    const address="https://yorik-a.local:8000"+(fallback?" (alternative: "+fallback+")":"");
     requestInFlight.current=true;setSending(true);
     setWaiting({kind,target:destination,until:Date.now()+(kind==="switch"?305000:35000)});
     setMessage(kind==="switch"?
@@ -177,8 +178,8 @@ export function NetworkProfilePanel(){
     </div>
     {status&&!status.command_enabled&&<p className="settings-note">Network changes unavailable until SCH maintenance admission is implemented.</p>}
     {status?.command_enabled&&!owns&&pending?.phase!=="awaiting_confirmation"&&<p className="settings-note">Take Control in the Developer Control tab to apply or confirm.</p>}
-    {status?.command_enabled&&!pending&&<p className="settings-note">Join the target Wi-Fi, reopen the HUD and log in as Developer. Return here and select Confirm Network Profile within 5 minutes.</p>}
-    {target&&status?.origins[target]&&<p className="network-profile-address">{status.origins[target]}</p>}
+    {status?.command_enabled&&!pending&&<p className="settings-note">Join the target Wi-Fi, reopen https://yorik-a.local:8000 and log in as Developer. Take Control, then return here to confirm within 5 minutes.</p>}
+    {status&&<p className="network-profile-address">https://yorik-a.local:8000{target&&status.origins[target]?" · IP: "+status.origins[target]:""}</p>}
     {message&&<p className="settings-note" role="status">{message}</p>}
     {!status&&!loading&&<p className="settings-note" role="status">{statusIssue || "Network status unavailable."} Confirmation disabled.</p>}
   </section>;

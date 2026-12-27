@@ -460,3 +460,35 @@ Developer (Take Control if needed), confirm, verify active and confirmed profile
 then return to Development and confirm. Existing root publisher timing remains
 unchanged; intermediate TRANSITION visibility must still be verified. No full
 TD-05 PASS until the physical acceptance is supplied.
+
+
+## N06 — Fixed operator hostname (target acceptance pending)
+
+Owner confirmed Development → Standalone switching and explicit confirmation after
+re-acquiring Developer Control Ownership. The network transaction, independent
+300 s rollback, SCH-only worker permission, numeric EnvironmentFile endpoint and
+SDH source remain unchanged. The owner target reported Avahi 0.8 already active,
+the two existing IP SANs, CA key absent on Pi, and an idle confirmed Development
+profile. The earlier reminder-only Web build succeeded but its baseline check
+refused installation.
+
+The new operator address is `https://yorik-a.local:8000`. Avahi announces it on
+wlan0 only, IPv4 only; the OS hostname and NetworkManager profiles are unchanged.
+Web admits exactly the configured numeric Host or the fixed operational DNS
+Host, with strictly matching Origin for each POST and both WebSockets; the
+preview video gateway uses the same host-specific origin check. No wildcard,
+additional Web authority, change to session/role/lease policy, or DNS polling
+is introduced. Numeric addresses remain a verified fallback. Office remains
+unprovisioned and must still satisfy existing subnet and IP certificate
+qualification before activation; a foreign network blocking multicast may require
+the numeric fallback.
+
+Use the existing CA on its Windows signing host (`sign_hostname.ps1`) to issue
+a leaf with the existing server public key, DNS and both qualified IP SANs.
+The Pi verifies the candidate against the installed CA and server key before
+stopping Web. `deployment/sch/update_hostname.py` exchanges the verified Web
+release, leaf and Avahi settings during an idle network transaction, preserves
+all unrelated services, checks the numeric endpoint and local mDNS/TLS/session
+health, and retains the old release for explicit rollback. No CA or PIN change.
+Actual iPad, Android and Windows browser acceptance, both profile transitions
+and DNS cache/reconnect behavior remain target checks.

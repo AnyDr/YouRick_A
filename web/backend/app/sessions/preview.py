@@ -206,6 +206,7 @@ class PreviewAccess:
         self.inspector_pin = PinGate()
         self.developer_pin = PinGate()
         required = os.environ.get("YORIK_SCH_REQUIRED") == "1"
+        self.hostname_alias = required
         if (self.origin and native is None) or (required and (native is None or not self.origin)):
             raise RuntimeError("Authenticated HTTPS requires native SCH authority")
         if not self.origin:
@@ -232,6 +233,17 @@ class PreviewAccess:
                 raise RuntimeError("Operational Developer verifier unavailable: "+type(error).__name__) from error
             LOG.warning("Developer authorization unavailable: invalid or missing local verifier")
 
+    def request_origin(self, connection: Request | WebSocket) -> str | None:
+        """Only the current numeric endpoint and the fixed operational DNS name."""
+        hosts = connection.headers.getlist("host")
+        if not self.origin or len(hosts) != 1:
+            return None
+        if hosts[0] == self.host:
+            return self.origin
+        if self.hostname_alias and hosts[0] == "yorik-a.local:8000":
+            return "https://yorik-a.local:8000"
+        return None
+
     def _allows_transport(self, connection: Request | WebSocket, secure_scheme: str) -> bool:
         if connection.client is None:
             return False
@@ -242,7 +254,7 @@ class PreviewAccess:
         except ValueError:
             return False
         return (client_ip in self.network and connection.url.scheme == secure_scheme
-                and connection.headers.get("host") == self.host)
+                and self.request_origin(connection) is not None)
 
     def allows_transport(self, request: Request) -> bool:
         return self._allows_transport(request, "https")
@@ -256,7 +268,7 @@ class PreviewAccess:
         except ValueError:
             return False
         if self.origin:
-            return socket.headers.get("origin") == self.origin
+            return socket.headers.get("origin") == self.request_origin(socket)
         # Explicit loopback development only; prevent cross-site and DNS-rebinding
         # upgrades even when the network peer is localhost.
         host = socket.headers.get("host", "")
@@ -306,8 +318,7 @@ class PreviewAccess:
 
     def post_allowed(self, request: Request) -> bool:
         return bool(self.origin and self.allows_transport(request)
-                    and request.headers.getlist("origin") == [self.origin]
-                    and request.headers.getlist("host") == [self.host])
+                    and request.headers.getlist("origin") == [self.request_origin(request)])
 
     def _session_is_current(self, session: Session) -> bool:
         # Identity (not equal fields) and the existing hard expiry. At most five sessions.
