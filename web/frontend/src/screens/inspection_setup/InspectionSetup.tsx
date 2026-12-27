@@ -21,14 +21,14 @@ const fields: {key:TextField;label:string;critical:boolean}[] = [
 const chambers = {CH1:"LE",CH2:"BWC2",CH3:"BWC3",CH4:"TE"} as const;
 const photos=[{name:"Turbine ID",required:1},{name:"Blade S/N",required:1},{name:"Root photos",required:6}];
 export function missingFields(draft:SetupDraft) {
-  const critical=[...(!draft.date?["Inspection Date"]:[]),...fields.filter(f=>f.critical&&!draft[f.key].trim()).map(f=>f.label),
-    ...(!draft.blade?["Blade Position"]:[]),...(!draft.chamber?["Chamber"]:[]),...(!draft.operator.trim()?["Operator"]:[]),
-    ...photos.map(p=>p.name+" · "+p.required+" required, saved count unavailable")];
+  const criticalFields=[...(!draft.date?["Inspection Date"]:[]),...fields.filter(f=>f.critical&&!draft[f.key].trim()).map(f=>f.label),
+    ...(!draft.blade?["Blade Position"]:[]),...(!draft.chamber?["Chamber"]:[]),...(!draft.operator.trim()?["Operator"]:[])];
+  const critical=[...criticalFields,...photos.map(p=>p.name+" · "+p.required+" required, saved count unavailable")];
   const noncritical=fields.filter(f=>!f.critical&&!draft[f.key].trim()).map(f=>f.label);
-  return {critical,noncritical};
+  return {critical,noncritical,criticalFields};
 }
 type Destination="main"|"lighting";
-type Dialog="clear"|"omissions"|"critical"|"change-object"|null;
+type Dialog="clear"|"omissions"|"change-object"|null;
 type Props={onDeveloper:()=>void;onSettings:()=>void;onArchive:()=>void;initialDestination?:Destination;onIntentConsumed?:()=>void;draft:SetupDraft;onDraft:Dispatch<SetStateAction<SetupDraft>>;onContinue:(draft:SetupDraft,destination:Destination)=>void;
   onStatus:(tab:StatusTab)=>void;onStartup:()=>void;onLogout?:()=>void};
 export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDraft,onContinue,onStatus,onStartup,onLogout,onArchive,onSettings,onDeveloper}:Props) {
@@ -88,14 +88,17 @@ export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDra
     <footer className="setup-footer"><button type="button" onClick={()=>setDialog("clear")}>Clear Fields</button>
       <span>{missing.critical.length} critical · {missing.noncritical.length} noncritical gaps</span><button type="button" className="setup-continue" onClick={()=>requestContinue("main")}>Confirm &amp; Continue</button></footer>
     {menu&&<WorkingMenu current="setup" onDeveloper={()=>{setMenu(false);onDeveloper();}} onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={()=>requestContinue("main")} onSetup={()=>setMenu(false)} onLighting={()=>requestContinue("lighting")} onStatus={()=>{setMenu(false);onStatus("Overview");}} onStartup={onStartup} onLogout={onLogout}/>}
-    {dialog&&<div className="overlay" onClick={close}><section className="dialog setup-dialog" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
-      {dialog==="clear"?<><h2>Clear fields?</h2><p>Clear only this local TEST draft. No records or photographs are deleted.</p><div className="actions"><button type="button" onClick={close}>Cancel</button><button type="button" onClick={()=>{onDraft(blankSetup());close();}}>Clear Fields</button></div></>:
-      dialog==="change-object"?<><h2>Change blade?</h2><p>The entered serial belongs to the previous blade context. Clear it before selecting another blade.</p><div className="actions"><button type="button" onClick={close}>Cancel</button><button type="button" onClick={()=>{if(pendingBlade)onDraft(prev=>({...prev,...pendingBlade,serial:""}));close();}}>Change blade</button></div></>:
-      <><h2>{dialog==="critical"?"Confirm critical omissions":"Incomplete inspection data"}</h2>
-        <p>TEST preview only. No Mission or photos will be registered.</p>
-        <div className="setup-omissions">{missing.critical.length>0&&<><strong>Critical</strong><ul>{missing.critical.map(x=><li key={x}>{x}</li>)}</ul></>}
-        {dialog==="omissions"&&missing.noncritical.length>0&&<><strong>Noncritical</strong><ul>{missing.noncritical.map(x=><li key={x}>{x}</li>)}</ul></>}</div>
-        <div className="actions"><button type="button" onClick={close}>Return to Setup</button><button type="button" className="setup-continue" onClick={()=>{if(dialog==="omissions"&&missing.critical.length)setDialog("critical");else{close();onContinue({...draft},destination);}}}>Continue</button></div>
+    {dialog&&<div className="overlay" onClick={close}><section className="dialog setup-dialog" role="dialog" aria-modal="true" aria-labelledby="setup-dialog-title" onClick={e=>e.stopPropagation()}>
+      {dialog==="clear"?<><h2 id="setup-dialog-title">Clear fields?</h2><p>Saved records and photos will not be deleted.</p><div className="actions"><button type="button" onClick={close}>Cancel</button><button type="button" onClick={()=>{onDraft(blankSetup());close();}}>Clear Fields</button></div></>:
+      dialog==="change-object"?<><h2 id="setup-dialog-title">Change blade?</h2><p>Changing blade clears the entered serial number.</p><div className="actions"><button type="button" onClick={close}>Cancel</button><button type="button" onClick={()=>{if(pendingBlade)onDraft(prev=>({...prev,...pendingBlade,serial:""}));close();}}>Change blade</button></div></>:
+      <><h2 id="setup-dialog-title">Incomplete inspection data</h2>
+        <div className="setup-omissions">
+          {missing.criticalFields.length>0&&<p><strong>Required:</strong> {missing.criticalFields.join(", ")}</p>}
+          <p><strong>Identification photos unverified:</strong> {photos.map(p=>p.name+" "+p.required).join(", ")} required.</p>
+          {missing.noncritical.length>0&&<p><strong>Other missing:</strong> {missing.noncritical.join(", ")}</p>}
+        </div>
+        <p>No inspection will be registered.</p>
+        <div className="actions"><button type="button" onClick={close}>Return to Setup</button><button type="button" className="setup-continue" onClick={()=>{close();onContinue({...draft},destination);}}>Continue anyway</button></div>
       </>}
     </section></div>}
   </main>;

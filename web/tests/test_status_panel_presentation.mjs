@@ -111,7 +111,7 @@ test("Setup removes redundant captions without disguising unknown data or changi
   assert.match(setup,/className="setup-blade-select" aria-label="Blade position"/);
   assert.match(setup,/progress unknown/);
   assert.match(setup,/<strong>—\/\{p.required\}<\/strong>/);
-  assert.match(setup,/No Mission or photos will be registered/);
+  assert.match(setup,/No inspection will be registered/);
   assert.match(css,/\.setup-date \.setup-field\{grid-template-columns:max-content minmax\(0,1fr\)/);
   assert.match(read("styles/startup.css"),/\.startup-footer \.startup-login\{[^}]*background:#0b121b/);
 });
@@ -134,4 +134,18 @@ test("Setup footer remains mounted on field focus, and date is centered without 
   assert.match(css,/\.setup-screen\{[^}]*grid-template-rows:auto minmax\(0,1fr\) auto/);
   assert.match(css,/\.setup-date input\[type=date\]\{[^}]*justify-self:center;text-align:center/);
   assert.match(css,/::-webkit-date-and-time-value\{text-align:center/);
+});
+
+test("Setup omissions use one explicit compact warning without changing validation or local registration boundary",()=>{
+  const setup=read("screens/inspection_setup/InspectionSetup.tsx"),css=read("styles/inspection-setup.css");
+  assert.doesNotMatch(setup,/setDialog\("critical"\)|Confirm critical omissions|TEST preview only|local TEST draft\./);
+  assert.match(setup,/missing\.critical\.length\|\|missing\.noncritical\.length\)setDialog\("omissions"\)/);
+  assert.match(setup,/const critical=\[\.\.\.criticalFields,\.\.\.photos\.map/);
+  assert.match(setup,/missing\.criticalFields\.join\(", "\)/);
+  assert.match(setup,/Identification photos unverified/);
+  assert.match(setup,/missing\.noncritical\.join\(", "\)/);
+  assert.match(setup,/onClick=\{\(\)=>\{close\(\);onContinue\(\{\.\.\.draft\},destination\);\}\}>Continue anyway/);
+  assert.match(setup,/No inspection will be registered/);
+  assert.match(css,/\.setup-dialog h2\{color:#fb923c;font-size:clamp\(22px/);
+  assert.doesNotMatch(css,/\.setup-omissions ul|\.setup-omissions li/);
 });

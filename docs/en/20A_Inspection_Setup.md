@@ -96,7 +96,7 @@ One Turbine ID photo per turbine per campaign. Capture a fresh Blade S/N ×1 and
 |---|---|
 | All fields filled and valid | Register a new mission or offer continuation of an existing one; proceed to Main HUD |
 | Noncritical omissions only | One entry warning, Continue |
-| Any critical omission | List all omissions, then confirm critical ones explicitly. Two entry warnings total including mixed cases. |
+| Any critical omission | One compact entry warning grouping required fields, unverified photo counts and noncritical omissions. Require one explicit Continue anyway confirmation. |
 | Storage error or invalid data | Show error; do not claim successful registration |
 
 Use one validation result across form exits. Return to Setup retains input. After confirmation allow MAN and AUTO subject to §21. Entry never starts motion or capture. At Finish list only remaining critical omissions with screen, fields and photo counts. Go to Setup opens HUD-01, scrolls to the first gap and highlights every affected item. Finish Inspection explicitly confirms closure with gaps. Never delay STOP or storage. Allow additions and confirmed, audited corrections per §19.

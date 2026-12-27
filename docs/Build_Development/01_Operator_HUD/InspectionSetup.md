@@ -17,7 +17,7 @@ D02.B.04.01–10 approved. [800 × 600 mockup](HUD-01_Inspection_Setup.svg) with
 Critical data include Inspection Date, Wind Farm, Turbine Number, Blade Serial Number, Blade Position, Chamber, Operator (inspector independent of login), Turbine ID Photo, Blade S/N Photo and six Root Photos. Noncritical fields are Turbine Type and Rotor Blade Type. Optional Notes never trigger warnings.
 
 - Use one validation result across all in-app exits. Label the forward action Continue. Missing documentation alone does not force test mode. Both MAN and AUTO inspections remain available after confirmation. A valid mission record, applicable operational inputs, storage readiness, authority and all safety checks still apply.
-- At entry list missing data once. Only if critical data are missing, require a second explicit confirmation naming the critical omissions. Mixed omissions use two prompts total. Do not repeat noncritical omissions at completion.
+- At entry show one compact warning for missing data, including mixed or critical omissions: group required fields, unverified photo counts and noncritical fields. One explicit Continue anyway confirmation; Return to Setup retains the draft. Do not repeat noncritical omissions at completion.
 - On Finish recheck current critical omissions. Name HUD-01 Inspection Setup and each missing field or photo count. Allow correction or require explicit confirmation before finalizing with gaps. Never delay STOP, protective actions or durable writes. Keep missing data visible in records. Confirmation does not establish completeness. Go to Setup opens HUD-01, scrolls to the first omission and highlights every affected field and photo category.
 
 ## Identity and corrections
