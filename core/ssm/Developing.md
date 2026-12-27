@@ -1,5 +1,11 @@
 # System Safety Monitor — Developing
 
+## Current operational checkpoint — 27 December 2026
+
+Actual TD-03 coverage-loss/recovery over five WSS peers PASS; Registry 9 diagnostic camera/Storage source accepted in actual R03.C, scoped settled Storage used for accepted bench Power. Do not equate restriction status with full robot safety; actual chassis protections and target progress watchdog/measurement age remain open. [Canonical plan](../../docs/Build_Development/EngineeringAudit.md).
+
+Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
+
 **Current checkpoint — 26 December 2026:** Installed six-service logical Core at `ef4f113` (Data Registry 7, Command Registry 4), operational acceptance [PASS](../sch/Developing.md#r02g1--installed-target-acceptance-pass-26-december-2026). R02.G.2.A native event assessment staged below; no installation yet. [Active corrective plan](../../docs/Build_Development/EngineeringAudit.md). No physical execution qualification.
 
 ## R02.E.1 — observation foundation (staged)

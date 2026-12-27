@@ -1,5 +1,11 @@
 # Operator HUD — development handover
 
+## Current operational checkpoint — 27 December 2026
+
+Source baseline `2cc1be7` Registry 10 / Command 7. Owner accepted Vision selection/preset and revised main/login UI, bench power reboot/reconnect, profile switch and confirmation with Control, hostname `yorik-a.local`. Actual CAM01 diagnostic archive/Viewer; TEST sample project, Completeness and Export presentation are not connected to Mission/export actions. Safari preview remains deferred; reported multi-terminal outage has no confirmed cause. Next bounded journal and outage evidence S01, then Mission/archive integration S02–S03. [Canonical audit](../docs/Build_Development/EngineeringAudit.md). No repeated visual rewrite or transport changes without evidence.
+
+Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
+
 ## Current implementation checkpoint — 26 December 2026
 
 Accepted operational Pi baseline `57401b7`, Registry 7 (42 registered IDs; registered does not mean assigned), Command Registry 3. Actual WSS State, native SCH ownership, real Robot Logic MAN/AUTO, independent SSM restrictions and System Monitor. No runtime TEST telemetry group; unavailable/unassigned data remains explicit. Legacy physical command paths are not authority. See [target evidence](../core/robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026): Web 321/321, Node 197/197, production build and operational HTTPS PASS. Program `ON_CHANGE` semantic updates and independent source evidence, no periodic Program read, unchanged 3000 ms freshness; WSS FIRST_COMPLETED scheduler fix; larger landscape Program control block. Owner accepted the step. Physical execution disabled, no real Mission or current camera stream qualification. Earlier Preview section is historical, not operational authority.

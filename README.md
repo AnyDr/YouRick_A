@@ -1,6 +1,6 @@
 # InspektoCrawler “Yorik” — YORIK-A
 
-> **Implementation status (26 Dec 2026):** operational logical Core accepted at code baseline `57401b7` (Data Registry 7, Command Registry 3). Development paused at [Consolidated Engineering Audit & Remediation Plan](docs/Build_Development/EngineeringAudit.md); G0/R02.G corrections precede R03–R04. [Web handover](web/Developing.md). Code describes actual behavior; approved design governs requirements. Physical execution, complete Mission and operational Vision remain unqualified.
+> **Implementation status (27 Dec 2026):** logical Core, single CAM01 diagnostic capture/TEST archive, shared persistent preset selection, bench Pi power and Network Admission accepted within their scopes. Reviewed source `2cc1be7` (Data Registry 10, Command Registry 7); local hostname `yorik-a.local` installed and owner-confirmed working. [Active audit and software-first development plan](docs/Build_Development/EngineeringAudit.md) · [Web handover](web/Developing.md). Mission, full M1/traction, multi-camera, production archive/export and remaining hardware are not qualified; Safari preview and intermittent connection loss remain open.
 
 English · [Русский](README.ru.md)
 

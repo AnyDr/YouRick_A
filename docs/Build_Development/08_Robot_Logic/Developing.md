@@ -1,5 +1,11 @@
 # Inspection logic
 
+## Current operational checkpoint — 27 December 2026
+
+Real logical MAN/AUTO and authoritative Program are accepted; bench Power/Network use logical IDLE, not physical standstill proof. Real diagnostic capture has no Mission. Current Inspection Setup is local draft; no durable Mission/point/attempt/Completeness backend. Next S02 after S01 Logger/reliability design; read §21 review draft and D02.B, approve unresolved parameters and authoritative lifecycle. Isolated tests first; no AUTO traction or production mission activation until corresponding physical gate. [Canonical audit](../EngineeringAudit.md).
+
+Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
+
 ## Current checkpoint — 26 December 2026
 
 R02 logical Robot Logic is deployed and accepted at `57401b7` (Registry 7 / Command Registry 3). MAN/AUTO through SCH, real SDH Program state and source freshness, explicit instance/generation fences. [Source handover and target evidence](../../../core/robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). Mission creation/closure, Capture Point completeness, AUTO/motion and actual camera execution are still open and must not be simulated. Follow the [consolidated corrective plan](../EngineeringAudit.md): G0/R02.G before R03/R04. Earlier dependency notes are historical.

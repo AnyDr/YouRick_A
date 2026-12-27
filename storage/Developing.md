@@ -1,5 +1,11 @@
 # Storage Service — development handover
 
+## Current operational checkpoint — 27 December 2026
+
+R03.C actual durable CAM01 DNG/JSON and TEST archive, R04 native-size read-only delivery and owner photo-quality acceptance. Archive TEST/date/CAM tree via actual catalogue; current source restricts diagnostic commit to TEST/no Mission. Production Mission archive, final processing/manifest, external verification/retention, actual loss/restart recovery remain S02/S03. Preserve single writer, current media, no repartition or destructive test on live data. [Plan](../docs/Build_Development/EngineeringAudit.md).
+
+Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
+
 ## 27 December 2026 · R03.B C6.2 / bounded C7 accepted
 
 Owner-reported combined Pi marker `=== C6.2 / C7 ACCEPTANCE PASS ===` at `dc5d2a1`. Independent supervised Storage on the verified NVMe data root, actual diagnostic status/capacity via Registry 9, read-only IPC and stop/restart independent of camera preview qualified within the prescribed acceptance. Isolated TEST wire acceptance passed in both runtimes. Operational mutation socket remained disabled; no actual new photo durable receipt or power-loss/stuck-I/O/long-run qualification. See the [canonical sequence](../docs/Build_Development/05_Vision/DeferredWork.md) for limits. Next R03.C: bind the existing writer endpoint exclusively to the authorized Vision capability and verify durable real CAM01 receipt; retain same catalogue, spool and diagnostic layout.

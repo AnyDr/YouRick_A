@@ -1,5 +1,11 @@
 # Vision — development handover
 
+## Current operational checkpoint — 27 December 2026
+
+R04.E installed Registry 10/Command 6 config; current source Command 7. Three operational profiles (L05_AUTO, L09_FAST, L09B_QUALITY), shared Pi-owned persistent revision; owner reported function accepted. Actual CAM01 capture and Viewer quality accepted, Android preview works; Safari remains deferred. No five-camera or per-profile quality/latency claim. Next software Mission/Storage; multi-camera and optical tests hardware-dependent. [Plan](../docs/Build_Development/EngineeringAudit.md).
+
+Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
+
 ## 27 December 2026 · R03.B C6.2 / bounded C7 accepted
 
 Owner-reported `=== C6.2 / C7 ACCEPTANCE PASS ===` at `dc5d2a1`. The fail-fast deployment/acceptance sequence installed Registry 9 and independent supervised CAM01/Storage diagnostic services, checked actual CAM01 preview and independent service stop/restart, Core lifecycle and five-peer SDH projection. Final per-check timing/identity logs were not supplied. No capture admission, physical motion or archive material in this scope. See the [canonical sequence](../docs/Build_Development/05_Vision/DeferredWork.md#c6--configuration-deployment-and-service-identities) for exact evidence limits and outstanding C7 qualification. Next R03.C: qualified actual SCH camera executor/SSM target restrictions and existing independent Storage durable receipt; no direct Web bypass. R04 diagnostic HUD follows.

@@ -1,5 +1,11 @@
 # System Command Hub — R02.D.2.B staged
 
+## Current operational checkpoint — 27 December 2026
+
+R02.G.1 and G.2.D accepted. Actual CAM01 R03.C and R04.C bench Power installed and owner confirmed UI reboot. Registry 6 preset and Registry 7 Network Admission installed; PIDFD scope passed for Network. Source baseline `2cc1be7`; no qualified motion. Retain one admission authority/lifecycle; remaining uncertainty/restart reconciliation, actual protect/driver response and new command-role verification follow [canonical plan](../../docs/Build_Development/EngineeringAudit.md).
+
+Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
+
 ## 27 December 2026 · R03.C.1 — source only
 
 Registry 9 diagnostic release accepted at `dc5d2a1`; [bounded evidence](../../docs/Build_Development/05_Vision/DeferredWork.md#c6--configuration-deployment-and-service-identities). Owner approved the restricted diagnostic CAM01 scope under §16/19 and TD-12: existing SCH camera.capture, MAN/IDLE and current Inspector/Developer Control Ownership, actual Vision capability and applicable SSM/Storage evidence, no direct Web bypass. DNG plus metadata in the existing diagnostic TEST/date/CAM01 layout, not a Mission. Other targets retain their existing policy; no new inhibition or permission for unrelated targets.

@@ -1,5 +1,11 @@
 # M1 · End-to-end control
 
+## Current operational checkpoint — 27 December 2026
+
+Reviewed baseline `2cc1be7`: Registry 10 / Command 7. R02.G isolated and operational Core/Control/Safety acceptance recorded; R03.C real CAM01 receipt and R04 bench Power/Configuration, SCH Network Admission, hostname migration accepted within the documented scopes. Eight operational services; no full M1 or qualified traction. Current residuals: multi-terminal outage unknown, persistent system journal and structured Logger, bounded progress watchdog/clean deployment and State cadence. Next S01.A, then approved S02 Mission; H01 passive chassis track may proceed independently. [Canonical audit & next plan](../EngineeringAudit.md).
+
+Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
+
 ## Current operational checkpoint — 26 December 2026
 
 Accepted Pi code baseline `57401b7`: native SDH, System Monitor, SCH, SSM, Robot Logic and Web active; Registry 7 / Command Registry 3. Actual logical MAN/AUTO command and ON_CHANGE Program delivery pass installed HTTPS acceptance. [Target evidence](../../../core/robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). R02 minimum logical scope accepted, full M1, real Mission and physical dispatch remain open. [Consolidated corrective plan](../EngineeringAudit.md): G0 and R02.G precede R03/R04; earlier checkpoints are historical.

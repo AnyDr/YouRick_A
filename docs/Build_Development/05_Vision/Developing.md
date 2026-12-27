@@ -1,5 +1,11 @@
 # SubS05 · Vision and data
 
+## Current operational checkpoint — 27 December 2026
+
+R03.A/B C6.2/C7 and R03.C real CAM01 durable DNG/JSON accepted. R04 diagnostic Photo/Viewer, TEST archive, selected-camera diagnostics, Registry 10 global preset configuration installed; owner accepted function and final Vision layout. Only CAM01 physical capture qualified. Android preview works; Safari investigation remains deferred, no transport workaround. Keep source/receipt unchanged. Remaining multi-camera, individual optical quality/time qualification, Mission/processing/export follow [canonical audit](../EngineeringAudit.md). Prior temporary C1–C7 proposal has been consolidated; do not repeat accepted work.
+
+Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
+
 ## Current handover — 26 December 2026 (paused)
 
 Operational Core acceptance at `57401b7`; see [consolidated corrective plan](../EngineeringAudit.md). G0/R02.G before R03.A Storage authority + R03.B CAM01 Manager, then real SCH capture executor and Vision HUD, then durable diagnostic photo and full-resolution MediaViewer. No changes to camera/Storage source in Registry 7 correction. MainHUD only CAM05; CAM01 in System Status Vision diagnostics. No fabricated Mission or five-camera acceptance; iPad preview defect and old D.4 final cleanup evidence remain open.
