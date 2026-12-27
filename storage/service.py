@@ -10,6 +10,7 @@ This owner is transport-independent. The private IPC entry point is restricted
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
 import hashlib
+import errno
 import json
 import os
 from pathlib import Path
@@ -72,6 +73,55 @@ def _matching_directory(path, identity):
     return p
 
 
+@dataclass(frozen=True)
+class SpoolAccess:
+    """Vision owns a 2750 directory; Storage's group can only read/traverse."""
+    owner: int
+    group: int
+
+    def __post_init__(self):
+        if any(type(x) is not int or x <= 0 for x in (self.owner, self.group)):
+            raise ValueError("explicit non-root spool identities required")
+
+    def file(self, info):
+        return (info.st_uid == self.owner and info.st_gid == self.group
+                and stat.S_IMODE(info.st_mode) == 0o640)
+
+
+def _spool_path(path, access=None):
+    if access is None:
+        return _private(path)
+    if not isinstance(access, SpoolAccess):
+        raise ValueError("explicit shared spool access required")
+    p = Path(path)
+    if not p.is_absolute() or p.resolve(strict=True) != p:
+        raise ValueError("canonical spool path required")
+    info = p.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != access.owner
+            or info.st_gid != access.group or stat.S_IMODE(info.st_mode) != 0o2750):
+        raise ValueError("unexpected shared spool permissions")
+    for parent in p.parents:
+        node = parent.lstat()
+        if not stat.S_ISDIR(node.st_mode) or node.st_uid != 0 or node.st_mode & 0o22:
+            raise ValueError("untrusted spool ancestor")
+    for name in ("system.posix_acl_access", "system.posix_acl_default"):
+        try:
+            os.getxattr(p, name, follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno not in (errno.ENODATA, errno.ENOTSUP):
+                raise
+        else:
+            raise ValueError("unexpected spool ACL")
+    return p, (info.st_dev, info.st_ino)
+
+
+def _matching_spool(path, identity, access=None):
+    p, seen = _spool_path(path, access)
+    if seen != identity:
+        raise IntegrityError("configured spool replaced")
+    return p
+
+
 class StorageOwner:
     """One synchronous writer, zero application-side mutation backlog.
 
@@ -81,9 +131,10 @@ class StorageOwner:
     capacity remains logical and not a guarantee of filesystem allocation.
     """
 
-    def __init__(self, root, spool, *, reserve_bytes, max_unsettled, spool_budget_bytes):
+    def __init__(self, root, spool, *, reserve_bytes, max_unsettled, spool_budget_bytes, spool_access=None):
         self.root, self.root_identity = _private(root)
-        self.spool, self.spool_identity = _private(spool)
+        self.spool_access = spool_access
+        self.spool, self.spool_identity = _spool_path(spool, spool_access)
         if (self.root_identity[0] != self.spool_identity[0] or self.root == self.spool
                 or self.root in self.spool.parents or self.spool in self.root.parents):
             raise ValueError("separate data and spool directories on one filesystem required")
@@ -105,7 +156,7 @@ class StorageOwner:
         if current_thread() is not self._thread:
             raise WriterBusy("Storage writer thread required")
         _matching_directory(self.root, self.root_identity)
-        _matching_directory(self.spool, self.spool_identity)
+        _matching_spool(self.spool, self.spool_identity, self.spool_access)
 
     def _ready(self):
         self._owner()
@@ -138,7 +189,7 @@ class StorageOwner:
             info = os.fstat(fd)
             if (info.st_dev, info.st_ino) != self.spool_identity:
                 raise IntegrityError("spool directory replaced")
-            _matching_directory(self.spool, self.spool_identity)
+            _matching_spool(self.spool, self.spool_identity, self.spool_access)
             yield fd
         finally:
             os.close(fd)
@@ -160,7 +211,8 @@ class StorageOwner:
                     _uuid(media_id)
                     info = entry.stat(follow_symlinks=False)
                     if (not stat.S_ISREG(info.st_mode) or info.st_dev != self.spool_identity[0]
-                            or info.st_nlink != 1 or info.st_size > FRAME_BYTES):
+                            or info.st_nlink != 1 or info.st_size > FRAME_BYTES
+                            or (self.spool_access is not None and not self.spool_access.file(info))):
                         raise ValueError("unrecognized spool file")
                 except ValueError as exc:
                     raise IntegrityError("spool contains unrecognized evidence") from exc
@@ -178,14 +230,15 @@ class StorageOwner:
             try:
                 info = os.fstat(fd)
                 if (not stat.S_ISREG(info.st_mode) or info.st_dev != self.spool_identity[0]
-                        or info.st_nlink != 1 or info.st_size != ref.size):
+                        or info.st_nlink != 1 or info.st_size != ref.size
+                        or (self.spool_access is not None and not self.spool_access.file(info))):
                     raise IntegrityError("spool media identity mismatch")
                 with os.fdopen(fd, "rb", closefd=False) as stream:
                     yield stream
                 if (_identity(os.fstat(fd)) != _identity(info)
                         or _identity(os.stat(ref.name, dir_fd=directory, follow_symlinks=False)) != _identity(info)):
                     raise IntegrityError("spool media changed during publication")
-                _matching_directory(self.spool, self.spool_identity)
+                _matching_spool(self.spool, self.spool_identity, self.spool_access)
             finally:
                 os.close(fd)
 

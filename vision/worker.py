@@ -20,7 +20,7 @@ from storage.recovery import Recovery
 from vision.manager import CameraManager
 from vision.capture_execution import CaptureExecution
 from vision.capture_profiles import select_bench_profile
-from vision.provider import CameraBinding, PreviewSnapshot, PreviewState, ProviderState
+from vision.provider import CameraBinding, PreviewSnapshot, PreviewState, ProviderState, ProviderError
 from vision.preview_protocol import PREVIEW_WIRE_BYTES, PREVIEW_HWM, respond_preview
 from vision.worker_protocol import WorkerSnapshot, respond_vision
 
@@ -39,7 +39,7 @@ class CameraWorker:
 
     def __init__(self, root, binding, stop, *, provider_factory,
                  catalogue_factory=Catalogue, recovery_factory=Recovery, capture_profile=None,
-                 preview_enabled=False, storage_factory=None, storage_lookup=None):
+                 preview_enabled=False, storage_factory=None, storage_lookup=None, retry_missing=False):
         self.root, self.binding, self.stop = root, binding, stop
         if (storage_factory is None) != (storage_lookup is None):
             raise ValueError("independent Storage requires both writer client and reader")
@@ -54,6 +54,9 @@ class CameraWorker:
         if type(preview_enabled) is not bool:
             raise ValueError("preview opt-in must be boolean")
         self.preview_enabled = preview_enabled
+        if type(retry_missing) is not bool or (retry_missing and capture_profile is not None):
+            raise ValueError("rediscovery is restricted to diagnostic preview")
+        self.retry_missing = retry_missing
         self._preview_reader = None
         # No profile means deny-all. D.3.4 explicitly resolves the isolated BENCH profile.
         self.capture_execution = (CaptureExecution(binding, capture_profile, stop, storage_lookup=storage_lookup)
@@ -104,14 +107,17 @@ class CameraWorker:
         phase = "STORAGE_OPEN_FAILED"
         try:
             if self.storage_factory is not None:
-                storage = self.storage_factory(self.generation, lambda ready: self._publish(
-                    storage_state="STORAGE_READY" if ready else "STORAGE_ERROR",
-                    storage_observed_ns=time.monotonic_ns()))
                 try:
+                    storage = self.storage_factory(self.generation, lambda ready: self._publish(
+                        storage_state="STORAGE_READY" if ready else "STORAGE_ERROR",
+                        storage_observed_ns=time.monotonic_ns()))
                     storage.observe()
                 except Exception:
-                    # Optional Storage must not prevent camera/preview startup.
+                    # Preview is independent of Storage, including a missing
+                    # spool/mount. Any capture executor still needs its backend.
                     self._publish(storage_state="STORAGE_ERROR", storage_observed_ns=time.monotonic_ns())
+                    if storage is None and self.capture_execution is not None:
+                        raise
             else:
                 catalogue = self.catalogue_factory(self.root)
                 self._publish(storage_state="RECOVERING")
@@ -139,11 +145,24 @@ class CameraWorker:
                 self._publish(camera=provider.status())
                 if self.preview_enabled and not self.stop.is_set():
                     phase = "PREVIEW_SETUP_FAILED"
-                    provider.initialize()
-                    provider.start_preview()
-                    with self._lock:
-                        self._preview_reader = provider.preview_snapshot
-                    self._publish(camera=provider.status())
+                    while not self.stop.is_set():
+                        try:
+                            provider.initialize()
+                            provider.start_preview()
+                            with self._lock:
+                                self._preview_reader = provider.preview_snapshot
+                            self._publish(camera=provider.status())
+                            break
+                        except ProviderError as error:
+                            actual = provider.status()
+                            if (not self.retry_missing or actual.state != ProviderState.UNAVAILABLE
+                                    or actual.owns_device is not False
+                                    or error.code not in ("DEVICE_NOT_FOUND", "DEPENDENCY_UNAVAILABLE")):
+                                raise
+                            # Real owner-thread rediscovery, fixed CAM01 binding.
+                            # No recovery of uncertain native ownership by retry.
+                            self._publish(state="READY", camera=actual)
+                            self.stop.wait(1.0)
 
                 def poll_preview():
                     if self.stop.is_set() or provider.preview_snapshot().state != PreviewState.STREAMING:
@@ -155,7 +174,8 @@ class CameraWorker:
                 phase = "MANAGER_SETUP_FAILED"
                 executor = self.capture_execution
                 if executor is None:
-                    manager = CameraManager(provider, catalogue, storage=storage, authority_check=lambda _: False)
+                    if catalogue is not None or storage is not None:
+                        manager = CameraManager(provider, catalogue, storage=storage, authority_check=lambda _: False)
                 else:
                     def checkpoint(scope, point, operation_id):
                         self._publish(camera=provider.status())
@@ -274,7 +294,7 @@ def camera_observation(snapshot, preview):
             camera.observed_ns, camera.observed_monotonic_ns)
 
 
-def serve(path, worker, *, status_producer=None):
+def serve(path, worker, *, status_producer=None, preview_path=None, preview_access=None, supervised=False, watchdog=None):
     """Existing IPC thread owns both sockets; one nonblocking preview per control turn."""
     generation = str(uuid4())
     worker.generation = generation
@@ -289,12 +309,14 @@ def serve(path, worker, *, status_producer=None):
         router = stack.enter_context(LocalRouter(path))
         preview = None
         if worker.preview_enabled is True:
-            preview = stack.enter_context(LocalRouter(Path(path).with_name("preview.sock"),
-                                                       max_message_bytes=PREVIEW_WIRE_BYTES, hwm=PREVIEW_HWM))
+            preview = stack.enter_context(LocalRouter(preview_path or Path(path).with_name("preview.sock"),
+                                                       max_message_bytes=PREVIEW_WIRE_BYTES, hwm=PREVIEW_HWM,
+                                                       access=preview_access))
         thread.start()
         try:
             stop_deadline = None
             warned = False
+            failure = None
             while not worker.stop.is_set() or thread.is_alive():
                 if worker.stop.is_set():
                     if stop_deadline is None:
@@ -305,12 +327,19 @@ def serve(path, worker, *, status_producer=None):
                 if status_delivery is not None:
                     observation = camera_observation(worker.snapshot(), worker.preview_snapshot())
                     if observation is not None:
+                        if watchdog is not None and not worker.stop.is_set():
+                            watchdog(observation[2], 3_000_000_000)
                         try:
                             status_delivery.observe(*observation)
                         except Exception as exc:
                             LOG.error("VISION_SDH_PUBLICATION_RETIRED: %s", str(exc)[:256])
                             status_delivery.close()
                             status_delivery = None
+                            if supervised:
+                                failure = "VISION_SDH_PUBLICATION_RETIRED"
+                                worker.stop.set()
+                if supervised and not thread.is_alive():
+                    break
                 _serve_one(router, PREVIEW_CONTROL_POLL_MS if preview is not None else IPC_POLL_MS,
                            lambda data: respond_vision(data, generation, worker.snapshot(),
                                                        capture=worker.capture_execution))
@@ -327,12 +356,17 @@ def serve(path, worker, *, status_producer=None):
                         except Exception as close_exc:
                             LOG.error("PREVIEW_IPC_CLOSE_FAILED: %s", str(close_exc)[:512])
                         preview = None
+                        if supervised:
+                            failure = "VISION_PREVIEW_IPC_FAILED"
+                            worker.stop.set()
         finally:
             worker.stop.set()
             thread.join(SHUTDOWN_WARNING_S)
             if thread.is_alive():
                 LOG.error("SHUTDOWN_PENDING: owner still active; no clean shutdown confirmed")
                 thread.join()
+    if supervised and failure:
+        raise RuntimeError(failure)
     return worker.snapshot()
 
 

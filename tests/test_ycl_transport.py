@@ -18,7 +18,7 @@ import ycl_transport_v1_pb2 as wire
 from libraries.ycl.protocol import (HealthClient, ProtocolError, make_health_request,
                                      respond_health, validate_health_reply)
 from libraries.ycl.transport import (MAX_MESSAGE_BYTES, LocalDealer, LocalRouter,
-                                     RoutedMessage, TransportError, _Socket)
+                                     RoutedMessage, TransportError, SharedAccess, _Socket)
 
 
 class WireTests(unittest.TestCase):
@@ -111,6 +111,12 @@ class WireTests(unittest.TestCase):
         reply.header.result = wire.INVALID_REQUEST
         with self.assertRaises(ProtocolError):
             validate_health_reply(reply.SerializeToString(), request)
+
+    def test_shared_router_requires_configured_server_uid(self):
+        # Must fail before creating a context or touching the endpoint.
+        access = SharedAccess(max(1, os.getuid()+1), max(1, os.getgid()+1))
+        with self.assertRaisesRegex(ValueError, "IPC_BIND_OWNER_REQUIRED"):
+            LocalRouter("/nonexistent/shared/endpoint.sock", access=access)
 
 
 class FramingTests(unittest.TestCase):

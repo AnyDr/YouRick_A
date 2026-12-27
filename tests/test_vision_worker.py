@@ -289,6 +289,39 @@ class OwnerTests(unittest.TestCase):
             self.finish(thread)
         self.assertFalse(self.native.called)
 
+    def test_diagnostic_preview_survives_storage_and_camera_absence(self):
+        from test_camera_preview import Backend
+        from vision.provider import PreviewState
+        backend = Backend()
+        binding = CameraBinding("CAM01", "picamera2", backend.id)
+        present = Event()
+        inventory = backend.global_camera_info
+        backend.global_camera_info = lambda: inventory() if present.is_set() else []
+        worker = CameraWorker(None, binding, self.stop,
+                              provider_factory=lambda b: Picamera2Provider(b, backend_loader=lambda: backend),
+                              preview_enabled=True, retry_missing=True,
+                              storage_factory=Mock(side_effect=OSError("missing storage")),
+                              storage_lookup=Mock(side_effect=AssertionError("no capture lookup")))
+        thread = Thread(target=worker.run)
+        thread.start()
+        self.addCleanup(self.finish, thread)
+        missing = wait_for(worker, "READY")
+        self.assertEqual(missing.storage_state, "STORAGE_ERROR")
+        self.assertEqual(missing.camera.state, ProviderState.UNAVAILABLE)
+        self.assertFalse(missing.camera.owns_device)
+        self.assertIsNone(worker.capture_execution)
+        present.set()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            if worker.preview_snapshot().state == PreviewState.STREAMING:
+                break
+            time.sleep(.005)
+        else:
+            self.fail("CAM01 was not rediscovered")
+        self.assertEqual(backend.events.count("open"), 1)
+        self.finish(thread)
+        self.assertEqual(worker.snapshot().state,"STOPPED")
+
 
 class ServeTests(unittest.TestCase):
     def test_bind_failure_never_starts_owner(self):

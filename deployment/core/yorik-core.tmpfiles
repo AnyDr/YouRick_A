@@ -8,3 +8,8 @@ d /run/yorik-core/ipc/safety 2750 yorik-sdh yorik-sdh-safety -
 d /run/yorik-core/ipc/logic 2750 yorik-sdh yorik-sdh-logic -
 d /run/yorik-core/ipc/vision 2750 yorik-sdh yorik-sdh-vision -
 d /run/yorik-core/ipc/storage 2750 yorik-sdh yorik-sdh-storage -
+d /run/yorik-storage 0755 root root -
+d /run/yorik-storage/read 2750 yorik-storage yorik-storage-read -
+d /run/yorik-vision 0755 root root -
+d /run/yorik-vision/control 0700 yorik-vision yorik-sdh-vision -
+d /run/yorik-vision/preview 2750 yorik-vision yorik-vision-preview -

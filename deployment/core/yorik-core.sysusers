@@ -13,3 +13,7 @@ g yorik-sdh-vision -
 u yorik-vision -:yorik-sdh-vision "YORIK Vision" /nonexistent /usr/sbin/nologin
 g yorik-sdh-storage -
 u yorik-storage -:yorik-sdh-storage "YORIK Storage" /nonexistent /usr/sbin/nologin
+# Distinct IPC/spool capabilities, assigned only by supervised units.
+g yorik-storage-read -
+g yorik-storage-spool -
+g yorik-vision-preview -

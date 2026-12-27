@@ -10,7 +10,7 @@ import logging
 import os
 import stat
 
-from storage.service import SpoolRef, _private, _matching_directory, FRAME_BYTES, METADATA_BYTES, MAX_UNSETTLED
+from storage.service import SpoolRef, _spool_path, _matching_spool, FRAME_BYTES, METADATA_BYTES, MAX_UNSETTLED
 from storage.catalogue import _uuid
 from vision.provider import ProviderError
 
@@ -19,9 +19,12 @@ CHUNK = 1024 * 1024
 
 
 class CaptureStorage:
-    def __init__(self, client, spool, executor_generation, *, on_status=None):
+    def __init__(self, client, spool, executor_generation, *, on_status=None, spool_access=None):
         self.client = client
-        self.spool, self.identity = _private(spool)
+        self.spool_access = spool_access
+        if spool_access is not None and os.getuid() != spool_access.owner:
+            raise ValueError("shared spool producer owner required")
+        self.spool, self.identity = _spool_path(spool, spool_access)
         self.executor_generation = _uuid(executor_generation)
         self.generation = None
         self.on_status = on_status
@@ -84,7 +87,7 @@ class CaptureStorage:
             s = os.fstat(fd)
             if (s.st_dev, s.st_ino) != self.identity:
                 raise ValueError("spool directory replaced")
-            _matching_directory(self.spool, self.identity)
+            _matching_spool(self.spool, self.identity, self.spool_access)
             yield fd
         finally:
             os.close(fd)
@@ -94,7 +97,8 @@ class CaptureStorage:
         try:
             before = os.fstat(fd)
             if (not stat.S_ISREG(before.st_mode) or before.st_dev != self.identity[0]
-                    or before.st_nlink != 1 or before.st_size != ref.size):
+                    or before.st_nlink != 1 or before.st_size != ref.size
+                    or (self.spool_access is not None and not self.spool_access.file(before))):
                 raise ValueError("spool identity/size mismatch")
             digest = hashlib.sha256()
             remaining = ref.size
@@ -137,6 +141,9 @@ class CaptureStorage:
                 os.close(fd)
         else:
             try:
+                if self.spool_access is not None:
+                    # Setgid parent supplies group; umask remains 0077.
+                    os.fchmod(fd, 0o640)
                 view = memoryview(data)
                 while view:
                     n = os.write(fd, view[:CHUNK])

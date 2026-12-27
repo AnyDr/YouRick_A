@@ -11,16 +11,20 @@ from storage.protocol import READ, make_request, validate_reply
 
 
 class StorageClient:
-    def __init__(self, ipc):
+    def __init__(self, ipc, *, read_access=None, read_only=False):
         self.ipc = Path(ipc)
+        self.read_access, self.read_only = read_access, read_only
         self.instance = str(uuid4())
         self._sockets = {}
 
     def exchange(self, payload, *, generation=None, timeout_ms=1000):
         request = make_request(self.instance, payload, generation, timeout_ms)
         name = "read" if request.WhichOneof("payload") in READ else "write"
+        if name == "write" and self.read_only:
+            raise ProtocolError("STORAGE_MUTATION_DISABLED")
         if name not in self._sockets:
-            self._sockets[name] = LocalDealer(self.ipc / (name + ".sock"), hwm=1)
+            self._sockets[name] = LocalDealer(self.ipc / (name + ".sock"), hwm=1,
+                                              access=self.read_access if name == "read" else None)
         socket = self._sockets[name]
         try:
             return validate_reply(socket.exchange(request.SerializeToString(), timeout_ms), request)

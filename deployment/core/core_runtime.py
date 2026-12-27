@@ -127,14 +127,15 @@ class Grant:
         return {"generation": self.generation, "epochs": dict(self.epochs)}
 
     @classmethod
-    def parse(cls, body):
+    def parse(cls, body, principal="system"):
         from libraries.ycl.protocol import _valid_id
+        producers = PRINCIPAL_PRODUCERS[principal]
         require(isinstance(body, dict) and set(body) == {"generation", "epochs"}
                 and _valid_id(body["generation"]) and isinstance(body["epochs"], dict)
-                and set(body["epochs"]) == set(PRODUCERS)
+                and set(body["epochs"]) == set(producers)
                 and all(_valid_id(x) for x in body["epochs"].values())
-                and len(set(body["epochs"].values())) == len(PRODUCERS), "Invalid launch grant")
-        return cls(body["generation"], tuple((p, body["epochs"][p]) for p in PRODUCERS))
+                and len(set(body["epochs"].values())) == len(producers), "Invalid launch grant")
+        return cls(body["generation"], tuple((p, body["epochs"][p]) for p in producers))
 
 
 def retire(client, state, principal="system"):

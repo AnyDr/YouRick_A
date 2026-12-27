@@ -1,0 +1,465 @@
+"""Finite trusted hooks for the optional Registry 9 diagnostic services.
+
+No SCH capability, physical capture admission, disk formatting, fallback-root
+or new transport. Root configuration stays on the Pi, outside Git.
+"""
+from dataclasses import dataclass
+import grp
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+from threading import Event
+import time
+
+INSTALL = Path("/usr/local/libexec/yorik-core")
+CONFIG = Path("/etc/yorik")
+STORAGE_RUN = Path("/run/yorik-storage")
+VISION_RUN = Path("/run/yorik-vision")
+ROOT = Path("/srv/yorik-data")
+SPOOL = Path("/srv/yorik-spool")
+RESERVE = 30 * 1024**3
+FRAME = 64 * 1024**2
+# Same bounds as the isolated two-reservation test; no public mutation in C6.
+UNSETTLED = 2
+SPOOL_BUDGET = UNSETTLED * FRAME
+SPEC = {
+    "storage": (("storage.service.status", "storage.service.status"),
+                ("storage.service.capacity", "storage.service.capacity")),
+    "vision": (("vision.camera.cam01", "camera.cam01.status"),),
+}
+SHARED_GROUPS = ("yorik-storage-read", "yorik-storage-spool", "yorik-vision-preview")
+
+
+def require(ok, label):
+    if not ok:
+        raise RuntimeError(label)
+
+
+def trusted_directory(path):
+    path = Path(path)
+    require(path.is_absolute() and path.resolve(strict=True) == path, "Noncanonical directory")
+    for p in (path, *path.parents):
+        node = p.lstat()
+        require(stat.S_ISDIR(node.st_mode) and node.st_uid == 0 and not node.st_mode & 0o22,
+                "Untrusted directory: " + str(p))
+
+
+def read_config(path):
+    trusted_directory(path.parent)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        node = os.fstat(stream.fileno())
+        require(stat.S_ISREG(node.st_mode) and node.st_uid == node.st_gid == 0
+                and stat.S_IMODE(node.st_mode) == 0o644, "Invalid local config permissions")
+        raw = stream.read(4097)
+    require(len(raw) <= 4096, "Local config exceeds bound")
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, "Duplicate local config key")
+            result[key] = value
+        return result
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+@dataclass(frozen=True)
+class StorageConfig:
+    data: Path
+    spool: Path
+    device: Path
+    filesystem_uuid: str
+    reserve_bytes: int
+    max_unsettled: int
+    spool_budget_bytes: int
+
+    @classmethod
+    def parse(cls, obj):
+        require(isinstance(obj, dict) and set(obj) == {"data", "spool", "device", "filesystem_uuid",
+                    "reserve_bytes", "max_unsettled", "spool_budget_bytes"}, "Invalid Storage config keys")
+        for key in ("data", "spool", "device", "filesystem_uuid"):
+            require(isinstance(obj[key], str), "Invalid Storage config type")
+        data, spool, device = map(Path, (obj["data"], obj["spool"], obj["device"]))
+        require(data.is_absolute() and spool.is_absolute() and data != spool
+                and data not in spool.parents and spool not in data.parents
+                and Path("/srv") in data.parents and Path("/srv") in spool.parents
+                and ".." not in data.parts and ".." not in spool.parts,
+                "Separate configured data/spool paths under /srv required")
+        require(device.parent == Path("/dev/disk/by-id")
+                and re.fullmatch(r"nvme-[A-Za-z0-9._+\-]+-part[1-9][0-9]*", device.name),
+                "Stable physical NVMe partition by-id required")
+        require(re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", obj["filesystem_uuid"]),
+                "Configured ext4 UUID required")
+        reserve, unsettled, budget = (obj[k] for k in ("reserve_bytes", "max_unsettled", "spool_budget_bytes"))
+        require(all(type(x) is int for x in (reserve, unsettled, budget))
+                and reserve >= RESERVE and 1 <= unsettled <= UNSETTLED
+                and unsettled * FRAME <= budget <= SPOOL_BUDGET, "Unexpected C6 diagnostic bounds")
+        return cls(data, spool, device, obj["filesystem_uuid"].lower(), reserve, unsettled, budget)
+
+    def device_identity(self):
+        trusted_directory(self.device.parent)
+        link = self.device.lstat()
+        require(stat.S_ISLNK(link.st_mode) and link.st_uid == 0, "Configured NVMe identity unavailable")
+        target = self.device.resolve(strict=True)
+        node = target.stat()
+        require(target.parent == Path("/dev") and re.fullmatch(r"nvme[0-9]+n[0-9]+p[1-9][0-9]*", target.name)
+                and stat.S_ISBLK(node.st_mode) and node.st_uid == 0, "Configured NVMe partition unavailable")
+        return target, node.st_rdev
+
+    def verify_uuid(self):
+        # Query the per-device udev record, never resolve the ambiguous
+        # /dev/disk/by-uuid symlink or open raw media inside the service.
+        target, device = self.device_identity()
+        result = subprocess.run(["/usr/bin/udevadm", "info", "--query=property", "--name", str(target)],
+                                capture_output=True, text=True, timeout=3, check=True)
+        require(len(result.stdout) <= 16384, "Unexpected udev data size")
+        properties = {}
+        for line in result.stdout.splitlines():
+            key, sep, value = line.partition("=")
+            if sep:
+                require(key not in properties, "Duplicate device property")
+                properties[key] = value
+        require(properties.get("ID_FS_UUID", "").lower() == self.filesystem_uuid
+                and properties.get("ID_FS_TYPE") == "ext4"
+                and self.device_identity() == (target, device), "Wrong NVMe filesystem")
+        return device
+
+    def verify_volume(self, *, allow_missing=False, spool_only=False):
+        _, expected = self.device_identity()
+        for configured in ((self.spool,) if spool_only else (self.data, self.spool)):
+            path = configured
+            trusted_directory(path.parent)
+            try:
+                node = path.lstat()
+            except FileNotFoundError:
+                require(allow_missing, "Configured volume path absent: " + str(path))
+                path = path.parent
+                node = path.lstat()
+            require(stat.S_ISDIR(node.st_mode) and path.resolve(strict=True) == path
+                    and node.st_dev == expected, "Wrong backing filesystem: " + str(path))
+            # Storage reads the spool and Vision has no spool-write capability
+            # in C6. Their systemd mount namespaces intentionally make it RO.
+            if configured == self.data:
+                require(not os.statvfs(path).f_flag & os.ST_RDONLY, "Storage filesystem read-only")
+
+
+def vision_config(obj):
+    require(isinstance(obj, dict) and set(obj) == {"camera_id", "provider_id", "device_id"}
+            and obj["camera_id"] == "CAM01" and obj["provider_id"] == "picamera2"
+            and isinstance(obj["device_id"], str)
+            and 1 <= len(obj["device_id"]) <= 1024 and obj["device_id"].startswith("/base/")
+            and not any(ord(c) < 32 or ord(c) == 127 for c in obj["device_id"]),
+            "Exact configured CAM01 native binding required")
+    return obj
+
+
+def write_once(path, body):
+    trusted_directory(path.parent)
+    if path.exists() or path.is_symlink():
+        require(read_config(path) == body, "Existing configuration differs; explicit maintenance required")
+        return
+    fd, temporary = tempfile.mkstemp(prefix=".peripheral-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            os.fchmod(stream.fileno(), 0o644)
+            stream.write((json.dumps(body, indent=2) + "\n").encode())
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary, path, follow_symlinks=False)
+        directory = os.open(path.parent, os.O_DIRECTORY | os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+class Watchdog:
+    """systemd watchdog fed only by recent owner progress, not IPC activity."""
+    def __init__(self):
+        address = os.environ.get("NOTIFY_SOCKET", "")
+        usec = os.environ.get("WATCHDOG_USEC", "")
+        require(address and usec.isdecimal() and int(usec) > 0, "systemd watchdog required")
+        self.address = "\0" + address[1:] if address.startswith("@") else address
+        self.interval_ns = int(usec) * 500
+        self.last = 0
+
+    def progress(self, observed_ns, freshness_ns):
+        now = time.monotonic_ns()
+        if (type(observed_ns) is not int or not 0 <= now-observed_ns < freshness_ns
+                or now-self.last < self.interval_ns):
+            return
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+            sender.settimeout(.2)
+            sender.sendto(b"WATCHDOG=1", self.address)
+        self.last = now
+
+
+class Runtime:
+    def __init__(self, core, ops):
+        self.core, self.ops = core, ops
+        c = core.ids
+        self.groups = {name: grp.getgrnam(name) for name in SHARED_GROUPS}
+        gids = {g.gr_gid for g in self.groups.values()}
+        require(len(gids) == len(SHARED_GROUPS) and min(gids) > 0
+                and not gids & {c.sdh_gid, c.reader_gid, c.admin_gid, c.writer_gid, c.safety_gid,
+                                c.logic_gid, c.vision_gid, c.storage_gid}
+                and not any(g.gr_mem for g in self.groups.values())
+                and not any(p.pw_gid in gids for p in pwd.getpwall()), "Unexpected peripheral group membership")
+        # No peripheral account/group may alias an existing SCH/Web capability.
+        other_users = (pwd.getpwnam("yorik-sch"), pwd.getpwnam("yorik-web"))
+        require(not {c.vision_uid, c.storage_uid} & {p.pw_uid for p in other_users},
+                "Peripheral UID capability overlap")
+        for name in ("yorik-sch", "yorik-web", "yorik-sch-admin", "yorik-sch-safety", "yorik-sch-logic"):
+            group = grp.getgrnam(name).gr_gid
+            require(group not in gids | {c.vision_gid, c.storage_gid}, "Peripheral GID capability overlap")
+
+    def gid(self, name):
+        return self.groups[name].gr_gid
+
+    def actor_ids(self, principal):
+        c = self.core.ids
+        if principal == "storage":
+            return c.storage_uid, c.storage_gid, {c.storage_gid, self.gid("yorik-storage-read"),
+                                                 self.gid("yorik-storage-spool")}
+        return c.vision_uid, c.vision_gid, {c.vision_gid, self.gid("yorik-storage-read"),
+                    self.gid("yorik-storage-spool"), self.gid("yorik-vision-preview"),
+                    grp.getgrnam("video").gr_gid, grp.getgrnam("render").gr_gid}
+
+    def layout(self):
+        c = self.core.ids
+        for parent in (STORAGE_RUN, VISION_RUN):
+            self.ops.directory(parent, 0, 0, 0o755)
+        self.ops.directory(STORAGE_RUN/"read", c.storage_uid, self.gid("yorik-storage-read"), 0o2750)
+        self.ops.directory(VISION_RUN/"control", c.vision_uid, c.vision_gid, 0o700)
+        self.ops.directory(VISION_RUN/"preview", c.vision_uid, self.gid("yorik-vision-preview"), 0o2750)
+
+    def storage_config(self):
+        return StorageConfig.parse(read_config(CONFIG/"storage.json"))
+
+    def data_layout(self, config):
+        from storage.service import SpoolAccess, _spool_path
+        c = self.core.ids
+        config.verify_volume()
+        self.ops.directory(config.data, c.storage_uid, c.storage_gid, 0o700)
+        _spool_path(config.spool, SpoolAccess(c.vision_uid, self.gid("yorik-storage-spool")))
+
+    def configure(self, device, uuid, camera):
+        self.core.root()
+        self.layout()
+        c = self.core.ids
+        self.ops.no_process(c.storage_uid)
+        self.ops.no_process(c.vision_uid)
+        storage = {"data": str(ROOT), "spool": str(SPOOL), "device": device, "filesystem_uuid": uuid,
+                   "reserve_bytes": RESERVE, "max_unsettled": UNSETTLED, "spool_budget_bytes": SPOOL_BUDGET}
+        vision = {"camera_id":"CAM01", "provider_id":"picamera2", "device_id":camera}
+        config = StorageConfig.parse(storage)
+        vision_config(vision)
+        config.verify_uuid()
+        config.verify_volume(allow_missing=True)
+        if CONFIG.exists() or CONFIG.is_symlink():
+            trusted_directory(CONFIG)
+            require(CONFIG.stat().st_mode & 0o001, "Local config directory not traversable")
+        for path, body in ((CONFIG/"storage.json", storage), (CONFIG/"vision.json", vision)):
+            if path.exists() or path.is_symlink():
+                require(read_config(path) == body, "Existing configuration differs")
+        # Refuse an unexpected existing directory/config; never recursively
+        # chown, migrate, format, mount or overwrite an earlier data root.
+        directories = ((config.data,c.storage_uid,c.storage_gid,0o700),
+                       (config.spool,c.vision_uid,self.gid("yorik-storage-spool"),0o2750))
+        for path, uid, gid, mode in directories:
+            if path.exists() or path.is_symlink():
+                self.ops.directory(path, uid, gid, mode)
+        for path, uid, gid, mode in directories:
+            if not path.exists():
+                config.verify_volume(allow_missing=True)
+                os.mkdir(path, 0o700)
+                os.chown(path, uid, gid)
+                os.chmod(path, mode)
+        self.data_layout(config)
+        if not CONFIG.exists():
+            CONFIG.mkdir(mode=0o755)
+            CONFIG.chmod(0o755)
+        trusted_directory(CONFIG)
+        write_once(CONFIG/"storage.json", storage)
+        write_once(CONFIG/"vision.json", vision)
+        print("PERIPHERAL_CONFIGURATION_READY", flush=True)
+
+    def path(self, principal):
+        return self.core.run / (principal + ".json")
+
+    def load(self, principal, optional=False):
+        c = self.core.ids
+        gid = c.storage_gid if principal == "storage" else c.vision_gid
+        body = self.ops.read_grant(self.path(principal), gid, optional=optional)
+        return None if body is None else self.ops.Grant.parse(body, principal)
+
+    def prepare(self, principal):
+        self.core.root()
+        self.layout()
+        uid, gid, _ = self.actor_ids(principal)
+        self.ops.no_process(uid)
+        self.load(principal, optional=True)
+        state = self.core.status(principal=principal)
+        if state.active:
+            state = self.ops.retire(self.core.admin(), state, principal)
+        if principal == "storage":
+            cfg = self.storage_config()
+            cfg.verify_uuid()
+            self.data_layout(cfg)
+        else:
+            vision_config(read_config(CONFIG/"vision.json"))
+        grant = self.ops.activate(self.core.admin(), state, principal)
+        self.ops.write_grant(self.path(principal), gid, grant.as_dict())
+        print("PERIPHERAL_GRANT_READY", principal, grant.generation, flush=True)
+
+    def producers(self, principal, grant):
+        from libraries.sdh.producer import Producer
+        from libraries.ycl.transport import SharedAccess
+        c = self.core.ids
+        gid = c.storage_gid if principal == "storage" else c.vision_gid
+        epochs = dict(grant.epochs)
+        producers = []
+        try:
+            for name, data_id in SPEC[principal]:
+                producers.append(Producer(self.core.ipc/principal/"receiver.sock",
+                    revision=self.core.revision, generation=grant.generation, epoch=epochs[name],
+                    data_id=data_id, access=SharedAccess(c.sdh_uid, gid)))
+            return tuple(producers)
+        except BaseException:
+            for p in producers:
+                p.close()
+            raise
+
+    def launch(self, principal):
+        from libraries.ycl.transport import SharedAccess, reconcile_stale_endpoint
+        uid, gid, groups = self.actor_ids(principal)
+        self.core.actor(uid, gid, groups)
+        self.layout()
+        grant = self.load(principal)
+        watchdog = Watchdog()
+        stop = Event()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, lambda *_: stop.set())
+        c = self.core.ids
+        from storage.service import SpoolAccess
+        spool_access = SpoolAccess(c.vision_uid, self.gid("yorik-storage-spool"))
+        read_access = SharedAccess(c.storage_uid, self.gid("yorik-storage-read"))
+        if principal == "storage":
+            from storage.runtime import serve_diagnostic
+            config = self.storage_config()
+            self.data_layout(config)
+            endpoint = STORAGE_RUN/"read/read.sock"
+            reconcile_stale_endpoint(endpoint, access=read_access)
+            serve_diagnostic(config.data, config.spool, endpoint,
+                reserve_bytes=config.reserve_bytes, max_unsettled=config.max_unsettled,
+                spool_budget_bytes=config.spool_budget_bytes, stop=stop,
+                spool_access=spool_access, read_access=read_access,
+                status_producers_factory=lambda: self.producers(principal, grant),
+                volume_check=lambda: self.data_layout(config), watchdog=watchdog.progress)
+            return
+        from vision.provider import CameraBinding
+        from vision.providers.picamera2 import PROVIDER_ID, Picamera2Provider
+        from vision.worker import CameraWorker, serve
+        from storage.client import StorageClient
+        from vision.storage_capture import CaptureStorage
+        cfg = vision_config(read_config(CONFIG/"vision.json"))
+        require(cfg["provider_id"] == PROVIDER_ID, "Unexpected provider ID")
+        binding = CameraBinding(cfg["camera_id"], cfg["provider_id"], cfg["device_id"])
+        control = VISION_RUN/"control/worker.sock"
+        preview = VISION_RUN/"preview/preview.sock"
+        preview_access = SharedAccess(c.vision_uid, self.gid("yorik-vision-preview"))
+        reconcile_stale_endpoint(control)
+        reconcile_stale_endpoint(preview, access=preview_access)
+
+        def create_storage(generation, observe):
+            config = self.storage_config()
+            config.verify_volume(spool_only=True)
+            client = StorageClient(STORAGE_RUN/"read", read_access=read_access, read_only=True)
+            return CaptureStorage(client, config.spool, generation, on_status=observe, spool_access=spool_access)
+
+        def lookup(request_id, scope):
+            with StorageClient(STORAGE_RUN/"read", read_access=read_access, read_only=True) as client:
+                seen = client.status()
+                return client.lookup(request_id, scope, generation=seen["generation"])
+
+        worker = CameraWorker(None, binding, stop, provider_factory=Picamera2Provider,
+                              preview_enabled=True, capture_profile=None,
+                              storage_factory=create_storage, storage_lookup=lookup, retry_missing=True)
+        (producer,) = self.producers(principal, grant)
+        try:
+            result = serve(control, worker, status_producer=producer, preview_path=preview,
+                           preview_access=preview_access, supervised=True, watchdog=watchdog.progress)
+        finally:
+            producer.close()
+        require(result.state == "STOPPED", "Vision owner failed: " + str(result.error_code))
+
+    def ready(self, principal):
+        import sdh_state_v1_pb2 as wire
+        self.core.root()
+        grant = self.load(principal)
+        name, data_id = SPEC[principal][0]
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            try:
+                state = self.core.status(seconds=2, principal=principal)
+                require(state.active and self.ops.Grant.from_state(state, principal) == grant,
+                        "Peripheral grant changed")
+                with self.core.snapshot_client() as client:
+                    frame = client.sync()
+                record = next(r for r in frame.records if r.id == data_id)
+                require(frame.generation == grant.generation and record.source == wire.LIVE
+                        and record.producer == name and record.producer_generation == dict(grant.epochs)[name]
+                        and record.validity == wire.VALID and record.HasField("producer_sequence"),
+                        "No actual peripheral observation")
+                print("PERIPHERAL_OBSERVED", principal, flush=True)
+                return
+            except Exception:
+                time.sleep(.15)
+        raise RuntimeError("Peripheral observation unconfirmed")
+
+    def stopped(self, principal):
+        self.core.root()
+        uid = self.core.ids.storage_uid if principal == "storage" else self.core.ids.vision_uid
+        self.ops.no_process(uid)
+        grant = self.load(principal, optional=True)
+        if grant is None:
+            return
+        try:
+            state = self.core.status(seconds=2, principal=principal)
+        except RuntimeError:
+            print("PERIPHERAL_RETIRE_DEFERRED", principal, flush=True)
+        else:
+            if state.active:
+                require(self.ops.Grant.from_state(state, principal) == grant, "Replacement grant not retired")
+                self.ops.retire(self.core.admin(), state, principal)
+        self.path(principal).unlink(missing_ok=True)
+
+
+def main():
+    require(Path(__file__).resolve().parent == INSTALL, "Installed runtime required")
+    sys.path[:0] = [str(INSTALL), str(INSTALL/"generated")]
+    import core_runtime
+    runtime = Runtime(core_runtime.Runtime(core_runtime.Identities.load()), core_runtime)
+    if len(sys.argv) == 5 and sys.argv[1] == "configure":
+        runtime.configure(*sys.argv[2:])
+        return
+    require(len(sys.argv) == 3 and sys.argv[1] in SPEC
+            and sys.argv[2] in ("prepare", "launch", "ready", "stopped"), "Invalid peripheral runtime action")
+    getattr(runtime, sys.argv[2])(sys.argv[1])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print("PERIPHERAL_RUNTIME_FAILED:", type(error).__name__, str(error)[:512], file=sys.stderr, flush=True)
+        sys.exit(1)

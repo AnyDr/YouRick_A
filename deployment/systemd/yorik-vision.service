@@ -1,0 +1,32 @@
+[Unit]
+Description=YORIK-A CAM01 Vision (diagnostic preview, no capture admission)
+Wants=yorik-sdh.service
+After=yorik-sdh.service
+PartOf=yorik-sdh.service
+StartLimitIntervalSec=60s
+StartLimitBurst=6
+
+[Service]
+Type=exec
+User=yorik-vision
+Group=yorik-sdh-vision
+SupplementaryGroups=video render yorik-storage-read yorik-storage-spool yorik-vision-preview
+ExecStartPre=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/peripheral_runtime.py vision prepare
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/peripheral_runtime.py vision launch
+ExecStartPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/peripheral_runtime.py vision ready
+ExecStopPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/peripheral_runtime.py vision stopped
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=30s
+TimeoutStopSec=15s
+WatchdogSec=15s
+KillMode=control-group
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ReadWritePaths=/run/yorik-core /run/yorik-vision
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target yorik-sdh.service

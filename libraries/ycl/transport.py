@@ -28,7 +28,7 @@ class TransportError(RuntimeError):
 
 @dataclass(frozen=True)
 class SharedAccess:
-    """Explicit connect-only Linux server owner/group (not a credential)."""
+    """Explicit Linux server owner/group (not a credential)."""
     owner: int
     group: int
 
@@ -240,12 +240,16 @@ class _Socket:
 
     _max_message_bytes = MAX_MESSAGE_BYTES
 
-    def __init__(self, path, kind, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM, access=None):
+    def __init__(self, path, kind, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM, access=None, bind_owner=False):
         if (type(max_message_bytes) is not int or not 1 <= max_message_bytes <= MAX_ENDPOINT_MESSAGE_BYTES
                 or type(hwm) is not int or not 1 <= hwm <= HWM):
             raise ValueError("invalid bounded endpoint limits")
         self._max_message_bytes = max_message_bytes
-        self.path = _path(path, access)
+        # A shared ROUTER may bind only as the configured server owner.
+        if bind_owner and access is not None and (not isinstance(access, SharedAccess)
+                or os.getuid() != access.owner or os.geteuid() != access.owner):
+            raise ValueError("IPC_BIND_OWNER_REQUIRED")
+        self.path = _path(path, access, reconcile=bind_owner)
         self._thread = current_thread()
         self._context = None
         self._socket = None
@@ -307,10 +311,11 @@ class _Socket:
 class LocalRouter(_Socket):
     """Sole bound endpoint owner. No arbitrary path unlink or replay."""
 
-    def __init__(self, path, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM):
+    def __init__(self, path, *, max_message_bytes=MAX_MESSAGE_BYTES, hwm=HWM, access=None):
         self._lock = None
         self._bound_identity = None
-        super().__init__(path, zmq.ROUTER, max_message_bytes=max_message_bytes, hwm=hwm)
+        super().__init__(path, zmq.ROUTER, max_message_bytes=max_message_bytes, hwm=hwm,
+                         access=access, bind_owner=True)
         try:
             self._lock = _acquire_endpoint_lock(self.path, create=True)
             # libzmq bind can replace an existing Unix socket. Never let it
@@ -326,6 +331,19 @@ class LocalRouter(_Socket):
             if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
                 raise TransportError("ENDPOINT_CHANGED")
             self._bound_identity = (info.st_dev, info.st_ino)
+            if access is not None:
+                # The setgid 2750 parent admits only the designated group.
+                # libzmq creates the inode; restrict and revalidate it before
+                # processing any messages, as the existing C++ ROUTER does.
+                if info.st_gid != access.group:
+                    raise TransportError("ENDPOINT_CHANGED", "unexpected inherited group")
+                # This directory cannot be modified by a connector. Use the
+                # portable chmod on our just-created inode, then revalidate.
+                os.chmod(self.path, 0o660)
+                _shared_path(self.path, access)
+                current = self.path.lstat()
+                if (current.st_dev, current.st_ino) != self._bound_identity:
+                    raise TransportError("ENDPOINT_CHANGED")
         except zmq.ZMQError as exc:
             self.close()
             raise TransportError("BIND_FAILED", str(exc)) from exc
