@@ -1,0 +1,107 @@
+syntax = "proto3";
+package yorik.storage.v1;
+import "ycl_transport_v1.proto";
+
+// Local diagnostic contract only; identity is correlation, not authority.
+// No image bytes or caller-defined filesystem paths in the control plane.
+message StatusRequest {}
+message LookupRequest {
+  string request_id = 1;
+  string authority_scope = 2;
+}
+message AdmitRequest {
+  string request_id = 1;
+  string authority_scope = 2;
+  string camera_id = 3;
+  string preset_id = 4;
+  uint32 preset_revision = 5;
+}
+message SpoolReference {
+  string media_id = 1;
+  uint64 size = 2;
+  string sha256 = 3;
+  string extension = 4;
+}
+message CommitRequest {
+  string request_id = 1;
+  string authority_scope = 2;
+  string operation_id = 3;
+  string frame_id = 4;
+  SpoolReference original = 5;
+  SpoolReference metadata = 6;
+}
+message CancelUnusedRequest {
+  string request_id = 1;
+  string authority_scope = 2;
+  string operation_id = 3;
+  string executor_generation = 4;
+  string reason = 5;
+  bool confirmed_unstarted = 6;
+}
+message StorageRequest {
+  yorik.ycl.v1.RequestHeader header = 1;
+  oneof payload {
+    StatusRequest status = 2;
+    LookupRequest lookup = 3;
+    AdmitRequest admit = 4;
+    CommitRequest commit = 5;
+    CancelUnusedRequest cancel_unused = 6;
+  }
+}
+enum OperationState {
+  OPERATION_UNSPECIFIED = 0;
+  RESERVED = 1;
+  UNSETTLED = 2;
+  COMMITTED = 3;
+  CANCELLED = 4;
+  ABANDONED = 5;
+  NOT_FOUND = 6;
+  BUSY = 7;
+  CONFLICT = 8;
+  UNAVAILABLE = 9;
+  OUTCOME_UNKNOWN = 10;
+}
+message Receipt {
+  string operation_id = 1;
+  map<string, uint32> members = 2;
+  uint64 committed_ns = 3;
+}
+message Operation {
+  string request_id = 1;
+  OperationState state = 2;
+  optional string operation_id = 3;
+  bool created = 4;
+  Receipt receipt = 5;
+}
+enum Phase {
+  PHASE_UNSPECIFIED = 0;
+  STARTING = 1;
+  RECOVERING = 2;
+  READY = 3;
+  WRITING = 4;
+  STOPPING = 5;
+  FAILED = 6;
+}
+message Capacity {
+  uint64 total_bytes = 1;
+  uint64 free_bytes = 2;
+  uint64 reserved_bytes = 3;
+  uint64 reserve_bytes = 4;
+  uint64 admissible_bytes = 5;
+  string pressure = 6;
+}
+message Status {
+  Phase phase = 1;
+  uint64 phase_since_monotonic_ns = 2;
+  uint64 progress_monotonic_ns = 3;
+  bool writer_ready = 4;
+  Capacity capacity = 5;
+  optional uint32 unsettled_count = 6;
+}
+message StorageReply {
+  yorik.ycl.v1.ReplyHeader header = 1;
+  oneof payload {
+    Status status = 2;
+    Operation operation = 3;
+  }
+}

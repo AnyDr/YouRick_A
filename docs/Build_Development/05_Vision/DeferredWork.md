@@ -42,6 +42,8 @@ Acceptance efficiencies: use accepted native CAM01 capture, durability and five-
 
 **R03.A.1 staged (27 Dec):** [Storage handover](../../../storage/Developing.md) records implemented diagnostic layout, explicit new-root semantic catalogue v5, UTC capture date, validated path/recovery/read boundary and local regression evidence. The flat-path limitation described above is the pre-change baseline. Existing v3/v4 roots remain unchanged. No operational service or camera changes. Next C2/C3: agree durable unresolved-operation semantics and minimal Storage service contract; retain combined Pi acceptance.
 
+**R03.A.2 staged (27 Dec):** C2/C3 isolated Storage owner, explicit new-root catalogue v6 (v5 preserved), bounded spool and durable cancellation/abandoned resolution, typed read/write YCL API. [Storage handover](../../../storage/Developing.md) records exact limitations and combined target IPC command. 118 Storage, 78 Camera, 32 Processing local tests PASS; actual wire/target and authority, mount, SDH, supervision remain open. Existing Core and camera BENCH untouched. Next isolated CAM01 owner integration using the Storage contract; no physical exposure authorization.
+
 ## Proposed first camera cycle: R03.A/B
 
 The smallest useful target is independent Storage authority plus a single real CAM01 manager and truthful state. Work in separately reviewed atomic slices. Any candidate threshold, name, revision, or new API below must be approved against current code before implementation. R03.C and R04 come after the first cycle's qualification.

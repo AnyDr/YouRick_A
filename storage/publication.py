@@ -191,6 +191,7 @@ class Publication:
         row = self.catalogue.media(media_id)
         if row is None:
             raise Conflict("unknown media")
+        self.catalogue.require_unresolved(row["operation_id"])
         directory, filename = self._names(row)
         staged = f"{media_id}.part"
         with self._root() as root_fd, _managed_directory(root_fd, directory, create=True) as target_fd:
@@ -232,6 +233,7 @@ class Publication:
 
     def recover_file_steps(self, row):
         """Recover from an already acquired stage; never consume a new source."""
+        self.catalogue.require_unresolved(row["operation_id"])
         directory, filename = self._names(row)
         staged = f"{row['id']}.part"
         yield 0

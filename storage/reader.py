@@ -14,8 +14,9 @@ import re
 import sqlite3
 import stat
 
-from storage.catalogue import (APPLICATION_ID, DIAGNOSTIC_SCHEMA_VERSION, MAX_JSON_BYTES, _READABLE_SCHEMAS,
-                               _json, _size, _uuid)
+from storage.catalogue import (APPLICATION_ID, DIAGNOSTIC_VERSIONS, SERVICE_SCHEMA_VERSION,
+                               MAX_JSON_BYTES, CatalogueError, _READABLE_SCHEMAS,
+                               _capacity_values, _identifier, _json, _size, _uuid)
 from storage.publication import CHUNK_BYTES, IntegrityError, _managed_directory, _identity, _names
 
 
@@ -121,11 +122,8 @@ class MediaReader:
                 identity = _node(info)
         return identity
 
-    def _record(self, root_fd, media_id):
-        try:
-            _uuid(media_id)
-        except (ValueError, TypeError, AttributeError) as exc:
-            raise MediaReadError("INVALID_MEDIA_ID") from exc
+    @contextmanager
+    def _snapshot(self, root_fd):
         try:
             self._check_root(root_fd)
             identity = self._check_database_files(root_fd)
@@ -149,45 +147,53 @@ class MediaReader:
                         or {row[0] for row in objects} != set(schema)
                         or db.execute("PRAGMA journal_mode").fetchone()[0] != "wal"):
                     raise MediaReadError("CATALOGUE_INVALID")
-                row = db.execute("""
-                    SELECT m.*, o.state AS operation_state, s.committed_ns,
-                           CASE WHEN length(CAST(s.members AS BLOB)) <= ? THEN s.members END AS members,
-                           u.operation_id AS unsettled, r.operation_id AS reserved,
-                           a.status AS availability, a.checked_ns AS checked_ns,
-                           f.camera_id, f.operation_id AS frame_operation,
-                           CASE WHEN length(CAST(f.capture_context AS BLOB)) <= ?
-                                THEN f.capture_context END AS capture_context
-                    FROM media m
-                    LEFT JOIN operations o ON o.id=m.operation_id
-                    LEFT JOIN publication_sets s ON s.operation_id=m.operation_id
-                    LEFT JOIN unsettled_commits u ON u.operation_id=m.operation_id
-                    LEFT JOIN reservations r ON r.operation_id=m.operation_id
-                    LEFT JOIN media_availability a ON a.media_id=m.id
-                    LEFT JOIN frames f ON f.id=m.frame_id
-                    WHERE m.id=?""", (MAX_JSON_BYTES, MAX_JSON_BYTES, media_id)).fetchone()
-                if row is None:
-                    raise MediaReadError("NOT_FOUND")
-                if (row["state"] != "COMMITTED" or row["operation_state"] != "COMMITTED"
-                        or row["unsettled"] is not None or row["reserved"] is not None):
-                    raise MediaReadError("NOT_COMMITTED")
-                md = db.execute("""
-                    SELECT revision, CASE WHEN length(CAST(payload AS BLOB)) <= ?
-                                          THEN payload END AS payload
-                    FROM metadata WHERE media_id=? ORDER BY revision DESC LIMIT 1""",
-                    (MAX_JSON_BYTES, media_id)).fetchone()
-                record = self._project(db, row, md, diagnostic_layout=version == DIAGNOSTIC_SCHEMA_VERSION)
+                yield db, version
                 # Same read snapshot; release it before any streaming or user wait.
                 db.execute("ROLLBACK")
                 self._check_root(root_fd)
                 if self._check_database_files(root_fd) != identity:
                     raise MediaReadError("CATALOGUE_INVALID")
-                return record
         except MediaReadError:
             raise
         except (ValueError, TypeError, AttributeError, KeyError, IntegrityError, RecursionError, OverflowError) as exc:
             raise MediaReadError("CATALOGUE_INVALID") from exc
-        except (OSError, sqlite3.Error) as exc:
+        except (OSError, sqlite3.Error, CatalogueError) as exc:
             raise MediaReadError("CATALOGUE_UNAVAILABLE") from exc
+
+    def _record(self, root_fd, media_id):
+        try:
+            _uuid(media_id)
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise MediaReadError("INVALID_MEDIA_ID") from exc
+        with self._snapshot(root_fd) as (db, version):
+            row = db.execute("""
+                SELECT m.*, o.state AS operation_state, s.committed_ns,
+                       CASE WHEN length(CAST(s.members AS BLOB)) <= ? THEN s.members END AS members,
+                       u.operation_id AS unsettled, r.operation_id AS reserved,
+                       a.status AS availability, a.checked_ns AS checked_ns,
+                       f.camera_id, f.operation_id AS frame_operation,
+                       CASE WHEN length(CAST(f.capture_context AS BLOB)) <= ?
+                            THEN f.capture_context END AS capture_context
+                FROM media m
+                LEFT JOIN operations o ON o.id=m.operation_id
+                LEFT JOIN publication_sets s ON s.operation_id=m.operation_id
+                LEFT JOIN unsettled_commits u ON u.operation_id=m.operation_id
+                LEFT JOIN reservations r ON r.operation_id=m.operation_id
+                LEFT JOIN media_availability a ON a.media_id=m.id
+                LEFT JOIN frames f ON f.id=m.frame_id
+                WHERE m.id=?""", (MAX_JSON_BYTES, MAX_JSON_BYTES, media_id)).fetchone()
+            if row is None:
+                raise MediaReadError("NOT_FOUND")
+            if (row["state"] != "COMMITTED" or row["operation_state"] != "COMMITTED"
+                    or row["unsettled"] is not None or row["reserved"] is not None):
+                raise MediaReadError("NOT_COMMITTED")
+            md = db.execute("""
+                SELECT revision, CASE WHEN length(CAST(payload AS BLOB)) <= ?
+                                      THEN payload END AS payload
+                FROM metadata WHERE media_id=? ORDER BY revision DESC LIMIT 1""",
+                (MAX_JSON_BYTES, media_id)).fetchone()
+            record = self._project(db, row, md, diagnostic_layout=version in DIAGNOSTIC_VERSIONS)
+            return record
 
     @staticmethod
     def _project(db, row, md, *, diagnostic_layout):
@@ -241,6 +247,80 @@ class MediaReader:
         """
         with self._open_root() as root_fd:
             return self._record(root_fd, media_id)[0]
+
+    def lookup_operation(self, request_id, authority_scope):
+        """Bounded durable observation, never reserve, reconcile or re-expose.
+
+        A RESERVED result proves only admission of storage capacity. NOT_FOUND
+        is not proof of no exposure. Scope is matched, not authentication.
+        """
+        _identifier(request_id)
+        _identifier(authority_scope)
+        with self._open_root() as root_fd, self._snapshot(root_fd) as (db, version):
+            if version != SERVICE_SCHEMA_VERSION:
+                raise MediaReadError("SERVICE_CATALOGUE_REQUIRED")
+            row = db.execute("""SELECT o.id, o.authority_scope, o.state,
+                r.bytes AS reserved, u.operation_id AS unsettled,
+                s.committed_ns, CASE WHEN length(CAST(s.members AS BLOB)) <= ? THEN s.members END AS members,
+                d.disposition
+                FROM operations o LEFT JOIN reservations r ON o.id=r.operation_id
+                LEFT JOIN unsettled_commits u ON o.id=u.operation_id
+                LEFT JOIN publication_sets s ON o.id=s.operation_id
+                LEFT JOIN operation_resolutions d ON o.id=d.operation_id
+                WHERE o.request_id=?""", (MAX_JSON_BYTES, request_id)).fetchone()
+            if row is None:
+                return {"request_id": request_id, "state": "NOT_FOUND"}
+            if row["authority_scope"] != authority_scope:
+                raise MediaReadError("SCOPE_MISMATCH")
+            result = {"request_id": request_id, "operation_id": _uuid(row["id"])}
+            disposition = row["disposition"]
+            if disposition is not None:
+                if row["reserved"] is not None or row["unsettled"] is not None:
+                    raise ValueError("resolution conflicts with unsettled operation")
+                if disposition == "CONFIRMED_UNSTARTED" and row["state"] == "CANCELLED":
+                    return {**result, "state": "CANCELLED"}
+                if disposition == "ABANDONED_EVIDENCE_RETAINED" and row["state"] in ("ADMITTED", "SEALED"):
+                    return {**result, "state": "ABANDONED"}
+                raise ValueError("resolution conflicts with operation")
+            if row["state"] == "ADMITTED" and row["reserved"] is not None:
+                return {**result, "state": "RESERVED"}
+            if ((row["state"] == "SEALED" and row["reserved"] is not None)
+                    or (row["state"] == "COMMITTED" and row["unsettled"] is not None)):
+                return {**result, "state": "UNSETTLED"}
+            if (row["state"] != "COMMITTED" or row["reserved"] is not None
+                    or row["unsettled"] is not None):
+                raise ValueError("inconsistent durable operation")
+            members = _object(row["members"])
+            if not 1 <= len(members) <= 64:
+                raise ValueError("unbounded receipt")
+            for key, revision in members.items():
+                _uuid(key)
+                _size(revision)
+            registered = db.execute("""SELECT id, state FROM media
+                WHERE operation_id=? LIMIT 65""", (row["id"],)).fetchall()
+            if ({r["id"] for r in registered} != set(members)
+                    or any(r["state"] != "COMMITTED" for r in registered)):
+                raise ValueError("invalid receipt membership")
+            for media_id, revision in members.items():
+                if db.execute("SELECT 1 FROM metadata WHERE media_id=? AND revision=?",
+                              (media_id, revision)).fetchone() is None:
+                    raise ValueError("receipt metadata revision missing")
+            return {**result, "state": "COMMITTED", "receipt": {
+                "operation_id": result["operation_id"], "members": members,
+                "committed_ns": _size(row["committed_ns"])}}
+
+    def storage_status(self, reserve_bytes):
+        """Read-only capacity of the pinned data filesystem, not writer liveness."""
+        _size(reserve_bytes, zero=True)
+        with self._open_root() as root_fd, self._snapshot(root_fd) as (db, version):
+            if version != SERVICE_SCHEMA_VERSION:
+                raise MediaReadError("SERVICE_CATALOGUE_REQUIRED")
+            row = db.execute("""SELECT COALESCE(SUM(bytes),0) AS reserved, COUNT(*) AS reservations,
+                (SELECT COUNT(*) FROM unsettled_commits) AS unsettled FROM reservations""").fetchone()
+            usage = os.fstatvfs(root_fd)
+            capacity = _capacity_values(usage.f_frsize * usage.f_blocks, usage.f_frsize * usage.f_bavail,
+                                        row["reserved"], reserve_bytes)
+            return {"capacity": capacity, "unsettled_count": row["reservations"] + row["unsettled"]}
 
     @contextmanager
     def open_media(self, media_id):

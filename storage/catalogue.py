@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 SCHEMA_VERSION = 3  # existing capture/storage baseline
 PROCESSING_SCHEMA_VERSION = 4
 DIAGNOSTIC_SCHEMA_VERSION = 5  # explicit new root; legacy readers must reject new path semantics
+SERVICE_SCHEMA_VERSION = 6  # explicit service root; keeps earlier v5 roots readable, no implicit migration
 DEFAULT_MAX_MEDIA = 64
 APPLICATION_ID = 0x594F524B  # YORK
 DEFAULT_RESERVE = 30 * 1024**3
@@ -110,8 +111,16 @@ _PROCESSING_SCHEMA = (
     "CREATE UNIQUE INDEX processing_one_active ON processing_jobs(state) WHERE state='PROCESSING'",
 )
 _SCHEMA_V4 = _SCHEMA + _PROCESSING_SCHEMA
+_SERVICE_SCHEMA = _SCHEMA + (
+    """CREATE TABLE operation_resolutions (
+        operation_id TEXT PRIMARY KEY REFERENCES operations(id),
+        disposition TEXT NOT NULL CHECK(disposition IN ('CONFIRMED_UNSTARTED','ABANDONED_EVIDENCE_RETAINED')),
+        actor TEXT NOT NULL, reason TEXT NOT NULL, evidence TEXT NOT NULL,
+        created_ns INTEGER NOT NULL)""",
+)
 _READABLE_SCHEMAS = {SCHEMA_VERSION: _SCHEMA, PROCESSING_SCHEMA_VERSION: _SCHEMA_V4,
-                     DIAGNOSTIC_SCHEMA_VERSION: _SCHEMA}
+                     DIAGNOSTIC_SCHEMA_VERSION: _SCHEMA, SERVICE_SCHEMA_VERSION: _SERVICE_SCHEMA}
+DIAGNOSTIC_VERSIONS = (DIAGNOSTIC_SCHEMA_VERSION, SERVICE_SCHEMA_VERSION)
 
 
 class CatalogueError(RuntimeError):
@@ -202,6 +211,17 @@ def _media_location(kind, media_id, extension, frame=None, *, diagnostic_layout=
     return kind.lower(), f"{media_id}.{extension}"
 
 
+def _capacity_values(total, free, reserved, reserve):
+    if total <= 0 or not 0 <= free <= total or reserved < 0:
+        raise CatalogueError("unavailable capacity")
+    used = total - free
+    pressure = ("CRITICAL" if used * 100 >= total * 90 else
+                "WARNING" if used * 100 >= total * 80 else "NORMAL")
+    return {"total_bytes": total, "free_bytes": free, "reserved_bytes": reserved,
+            "reserve_bytes": reserve, "admissible_bytes": max(0, free - reserved - reserve),
+            "pressure": pressure}
+
+
 class Catalogue:
     """One local writer; callers serialize access on its owning thread.
 
@@ -212,8 +232,11 @@ class Catalogue:
 
     def __init__(self, root, *, reserve_bytes=DEFAULT_RESERVE,
                  max_media_per_operation=DEFAULT_MAX_MEDIA, migrate_v1=False, migrate_v2=False,
-                 migrate_v3=False, diagnostic_layout=False):
-        if type(diagnostic_layout) is not bool or diagnostic_layout and (migrate_v1 or migrate_v2 or migrate_v3):
+                 migrate_v3=False, diagnostic_layout=False, service_layout=False):
+        if type(diagnostic_layout) is not bool or type(service_layout) is not bool:
+            raise ValueError("explicit catalogue layout required")
+        diagnostic_layout = diagnostic_layout or service_layout
+        if diagnostic_layout and (migrate_v1 or migrate_v2 or migrate_v3):
             raise ValueError("diagnostic layout requires its own explicitly initialized root")
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir():
@@ -256,7 +279,8 @@ class Catalogue:
             # New path semantics are incompatible with previous writer/recovery
             # versions. Never migrate an existing BENCH root or open a new root
             # with a legacy-mode writer merely because the SQL shape matches.
-            if not empty and (diagnostic_layout != (version == DIAGNOSTIC_SCHEMA_VERSION)):
+            if not empty and (diagnostic_layout != (version in DIAGNOSTIC_VERSIONS)
+                              or service_layout != (version == SERVICE_SCHEMA_VERSION)):
                 raise InvalidCatalogue("explicit compatible diagnostic layout required")
             upgrade_v1 = version == 1 and application == APPLICATION_ID and migrate_v1 is True
             upgrade_v2 = version == 2 and application == APPLICATION_ID and migrate_v2 is True
@@ -274,10 +298,11 @@ class Catalogue:
             self._db.execute("PRAGMA wal_autocheckpoint=1000")
             if empty:
                 with self._transaction():
-                    for statement in _SCHEMA:
+                    for statement in (_SERVICE_SCHEMA if service_layout else _SCHEMA):
                         self._db.execute(statement)
                     self._db.execute(f"PRAGMA application_id={APPLICATION_ID}")
-                    new_version = DIAGNOSTIC_SCHEMA_VERSION if diagnostic_layout else SCHEMA_VERSION
+                    new_version = (SERVICE_SCHEMA_VERSION if service_layout else
+                                   DIAGNOSTIC_SCHEMA_VERSION if diagnostic_layout else SCHEMA_VERSION)
                     self._db.execute(f"PRAGMA user_version={new_version}")
             elif upgrade_v1:
                 self._migrate_v1()
@@ -298,12 +323,13 @@ class Catalogue:
                     self._db.execute(f"PRAGMA user_version={PROCESSING_SCHEMA_VERSION}")
             self.schema_version = self._db.execute("PRAGMA user_version").fetchone()[0]
             self.diagnostic_layout = diagnostic_layout
+            self.service_layout = service_layout
             prior = self._one("SELECT state FROM storage_session WHERE singleton=1")
             self.previous_shutdown = prior["state"] if prior else "UNKNOWN"
             self._startup_recovered = (self.previous_shutdown == "CLEAN_SHUTDOWN"
                                        and not self._one("SELECT operation_id FROM unsettled_commits LIMIT 1")
-                                       and not self._one("SELECT id FROM operations WHERE state IN "
-                                                         "('ADMITTED','SEALED') LIMIT 1"))
+                                       and self.next_operation("ADMITTED") is None
+                                       and self.next_operation("SEALED") is None)
             self._recovery_active = False
             with self._transaction():
                 self._db.execute("INSERT OR REPLACE INTO storage_session VALUES (1,'ACTIVE',?)",
@@ -359,7 +385,8 @@ class Catalogue:
             raise Conflict("close recovery iterator before shutdown")
         try:
             if (self.needs_startup_recovery
-                    or self._one("SELECT id FROM operations WHERE state IN ('ADMITTED','SEALED') LIMIT 1")
+                    or self.next_operation("ADMITTED") is not None
+                    or self.next_operation("SEALED") is not None
                     or self._one("SELECT operation_id FROM unsettled_commits LIMIT 1")):
                 return False
             if self.schema_version == PROCESSING_SCHEMA_VERSION and (
@@ -413,18 +440,10 @@ class Catalogue:
     def capacity(self):
         """Conservative admission: free space minus all unsettled reservations."""
         usage = shutil.disk_usage(self.root)
-        if usage.total <= 0 or not 0 <= usage.free <= usage.total:
-            raise CatalogueError("unavailable capacity")
         reserved = self._db.execute("SELECT COALESCE(SUM(bytes), 0) FROM reservations").fetchone()[0]
-        used = usage.total - usage.free
-        pressure = ("CRITICAL" if used * 100 >= usage.total * 90 else
-                    "WARNING" if used * 100 >= usage.total * 80 else "NORMAL")
-        return {"total_bytes": usage.total, "free_bytes": usage.free,
-                "reserved_bytes": reserved, "reserve_bytes": self.reserve_bytes,
-                "admissible_bytes": max(0, usage.free - reserved - self.reserve_bytes),
-                "pressure": pressure}
+        return _capacity_values(usage.total, usage.free, reserved, self.reserve_bytes)
 
-    def admit(self, request_id, authority_scope, parameters, expected_bytes):
+    def admit(self, request_id, authority_scope, parameters, expected_bytes, *, max_unsettled=None):
         """Persist deduplication and reservation before any physical acquisition.
 
         Scope comes from the future authorized executor, not an untrusted client.
@@ -433,6 +452,8 @@ class Catalogue:
         """
         request_id, authority_scope = _identifier(request_id), _identifier(authority_scope)
         parameters, expected_bytes = _json(parameters), _size(expected_bytes)
+        if max_unsettled is not None:
+            _size(max_unsettled)
         with self._transaction():
             known = self._one("SELECT * FROM operations WHERE request_id=?", (request_id,))
             if known is not None:
@@ -441,6 +462,8 @@ class Catalogue:
                 ):
                     raise Conflict("request identity or arguments conflict")
                 return {**known, "created": False}
+            if max_unsettled is not None and self.unsettled_count() >= max_unsettled:
+                raise WriterBusy("unsettled operation limit reached")
             if expected_bytes > self.capacity()["admissible_bytes"]:
                 raise InsufficientSpace("reservation exceeds available capacity")
             operation_id = str(uuid4())
@@ -457,6 +480,61 @@ class Catalogue:
         """Indexed owner-thread observation; never creates or reserves an operation."""
         return self._one("SELECT * FROM operations WHERE request_id=?", (_identifier(request_id),))
 
+    def unsettled_count(self):
+        return self._db.execute("""SELECT
+            (SELECT COUNT(*) FROM reservations) + (SELECT COUNT(*) FROM unsettled_commits)""").fetchone()[0]
+
+    def resolution(self, operation_id):
+        _uuid(operation_id)
+        if not self.service_layout:
+            return None
+        return self._one("SELECT * FROM operation_resolutions WHERE operation_id=?", (operation_id,))
+
+    def require_unresolved(self, operation_id):
+        if self.resolution(operation_id) is not None:
+            raise Conflict("operation has a terminal resolution; evidence retained")
+
+    def _resolution_args(self, operation_id, disposition, actor, reason, evidence):
+        if not self.service_layout:
+            raise Conflict("explicit service catalogue required")
+        _uuid(operation_id)
+        _identifier(actor)
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 256:
+            raise ValueError("bounded resolution reason required")
+        if not isinstance(evidence, dict) or not evidence:
+            raise ValueError("explicit resolution evidence required")
+        return (operation_id, disposition, actor, reason, _json(evidence))
+
+    def _same_resolution(self, args):
+        row = self.resolution(args[0])
+        if row is None:
+            return False
+        if tuple(row.values())[:-1] != args:
+            raise Conflict("terminal resolution is immutable")
+        return True
+
+    def resolve_abandoned(self, operation_id, *, actor, reason, evidence):
+        """Owner-thread terminal disposition; never a camera/remote command.
+
+        Calling policy must independently authenticate maintenance authority.
+        No live API grants this right. Retain all files, metadata and original
+        operation state; release logical reservation only after this explicit
+        durable decision. A committed, unsettled receipt must still reconcile.
+        """
+        args = self._resolution_args(operation_id, "ABANDONED_EVIDENCE_RETAINED",
+                                     actor, reason, evidence)
+        with self._transaction():
+            if self._same_resolution(args):
+                return self.resolution(operation_id)
+            operation = self.operation(operation_id)
+            if operation is None or operation["state"] not in ("ADMITTED", "SEALED"):
+                raise Conflict("only incomplete noncommitted operations may be abandoned")
+            self._db.execute("INSERT INTO operation_resolutions VALUES (?,?,?,?,?,?)",
+                             (*args, time.time_ns()))
+            if self._db.execute("DELETE FROM reservations WHERE operation_id=?", (operation_id,)).rowcount != 1:
+                raise Conflict("reservation missing")
+            return self.resolution(operation_id)
+
     def settled_receipt(self, operation_id):
         """Historical ACK only after the root-sync fence has settled.
 
@@ -472,12 +550,13 @@ class Catalogue:
                 "committed_ns": row["committed_ns"]}
 
     def _active(self, operation_id):
+        self.require_unresolved(operation_id)
         row = self.operation(operation_id)
         if row is None or row["state"] != "ADMITTED":
             raise Conflict("operation not admitted")
         return row
 
-    def cancel_unused(self, operation_id, *, confirmed_unstarted):
+    def cancel_unused(self, operation_id, *, confirmed_unstarted, actor=None, reason=None, evidence=None):
         """Release only when caller confirms no acquisition began.
 
         This B.1 helper is restricted to unused operations. Later lifecycle
@@ -485,13 +564,30 @@ class Catalogue:
         """
         if confirmed_unstarted is not True:
             raise Conflict("execution outcome uncertain")
+        args = None
+        if self.service_layout:
+            # The trusted executor supplies positive proof, not an inference
+            # from an empty Catalogue. The production authority fence is R03.C.
+            if not isinstance(evidence, dict) or evidence.get("kind") != "CONFIRMED_UNSTARTED":
+                raise Conflict("explicit unstarted evidence required")
+            _uuid(evidence.get("executor_generation"))
+            args = self._resolution_args(operation_id, "CONFIRMED_UNSTARTED", actor, reason, evidence)
         with self._transaction():
+            if args is not None and self._same_resolution(args):
+                return
             self._active(operation_id)
+            if args is not None and evidence.get("request_id") != self.operation(operation_id)["request_id"]:
+                raise Conflict("unstarted evidence does not match request")
             if (self._one("SELECT id FROM frames WHERE operation_id=? LIMIT 1", (operation_id,))
                     or self._one("SELECT id FROM media WHERE operation_id=? LIMIT 1", (operation_id,))):
                 raise Conflict("acquired or registered data must be reconciled")
             self._db.execute("UPDATE operations SET state='CANCELLED' WHERE id=?", (operation_id,))
-            self._db.execute("DELETE FROM reservations WHERE operation_id=?", (operation_id,))
+            removed = self._db.execute("DELETE FROM reservations WHERE operation_id=?", (operation_id,))
+            if self.service_layout and removed.rowcount != 1:
+                raise Conflict("reservation missing")
+            if args is not None:
+                self._db.execute("INSERT INTO operation_resolutions VALUES (?,?,?,?,?,?)",
+                                 (*args, time.time_ns()))
 
     def register_frame(self, operation_id, camera_id, capture_context, *, frame_id=None):
         """Record a reported physical exposure. Does not initiate capture."""
@@ -501,6 +597,7 @@ class Catalogue:
             raise ValueError("diagnostic capture requires explicit diagnostic layout")
         with self._transaction():
             _uuid(operation_id)
+            self.require_unresolved(operation_id)
             known = self._one("SELECT * FROM frames WHERE id=?", (frame_id,))
             if known:
                 if (known["operation_id"], known["camera_id"], known["capture_context"]) != (
@@ -515,6 +612,10 @@ class Catalogue:
 
     def frame(self, frame_id):
         return self._one("SELECT * FROM frames WHERE id=?", (_uuid(frame_id),))
+
+    def next_frame(self, operation_id, after=""):
+        return self._one("SELECT * FROM frames WHERE operation_id=? AND id>? ORDER BY id LIMIT 1",
+                         (_uuid(operation_id), after))
 
     def register_media(self, operation_id, *, kind, extension, expected_bytes,
                        sha256, frame_id=None, source_ids=(), media_id=None):
@@ -534,6 +635,7 @@ class Catalogue:
             raise Conflict("self-referencing media")
         with self._transaction():
             _uuid(operation_id)
+            self.require_unresolved(operation_id)
             frame = self.frame(frame_id) if frame_id is not None and self.diagnostic_layout else None
             if self.diagnostic_layout and frame_id is not None and (
                     frame is None or frame["operation_id"] != operation_id):
@@ -599,7 +701,9 @@ class Catalogue:
             **json.loads(row["payload"])}
 
     def next_operation(self, state, after=""):
-        return self._one("SELECT * FROM operations WHERE state=? AND id>? ORDER BY id LIMIT 1",
+        exclusion = (" AND NOT EXISTS (SELECT 1 FROM operation_resolutions r WHERE r.operation_id=operations.id)"
+                     if self.service_layout else "")
+        return self._one("SELECT * FROM operations WHERE state=? AND id>?" + exclusion + " ORDER BY id LIMIT 1",
                          (state, after))
 
     def next_unsettled(self, after=""):
@@ -650,6 +754,7 @@ class Catalogue:
         if len(set(ids)) != len(ids):
             raise Conflict("duplicate media identity")
         with self._transaction():
+            self.require_unresolved(operation_id)
             known = self._one("SELECT * FROM publication_sets WHERE operation_id=?", (operation_id,))
             if known is not None:
                 if ids != sorted(json.loads(known["members"])):
@@ -677,6 +782,7 @@ class Catalogue:
     def _commit_verified_set(self, operation_id, seal):
         """Internal publication boundary: caller has verified and synced every file."""
         with self._transaction():
+            self.require_unresolved(operation_id)
             known = self._one("SELECT * FROM publication_sets WHERE operation_id=?", (operation_id,))
             if known is None or known != seal:
                 raise Conflict("publication seal changed")
@@ -708,6 +814,9 @@ class Catalogue:
         media_id, payload = _uuid(media_id), _json(payload)
         _size(expected_revision, zero=True)
         with self._transaction():
+            row = self.media(media_id)
+            if row is not None:
+                self.require_unresolved(row["operation_id"])
             current = self._db.execute(
                 "SELECT COALESCE(MAX(revision),0) FROM metadata WHERE media_id=?",
                 (media_id,)).fetchone()[0]

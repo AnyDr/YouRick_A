@@ -1,5 +1,27 @@
 # Storage Service — development handover
 
+## 27 December 2026 · R03.A.2 — isolated independent Storage owner
+
+Scope C2/C3 under the [canonical engineering plan](../docs/Build_Development/EngineeringAudit.md) and [Vision work sequence](../docs/Build_Development/05_Vision/DeferredWork.md). Source staged; target IPC, deployment and operational qualification OPEN.
+
+- Explicit service catalogue v6 = v5 diagnostic path semantics plus immutable operation resolutions. Write only to an explicitly created compatible root; no implicit upgrade of v3/v4/v5, no second catalogue. Read-only MediaReader supports v6. ABANDONED_EVIDENCE_RETAINED keeps operation, frame, files and metadata; releases the reservation only after an explicit durable disposition. CONFIRMED_UNSTARTED requires positive matching executor generation/request evidence and absence of registered frame/media. Both freeze the request ID, exclude it from outstanding/clean-shutdown checks and reject later mutation. Abandonment is an internal owner method only, not a remote endpoint; production maintenance authority remains to be bound. Unresolved ordinary reservations remain reserved; NOT_FOUND or RESERVED does not prove no physical exposure.
+- One StorageOwner, Catalogue/Publication/Recovery, one process, one synchronous writer. Separate private YCL ROUTER for Status/Lookup with bounded independent read-only WAL snapshots, not a second DB writer; write endpoint Admit/Commit/CancelUnused. Typed Protobuf v1 reuses YCL framing/version/deadline/generation/correlation; HWM 1 per peer, no service-side mutation backlog; no automatic retry/exposure. Missing reply requires explicit current-generation Lookup (historical receipt, not present file-availability proof). Query reads actual pinned data filesystem and durable reservations; writer progress monotonic times are not refreshed by query. writer_ready describes the writer loop, not guaranteed capacity or control authority. Read errors omit capacity rather than substituting zero.
+- Isolated same-filesystem private 0700 data/spool/ipc; stable Media ID .part/.ready names, no caller paths/inline DNG, bounded file count and bytes, non-following confined file opens, size/hash/identity verification, canonical matching capture metadata and one original/sidecar set. Caller owns spool cleanup only after matching durable receipt. This slice uses the existing 64 MiB one-frame budget incl. 64 KiB sidecar; reserve 128 MiB per outstanding operation conservatively for temporary spool + publication overlap. Max outstanding and spool budget/reserve explicit CLI values, not agreed production limits. No garbage collection. YCL HWM is per peer, not global; service isolation is same UID only. Before LIVE: verified device/mount/inodes, distinct service accounts and capability/grant fences, bounded peer count and deadlines, actual spool producer accounting, measured capacity and load, supervision/stop policy, SDH publication and existing Web projection per C1/C6, no direct hardware authority.
+- Startup targeted recovery uses existing Recovery, no full archive scan. Unfinished sealed set can complete only after bytes verify; otherwise reservation retained. Root-sync fence withholds ACK/Lookup receipt until settled. Stale IPC recovery is explicit via the existing YCL stale-endpoint reconciler after owner stops. No hard bound on native I/O/fsync or power-loss claim.
+- Local software tests Python 3.12.16/SQLite 3.55: 118 Storage (111 unchanged + seven service tests including exact receipt, independent reader during writer transaction, admission bounds/scope, positive cancellation/abandonment, failed member/root-sync fence recovery, hash/symlink, explicit schema), 78 Camera, 32 Processing PASS. No camera/hardware use. New wire modules syntax-checked only: executor lacks protoc, pyzmq and Python Protobuf; real Protobuf build and process IPC acceptance deferred to combined Pi batch.
+
+Combined target batch should generate bindings into a temporary directory, then run the test under each approved Python runtime with repository root and generated directory in PYTHONPATH. No installation, no existing media/registry/service changes:
+
+```bash
+GEN="$(mktemp -d)"
+protoc -I contracts/ycl/v1 -I contracts/storage/v1 --python_out="$GEN" \
+  contracts/ycl/v1/ycl_transport_v1.proto contracts/storage/v1/storage_service_v1.proto
+PYTHONPATH="$PWD:$GEN" /usr/bin/python3 -B tests/accept_storage_service_ipc.py
+PYTHONPATH="$PWD:$GEN" "$HOME/.local/venvs/yorik-web/bin/python" -B tests/accept_storage_service_ipc.py
+```
+
+The acceptance is isolated TEST (synthetic byte fixture, not a photo); it checks read/write endpoint and generation fences, receipt reconciliation, valid cancellation, clean stop/restart. Actual wire-loss/kill under concurrent writes and resource/mount/DAC/SDH acceptance remain open. No Core TD or Vision finding is closed. Next isolated R03.A/B step: integrate the existing CAM01 owner via this Storage API and durable spool, after verifying scope/contracts; existing BENCH remains untouched until approved replacement.
+
 ## 27 December 2026 · R03.A.1 — isolated diagnostic path support
 
 Owner accepted isolated R03.A implementation after `410b53b`, with applicable outstanding G3/G4 checks before operational deployment; see the canonical audit [execution gate](../docs/Build_Development/EngineeringAudit.md#5-execution-sequence-and-stopreview-checkpoints). Status: source staged, target/operational acceptance OPEN.
