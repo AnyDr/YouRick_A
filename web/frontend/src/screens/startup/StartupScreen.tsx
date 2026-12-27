@@ -24,10 +24,10 @@ const symbols: Record<string, ReactNode> = {
   cpu: <><rect x="8" y="8" width="20" height="20" rx="3"/><rect x="13" y="13" width="10" height="10"/><path d="M13 3v5m10-5v5M13 28v5m10-5v5M3 13h5m-5 10h5m25-10h-5m5 10h-5"/></>,
   storage: <><rect x="5" y="8" width="26" height="20" rx="3"/><path d="M5 21h26m-6 3h2"/></>,
   radio: <><path d="M4 13a21 21 0 0 1 28 0M9 19a13 13 0 0 1 18 0m-13 6a5 5 0 0 1 8 0"/><circle cx="18" cy="30" r="1"/></>,
-  motion: <><circle cx="18" cy="18" r="13"/><circle cx="18" cy="18" r="4"/><path d="M18 5v9m0 8v9M5 18h9m8 0h9"/></>,
+  motion: <><circle cx="18" cy="18" r="14.5" strokeWidth="2"/><circle cx="18" cy="18" r="9.5"/><circle cx="18" cy="18" r="2.5"/><path d="M18 15.5V8.5M20.4 17.2l6.6-2.2M19.5 20l4.1 5.7M16.5 20l-4.1 5.7M15.6 17.2 9 15M18 3.5v3M28.2 7.8l-2.1 2.1M32.5 18h-3M28.2 28.2l-2.1-2.1M18 32.5v-3M7.8 28.2l2.1-2.1M3.5 18h3M7.8 7.8l2.1 2.1"/></>,
   camera: <><rect x="4" y="10" width="28" height="21" rx="3"/><path d="M10 10l3-5h10l3 5"/><circle cx="18" cy="20" r="6"/></>,
   light: <><circle cx="18" cy="15" r="8"/><path d="M13 23v4h10v-4m-9 7h8M18 1v3M4 15h3m22 0h3M6 4l4 4m20-4-4 4"/></>,
-  lidar: <><circle cx="18" cy="18" r="12"/><circle cx="18" cy="18" r="6"/><path d="M18 2v16l12 9"/></>,
+  lidar: <><rect x="2.5" y="3.5" width="31" height="29" rx="4"/><circle cx="18" cy="18" r="11.5"/><circle cx="18" cy="18" r="5.75" opacity=".65"/><path d="M18 18V6.5a11.5 11.5 0 0 1 9.96 5.75Z" fill="currentColor" opacity=".2" stroke="none"/><path d="M18 18 27.96 12.25"/><circle cx="18" cy="18" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="11.5" r="1.5" fill="currentColor" stroke="none"/><circle cx="23.5" cy="24" r="1.5" fill="currentColor" stroke="none"/></>,
   nav: <><circle cx="18" cy="18" r="14"/><path d="m23 10-3 10-8 6 3-10z"/></>,
 };
 

@@ -98,3 +98,13 @@ test("Pi 5 combines fresh observations without inferring readiness from HTTPS or
   assert.equal(piTelemetry(compute,storage({"system.storage.free":record(80)}),true).state,"fault");
   assert.equal(piTelemetry(compute,storage({"system.storage.free":record(0),"system.storage.used":record(100)}),true).state,"fault");
 });
+
+test("startup wheel and LiDAR are static outline pictograms using the same status markup",()=>{
+  const s=readFileSync(new URL("../frontend/src/screens/startup/StartupScreen.tsx",import.meta.url),"utf8");
+  assert.match(s,/motion: <><circle cx="18" cy="18" r="14.5" strokeWidth="2"\/><circle cx="18" cy="18" r="9.5"/);
+  assert.match(s,/lidar: <><rect x="2.5" y="3.5" width="31" height="29" rx="4"\/><circle/);
+  assert.match(s,/fill="currentColor" opacity=".2" stroke="none"/);
+  assert.doesNotMatch(s,/<animate|<animateTransform/);
+  assert.match(s,/\["Motion", "motion"\]/);
+  assert.match(s,/\["LiDAR", "lidar"\]/);
+});
