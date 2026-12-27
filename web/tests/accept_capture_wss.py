@@ -127,7 +127,8 @@ class Wire:
             raise AssertionError("Control push deadline")
 
 
-async def state_sync(state, *, include_test=True, include_program=False, periodic_ms=60000):
+async def state_sync(state, *, include_test=True, include_program=False, periodic_ms=60000,
+                     registry_groups=None, on_message=None):
     snapshots = []
     await state.hello("state.hello")
     groups = (("computing",periodic_ms),("identity",None),("safety",None),("storage",periodic_ms),("storage_capacity",None),("network",None),("network_profile",None))
@@ -135,6 +136,11 @@ async def state_sync(state, *, include_test=True, include_program=False, periodi
         groups += (("program", None),)
     if include_test:
         groups = (("test", None),) + groups
+    # Measurement mode follows the actual authorized registry and checks the
+    # effective ACK. Legacy callers keep their original group/rate contract.
+    specs = None if registry_groups is None else {g["id"]: g for g in registry_groups}
+    if specs is not None:
+        groups = tuple((g["id"], g["interval_ms"]) for g in registry_groups)
     subscribed = set()
     for group, interval in groups:
         await state.send("state.subscribe", {"group": group, "interval_ms": interval})
@@ -144,11 +150,16 @@ async def state_sync(state, *, include_test=True, include_program=False, periodi
             kind, p = msg["type"], msg["payload"]
             if kind == "state.subscription":
                 check(p["group"] == group, "Subscription group mismatch")
+                if specs is not None:
+                    check(p["active"] is True and p["mode"] == specs[group]["mode"]
+                          and p["interval_ms"] == interval, "Effective subscription policy mismatch")
                 ack = True
             elif kind == "state.snapshot":
                 check(p["group"] == group, "Unexpected snapshot group")
                 sample = True
                 snapshots.append(p)
+                if on_message is not None:
+                    on_message(msg)
             else:
                 # Preserve the server's admission/error diagnostic; do not
                 # skip an error or accept an unauthorized subscription.
@@ -157,6 +168,8 @@ async def state_sync(state, *, include_test=True, include_program=False, periodi
                 check(kind == "state.heartbeat" or (kind in ("state.delta","state.event") and p.get("group") in subscribed),
                       f"State synchronization failed: requested={group}, type={kind}, "
                       f"received_group={p.get('group')}, error={code}")
+                if on_message is not None:
+                    on_message(msg)
         subscribed.add(group)
 
     return snapshots

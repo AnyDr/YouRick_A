@@ -343,9 +343,354 @@ def run_phase(action, expected, client, sample, previous_seq, child, release):
     raise RuntimeError("Monitor transition or stable Safety evidence deadline: "+action)
 
 
+# TD-06/27: bounded diagnostic-only run against installed Registry 8.
+CADENCE_SECONDS = 60
+IDLE_SECONDS = 15
+PERIODIC = {"computing": 1000, "storage": 5000}
+EVENT_GROUPS = frozenset(("identity", "safety", "storage_capacity", "network", "network_profile", "program"))
+SEMANTIC_KEYS = ("id", "value", "validity", "source", "producer", "provenance")
+RECEIPT_KEYS = {"id", "measurement_time", "received_time", "publication_time", "age_ms", "received_age_ms"}
+
+
+def percentile(values):
+    if not values:
+        return None
+    return round(sorted(values)[math.ceil(.99*len(values))-1], 3)
+
+
+class CadenceTrace:
+    def __init__(self, role, registry):
+        self.role, self.generation = role, registry["preview_generation"]
+        require(registry["registry"]["registry_revision"] == 8, "Unexpected Registry revision")
+        self.specs = {g["id"]:g for g in registry["groups"]}
+        expected = set(PERIODIC) | EVENT_GROUPS
+        if not program_allowed(role):
+            expected.remove("program")
+        require(set(self.specs)==expected and len(self.specs)==len(registry["groups"]),
+                f"{role}: unexpected group scope")
+        self.limits = {p["id"]:p["freshness_limit_ms"] for p in registry["registry"]["parameters"]}
+        self.ids = {i for g in self.specs.values() for i in g["data_ids"]}
+        require(len(self.ids)==(18 if program_allowed(role) else 17)
+                and all(registry["assignments"][i]=="LIVE" for i in self.ids),
+                f"{role}: unexpected LIVE scope")
+        for group,g in self.specs.items():
+            require(g["mode"]==("PERIODIC" if group in PERIODIC else "ON_CHANGE")
+                    and g["interval_ms"]==PERIODIC.get(group)
+                    and all(type(self.limits[i]) is int and self.limits[i]>0 for i in g["data_ids"]),
+                    f"{role}: unexpected {group} cadence")
+        self.current, self.receipts, self.last, self.seq = {}, {}, {}, {}
+        self.reset()
+
+    def reset(self):
+        self.start = time.monotonic_ns()
+        self.offset = time.time_ns()-self.start
+        self.rows = {g:[] for g in self.specs}
+        self.gaps = {i:[] for i in self.ids}
+        self.unknown = set()
+        self.nonvalid = set()
+        self.duplicates = Counter()
+        self.stale_age = set()
+
+    def observe(self, message):
+        kind, p = message["type"], message["payload"]
+        if kind=="state.heartbeat":
+            return
+        group = p.get("group")
+        require(group in self.specs and kind in ("state.snapshot","state.delta","state.event")
+                and p["registry_revision"]==8 and p["preview_generation"]==self.generation,
+                f"{self.role}: unexpected group/generation {group}")
+        require(type(p["sample_sequence"]) is int and p["sample_sequence"]>self.seq.get(group,0),
+                f"{self.role}/{group}: non-increasing sample sequence")
+        self.seq[group] = p["sample_sequence"]
+        records = p["records"]
+        require([r["id"] for r in records]==self.specs[group]["data_ids"], f"{self.role}/{group}: membership")
+        now, wall = time.monotonic_ns(), time.time_ns()
+        if kind=="state.snapshot":
+            require(group not in self.current, f"{self.role}/{group}: unexpected resnapshot")
+        if kind=="state.event":
+            require(group in EVENT_GROUPS and group in self.current and p["event"]=="SOURCE_FRESHNESS"
+                    and all(set(r)==RECEIPT_KEYS for r in records), f"{self.role}/{group}: invalid freshness event")
+        else:
+            semantic = [{k:r[k] for k in SEMANTIC_KEYS} for r in records]
+            if kind=="state.delta" and group in EVENT_GROUPS and self.current.get(group)==semantic:
+                self.duplicates[group] += 1
+            self.current[group] = semantic
+            for r in records:
+                require(r["source"]=="LIVE" and r["producer"] and r["provenance"]!="FIXTURE",
+                        f"{self.role}/{group}: non-LIVE source")
+                if r["id"]==SAFETY:
+                    safety_value(r["value"])
+                if r["id"]=="robot.program.status":
+                    require(r["value"]["program"]=="IDLE" and r["value"]["physical_execution_allowed"] is False,
+                            "Program not IDLE/restricted")
+                if r["id"]=="network.profile":
+                    require(r["value"]["phase"]=="STABLE" and r["value"]["active"]==r["value"]["confirmed"],
+                            "Network not stable")
+        changed = False
+        arrival_ages = []
+        for r, semantic in zip(records,self.current[group]):
+            i = r["id"]
+            receipt = r["received_time"]
+            measure, age = r["measurement_time"], r["age_ms"]
+            require((measure is None)==(age is None), f"{self.role}/{i}: inconsistent measurement age")
+            if age is None:
+                self.unknown.add(i)
+            if semantic["validity"]!="VALID":
+                self.nonvalid.add(i)
+            if receipt is None:
+                require(semantic["validity"]!="VALID", f"{self.role}/{i}: missing LIVE receipt")
+                continue
+            require(isinstance(receipt,str) and type(r["received_age_ms"]) is int
+                    and r["received_age_ms"]>=0, f"{self.role}/{i}: invalid receipt age")
+            effective_age = r["received_age_ms"] if age is None else age
+            require(type(effective_age) is int and effective_age>=0,f"{self.role}/{i}: invalid effective age")
+            if effective_age>=self.limits[i]:
+                self.stale_age.add(i)
+            old = self.receipts.get(i)
+            # Same receipt cannot extend freshness. Report gaps between genuine new receipts.
+            if old != receipt:
+                require(old is None or datetime.fromisoformat(receipt)>datetime.fromisoformat(old),
+                        f"{self.role}/{i}: regressed receipt")
+                if i in self.last:
+                    self.gaps[i].append((now-self.last[i])/1e6)
+                self.last[i] = now
+                self.receipts[i] = receipt
+                changed = True
+            origin = datetime.fromisoformat(receipt)-EPOCH
+            receipt_ns = (origin.days*86400+origin.seconds)*1_000_000_000+origin.microseconds*1000
+            arrival_ages.append((wall-receipt_ns)/1e6)
+        if kind=="state.event":
+            require(changed, f"{self.role}/{group}: no new receipt in freshness event")
+        require(len(self.rows[group])<1024, "Cadence evidence bound")
+        self.rows[group].append((now,kind,max(arrival_ages,default=0)))
+
+    def report(self):
+        end = time.monotonic_ns()
+        duration = (end-self.start)/1e9
+        clock_step = abs(time.time_ns()-end-self.offset)/1e6
+        reports, review = {}, []
+        for group,spec in self.specs.items():
+            rows = self.rows[group]
+            times = [r[0] for r in rows]
+            gaps = [(b-a)/1e6 for a,b in zip(times,times[1:])]
+            interval = spec["interval_ms"]
+            counts = Counter(r[1] for r in rows)
+            limits = [self.limits[i] for i in spec["data_ids"]]
+            max_gap = max(((b-a)/1e6 for a,b in zip([self.start,*times],[*times,end])), default=0)
+            ages = [r[2] for r in rows]
+            receipt_gap = max((max([*self.gaps[i],(end-self.last.get(i,self.start))/1e6])
+                               for i in spec["data_ids"]),default=0)
+            if not rows or max_gap>=min(limits) or receipt_gap>=min(limits) or self.duplicates[group]:
+                review.append(group)
+            if interval is not None and (counts["state.delta"] < max(1,math.floor(duration*1000/interval)-2)
+                                         or counts["state.event"]):
+                review.append(group)
+            if clock_step<=10 and ages and (min(ages)<-2 or max(ages)>=min(limits)):
+                review.append(group)
+            reports[group]={"interval_ms":interval,"deltas":counts["state.delta"],"freshness":counts["state.event"],
+                "gap_samples":len(gaps),"gap_p99_ms":percentile(gaps),"gap_max_ms":round(max_gap,3),
+                "jitter_p99_ms":percentile([abs(g-interval) for g in gaps]) if interval else None,
+                "receipt_gap_max_ms":round(receipt_gap,3),"receipt_to_client_p99_ms":percentile(ages) if clock_step<=10 else None,
+                "receipt_to_client_max_ms":round(max(ages),3) if ages and clock_step<=10 else None,
+                "duplicate_semantic_deltas":self.duplicates[group]}
+        if self.nonvalid:
+            review.append("nonvalid_source")
+        if self.stale_age:
+            review.append("stale_source_age")
+        if clock_step>10:
+            review.append("wall_clock_step")
+        return {"duration_s":round(duration,3),"clock_offset_change_ms":round(clock_step,3),
+                "unknown_measurement_age_ids":sorted(self.unknown),"nonvalid_ids":sorted(self.nonvalid),
+                "stale_age_ids":sorted(self.stale_age),"review":sorted(set(review)),"groups":reports}
+
+
+async def cadence_peer(origin, ca, pins):
+    from websockets.asyncio.client import connect
+    from accept_media_https import Client, SESSION
+    from accept_capture_wss import Wire, state_sync, drain
+    from app.protocol import STATE_SERVER_TYPES, CONTROL_SERVER_TYPES
+
+    context = ssl.create_default_context(cafile=ca)
+    clients = {role:Client(origin,context) for role in ROLES}
+    admitted, tasks, traces, states = [], [], {}, {}
+    async def req(role, suffix, body):
+        return await asyncio.to_thread(clients[role].json,SESSION+suffix,post=body)
+
+    async def login(role, path, body, expected):
+        v = await req(role,path,body)
+        if role not in admitted:
+            admitted.append(role)
+        require(v["role"]==expected and v["hardware_dispatch"] is False,f"{role}: unexpected admission")
+
+    async def open_wire(stack,role,channel):
+        ws = await stack.enter_async_context(connect(origin.replace("https:","wss:")+"/ws/v1/"+channel,
+             ssl=context,origin=origin,additional_headers={"Cookie":clients[role].cookie()},
+             open_timeout=4,close_timeout=1,proxy=None))
+        return Wire(ws,STATE_SERVER_TYPES if channel=="state" else CONTROL_SERVER_TYPES)
+
+    async def bind_state(stack,role):
+        registry = (await asyncio.to_thread(clients[role].json,"/api/v1/registry"))["payload"]
+        trace = traces[role] = CadenceTrace(role,registry)
+        state = states[role] = await open_wire(stack,role,"state")
+        await state_sync(state,registry_groups=registry["groups"],on_message=trace.observe)
+        tasks.append(asyncio.create_task(drain(state,trace.observe)))
+
+    async def pulse(control,held):
+        lease = {k:held[k] for k in ("generation","lease_id")}
+        seq=0
+        while True:
+            seq+=1
+            r=await control.exchange("control.heartbeat",{**lease,"sequence":seq},"control.snapshot")
+            require(r["accepted"] and r["owned"] and all(r[k]==v for k,v in lease.items()),"Owner lease lost")
+            await asyncio.sleep(.5)
+
+    async def passive_watch(control):
+        while True:
+            m=await control.receive()
+            require(m["type"] in ("control.update","control.liveness"),"Unexpected passive Control push")
+
+    async def phase(name):
+        for trace in traces.values():
+            trace.reset()
+        print(name+"_START",flush=True)
+        timer=asyncio.create_task(asyncio.sleep(CADENCE_SECONDS))
+        try:
+            done,_=await asyncio.wait([timer,*tasks],return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                if task is not timer:
+                    task.result()
+                    raise RuntimeError("Cadence peer ended early")
+            report={role:trace.report() for role,trace in traces.items()}
+            print(name+"_END "+json.dumps(report,separators=(",",":")),flush=True)
+        finally:
+            timer.cancel()
+            await asyncio.gather(timer,return_exceptions=True)
+
+    try:
+        async with AsyncExitStack() as stack:
+            try:
+                await login("Inspector","/login",{"pin":pins["inspector"]},"INSPECTOR")
+                await bind_state(stack,"Inspector")
+                ic=await open_wire(stack,"Inspector","control")
+                await ic.hello("control.hello")
+                held=await ic.exchange("control.bind",{"state_stream":states["Inspector"].stream},"control.snapshot")
+                require(held["owned"] and held["owner_role"]=="INSPECTOR","No Inspector lease")
+                tasks.append(asyncio.create_task(pulse(ic,held)))
+                await phase("ONE")
+                await login("Developer","/observe",{},"OBSERVER")
+                await login("Developer","/developer",{"pin":pins["developer"]},"DEVELOPER")
+                await bind_state(stack,"Developer")
+                for role in ROLES[2:]:
+                    await login(role,"/observe",{},"OBSERVER")
+                    await bind_state(stack,role)
+                dc=await open_wire(stack,"Developer","control")
+                await dc.hello("control.hello")
+                passive=await dc.exchange("control.bind",{"state_stream":states["Developer"].stream},"control.snapshot")
+                require(not passive["owned"] and passive["owner_role"]=="INSPECTOR","Developer took control")
+                tasks.append(asyncio.create_task(passive_watch(dc)))
+                await phase("FIVE")
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks,return_exceptions=True)
+    finally:
+        for role in reversed(admitted):
+            await req(role,"/logout",{})
+
+
+def resource_sample(states):
+    values = {}
+    for unit,state in states.items():
+        pid=int(state["MainPID"])
+        proc=Path(f"/proc/{pid}")
+        stat=(proc/"stat").read_text().rsplit(")",1)[1].split()
+        status=dict(line.split(":",1) for line in (proc/"status").read_text().splitlines() if ":" in line)
+        values[unit]={"pid":pid,"start":int(stat[19]),"cpu":int(stat[11])+int(stat[12]),
+                      "rss":int(status["VmRSS"].split()[0]),"hwm":int(status["VmHWM"].split()[0]),
+                      "threads":int(status["Threads"].split()[0]),
+                      "switches":int(status["voluntary_ctxt_switches"])+int(status["nonvoluntary_ctxt_switches"])}
+    return time.monotonic(),values
+
+
+def resource_report(before,after):
+    duration=after[0]-before[0]
+    require(duration>0,"Invalid resource window")
+    result={}
+    for unit,a in before[1].items():
+        b=after[1][unit]
+        require(a["pid"]==b["pid"] and a["start"]==b["start"] and b["cpu"]>=a["cpu"]
+                and b["switches"]>=a["switches"],f"{unit}: process identity/counter changed")
+        result[unit]={"cpu_percent_one_core":round(100*(b["cpu"]-a["cpu"])/os.sysconf("SC_CLK_TCK")/duration,3),
+                      "rss_start_kib":a["rss"],"rss_end_kib":b["rss"],"lifetime_peak_rss_kib":b["hwm"],
+                      "threads_start":a["threads"],"threads_end":b["threads"],
+                      "main_thread_context_switches_s":round((b["switches"]-a["switches"])/duration,3)}
+    return {"duration_s":round(duration,3),"services":result}
+
+
+def cadence_run(web_python,uid,gid,env,origin,ca,pins,states,release,before,ids,entries,installed,client,wire):
+    def native_ages():
+        snapshot=client.sync()
+        require(snapshot.generation==ids["monitor"]["generation"],"Native SDH generation changed")
+        rows=[r for r in snapshot.records if r.source==wire.LIVE]
+        require(len(rows)==18, "Unexpected native LIVE coverage")
+        return {"unknown_measurement_age_ids":sorted(r.id for r in rows if not r.HasField("age_ms")),
+                "unknown_measurement_time_ids":sorted(r.id for r in rows if not r.HasField("measurement_utc_ns")),
+                "nonvalid_ids":sorted(r.id for r in rows if r.validity!=wire.VALID)}
+    ages_before=native_ages()
+    print("TD06_IDLE_BASELINE_BEGIN",flush=True)
+    first=resource_sample(states)
+    time.sleep(IDLE_SECONDS)
+    resources={"idle":resource_report(first,resource_sample(states))}
+    print("TD06_IDLE_BASELINE_END",flush=True)
+    child=subprocess.Popen([str(web_python),"-B",str(Path(__file__).resolve()),"--cadence-peer",origin,str(ca)],
+        cwd=ROOT,user=uid,group=gid,extra_groups=[],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0)
+    reports={}
+    def line(timeout):
+        ready,_,_=select.select([child.stdout],[],[],timeout)
+        require(ready,"Cadence peer readiness/measurement deadline")
+        raw=child.stdout.readline(65537)
+        require(raw and len(raw)<=65536 and raw.endswith(b"\n"),"Cadence peer ended or exceeded report bound")
+        return raw.decode().strip()
+    try:
+        child.stdin.write((json.dumps(pins)+"\n").encode())
+        child.stdin.close()
+        for phase in ("ONE","FIVE"):
+            require(line(40)==phase+"_START",f"{phase}: peer not ready")
+            start=resource_sample(states)
+            print("TD06_"+phase+"_MEASUREMENT_BEGIN",flush=True)
+            result=line(CADENCE_SECONDS+12)
+            require(result.startswith(phase+"_END "),f"{phase}: missing measurement result")
+            resources[phase.lower()]=resource_report(start,resource_sample(states))
+            reports[phase.lower()]=json.loads(result.split(" ",1)[1])
+            require(set(reports[phase.lower()])==({"Inspector"} if phase=="ONE" else set(ROLES)), "Peer count mismatch")
+            print("TD06_"+phase+"_MEASUREMENT_END",flush=True)
+        require(child.wait(timeout=25)==0,"Cadence peer cleanup failed")
+    finally:
+        if child.poll() is None:
+            child.send_signal(signal.SIGINT)
+            try:
+                child.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+    release.idle_network()
+    require(release.operational()==ids and release.preserved()==before and release.observe(entries)==installed
+            and all(s==release.properties(u,"ActiveState","MainPID","DropInPaths") for u,s in states.items()),
+            "Operational baseline changed during measurement")
+    ages_after=native_ages()
+    review={phase:{role:r["review"] for role,r in peers.items() if r["review"]} for phase,peers in reports.items()}
+    print(json.dumps({"result":"TD06_STATE_CADENCE_REVIEW" if any(review.values()) else "TD06_STATE_CADENCE_PASS",
+        "scope":"short descriptive cadence and resource baseline; no restart, no hardware command, no clock qualification",
+        "boot_id":Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+        "review":review,"phases":reports,"resources":resources,"unchanged_installed_inventory":True,
+        "native_measurement_age":{"before":ages_before,"after":ages_after},
+        "physical_execution_enabled":False},separators=(",",":")),flush=True)
+
+
 def main():
-    require(os.getresuid()==(0,0,0) and len(sys.argv)==2,
-            "sudo /usr/bin/python3 -B accept_safety_delivery.py WEB_PYTHON")
+    cadence = len(sys.argv)==3 and sys.argv[2]=="--cadence"
+    require(os.getresuid()==(0,0,0) and (len(sys.argv)==2 or cadence),
+            "sudo /usr/bin/python3 -B accept_safety_delivery.py WEB_PYTHON [--cadence]")
     uid,gid = int(os.environ["SUDO_UID"]),int(os.environ["SUDO_GID"])
     require(uid>0 and gid>0,"Original nonroot developer required")
     web_python = Path(sys.argv[1])
@@ -377,7 +722,8 @@ def main():
     require(installed[str(release.APP)]==release.NEW_APP,"Unexpected Web source inventory")
     release.bundle(release.DIST,"index-CQOP75WJ.js")
     release.notice_socket()
-    print("TD03_INSTALLED_INVENTORY",json.dumps({"release":installed,"preserved":before,"identities":ids}),flush=True)
+    if not cadence:
+        print("TD03_INSTALLED_INVENTORY",json.dumps({"release":installed,"preserved":before,"identities":ids}),flush=True)
     core = Runtime(Identities.load())
     require(core.revision == 8,"Unexpected Data Registry")
     def sample(snapshot):
@@ -402,6 +748,9 @@ def main():
                 ca.chmod(0o600)
                 env = {"PATH":"/usr/bin:/bin","PYTHONPATH":":".join(map(str,
                     (ROOT,ROOT/"web/backend",ROOT/"web/tests",ROOT/"tests")))}
+                if cadence:
+                    cadence_run(web_python,uid,gid,env,origin,ca,pins,states,release,before,ids,entries,installed,client,wire)
+                    return
                 child = subprocess.Popen([str(web_python),"-B",str(Path(__file__).resolve()),
                     "--peer",origin,str(ca)],cwd=ROOT,user=uid,group=gid,extra_groups=[],
                     env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
@@ -480,5 +829,9 @@ def main():
 if __name__=="__main__":
     if len(sys.argv)>1 and sys.argv[1]=="--peer":
         peer_main()
+    elif len(sys.argv)>1 and sys.argv[1]=="--cadence-peer":
+        require(os.getuid()!=0 and len(sys.argv)==4,"Non-root cadence peer invocation required")
+        pins=json.loads(sys.stdin.readline())
+        asyncio.run(asyncio.wait_for(cadence_peer(sys.argv[2],sys.argv[3],pins),230))
     else:
         main()

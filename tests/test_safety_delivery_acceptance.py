@@ -1,5 +1,7 @@
 """Nonprivileged measurement/acceptance rules. No native or WSS PASS inferred."""
 from copy import deepcopy
+import json
+from datetime import datetime, timezone, timedelta
 from types import SimpleNamespace
 import unittest
 
@@ -143,6 +145,70 @@ class SafetyAcceptanceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"unexpected semantic delta"):
             test.phase_result(events,phase,"Inspector")
 
+
+class CadenceAcceptanceTests(unittest.TestCase):
+    def fixture(self, role="Inspector"):
+        live = {
+            "computing": ("system.uptime","system.cpu.utilization","system.cpu.cores","system.cpu.temperature",
+                          "system.cpu.load_average","system.cooling.fan_speed","system.memory.available","system.memory.swap.free"),
+            "identity": ("system.identity.model","system.memory.total","system.memory.swap.total"),
+            "storage": ("system.storage.free","system.storage.used"),"storage_capacity": ("system.storage.total",),
+            "safety": (test.SAFETY,), "program": ("robot.program.status",),
+            "network": ("network.interfaces",),"network_profile": ("network.profile",)}
+        if not test.program_allowed(role):
+            del live["program"]
+        registry=json.loads((test.ROOT/"contracts/data_registry.json").read_text())
+        groups=[{"id":group,"data_ids":list(ids),"interval_ms":test.PERIODIC.get(group),
+                 "mode":"PERIODIC" if group in test.PERIODIC else "ON_CHANGE"} for group,ids in live.items()]
+        assignments={i:"LIVE" for ids in live.values() for i in ids}
+        return {"preview_generation":"generation","registry":registry,"groups":groups,"assignments":assignments}
+
+    def message(self, trace, group="identity", seq=1, kind="state.snapshot", receipt=None):
+        receipt=receipt or datetime.now(timezone.utc).isoformat()
+        records=[{"id":i,"value":1,"validity":"VALID","source":"LIVE","producer":"monitor",
+                  "provenance":"REPORTED","measurement_time":None,"received_time":receipt,
+                  "publication_time":receipt,"age_ms":None,"received_age_ms":0}
+                 for i in trace.specs[group]["data_ids"]]
+        payload={"preview_generation":"generation","registry_revision":8,"group":group,
+                 "sample_sequence":seq,"records":records}
+        if kind=="state.event":
+            payload["records"]=[{k:v for k,v in r.items() if k in test.RECEIPT_KEYS} for r in records]
+            payload["event"]="SOURCE_FRESHNESS"
+        return {"type":kind,"payload":payload}
+
+    def test_scope_and_effective_registry_policy(self):
+        for role in test.ROLES:
+            trace=test.CadenceTrace(role,self.fixture(role))
+            self.assertEqual(len(trace.specs),8 if test.program_allowed(role) else 7)
+        bad=self.fixture()
+        bad["groups"][0]["interval_ms"]=500
+        with self.assertRaisesRegex(RuntimeError,"cadence"):
+            test.CadenceTrace("Inspector",bad)
+
+    def test_independent_refresh_and_duplicate_delta(self):
+        trace=test.CadenceTrace("Inspector",self.fixture())
+        t=datetime.now(timezone.utc)-timedelta(seconds=1)
+        trace.observe(self.message(trace,receipt=t.isoformat()))
+        trace.reset()
+        trace.observe(self.message(trace,seq=2,kind="state.event",receipt=(t+timedelta(milliseconds=500)).isoformat()))
+        trace.observe(self.message(trace,seq=3,kind="state.delta",receipt=(t+timedelta(milliseconds=750)).isoformat()))
+        self.assertEqual(trace.duplicates["identity"],1)
+        self.assertEqual(len(trace.unknown),3)
+        self.assertIn("identity",trace.report()["review"])
+
+    def test_repeated_or_regressed_receipt_rejected(self):
+        trace=test.CadenceTrace("Inspector",self.fixture())
+        t=datetime.now(timezone.utc)
+        trace.observe(self.message(trace,receipt=t.isoformat()))
+        with self.assertRaisesRegex(RuntimeError,"no new receipt"):
+            trace.observe(self.message(trace,seq=2,kind="state.event",receipt=t.isoformat()))
+        with self.assertRaisesRegex(RuntimeError,"regressed receipt"):
+            trace.observe(self.message(trace,seq=3,kind="state.event",receipt=(t-timedelta(seconds=1)).isoformat()))
+
+    def test_receipt_gap_nearest_rank_is_descriptive(self):
+        self.assertEqual(test.percentile([1,2,3]),3)
+        self.assertIsNone(test.percentile([]))
+        self.assertEqual(test.percentile(list(range(1,101))),99)
 
 if __name__=="__main__":
     unittest.main()
