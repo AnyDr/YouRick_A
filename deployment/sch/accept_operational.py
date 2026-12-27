@@ -59,6 +59,26 @@ def verify_identity(pid, uid, gid, groups):
             and status["NoNewPrivs"].strip()=="1", "Unexpected service identity")
 
 
+def web_resource_sample(pid):
+    """Read-only process counters; no sampling worker or operational polling."""
+    proc = Path(f"/proc/{pid}")
+    fields = (proc/"stat").read_text().rsplit(")",1)[1].split()
+    status = dict(line.split(":",1) for line in (proc/"status").read_text().splitlines() if ":" in line)
+    return (time.monotonic(), fields[19], int(fields[11])+int(fields[12]),
+            int(status["VmRSS"].split()[0]), int(status["VmHWM"].split()[0]))
+
+
+def web_resource_delta(before, after):
+    elapsed = after[0]-before[0]
+    require(elapsed > 0 and before[1] == after[1] and after[2] >= before[2],
+            "Web process identity/counters changed during HTTPS scenario")
+    return {"scope":"complete_https_scenario_including_five_peers",
+            "duration_s":elapsed,
+            "cpu_percent_one_core":100*(after[2]-before[2])/os.sysconf("SC_CLK_TCK")/elapsed,
+            "rss_start_kib":before[3],"rss_end_kib":after[3],
+            "lifetime_peak_rss_kib":after[4]}
+
+
 def main():
     require(os.getuid()==0 and len(sys.argv)==4,
             "sudo accept_operational.py WEB_PYTHON GENERATED NODE|--boot-check")
@@ -153,6 +173,7 @@ def main():
             require(tls.getpeercert(binary_form=True)==leaf,"Wrong TLS leaf")
     code = """import os
 assert os.access('/run/yorik-sch/web/cmd.sock',os.W_OK)
+assert os.access('/run/yorik-sch/web/ownership.sock',os.W_OK)
 assert not os.access('/run/yorik-sch/admin/lifecycle.sock',os.W_OK)
 assert not os.access('/run/yorik-sch/private',os.X_OK)
 assert not os.access('/run/yorik-core/ipc/admin',os.X_OK)
@@ -201,10 +222,14 @@ assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
         output = folder/"cookie"
         env = {"PATH":"/usr/bin:/bin","YORIK_TEST_NODE":str(node),"PYTHONPATH":":".join(map(str,
             (repo,repo/"web/backend",repo/"web/tests",repo/"tests",Path(sys.argv[2]).resolve())))}
+        resource_before = web_resource_sample(wp)
         subprocess.run([sys.argv[1],"-B",str(HERE/"accept_https.py"),str(output),origin,str(ca)],
                        cwd=repo,input=json.dumps(pins),text=True,check=True,timeout=65,
                        user=original_uid,group=original_gid,extra_groups=[],env=env)
         del pins
+        require(state(WEB)==("active",wp),"Web process changed during HTTPS scenario")
+        print("OPERATIONAL_WEB_RESOURCE_SAMPLE",json.dumps(
+            web_resource_delta(resource_before,web_resource_sample(wp))),flush=True)
         with os.fdopen(os.open(output,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)) as f:
             cookie = f.read(1025)
         require(0<len(cookie)<=1024 and cookie.startswith("__Host-yorik_preview="),"Missing test session")
