@@ -82,3 +82,5 @@
 
 .archive-run.audio-open{position:relative;z-index:11;pointer-events:none}.archive-run.audio-open .hold-control:not(:disabled){pointer-events:auto}
 @media(max-width:720px){.archive-screen.audio-running .audio-popup-overlay{padding-top:220px;overflow-y:auto}}
+
+.archive-progress>strong.archive-unknown{color:#94a3b8}

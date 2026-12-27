@@ -22,7 +22,7 @@
 
 ![Export](../assets/HUD/Screenshots/IMG_2282.png)
 
-**Граница реализации:** Только локальные TEST fixtures, Grid/List, фильтры и выбор слотов; 20/23 accepted, 3/6 complete points. Export/cleanup выключены, оригиналы, Catalogue/server и receipts не интегрированы; реального видео нет.
+**Граница реализации (27 декабря 2026):** Реальный read-only каталог TEST и просмотр по Storage Media ID; структура проектов явно DEMO. Матрица Completeness и детали слотов восстановлены, фактическое количество плановых/принятых кадров не выдумывается до интеграции Mission. Настройки и прогресс Export восстановлены, команды выгрузки/удаления отключены. Storage Management получает актуальную ёмкость рабочего тома из `storage.service.capacity`; подтверждение внешних копий, классификация и reclaimable bytes пока неизвестны.
 
 Детальные согласованные требования и открытые контракты: [InspectionArchive](../Build_Development/01_Operator_HUD/InspectionArchive.ru.md).
 

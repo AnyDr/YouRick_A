@@ -22,7 +22,7 @@
 
 ![Export](../assets/HUD/Screenshots/IMG_2282.png)
 
-**Implementation boundary:** Local TEST fixtures only, Grid/List, filters and selectable slots; 20/23 accepted, 3/6 complete points. Export/cleanup disabled, actual original/catalogue/server integration and receipts pending; no actual video.
+**Implementation boundary (27 Dec 2026):** Actual read-only TEST catalogue and playback via Storage Media ID; project folder example explicitly DEMO. Completeness matrix and slot detail retain the planned UI, but no expected/accepted counts are fabricated before Mission capture-plan integration. Export/cleanup selections and progress layout restored with commands disabled; Storage Management reads actual fresh working-volume capacity via `storage.service.capacity`, not catalogue-page estimates. External receipts, classifications and reclaimable bytes remain unconfirmed.
 
 Detailed approved design and outstanding contracts: [InspectionArchive](../Build_Development/01_Operator_HUD/InspectionArchive.md).
 
