@@ -34,6 +34,7 @@ protoc -I "$B/old-proto" -I contracts/ycl/v1 --python_out="$B/old-py" "$B/old-pr
 export PYTHONPATH="$B/py:$ROOT/web/backend:$ROOT"
 echo '=== FOCUSED REGRESSION ==='
 /usr/bin/python3 -B -m unittest discover -s tests -p test_sch_registry_generator.py
+/usr/bin/python3 -B -m unittest discover -s tests -p test_network_admission_update.py
 for py in /usr/bin/python3 "$WEBPY"; do
     "$py" -B -m unittest discover -s tests -p test_sch_client.py
 done

@@ -44,9 +44,22 @@ def entries(build):
             BINDING:(build/"py/sch_command_v1_pb2.py",0o644),
             DIST:(build/"dist",None)}
 
-def observe(inventory):
-    return {p:digest(p,0) if mode is None else installed_sha(p,mode)
-            for p,(_,mode) in inventory.items()}
+def observe(inventory,pre_exchange=False):
+    current={}
+    for p,(_,mode) in inventory.items():
+        if pre_exchange and p==RULE:
+            # Native cutover may already have removed the obsolete Web rule.
+            # Only this exact destination may be absent before exchange; a
+            # surviving rule must still match the approved historical blob.
+            trusted(p.parent)
+            try:
+                p.lstat()
+            except FileNotFoundError:
+                current[p]=None
+                continue
+            match(p,OLD[SOURCE[RULE]])
+        current[p]=digest(p,0) if mode is None else installed_sha(p,mode)
+    return current
 
 def preserved():
     paths=(*REGISTRY,CORE/"bin/yorik_sdh",CORE/"bin/yorik_system_monitor",
@@ -63,7 +76,8 @@ def baseline(inventory,build):
           "Existing maintenance fence")
     idle_network()
     command("/usr/bin/python3","-E","-B",str(ENGINE),"check")
-    for p,name in SOURCE.items(): match(p,OLD[name])
+    for p,name in SOURCE.items():
+        if p!=RULE: match(p,OLD[name])
     check(BINDING.read_bytes()==(build/"old-py/sch_command_v1_pb2.py").read_bytes(),
           "Unexpected installed Command 6 binding")
     for u in STOP:
@@ -76,7 +90,7 @@ def baseline(inventory,build):
     for p in REGISTRY:
         check(p.read_bytes()==(ROOT/"contracts/data_registry.json").read_bytes(),"Data Registry differs")
     state=wait_state(lambda x: storage_ready(x) and camera_ready(x))
-    return {"installed":observe(inventory),"preserved":preserved(),"identities":operational(),
+    return {"installed":observe(inventory,pre_exchange=True),"preserved":preserved(),"identities":operational(),
             "generation":state["generation"]}
 
 def block():
@@ -148,7 +162,7 @@ def main():
             print("NETWORK_ADMISSION_MAINTENANCE_FENCED",flush=True)
             for u in STOP: ctl("stop",u)
             stopped(STOP,ACCOUNTS)
-            check(observe(inventory)==expected["installed"] and preserved()==expected["preserved"],
+            check(observe(inventory,pre_exchange=True)==expected["installed"] and preserved()==expected["preserved"],
                   "Baseline changed after stop")
             for dest,(candidate,sha) in staged.items():
                 if dest==DIST: exchange(dest,candidate)
