@@ -14,9 +14,9 @@ import re
 import sqlite3
 import stat
 
-from storage.catalogue import (APPLICATION_ID, MAX_JSON_BYTES, _READABLE_SCHEMAS,
+from storage.catalogue import (APPLICATION_ID, DIAGNOSTIC_SCHEMA_VERSION, MAX_JSON_BYTES, _READABLE_SCHEMAS,
                                _json, _size, _uuid)
-from storage.publication import CHUNK_BYTES, IntegrityError, _directory, _identity, _names
+from storage.publication import CHUNK_BYTES, IntegrityError, _managed_directory, _identity, _names
 
 
 class MediaReadError(RuntimeError):
@@ -175,7 +175,7 @@ class MediaReader:
                                           THEN payload END AS payload
                     FROM metadata WHERE media_id=? ORDER BY revision DESC LIMIT 1""",
                     (MAX_JSON_BYTES, media_id)).fetchone()
-                record = self._project(db, row, md)
+                record = self._project(db, row, md, diagnostic_layout=version == DIAGNOSTIC_SCHEMA_VERSION)
                 # Same read snapshot; release it before any streaming or user wait.
                 db.execute("ROLLBACK")
                 self._check_root(root_fd)
@@ -190,10 +190,9 @@ class MediaReader:
             raise MediaReadError("CATALOGUE_UNAVAILABLE") from exc
 
     @staticmethod
-    def _project(db, row, md):
+    def _project(db, row, md, *, diagnostic_layout):
         media_id = _uuid(row["id"])
         operation = _uuid(row["operation_id"])
-        _, name = _names(row)
         expected_bytes = _size(row["expected_bytes"])
         digest = row["expected_sha256"]
         if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
@@ -209,12 +208,16 @@ class MediaReader:
                               (media_id, sealed_revision)).fetchone() is None):
             raise ValueError("missing sealed metadata")
         context = None
+        frame = None
         frame_id = row["frame_id"]
         if frame_id is not None:
             _uuid(frame_id)
             if row["frame_operation"] != operation or not row["camera_id"]:
                 raise ValueError("invalid frame association")
             context = _object(row["capture_context"])
+            frame = {"id": frame_id, "operation_id": operation, "camera_id": row["camera_id"],
+                     "capture_context": row["capture_context"]}
+        directory, name = _names(row, frame, diagnostic_layout=diagnostic_layout)
         availability = row["availability"] or "UNVERIFIED"
         if availability not in ("VERIFIED", "MISSING", "CORRUPT", "IO_ERROR", "UNVERIFIED"):
             raise ValueError("invalid availability")
@@ -223,10 +226,13 @@ class MediaReader:
             _size(checked_ns)
         elif checked_ns is not None:
             raise ValueError("invalid availability timestamp")
-        return MediaRecord(media_id, operation, frame_id, row["camera_id"], row["kind"],
+        record = MediaRecord(media_id, operation, frame_id, row["camera_id"], row["kind"],
                            name.rsplit(".", 1)[1], expected_bytes, digest, committed,
                            sealed_revision, md["revision"], _object(md["payload"]), context,
                            availability, checked_ns)
+        # Keep the canonical path private to the open operation, never expose
+        # it in the public record or accept it in a request.
+        return record, directory, name
 
     def get_media(self, media_id):
         """Return committed index and latest metadata, even if a file is absent.
@@ -234,7 +240,7 @@ class MediaReader:
         Availability/checked_ns are recorded observations, never a new probe.
         """
         with self._open_root() as root_fd:
-            return self._record(root_fd, media_id)
+            return self._record(root_fd, media_id)[0]
 
     @contextmanager
     def open_media(self, media_id):
@@ -245,11 +251,9 @@ class MediaReader:
         before sending any bytes, and must close on cancellation/revocation.
         """
         with self._open_root() as root_fd:
-            record = self._record(root_fd, media_id)
+            record, directory, name = self._record(root_fd, media_id)
             if record.availability != "VERIFIED":
                 raise MediaReadError("MEDIA_UNAVAILABLE")
-            directory = record.kind.lower()
-            name = record.media_id + "." + record.extension
             # Map only our own open/read failures, not exceptions from the caller.
             with self._open_file(root_fd, directory, name, record) as opened:
                 yield opened
@@ -259,7 +263,7 @@ class MediaReader:
         with ExitStack() as stack:
             try:
                 self._check_root(root_fd)
-                directory_fd = stack.enter_context(_directory(root_fd, directory))
+                directory_fd = stack.enter_context(_managed_directory(root_fd, directory))
                 fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
                              dir_fd=directory_fd)
                 stack.callback(os.close, fd)
@@ -296,7 +300,13 @@ class OpenedMedia:
             raise MediaReadError("MEDIA_CLOSED")
         try:
             self._reader._check_root(self._root_fd)
-            current_directory = os.stat(self._directory, dir_fd=self._root_fd, follow_symlinks=False)
+            if "/" in self._directory:
+                # stat("TEST/date/CAMxx", NOFOLLOW) would still follow
+                # intermediate symlinks. Reopen the fixed-depth path safely.
+                with _managed_directory(self._root_fd, self._directory) as fd:
+                    current_directory = os.fstat(fd)
+            else:
+                current_directory = os.stat(self._directory, dir_fd=self._root_fd, follow_symlinks=False)
             current_file = os.stat(self._name, dir_fd=self._directory_fd, follow_symlinks=False)
             if (not stat.S_ISDIR(current_directory.st_mode)
                     or _node(current_directory) != _node(os.fstat(self._directory_fd))
@@ -304,7 +314,7 @@ class OpenedMedia:
                     or _identity(current_file) != self._identity
                     or _identity(os.fstat(self._fd)) != self._identity):
                 raise MediaReadError("MEDIA_CHANGED")
-        except OSError as exc:
+        except (OSError, IntegrityError) as exc:
             raise MediaReadError("MEDIA_CHANGED") from exc
 
     def read_at(self, offset, count=CHUNK_BYTES):

@@ -4,13 +4,12 @@ Linux local filesystem, one trusted Catalogue owner. A staged or linked file
 is not itself a durable set receipt. B.3 owns incomplete-file reconciliation.
 """
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import hashlib
 import os
-import re
 import stat
 
-from storage.catalogue import CatalogueError, Conflict
+from storage.catalogue import CatalogueError, Conflict, _media_location
 
 CHUNK_BYTES = 1024 * 1024
 
@@ -21,6 +20,8 @@ class IntegrityError(CatalogueError):
 
 @contextmanager
 def _directory(parent_fd, name, *, create=False):
+    if not name or name in (".", "..") or "/" in name:
+        raise IntegrityError("invalid managed directory component")
     if create:
         try:
             os.mkdir(name, 0o700, dir_fd=parent_fd)
@@ -36,6 +37,16 @@ def _directory(parent_fd, name, *, create=False):
         yield fd
     finally:
         os.close(fd)
+
+
+@contextmanager
+def _managed_directory(root_fd, directory, *, create=False):
+    """Open each managed component without following ancestor symlinks."""
+    with ExitStack() as stack:
+        fd = root_fd
+        for component in directory.split("/"):
+            fd = stack.enter_context(_directory(fd, component, create=create))
+        yield fd
 
 
 def _consume_steps(source, row, destination=None):
@@ -133,14 +144,19 @@ def verification_failure(exc):
     return "IO_ERROR", f"{type(exc).__name__}: errno={getattr(exc, 'errno', None)}"
 
 
-def _names(row):
-    directory = row["kind"].lower()
-    name = row["relative_path"].removeprefix(directory + "/")
-    if (directory not in ("working", "archive", "cache")
-            or not re.fullmatch(re.escape(row["id"]) + r"\.[a-z0-9]{1,10}", name)
-            or row["relative_path"] != f"{directory}/{name}"):
-        raise IntegrityError("invalid managed media path")
-    return directory, name
+def _names(row, frame=None, *, diagnostic_layout=False):
+    try:
+        if diagnostic_layout and row["frame_id"] is not None and (
+                frame is None or frame["id"] != row["frame_id"] or frame["operation_id"] != row["operation_id"]):
+            raise ValueError("invalid frame association")
+        extension = row["relative_path"].rsplit(".", 1)[-1]
+        directory, name = _media_location(row["kind"], row["id"], extension, frame,
+                                          diagnostic_layout=diagnostic_layout)
+        if row["relative_path"] != f"{directory}/{name}":
+            raise ValueError("path does not match registered media identity")
+        return directory, name
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError) as exc:
+        raise IntegrityError("invalid managed media path") from exc
 
 
 class Publication:
@@ -152,6 +168,11 @@ class Publication:
 
     def __init__(self, catalogue):
         self.catalogue = catalogue
+
+    def _names(self, row):
+        frame = (self.catalogue.frame(row["frame_id"])
+                 if self.catalogue.diagnostic_layout and row["frame_id"] is not None else None)
+        return _names(row, frame, diagnostic_layout=self.catalogue.diagnostic_layout)
 
     @contextmanager
     def _root(self):
@@ -170,9 +191,9 @@ class Publication:
         row = self.catalogue.media(media_id)
         if row is None:
             raise Conflict("unknown media")
-        directory, filename = _names(row)
+        directory, filename = self._names(row)
         staged = f"{media_id}.part"
-        with self._root() as root_fd, _directory(root_fd, directory, create=True) as target_fd:
+        with self._root() as root_fd, _managed_directory(root_fd, directory, create=True) as target_fd:
             try:
                 _verify(target_fd, filename, row)
             except FileNotFoundError:
@@ -203,27 +224,27 @@ class Publication:
 
     def verify_file_steps(self, row):
         """Verify existing final bytes only; no publication or deletion."""
-        directory, filename = _names(row)
+        directory, filename = self._names(row)
         yield 0
-        with self._root() as root_fd, _directory(root_fd, directory) as target_fd:
+        with self._root() as root_fd, _managed_directory(root_fd, directory) as target_fd:
             yield from _verify_steps(target_fd, filename, row)
             os.fsync(target_fd)
 
     def recover_file_steps(self, row):
         """Recover from an already acquired stage; never consume a new source."""
-        directory, filename = _names(row)
+        directory, filename = self._names(row)
         staged = f"{row['id']}.part"
         yield 0
         with self._root() as root_fd:
             # Try final first; a corrupt final is never replaced automatically.
             try:
-                with _directory(root_fd, directory) as target_fd:
+                with _managed_directory(root_fd, directory) as target_fd:
                     info = yield from _verify_steps(target_fd, filename, row)
                     os.fsync(target_fd)
             except FileNotFoundError:
                 with _directory(root_fd, "staging") as stage_fd:
                     stage_info = yield from _verify_steps(stage_fd, staged, row)
-                    with _directory(root_fd, directory, create=True) as target_fd:
+                    with _managed_directory(root_fd, directory, create=True) as target_fd:
                         yield from _link_stage_steps(stage_fd, staged, stage_info, target_fd,
                                                      filename, row)
                 return "RESTORED"

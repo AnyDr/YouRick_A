@@ -404,6 +404,8 @@ Priority is relative to the relevant gate, not evidence that a future subsystem 
 
 No implementation has been approved merely by publishing this plan. Each block needs concrete affected files/contracts, invariants, measured/approved acceptance criteria and explicit owner approval. No new hardware integration while applicable correction gates are open. P0 for future Mission or propulsion does not mean prematurely implementing that entire subsystem ahead of diagnostic R04.
 
+**Owner sequencing decision (27 Dec 2026, following plan `410b53b`):** start isolated R03.A source development and sacrificial-root software verification now; combine applicable outstanding Core verification with later pre-operational Vision acceptance. This is a scoped timing deferral, not G3/G4 PASS, general gate waiver, permission to change installed services or enable camera/motion commands. Any applicable unresolved blocker must be addressed before operational deployment. Preserve previously accepted evidence and the existing network policy. R03.A.1 diagnostic path support remains staged until the combined target acceptance.
+
 | Block | Work packages and scope | Gate before moving on |
 |---|---|---|
 | G0 — baseline & review | TD-28/29, current documentation, read-only Pi inventory, TD-09 manual restoration boundary. Preserve known baseline, no automatic code rollback system. | Owner approves concrete first block; evidence and installed baseline can be correlated; no unresolved current authority/config contradiction. |

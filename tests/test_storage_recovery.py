@@ -1,4 +1,5 @@
 from contextlib import closing
+from datetime import datetime, timezone
 import errno
 import hashlib
 import io
@@ -13,8 +14,10 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from storage.catalogue import (APPLICATION_ID, Catalogue, Conflict, InvalidCatalogue, _SCHEMA_V2)
+from storage.catalogue import (APPLICATION_ID, Catalogue, Conflict, DIAGNOSTIC_SCHEMA_VERSION,
+                               InvalidCatalogue, _SCHEMA_V2)
 from storage.publication import CHUNK_BYTES, IntegrityError, Publication
+from storage.reader import MediaReadError, MediaReader
 from storage.recovery import Recovery
 
 
@@ -385,9 +388,10 @@ from unittest.mock import patch
 from storage.catalogue import Catalogue
 from storage.publication import Publication
 
-root, boundary = sys.argv[1:]
+root, boundary, mode = sys.argv[1:]
+diagnostic = mode == "TEST"
 data = b"crash test bytes"
-cat = Catalogue(root, reserve_bytes=0)
+cat = Catalogue(root, reserve_bytes=0, diagnostic_layout=diagnostic)
 pub = Publication(cat)
 op = cat.admit("crash-request", "bench", {}, 100)
 def stop(*args, **kwargs):
@@ -396,7 +400,11 @@ def stop(*args, **kwargs):
 if boundary == "admitted":
     print(json.dumps({"op": op["id"], "media": None}), flush=True)
     stop()
-row = cat.register_media(op["id"], kind="WORKING", extension="dng",
+frame_id = cat.register_frame(op["id"], "CAM01", {
+    "material_purpose": "TEST", "mission_id": None,
+    "acquired_host_realtime_ns": 1798415999000000000,
+}) if diagnostic else None
+row = cat.register_media(op["id"], kind="WORKING", extension="dng", frame_id=frame_id,
                          expected_bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
 cat.append_metadata(row["id"], {}, expected_revision=0)
 print(json.dumps({"op": op["id"], "media": row["id"]}), flush=True)
@@ -455,14 +463,14 @@ raise AssertionError(boundary)
         boundaries = ("admitted", "registered", "unsealed", "partial", "staged", "linked",
                       "directory_synced", "published", "before_sql_commit", "after_sql_commit",
                       "root_synced", "receipt_persisted")
-        for boundary in boundaries:
-            with self.subTest(boundary=boundary), tempfile.TemporaryDirectory() as root:
+        for mode, boundary in ((mode, boundary) for mode in ("LEGACY", "TEST") for boundary in boundaries):
+            with self.subTest(mode=mode, boundary=boundary), tempfile.TemporaryDirectory() as root:
                 result = subprocess.run(
-                    [sys.executable, "-B", "-c", program, root, boundary],
+                    [sys.executable, "-B", "-c", program, root, boundary, mode],
                     cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 23, result.stderr)
                 ids = json.loads(result.stdout)
-                with Catalogue(root, reserve_bytes=0) as cat:
+                with Catalogue(root, reserve_bytes=0, diagnostic_layout=mode == "TEST") as cat:
                     self.assertEqual(cat.previous_shutdown, "ACTIVE")
                     with Recovery(cat) as scan:
                         for _ in range(100):
@@ -493,6 +501,207 @@ raise AssertionError(boundary)
                                          b"crash test bytes")
                         self.assertEqual(Publication(cat).commit_set(op["id"], [row["id"]])["members"],
                                          {row["id"]: 1})
+
+
+class DiagnosticLayoutTests(unittest.TestCase):
+    """Isolated bytes/metadata fixtures; no camera or operational commands."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.reopen()
+        self.scan()
+        self.context = {
+            "material_purpose": "TEST", "mission_id": None,
+            "acquired_host_realtime_ns": int(datetime(2026, 12, 27, 23, 59, 59,
+                                                       tzinfo=timezone.utc).timestamp()) * 1_000_000_000,
+        }
+
+    def reopen(self):
+        if hasattr(self, "cat"):
+            self.cat.close()
+        self.cat = Catalogue(self.root, reserve_bytes=0, diagnostic_layout=True)
+        self.addCleanup(self.cat.close)
+        self.pub = Publication(self.cat)
+
+    def scan(self, **kwargs):
+        with Recovery(self.cat, max_records=2, **kwargs) as recovery:
+            for _ in range(1000):
+                result = recovery.step()
+                self.assertLessEqual(result["records"], 2)
+                self.assertLessEqual(result["read_bytes"], recovery.max_bytes)
+                if result["done"]:
+                    return result
+            self.fail("diagnostic recovery exceeded test bound")
+
+    def pair(self, camera="CAM01", context=None):
+        context = self.context if context is None else context
+        op = self.cat.admit(str(uuid4()), "diagnostic", {"material_purpose": "TEST"}, 1000)
+        frame_id = self.cat.register_frame(op["id"], camera, context)
+        pairs = []
+        for extension, content in (("dng", b"raw fixture"), ("json", json.dumps(context).encode())):
+            row = self.cat.register_media(op["id"], kind="WORKING", extension=extension,
+                                          expected_bytes=len(content), sha256=hashlib.sha256(content).hexdigest(),
+                                          frame_id=frame_id)
+            self.cat.append_metadata(row["id"], context, expected_revision=0)
+            pairs.append((row, content))
+        return op, pairs
+
+    def commit(self, op, pairs):
+        ids = [row["id"] for row, _ in pairs]
+        self.cat.seal_set(op["id"], ids)
+        for row, content in pairs:
+            self.pub.publish(row["id"], io.BytesIO(content))
+        return self.pub.commit_set(op["id"], ids)
+
+    def test_roundtrip_actual_capture_day_camera_and_exact_receipt(self):
+        for camera, timestamp, day in (("CAM01", self.context["acquired_host_realtime_ns"], "2026-12-27"),
+                                       ("CAM02", self.context["acquired_host_realtime_ns"] + 2_000_000_000,
+                                        "2026-12-28")):
+            context = {**self.context, "acquired_host_realtime_ns": timestamp}
+            op, pairs = self.pair(camera, context)
+            receipt = self.commit(op, pairs)
+            self.reopen()
+            self.scan()
+            # Registration and commit may be retried on a later day; no second
+            # file or path derived from the current host clock is admitted.
+            with patch("storage.catalogue.time.time_ns", return_value=timestamp + 172_800_000_000_000):
+                for row, content in pairs:
+                    suffix = row["relative_path"].rsplit(".", 1)[-1]
+                    self.assertEqual(row["relative_path"],
+                                     f"TEST/{day}/{camera}/{row['frame_id']}_{row['id']}.{suffix}")
+                    replay = self.cat.register_media(op["id"], kind="WORKING", extension=suffix,
+                                                    expected_bytes=len(content), sha256=row["expected_sha256"],
+                                                    frame_id=row["frame_id"], media_id=row["id"])
+                    self.assertEqual(replay["relative_path"], row["relative_path"])
+                    self.pub.publish(row["id"], io.BytesIO(content))
+                    with MediaReader(self.root).open_media(row["id"]) as opened:
+                        self.assertEqual(opened.read_at(0), content)
+                        self.assertEqual(opened.record.capture_context, context)
+                        self.assertFalse(hasattr(opened.record, "relative_path"))
+                self.assertEqual(self.pub.commit_set(op["id"], [row["id"] for row, _ in pairs]), receipt)
+            self.assertEqual(len(list((self.root / "TEST" / day / camera).iterdir())), 2)
+        self.assertFalse((self.root / "working").exists())
+        self.assertFalse((self.root / "archive").exists())
+
+    def test_layout_version_fences_without_legacy_migration(self):
+        self.assertEqual(self.cat.schema_version, DIAGNOSTIC_SCHEMA_VERSION)
+        self.cat.close()
+        with self.assertRaises(InvalidCatalogue):
+            Catalogue(self.root, reserve_bytes=0)
+        self.reopen()
+        with tempfile.TemporaryDirectory() as old:
+            with Catalogue(old, reserve_bytes=0) as cat:
+                self.assertEqual(cat.schema_version, 3)
+                op = cat.admit("old", "bench", {}, 100)
+                with self.assertRaises(ValueError):
+                    cat.register_frame(op["id"], "CAM01", self.context)
+            with self.assertRaises(InvalidCatalogue):
+                Catalogue(old, diagnostic_layout=True)
+            with Catalogue(old, reserve_bytes=0) as cat:
+                self.assertEqual(cat.schema_version, 3)
+                self.assertEqual(cat.operation(op["id"])["state"], "ADMITTED")
+
+    def test_populated_root_without_catalogue_is_not_initialized(self):
+        with tempfile.TemporaryDirectory() as root:
+            unindexed = Path(root) / "TEST"
+            unindexed.mkdir()
+            material = unindexed / "previous.dng"
+            material.write_bytes(b"existing original")
+            with self.assertRaises(InvalidCatalogue):
+                Catalogue(root, diagnostic_layout=True)
+            self.assertEqual(material.read_bytes(), b"existing original")
+
+    def test_invalid_identity_date_and_archive_denied(self):
+        op = self.cat.admit("invalid", "diagnostic", {}, 1000)
+        for camera, context in (
+                ("CAM00", self.context), ("../../outside", self.context), ("cam01", self.context),
+                ("CAM01", {**self.context, "mission_id": "mission"}),
+                ("CAM01", {**self.context, "acquired_host_realtime_ns": None}),
+                ("CAM01", {**self.context, "acquired_host_realtime_ns": 0}),
+                ("CAM01", {**self.context, "acquired_host_realtime_ns": True})):
+            with self.subTest(camera=camera, context=context), self.assertRaises(ValueError):
+                self.cat.register_frame(op["id"], camera, context)
+        frame = self.cat.register_frame(op["id"], "CAM01", self.context)
+        with self.assertRaises(ValueError):
+            self.cat.register_media(op["id"], kind="ARCHIVE", extension="jpg", expected_bytes=10,
+                                    sha256="a" * 64, frame_id=frame)
+        cache = self.cat.register_media(op["id"], kind="CACHE", extension="jpg", expected_bytes=10,
+                                        sha256="a" * 64, frame_id=frame)
+        self.assertTrue(cache["relative_path"].startswith("TEST/2026-12-27/CAM01/"))
+        self.assertFalse((self.root / "TEST").exists())
+
+    def test_wrong_registered_date_is_not_treated_as_an_alternative_path(self):
+        op, pairs = self.pair()
+        self.commit(op, pairs)
+        row, data = pairs[0]
+        old = self.root / row["relative_path"]
+        forged = row["relative_path"].replace("2026-12-27", "2026-12-28")
+        (self.root / forged).parent.mkdir(parents=True)
+        # Even a byte-identical file at another valid-looking day is not this
+        # frame's registered path.
+        (self.root / forged).write_bytes(data)
+        with self.cat._transaction():
+            self.cat._db.execute("UPDATE media SET relative_path=? WHERE id=?", (forged, row["id"]))
+        with self.assertRaises(IntegrityError):
+            self.pub.commit_set(op["id"], [item["id"] for item, _ in pairs])
+        with self.assertRaises(MediaReadError) as caught:
+            MediaReader(self.root).get_media(row["id"])
+        self.assertEqual(caught.exception.code, "CATALOGUE_INVALID")
+        self.assertEqual(old.read_bytes(), data)
+
+    def test_symlink_ancestor_refuses_publication_and_read(self):
+        op, pairs = self.pair()
+        outside = self.root / "outside"
+        outside.mkdir()
+        (self.root / "TEST").mkdir()
+        date_dir = self.root / "TEST" / "2026-12-27"
+        date_dir.symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(OSError):
+            self.commit(op, pairs)
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertIsNone(self.cat.settled_receipt(op["id"]))
+        date_dir.unlink()
+        self.commit(op, pairs)
+        reader = MediaReader(self.root)
+        with reader.open_media(pairs[0][0]["id"]) as opened:
+            date_dir.rename(outside / "relocated")
+            date_dir.symlink_to(outside / "relocated", target_is_directory=True)
+            with self.assertRaises(MediaReadError) as caught:
+                opened.read_at(0)
+            self.assertEqual(caught.exception.code, "MEDIA_CHANGED")
+        with self.assertRaises(MediaReadError):
+            with reader.open_media(pairs[0][0]["id"]):
+                self.fail("ancestor symlink followed")
+
+    def test_staged_pair_recovery_and_only_explicit_full_audit_scans_test(self):
+        op, pairs = self.pair()
+        stage = self.root / "staging"
+        stage.mkdir()
+        for row, data in pairs:
+            (stage / (row["id"] + ".part")).write_bytes(data)
+        self.cat.seal_set(op["id"], [row["id"] for row, _ in pairs])
+        self.reopen()
+        result = self.scan()
+        self.assertEqual(result["counts"]["RESTORED"], 2)
+        self.assertEqual(result["counts"]["RECONCILED_SET"], 1)
+        receipt = self.cat.settled_receipt(op["id"])
+        self.assertIsNotNone(receipt)
+        orphan = self.root / "TEST" / "2026-12-27" / "CAM01" / "unregistered.dng"
+        orphan.write_bytes(b"retain orphan")
+        bad = self.root / "TEST" / "not-a-day"
+        bad.mkdir()
+        (bad / "unscanned").write_bytes(b"leave alone")
+        self.assertTrue(self.cat.clean_shutdown())
+        self.reopen()
+        with patch("storage.recovery.os.scandir", side_effect=AssertionError("unexpected clean boot scan")):
+            self.assertEqual(self.scan()["mode"], "SKIPPED_CLEAN")
+        result = self.scan(full_audit=True)
+        self.assertEqual(result["counts"]["VERIFIED"], 2)
+        self.assertEqual(result["counts"]["ORPHAN"], 2)
+        self.assertEqual(orphan.read_bytes(), b"retain orphan")
+        self.assertEqual(self.cat.settled_receipt(op["id"]), receipt)
 
 
 if __name__ == "__main__":

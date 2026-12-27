@@ -1,6 +1,7 @@
 """Local catalogue, logical capacity admission and durable set accounting."""
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import fcntl
 import json
 import os
@@ -13,6 +14,7 @@ from uuid import UUID, uuid4
 
 SCHEMA_VERSION = 3  # existing capture/storage baseline
 PROCESSING_SCHEMA_VERSION = 4
+DIAGNOSTIC_SCHEMA_VERSION = 5  # explicit new root; legacy readers must reject new path semantics
 DEFAULT_MAX_MEDIA = 64
 APPLICATION_ID = 0x594F524B  # YORK
 DEFAULT_RESERVE = 30 * 1024**3
@@ -108,7 +110,8 @@ _PROCESSING_SCHEMA = (
     "CREATE UNIQUE INDEX processing_one_active ON processing_jobs(state) WHERE state='PROCESSING'",
 )
 _SCHEMA_V4 = _SCHEMA + _PROCESSING_SCHEMA
-_READABLE_SCHEMAS = {SCHEMA_VERSION: _SCHEMA, PROCESSING_SCHEMA_VERSION: _SCHEMA_V4}
+_READABLE_SCHEMAS = {SCHEMA_VERSION: _SCHEMA, PROCESSING_SCHEMA_VERSION: _SCHEMA_V4,
+                     DIAGNOSTIC_SCHEMA_VERSION: _SCHEMA}
 
 
 class CatalogueError(RuntimeError):
@@ -162,6 +165,43 @@ def _json(value):
     return encoded
 
 
+def _diagnostic_camera(value):
+    return isinstance(value, str) and re.fullmatch(r"CAM(?:0[1-9]|[1-9][0-9])", value) is not None
+
+
+def _diagnostic_date(camera_id, context):
+    """Derive a stable UTC capture date, never the date of the write/retry."""
+    if context.get("material_purpose") != "TEST":
+        return None
+    if not _diagnostic_camera(camera_id) or "mission_id" not in context or context["mission_id"] is not None:
+        raise ValueError("invalid diagnostic capture identity")
+    timestamp = _size(context.get("acquired_host_realtime_ns"))
+    return datetime.fromtimestamp(timestamp // 1_000_000_000, timezone.utc).date().isoformat()
+
+
+def _media_location(kind, media_id, extension, frame=None, *, diagnostic_layout=False):
+    """Single canonical path rule for registration, publication and read/recovery.
+
+    Frame is the immutable Catalogue record, never a caller-provided path.
+    """
+    _uuid(media_id)
+    if kind not in ("WORKING", "ARCHIVE", "CACHE"):
+        raise ValueError("invalid media kind")
+    if not isinstance(extension, str) or not re.fullmatch(r"[a-z0-9]{1,10}", extension):
+        raise ValueError("invalid extension")
+    if frame is not None and diagnostic_layout:
+        context = json.loads(frame["capture_context"])
+        if _json(context) != frame["capture_context"]:
+            raise ValueError("invalid capture context")
+        day = _diagnostic_date(frame["camera_id"], context)
+        if day is not None:
+            if kind == "ARCHIVE":
+                raise ValueError("diagnostic material is not a mission archive")
+            return (f"TEST/{day}/{frame['camera_id']}",
+                    f"{_uuid(frame['id'])}_{media_id}.{extension}")
+    return kind.lower(), f"{media_id}.{extension}"
+
+
 class Catalogue:
     """One local writer; callers serialize access on its owning thread.
 
@@ -172,7 +212,9 @@ class Catalogue:
 
     def __init__(self, root, *, reserve_bytes=DEFAULT_RESERVE,
                  max_media_per_operation=DEFAULT_MAX_MEDIA, migrate_v1=False, migrate_v2=False,
-                 migrate_v3=False):
+                 migrate_v3=False, diagnostic_layout=False):
+        if type(diagnostic_layout) is not bool or diagnostic_layout and (migrate_v1 or migrate_v2 or migrate_v3):
+            raise ValueError("diagnostic layout requires its own explicitly initialized root")
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("storage root must be a directory")
@@ -203,6 +245,19 @@ class Catalogue:
                 "SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
             ).fetchall()
             empty = version == application == 0 and not objects
+            if empty and diagnostic_layout:
+                # An absent/empty database in a populated data directory is
+                # not a new environment. Never silently adopt orphaned data.
+                allowed = {".catalogue.lock", "catalogue.sqlite3",
+                           "catalogue.sqlite3-wal", "catalogue.sqlite3-shm"}
+                with os.scandir(self.root) as entries:
+                    if any(entry.name not in allowed for entry in entries):
+                        raise InvalidCatalogue("diagnostic root contains unindexed data")
+            # New path semantics are incompatible with previous writer/recovery
+            # versions. Never migrate an existing BENCH root or open a new root
+            # with a legacy-mode writer merely because the SQL shape matches.
+            if not empty and (diagnostic_layout != (version == DIAGNOSTIC_SCHEMA_VERSION)):
+                raise InvalidCatalogue("explicit compatible diagnostic layout required")
             upgrade_v1 = version == 1 and application == APPLICATION_ID and migrate_v1 is True
             upgrade_v2 = version == 2 and application == APPLICATION_ID and migrate_v2 is True
             upgrade_v3 = version == SCHEMA_VERSION and application == APPLICATION_ID and migrate_v3 is True
@@ -222,7 +277,8 @@ class Catalogue:
                     for statement in _SCHEMA:
                         self._db.execute(statement)
                     self._db.execute(f"PRAGMA application_id={APPLICATION_ID}")
-                    self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                    new_version = DIAGNOSTIC_SCHEMA_VERSION if diagnostic_layout else SCHEMA_VERSION
+                    self._db.execute(f"PRAGMA user_version={new_version}")
             elif upgrade_v1:
                 self._migrate_v1()
             elif upgrade_v2:
@@ -241,6 +297,7 @@ class Catalogue:
                         raise InvalidCatalogue("migration foreign key failure")
                     self._db.execute(f"PRAGMA user_version={PROCESSING_SCHEMA_VERSION}")
             self.schema_version = self._db.execute("PRAGMA user_version").fetchone()[0]
+            self.diagnostic_layout = diagnostic_layout
             prior = self._one("SELECT state FROM storage_session WHERE singleton=1")
             self.previous_shutdown = prior["state"] if prior else "UNKNOWN"
             self._startup_recovered = (self.previous_shutdown == "CLEAN_SHUTDOWN"
@@ -440,6 +497,8 @@ class Catalogue:
         """Record a reported physical exposure. Does not initiate capture."""
         frame_id = str(uuid4()) if frame_id is None else _uuid(frame_id)
         camera_id, context = _identifier(camera_id), _json(capture_context)
+        if _diagnostic_date(camera_id, capture_context) is not None and not self.diagnostic_layout:
+            raise ValueError("diagnostic capture requires explicit diagnostic layout")
         with self._transaction():
             _uuid(operation_id)
             known = self._one("SELECT * FROM frames WHERE id=?", (frame_id,))
@@ -453,6 +512,9 @@ class Catalogue:
                 self._db.execute("INSERT INTO frames VALUES (?,?,?,?)",
                                  (frame_id, operation_id, camera_id, context))
             return frame_id
+
+    def frame(self, frame_id):
+        return self._one("SELECT * FROM frames WHERE id=?", (_uuid(frame_id),))
 
     def register_media(self, operation_id, *, kind, extension, expected_bytes,
                        sha256, frame_id=None, source_ids=(), media_id=None):
@@ -470,10 +532,16 @@ class Catalogue:
         sources = tuple(sorted(set(_uuid(s) for s in source_ids)))
         if media_id in sources:
             raise Conflict("self-referencing media")
-        path = f"{kind.lower()}/{media_id}.{extension}"
-        args = (media_id, operation_id, frame_id, kind, path, expected_bytes, sha256, "PENDING")
         with self._transaction():
             _uuid(operation_id)
+            frame = self.frame(frame_id) if frame_id is not None and self.diagnostic_layout else None
+            if self.diagnostic_layout and frame_id is not None and (
+                    frame is None or frame["operation_id"] != operation_id):
+                raise sqlite3.IntegrityError("frame operation mismatch")
+            directory, name = _media_location(kind, media_id, extension, frame,
+                                              diagnostic_layout=self.diagnostic_layout)
+            path = f"{directory}/{name}"
+            args = (media_id, operation_id, frame_id, kind, path, expected_bytes, sha256, "PENDING")
             known = self.media(media_id)
             if known:
                 existing_sources = tuple(r[0] for r in self._db.execute(

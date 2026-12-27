@@ -1,6 +1,16 @@
 # Storage Service — development handover
 
-## Current handover — 26 December 2026 (paused)
+## 27 December 2026 · R03.A.1 — isolated diagnostic path support
+
+Owner accepted isolated R03.A implementation after `410b53b`, with applicable outstanding G3/G4 checks before operational deployment; see the canonical audit [execution gate](../docs/Build_Development/EngineeringAudit.md#5-execution-sequence-and-stopreview-checkpoints). Status: source staged, target/operational acceptance OPEN.
+
+- Use the approved `TEST/YYYY-MM-DD/CAMxx/` layout (UTC capture date derived from immutable `acquired_host_realtime_ns`, not commit/retry time). New diagnostic capture context has `material_purpose="TEST"` and `mission_id=null`; this is material purpose, never command authority. For working/cache media with an associated diagnostic frame use `<FrameID>_<MediaID>.<ext>`; reject diagnostic ARCHIVE kind. Keep media IDs independent, no duplicate originals or new DB. R04 later integrates separate viewer derivative provenance and authorization.
+- Explicit `Catalogue(root, diagnostic_layout=True)` initializes semantic schema 5 only in a new empty configured root, without a destructive migration. SQL shape remains v3; version fence prevents an old writer/recovery from interpreting new paths as corruption. Existing v3/v4 roots and default BENCH flow unchanged; reopening v5 requires explicit mode. Read/write compatibility upgrade together before actual service deployment. No mounting or root selection is implemented here.
+- Catalogue, Publication, Reader and Recovery use a single derived path rule, component-by-component no-follow same-filesystem opens and parent/target sync. Reader still exposes Media ID alone. Startup recovery checks only affected media and staging; only explicit full audit enumerates the fixed-depth TEST tree, preserving orphans. Reissue exact historical receipt; no new exposure or false positive commit.
+- Local x86_64 Python 3.12.16 / SQLite 3.55.0: Storage 111/111 (existing 104 + seven new diagnostic-path groups; 12 abrupt-exit boundaries exercised for both legacy and TEST), Camera 78/78, Processing 32/32, all PASS. Sacrificial roots and software fixtures only. No Raspberry Pi execution, no hardware commands, no deployed changes, no service qualification/power-loss claim. TD-10/22 remain OPEN.
+- Next R03.A.2: bounded unresolved-operation reconciliation and the supported Storage service/write + read-only status/receipt API, then independent CAM01 integration. Do not start a parallel writable catalogue or run old BENCH capture against v5.
+
+## Previous handover — 26 December 2026 (paused)
 
 Storage code and earlier isolated qualification are unchanged by operational Core migration (accepted Pi baseline `57401b7`). R03.A independent writable ownership and durable read/receipt/recovery boundary follow G0/R02.G, then R03.B CAM01 Manager after concrete scope approval. Follow the [consolidated corrective plan](../docs/Build_Development/EngineeringAudit.md) and [§03 V05.A](../docs/en/03_Storage.md). No second catalogue; verify actual NVMe data location/reserve and preserve existing media. No temporary roots or single-shot BENCH receipts as operational Storage acceptance.
 

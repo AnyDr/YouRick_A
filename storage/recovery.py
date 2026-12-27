@@ -6,13 +6,14 @@ Neither path can request a new exposure or delete an original.
 """
 
 from collections import Counter
+from datetime import date
 import json
 import os
 from uuid import UUID
 
-from storage.catalogue import Conflict
+from storage.catalogue import Conflict, _diagnostic_camera
 from storage.publication import (CHUNK_BYTES, IntegrityError, Publication,
-                                 _directory, verification_failure)
+                                 _managed_directory, verification_failure)
 
 DEFAULT_RECORDS = 16
 DEFAULT_BYTES = 16 * CHUNK_BYTES
@@ -127,13 +128,34 @@ class Recovery:
             yield from self._check(row, repair=False)
         for directory in ("staging", "working", "archive", "cache"):
             yield from self._scan_directory(directory, repair=False)
+        if self.catalogue.diagnostic_layout:
+            yield from self._scan_directory("TEST", repair=False)
 
     def _scan_directory(self, directory, *, repair):
         try:
-            with self.publication._root() as root_fd, _directory(root_fd, directory) as fd:
+            with self.publication._root() as root_fd, _managed_directory(root_fd, directory) as fd:
                 with os.scandir(fd) as entries:
                     for entry in entries:
                         yield 0
+                        # Only explicit full audit enumerates TEST, and only its
+                        # two approved directory levels. Never recurse into an
+                        # unknown directory, symlink or arbitrary depth.
+                        if directory == "TEST":
+                            try:
+                                valid = date.fromisoformat(entry.name).isoformat() == entry.name
+                            except ValueError:
+                                valid = False
+                            if valid and entry.is_dir(follow_symlinks=False):
+                                yield from self._scan_directory(f"{directory}/{entry.name}", repair=False)
+                            else:
+                                self._note("ORPHAN", f"{directory}/{entry.name}")
+                            continue
+                        if directory.startswith("TEST/") and directory.count("/") == 1:
+                            if _diagnostic_camera(entry.name) and entry.is_dir(follow_symlinks=False):
+                                yield from self._scan_directory(f"{directory}/{entry.name}", repair=False)
+                            else:
+                                self._note("ORPHAN", f"{directory}/{entry.name}")
+                            continue
                         if directory == "staging":
                             media_id = entry.name.removesuffix(".part")
                             try:

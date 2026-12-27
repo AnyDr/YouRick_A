@@ -8,7 +8,7 @@ HDD export never authorizes cleanup. Even after HDD import, reconcile IDs, sizes
 
 ### Diagnostic captures (27 Dec 2026)
 
-Owner-approved simple layout, relative to the configured Storage root: `TEST/YYYY-MM-DD/CAMxx/`. Each camera directory contains that day's real diagnostic photographs and matching contemporaneous metadata; an optional viewing derivative belongs alongside its original, not in a second archive. Use the existing Catalogue, immutable capture/media identities and durable commit/reconciliation; no extra database, Mission directory or copy of the original. Storage generates and validates paths from recorded capture identity and date, not user-supplied paths. Freeze the date at capture so a late commit/retry cannot change the path. TEST here is the diagnostic material purpose, not synthetic data or permission to bypass SCH/SSM. Keep diagnostic material outside Mission archives and statistics.
+Owner-approved simple layout, relative to the configured Storage root: `TEST/YYYY-MM-DD/CAMxx/`. Each camera directory contains that day's real diagnostic photographs and matching contemporaneous metadata; an optional viewing derivative belongs alongside its original, not in a second archive. Use the existing Catalogue, immutable capture/media identities and durable commit/reconciliation; no extra database, Mission directory or copy of the original. Storage generates and validates paths from recorded capture identity and date, not user-supplied paths. Use the UTC capture date, frozen at capture so a late commit/retry cannot change the path. TEST here is the diagnostic material purpose, not synthetic data or permission to bypass SCH/SSM. Keep diagnostic material outside Mission archives and statistics.
 
 [Русский](../ru/03_Storage.md) · English
 

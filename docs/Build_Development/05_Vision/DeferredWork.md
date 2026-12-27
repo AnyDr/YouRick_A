@@ -1,6 +1,6 @@
 # Vision / Storage / Archive — deferred implementation notes
 
-**TEMPORARY — DELETE AFTER COMPLETION.** 26 December 2026. **Paused: Core stabilization first.** This is a working note for resuming SubS05, not a second audit, an approved design change, permission to implement or qualification evidence. No camera/archive work until the applicable Core gate is accepted and the owner approves the next concrete block.
+**TEMPORARY — DELETE AFTER COMPLETION.** 26 December 2026; updated 27 December. **Isolated R03.A authorized.** This is a working note for SubS05, not a second audit or qualification evidence. Owner approved isolated R03.A development and combining applicable outstanding Core checks before operational Vision deployment; do not enable operational exposure or new hardware integration before the applicable gates are accepted.
 
 ## Resume context
 
@@ -39,6 +39,8 @@ Batch A first slice (R03.A; exact contracts/limits to approve before code):
 - R04 must implement [§20B.7](../../en/20B_System_Status.md#20b7-vision), not the legacy MainHUD camera test: compact interactive CAM05 left and CAM01–04 right, one selected-source popup, Photo/Close, availability and actual supported detail values, tablet viewport fit, no fake LIVE. Diagnostic capture only Inspector/Developer with valid Control Ownership and SCH/SSM. Multi-camera toggles/Select All and common group Request ID/per-camera outcomes are R05, not first-CAM01 capture.
 
 Acceptance efficiencies: use accepted native CAM01 capture, durability and five-viewer bench evidence as regression baseline, not operational PASS. Run local targeted tests after each atomic change; combine non-destructive Pi tests in the batches above with actionable stage labels and fail-fast prerequisites. Capture installed/HEAD and actual hardware evidence once per applicable release; no repeated builds, PIN entry, service restarts or accepted tests merely because another file changed. If a batch fails, rerun only the affected test/required regressions. Actual deployment/physical tests remain operator-run, with exact commands supplied when the reviewed implementation exists.
+
+**R03.A.1 staged (27 Dec):** [Storage handover](../../../storage/Developing.md) records implemented diagnostic layout, explicit new-root semantic catalogue v5, UTC capture date, validated path/recovery/read boundary and local regression evidence. The flat-path limitation described above is the pre-change baseline. Existing v3/v4 roots remain unchanged. No operational service or camera changes. Next C2/C3: agree durable unresolved-operation semantics and minimal Storage service contract; retain combined Pi acceptance.
 
 ## Proposed first camera cycle: R03.A/B
 
