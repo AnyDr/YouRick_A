@@ -41,7 +41,6 @@ export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,sev
       {tab==="Network" && <NetworkPanel/>}
       {!observer&&tab==="Events" && <EventsPanel activeOnly={activeEvents} onActiveOnly={onActiveEvents} severity={severity} onSeverity={onSeverity} query={query} onQuery={onQuery}/>}
     </div></div>
-    <footer className="system-footer"><span>YORIK-A · HUD-05 · 0.1.15-dev</span><span>Development · Logical control only · Physical execution disabled</span></footer>
     {menu&&<WorkingMenu current="status" onDeveloper={()=>{setMenu(false);onDeveloper();}} onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose(observer?"Computing":"Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }

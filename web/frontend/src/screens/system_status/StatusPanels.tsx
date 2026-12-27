@@ -200,6 +200,8 @@ export function VisionPanel() {
   const canSelect=allowed&&program?.program==="IDLE"&&!!control.view?.owned&&
     !control.view.link_warning&&!control.view.protection_active&&!pendingGroup&&
     (!result||captureSettled(result))&&!configPending&&!configAwaitingState&&!!preset;
+  const configNotice=configResult&&configurationSettled(configResult)&&configResult.state!=="COMPLETED"?configResult.reason:"";
+  const toolbarNotice=!presets.length?"No operational preset catalogue available":captureHint;
   const presetLabel=(p:NonNullable<typeof draft>)=>p.label??presetKey(p);
   function shoot(groupRequest:boolean){
     setLocalError("");autoOpen.current=!groupRequest;
@@ -225,20 +227,18 @@ export function VisionPanel() {
       })}
       </div>
       {!observer&&<div className="vision-presets">
-      <div className="vision-preset-actions"><label>Preset<select aria-label="Capture preset" value={confirmedPreset} disabled={!canSelect}
+      <div className="vision-settings-row">
+      <div className="vision-preset-actions"><select aria-label="Capture preset" title="Nominal white balance reference, not measured illumination" value={confirmedPreset} disabled={!canSelect}
         onChange={event=>{const next=presets.find(p=>presetKey(p)===event.target.value);if(next){
           setLocalError("");if(!selectCapturePreset(next,configRevision))setLocalError("Preset change not confirmed. No automatic retry.");
-        }}}><option value="" disabled>Active preset unavailable</option>{presets.map(p=><option key={presetKey(p)} value={presetKey(p)}>{presetLabel(p)}</option>)}</select></label>
-        <div className="vision-confirmed"><small>{configPending||configAwaitingState?"Applying…":configResult&&!["COMPLETED"].includes(configResult.state)?configResult.reason:"Robot configuration"}</small><strong>{preset?"Revision "+configRevision:"—"}</strong></div></div>
-      {draft&&<><dl className="vision-preset-values"><div><dt>Resolution</dt><dd>{draft.resolution.join(" × ")}</dd></div><div><dt>Exposure</dt><dd>{(draft.exposure_us/1000).toFixed(1)} ms</dd></div><div><dt>Analogue gain</dt><dd>{draft.analogue_gain.toFixed(3)}</dd></div><div><dt>WB gains (R / B)</dt><dd>{draft.colour_gains?.join(" / ")??"Automatic"}</dd></div><div><dt>Camera support</dt><dd>{draft.camera_ids.join(", ")}</dd></div></dl>
-        <p className="muted compact">Nominal WB reference, not measured illumination.</p></>}
-      {!presets.length&&<p className="muted compact">No operational preset catalogue available</p>}
-      </div>}
-      {!observer&&<div className="vision-capture-toolbar">
-        <span className="muted">{captureHint||targets.length+" camera"+(targets.length===1?"":"s")+" selected"}</span>
-        <div className="actions"><button type="button" disabled={!allowed||timing} onClick={()=>setTargets([...VISION_CAMERAS])}>Select all</button>
+        }}}><option value="" disabled>Active preset unavailable</option>{presets.map(p=><option key={presetKey(p)} value={presetKey(p)}>{presetLabel(p)}</option>)}</select>
+      {draft&&<dl className="vision-preset-values" aria-label="Configured capture parameters"><div><dt title="Resolution">Res.</dt><dd>{draft.resolution.join(" × ")}</dd></div><div><dt>Exposure</dt><dd>{(draft.exposure_us/1000).toFixed(1)} ms</dd></div><div><dt title="Analogue gain">Gain</dt><dd>{draft.analogue_gain.toFixed(3)}</dd></div><div><dt title="White balance gains (red / blue)">WB R/B</dt><dd>{draft.colour_gains?.join(" / ")??"Automatic"}</dd></div></dl>}
+      </div>
+      <div className="vision-capture-toolbar actions"><button type="button" disabled={!allowed||timing} onClick={()=>setTargets([...VISION_CAMERAS])}>Select all</button>
           <button type="button" disabled={!allowed||timing||!targets.length} onClick={()=>setTargets([])}>Clear</button>
           <button className="vision-photo" type="button" disabled={!canCapture||!preset||!targets.length} onClick={()=>shoot(true)}><PhotoIcon/>Photo ({targets.length})</button></div>
+      </div>
+      {(toolbarNotice||configNotice)&&<p className="vision-toolbar-status muted" role="status">{toolbarNotice}{toolbarNotice&&configNotice?" · ":""}{configNotice}</p>}
       </div>}
       {!observer&&(localError||control.captureError)&&<p className="vision-notice" role="status">{control.captureError??localError}</p>}
     </article>

@@ -59,7 +59,7 @@
 @media(max-width:520px){.system-grid.three-col,.overview-grid{grid-template-columns:1fr}.lighting-zones{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* HUD-05 shares the compact working tray; only the diagnostic content scrolls. */
-.system-screen.working-screen{max-width:none;height:100vh;height:100dvh;min-height:320px;overflow:hidden;padding:0 12px 8px;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;gap:8px}
+.system-screen.working-screen{max-width:none;height:100vh;height:100dvh;min-height:320px;overflow:hidden;padding:0 12px 8px;display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:8px}
 .system-screen .compact-tray{margin:0 -12px}
 .system-screen .status-heading{min-height:28px}
 .system-screen .system-top h1{font-size:19px}
@@ -67,7 +67,6 @@
 .system-screen .system-tabs button{min-height:48px;font-size:clamp(12px,1.4vw,15px);padding:0 7px;background:#17222e}
 .system-screen .system-tabs button[aria-current=page]{background:#263f5e;border-color:#60a5fa}
 .status-scroll{overflow:auto;min-height:0;overscroll-behavior:contain}
-.system-screen .system-footer{margin:0}
 .system-screen .system-card,.system-screen .status-banner{background:#1b2735;border-color:#405164;border-radius:10px;padding:12px}
 .system-screen .system-card h2{margin-bottom:10px;font-size:17px}
 .system-screen .metric{font-size:14px;padding:6px 0}
@@ -117,11 +116,12 @@
 .vision-camera .diagnostic-icon{width:26px;height:26px}.vision-camera small{font-size:clamp(9px,1.3vw,12px);overflow-wrap:anywhere;max-width:100%}.vision-camera strong{font-size:15px}
 .vision-camera-cell .vision-check{padding:0;min-width:32px;min-height:32px;width:32px;height:32px;border-radius:6px;border:1px solid #64748b;background:#101820;color:#f5f7fa;font-size:21px;line-height:1}
 .vision-camera-cell .vision-check[aria-pressed=true]{border-color:#60a5fa;background:#263f5e;color:#dbeafe}
-.vision-capture-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
-.vision-capture-toolbar .actions{margin:0;gap:8px}
+.vision-capture-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-left:auto;max-width:100%}
+.vision-capture-toolbar button{min-height:44px;padding:0 10px;font-size:14px;white-space:nowrap}
+.vision-capture-toolbar .vision-photo{min-width:132px;min-height:54px;padding:0 16px;font-size:17px;font-weight:600;background:#263f5e;border-color:#60a5fa}
 .vision-detail{display:grid;align-content:start;gap:5px;padding:10px;background:#17222e;border:1px solid #405164;border-radius:7px;min-width:0;font-size:clamp(10px,1.4vw,14px);overflow-wrap:anywhere}
-.vision-detail small{color:#94a3b8}.vision-detail dl{display:grid;gap:2px;margin:4px 0 0}.vision-detail dt,.vision-preset-values dt{font-size:12px;color:#94a3b8}
-.vision-detail dd,.vision-preset-values dd{margin:0 0 4px;color:#f5f7fa;font-weight:500;line-height:1.35}
+.vision-detail small{color:#94a3b8}.vision-detail dl{display:grid;gap:2px;margin:4px 0 0}.vision-detail dt{font-size:12px;color:#94a3b8}
+.vision-detail dd{margin:0 0 4px;color:#f5f7fa;font-weight:500;line-height:1.35}
 .vision-dialog{width:min(94vw,850px);max-width:94vw;max-height:92dvh;overflow:auto;padding:20px;display:grid;gap:12px}
 .vision-dialog-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .vision-dialog-heading h2{margin:0 0 4px}.vision-dialog-heading span,.vision-dialog-status{color:#cbd5e1;font-size:14px}
@@ -130,13 +130,17 @@
 .vision-dialog-status{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px;background:#17222e;border:1px solid #405164;border-radius:7px}
 .vision-photo{display:inline-flex;align-items:center;justify-content:center;gap:8px}.vision-photo svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.6}
 .vision-viewer{position:fixed;inset:0;z-index:200;background:#101820}
-.vision-presets{margin-top:10px;padding-top:10px;border-top:1px solid #405164}.vision-preset-actions,.vision-result{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.vision-preset-actions label,.vision-confirmed{display:grid;gap:4px;min-width:0;color:#cbd5e1;font-size:13px}
-.vision-preset-actions select{padding:10px;background:#17222e;color:inherit;border:1px solid #64748b;border-radius:6px;min-height:44px;max-width:100%;font:inherit;font-size:15px}
-.vision-confirmed{flex:1;padding:8px 12px;border-left:1px solid #405164}.vision-confirmed strong{color:#f5f7fa;font-size:14px}
-.vision-preset-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin:12px 0 0}
-.vision-preset-values>div{background:#17222e;border:1px solid #405164;border-radius:7px;padding:10px}
-.vision-preset-values dd{margin:5px 0 0;font-variant-numeric:tabular-nums}
+.vision-presets{margin-top:10px;padding-top:10px;border-top:1px solid #405164}
+.vision-settings-row{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.vision-preset-actions{display:flex;align-items:center;gap:8px 10px;flex:1 1 auto;min-width:0;flex-wrap:wrap}
+.vision-preset-actions select{padding:10px;background:#17222e;color:#cbd5e1;border:1px solid #64748b;border-radius:6px;min-height:44px;min-width:0;max-width:100%;font:inherit;font-size:15px}
+.vision-preset-values{display:flex;align-items:center;flex-wrap:wrap;gap:6px 0;margin:0;min-width:0}
+.vision-preset-values>div{display:flex;align-items:baseline;gap:4px;padding:0 7px;border-left:1px solid #405164;white-space:nowrap}
+.vision-preset-values>div:first-child{border-left:0;padding-left:0}
+.vision-preset-values dt{font-size:11px;color:#94a3b8}
+.vision-preset-values dd{margin:0;font-size:13px;color:#f5f7fa;font-weight:500;font-variant-numeric:tabular-nums}
+.vision-toolbar-status{margin:6px 0 0;font-size:12px}
+.vision-result{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .vision-results-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.vision-results-header h2{margin:0}.vision-results-header button{min-height:36px;padding:4px 10px}.vision-result{padding:8px 0;border-top:1px solid #415166}.vision-result span{flex:1}
 .vision-notice{margin:8px 0;color:#facc15;font-size:14px}
-@media(max-width:650px){.vision-camera-cell{grid-template-columns:1fr;padding:5px;justify-items:center}.vision-camera-cell .vision-check{width:100%;min-height:38px}.vision-detail{padding:6px}.vision-confirmed{flex-basis:100%}}
+@media(max-width:650px){.vision-camera-cell{grid-template-columns:1fr;padding:5px;justify-items:center}.vision-camera-cell .vision-check{width:100%;min-height:38px}.vision-detail{padding:6px}.vision-preset-actions{flex-basis:100%}.vision-capture-toolbar{width:100%}}
