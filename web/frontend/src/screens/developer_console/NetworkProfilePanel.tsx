@@ -169,14 +169,14 @@ export function NetworkProfilePanel(){
           <strong aria-label={seconds===undefined?"Countdown unavailable":countdown}>{countdown}</strong>
         </div>
       </div>
-      {status?.command_enabled&&pending&&pending.phase==="awaiting_confirmation"&&<p className="network-profile-confirm-hint">Confirm now to keep {LABEL[pending.target]}. Otherwise the previous network will be restored.</p>}
+      {status?.command_enabled&&pending&&pending.phase==="awaiting_confirmation"&&<p className="network-profile-confirm-hint">{!owns&&<>Take Control in the Developer Control tab, then return here to confirm. </>}Confirm to keep {LABEL[pending.target]}. Otherwise the previous network will be restored.</p>}
       <div className="network-profile-actions">
         <button type="button" disabled={!canApply} onClick={()=>void send("switch")}>Apply Network Profile</button>
         <button type="button" className="network-profile-confirm" disabled={!canConfirm} onClick={()=>void send("confirm")}>Confirm Network Profile</button>
       </div>
     </div>
     {status&&!status.command_enabled&&<p className="settings-note">Network changes unavailable until SCH maintenance admission is implemented.</p>}
-    {status?.command_enabled&&!owns&&<p className="settings-note">Take Control in the Developer Control tab to apply or confirm.</p>}
+    {status?.command_enabled&&!owns&&pending?.phase!=="awaiting_confirmation"&&<p className="settings-note">Take Control in the Developer Control tab to apply or confirm.</p>}
     {status?.command_enabled&&!pending&&<p className="settings-note">Join the target Wi-Fi, reopen the HUD and log in as Developer. Return here and select Confirm Network Profile within 5 minutes.</p>}
     {target&&status?.origins[target]&&<p className="network-profile-address">{status.origins[target]}</p>}
     {message&&<p className="settings-note" role="status">{message}</p>}
