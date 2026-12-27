@@ -313,3 +313,5 @@ Tune in order: geometry, throw, dead zones, Expo, motion/rates, timings, combine
 [Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.
 
 Current mockups: [RUN](HUD-02_Main.svg) · [Touch](HUD02_Touch.svg) · [IDLE](HUD-02_IDLE.svg) · [PAUSE](HUD-02_PAUSE.svg) · [FINISH](HUD-02_Finish.svg).
+
+Owner visual refinement, 27 December 2026: compact Mission Control Bar with read-only transparent program state at the right, dark Login, slightly lower Motion/PTZ anchors where clearance permits, centered HOME under PTZ readings, responsive Inspection Identity dialog. Preserve control target minimums, gesture geometry, command admission and protective behavior. Restore the former Start Offset and Max Speed editors as explicitly marked session-local TEST drafts in the uncommissioned Mission UI. They reset with the work context/new inspection and never alter Robot Logic, odometry, actual speed or physical limits; actual ownership remains a Mission/Configuration integration requirement. Start Offset draft editable only in confirmed IDLE; both editors require current control authority and synchronized access.

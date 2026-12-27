@@ -4,6 +4,12 @@ export type Parameter = "maxSpeed" | "startOffset";
 // Reference illustration values only; no Hardware Profile or admitted limit yet.
 const testSpeeds = [0.25, 0.50, 0.75, 1.00, 1.25];
 const rowHeight = 48;
+export type ParameterDraft = Record<Parameter,number|null>;
+export const emptyParameterDraft:ParameterDraft={maxSpeed:null,startOffset:null};
+export function validDraftParameter(parameter:Parameter,value:number) {
+  return parameter==="maxSpeed"?testSpeeds.includes(value):
+    Number.isFinite(value)&&value>=0&&/^\d+(\.\d{1,2})?$/.test(String(value));
+}
 
 export function ParameterPopup({parameter,value,onApply,onClose}: {
   parameter:Parameter; value:number|null; onApply:(v:number)=>void; onClose:()=>void;
@@ -14,7 +20,7 @@ export function ParameterPopup({parameter,value,onApply,onClose}: {
   const wheel = useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{if(wheel.current)wheel.current.scrollTop=index*rowHeight;},[]);
   const parsed = Number(offset);
-  const valid = speed || (offset.trim()!=="" && Number.isFinite(parsed) && parsed>=0 && /^\d+(\.\d{0,2})?$/.test(offset.trim()));
+  const valid = speed || (offset.trim()!=="" && /^\d+(\.\d{0,2})?$/.test(offset.trim())&&validDraftParameter(parameter,parsed));
   return <div className="parameter-overlay" onClick={onClose}>
     <section className="parameter-popup" role="dialog" aria-label={speed?"Max Speed test":"Start Offset test"} onClick={e=>e.stopPropagation()}>
       <header><h2>{speed?"MAX SPEED":"START OFFSET"}</h2><button type="button" onClick={onClose} aria-label="Cancel">×</button></header>

@@ -56,3 +56,27 @@ test("mode popup uses the original hold gate, cancels other gestures, and keeps 
   assert.match(main,/label=\{action\} duration=\{400\} tone=\{action==="PAUSE"\?"pause":"start"\} disabled/);
   assert.match(controls,/owner.current !== e.pointerId/);
 });
+test("restored parameter editors update only an explicitly TEST draft, not live program or limits",()=>{
+  const main=read("screens/main_hud/MainHUD.tsx"),app=read("app/main.tsx"),popup=read("screens/main_hud/ParameterPopup.tsx");
+  assert.match(main,/disabled=\{!parameterAllowed\|\|mission.program!=="IDLE"\|\|gesturesDisabled\}/);
+  assert.match(main,/disabled=\{!parameterAllowed\|\|gesturesDisabled\}/);
+  assert.match(main,/onParameter\(parameter,value\)/);
+  assert.match(main,/TEST · Not applied/);
+  const draftHandler=app.slice(app.indexOf("function editTestParameter("),app.indexOf("useEffect(()=>",app.indexOf("function editTestParameter(")));
+  assert.match(draftHandler,/!workAllowed\|\|!controlAllowed\|\|!operatorView\|\|!program/);
+  assert.match(draftHandler,/!validDraftParameter\(parameter,value\)/);
+  assert.match(draftHandler,/setParameterDraft\(prev=>/);
+  assert.doesNotMatch(draftHandler,/fetch\(|setMission\(|requestPower\(/);
+  assert.match(app,/setModeRequest\(null\);setParameterDraft\(emptyParameterDraft\)/);
+  assert.match(popup,/TEST · LOCAL ONLY/);
+});
+test("main layout presents status after actions and shares Vision palette without altering its values",()=>{
+  const main=read("screens/main_hud/MainHUD.tsx"),css=read("styles/working-hud.css"),startup=read("styles/startup.css"),vision=read("styles/system-status.css");
+  assert.ok(main.indexOf('label={action}')<main.indexOf('className={"program-state'));
+  assert.match(css,/\.main-hud \.program-state\{[^}]*background:transparent/);
+  assert.match(css,/\.motion-anchor,\.ptz-anchor\{top:min\(73%,calc\(100% - 112px\)\)\}/);
+  assert.match(css,/\.inspection-identity-dialog\.dialog\{width:max-content;/);
+  assert.match(startup,/--selection-active:#263f5e;--selection-accent:#60a5fa;--selection-text:#dbeafe/);
+  assert.match(vision,/\.vision-camera-cell \.vision-check\[aria-pressed=true\]\{border-color:var\(--selection-accent\);background:var\(--selection-active\);color:var\(--selection-text\)\}/);
+  assert.match(css,/\.light-zone\.selected-zone\{border:1px solid var\(--selection-accent\);background:var\(--selection-active\)/);
+});

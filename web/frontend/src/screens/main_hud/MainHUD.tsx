@@ -39,12 +39,12 @@ export function MissionBar({mission,onChange,blocked=false,compact=false,onModeD
           {(["MAN","AUTO"] as const).map(mode=><button type="button" key={mode} aria-pressed={mission.mode===mode} disabled={modeBlocked} onClick={()=>{showMode(false);if(mode!==mission.mode&&!modeBlocked)onChange({...mission,mode});}}>{mode}</button>)}
         </section></>}
     </div>
+    {activeMission&&<HoldButton label="FINISH" duration={3000} tone="finish" disabled onComplete={()=>{}}/>}
+    <HoldButton label={action} duration={400} tone={action==="PAUSE"?"pause":"start"} disabled onComplete={()=>{}}/>
     <div className={"program-state program-"+(mission.program??"UNKNOWN")}>
       <small>{mission.requestStatus??(mission.program?"LIVE":"UNAVAILABLE")}</small>
       <strong>{compact&&mission.program?(mission.program==="IDLE"?"○ ":mission.program==="RUN"?"▶ ":"Ⅱ "):""}{mission.program??"—"}</strong>
     </div>
-    {activeMission&&<HoldButton label="FINISH" duration={3000} tone="finish" disabled onComplete={()=>{}}/>}
-    <HoldButton label={action} duration={400} tone={action==="PAUSE"?"pause":"start"} disabled onComplete={()=>{}}/>
   </div>;
 }
 type MenuPage = "startup" | "setup" | "main" | "lighting" | "status" | "archive" | "settings" | "developer" | "logout";
@@ -101,8 +101,8 @@ function CoursePlaceholder({reticle=true}:{reticle?:boolean}) {
     <div className="camera-test-label">CAM05 · TEST IMAGE · NO LIVE VIDEO</div>
   </div>;
 }
-type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:ProgramView; onChange:(m:ProgramView)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
-export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
+type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:ProgramView; onChange:(m:ProgramView)=>void; onParameter:(parameter:Parameter,value:number)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
+export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onParameter,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
   const {sessionState,control}=useDataRuntime();
   const [audioOpen,setAudioOpen]=useState(false);
@@ -110,10 +110,13 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
   const [parameter,setParameter]=useState<Parameter|null>(null);
   const [notice,setNotice]=useState("");
   const [modeOpen,setModeOpen]=useState(false);
+  const recoveryBlocked=useContext(WorkInputBlocked);
   const leave=(action:()=>void)=>{setMenu(false);setObject(false);setParameter(null);action();};
   const generation=control.view?.generation;
   const authorityAllowed=sessionState.state==="LOCAL_PREVIEW"||!!control.view?.owned&&!control.view.link_warning;
-  useLayoutEffect(()=>{setParameter(null);setObject(false);},[generation,authorityAllowed]);
+  useLayoutEffect(()=>{setParameter(null);setObject(false);},[generation,authorityAllowed,sessionState.workAllowed,recoveryBlocked]);
+  const parameterAllowed=authorityAllowed&&sessionState.workAllowed&&!recoveryBlocked&&!!mission.program;
+  useLayoutEffect(()=>{if(parameter==="startOffset"&&mission.program!=="IDLE")setParameter(null);},[mission.program,parameter]);
   const barBlocked=menu||object||parameter!==null||audioOpen||!authorityAllowed;
   const gesturesDisabled=barBlocked||modeOpen;
   const station=useTestNumber("motion.blade_station"),speed=useTestNumber("motion.velocity.x.measured");
@@ -153,14 +156,14 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
     <div className="ptz-anchor"><GesturePad key={generation} kind="ptz" disabled={gesturesDisabled}/></div>
     <div className="slide-anchor"><GesturePad key={(generation??"")+mission.program+mission.mode} kind="slide" disabled={gesturesDisabled||mission.mode!=="MAN"||!mission.program||mission.program==="PAUSE"}/></div>
     <div className="main-readings">
-      <button type="button" disabled onClick={()=>setParameter("startOffset")} aria-label="Start offset unavailable"><small>BLADE STATION{station!==null?" · TEST":""}</small><strong>{station===null?"— m":formatTestNumber("motion.blade_station",station)}</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m{mission.startOffset!==null?" · TEST":""}</small></button>
-      <button type="button" disabled onClick={()=>setParameter("maxSpeed")} aria-label="Maximum speed unavailable"><small>MAX SPEED</small><strong>{mission.maxSpeed===null?"—":mission.maxSpeed.toFixed(2)} m/s</strong><small>{mission.maxSpeed!==null?"TEST":""}</small></button>
+      <button type="button" disabled={!parameterAllowed||mission.program!=="IDLE"||gesturesDisabled} onClick={()=>setParameter("startOffset")} aria-label="Edit test start offset"><small>BLADE STATION{station!==null?" · TEST":""}</small><strong>{station===null?"— m":formatTestNumber("motion.blade_station",station)}</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m · TEST</small></button>
+      <button type="button" disabled={!parameterAllowed||gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit test max speed"><small>MAX SPEED</small><strong>{mission.maxSpeed===null?"—":mission.maxSpeed.toFixed(2)} m/s</strong><small className="parameter-draft-status">TEST · Not applied</small></button>
       <div><small>ACTUAL X{speed!==null?" · TEST":""}</small><strong>{speed===null?"— m/s":formatTestNumber("motion.velocity.x.measured",speed)}</strong></div>
     </div>
-    {parameter&&<ParameterPopup key={parameter} parameter={parameter} value={mission[parameter]} onClose={()=>setParameter(null)}
-      onApply={value=>{if(authorityAllowed&&(parameter==="maxSpeed"||mission.program==="IDLE"))onChange({...mission,[parameter]:value});setParameter(null);}}/>}
+    {parameter&&parameterAllowed&&<ParameterPopup key={parameter} parameter={parameter} value={mission[parameter]} onClose={()=>setParameter(null)}
+      onApply={value=>{if(parameterAllowed&&(parameter==="maxSpeed"||mission.program==="IDLE"))onParameter(parameter,value);setParameter(null);}}/>}
     {notice&&<div className="main-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")}>×</button></div>}
-    {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog" onClick={e=>e.stopPropagation()}><h2>Inspection identity</h2><p>No registered mission. Test layout only.</p><dl>{[["Wind Farm",identity?.farm],["Turbine Number",identity?.number],["Turbine Name",identity?.name],["Turbine Type",identity?.turbineType],["Blade",identity?.blade],["Blade Serial",identity?.serial],["Blade Type",identity?.bladeType],["Chamber",identity?.chamber],["Inspection Date",identity?.date],["Inspector",identity?.operator]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"—"}</dd></div>)}</dl><button onClick={()=>setObject(false)} type="button">Close</button></section></div>}
+    {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog inspection-identity-dialog" role="dialog" aria-modal="true" aria-label="Inspection identity" onClick={e=>e.stopPropagation()}><header><h2>Inspection identity</h2><button type="button" aria-label="Close inspection identity" onClick={()=>setObject(false)}>×</button></header><p>No registered mission · TEST layout</p><dl>{[["Wind Farm",identity?.farm],["Turbine Number",identity?.number],["Turbine Name",identity?.name],["Turbine Type",identity?.turbineType],["Blade",identity?.blade],["Blade Serial",identity?.serial],["Blade Type",identity?.bladeType],["Chamber",identity?.chamber],["Inspection Date",identity?.date],["Inspector",identity?.operator]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"—"}</dd></div>)}</dl></section></div>}
     {menu&&<WorkingMenu current="main" onDeveloper={()=>leave(onDeveloper)} onSettings={()=>leave(onSettings)} onArchive={()=>leave(onArchive)} onSetup={onSetup&&mission.program==="IDLE"?()=>leave(onSetup):undefined} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
   </main>;
 }

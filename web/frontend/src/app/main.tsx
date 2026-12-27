@@ -10,6 +10,7 @@ import { PinDialog } from "../screens/startup/PinDialog";
 import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
 import { MainHUD, type ProgramView } from "../screens/main_hud/MainHUD";
+import {emptyParameterDraft,validDraftParameter,type Parameter} from "../screens/main_hud/ParameterPopup";
 import { LightingControl, initialLightingDraft, type LightingDraft } from "../screens/lighting_control/LightingControl";
 import { DeveloperConsole,type DeveloperTab } from "../screens/developer_console/DeveloperConsole";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
@@ -59,8 +60,16 @@ function App() {
   const [modeRequest,setModeRequest]=useState<{mode:ProgramMode;instance:string;revision:number;status:string}|null>(null);
   const modeBusy=useRef(false);
   const requestPending=modeRequest?.status==="SENDING"||modeRequest?.status==="ADMITTED";
+  // Bench-only editing draft. Live program, position and applied limits retain
+  // their existing owner; these values are never sent through setMission.
+  const [parameterDraft,setParameterDraft]=useState(emptyParameterDraft);
   const mission:ProgramView={mode:program?.mode??null,program:program?.program??null,
-    maxSpeed:null,startOffset:null,requestStatus:modeRequest?.status??null,requestPending};
+    ...parameterDraft,requestStatus:modeRequest?.status??null,requestPending};
+  function editTestParameter(parameter:Parameter,value:number) {
+    if(!workAllowed||!controlAllowed||!operatorView||!program||
+       (parameter==="startOffset"&&program.program!=="IDLE")||!validDraftParameter(parameter,value))return;
+    setParameterDraft(prev=>({...prev,[parameter]:value}));
+  }
   useEffect(()=>{
     if(!modeRequest)return;
     if(!program||program.logic_instance!==modeRequest.instance||
@@ -142,7 +151,7 @@ function App() {
   function resetWorkContext() {
     enteredRevision.current=null;returnScreen.current="setup";
     setResumeRequested(false);setAudioVolume(50);resetArchive();resetSettings();resetDeveloper();
-    setDraft(blankSetup());setIdentity(null);setModeRequest(null);setLighting(initialLightingDraft);
+    setDraft(blankSetup());setIdentity(null);setModeRequest(null);setParameterDraft(emptyParameterDraft);setLighting(initialLightingDraft);
     resetDetail();setStatusTab("Overview");setStatusReturn("startup");resetStatusContext();
   }
   // Before paint, reset a revoked context or enter only after combined session
@@ -291,9 +300,9 @@ function App() {
   const developerDialog=developerPinOpen&&role!==null&&role!=="DEVELOPER"&&recovery.destination==="WORK";
   return <AudioDraftContext.Provider value={{volume:audioVolume,onVolume:setAudioVolume}}>
     <RecoveryBoundary view={recovery} onRetry={retry} onLogout={logout} inputBlocked={developerDialog}>
-    {operatorView&&screen === "setup" && <InspectionSetup onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setModeRequest(null);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
+    {operatorView&&screen === "setup" && <InspectionSetup onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setModeRequest(null);setParameterDraft(emptyParameterDraft);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
     {screen === "status" && <SystemStatusScreen onDeveloper={openDeveloper} onBack={()=>setScreen(statusReturn==="startup"?"setup":statusReturn)} onSettings={openSettings} wheelPickerRequested={wheelPickerRequested} onWheelPickerConsumed={()=>setWheelPickerRequested(false)} onArchive={openArchive} tab={statusTab} onTab={setStatusTab} activeEvents={activeEvents} onActiveEvents={setActiveEvents} severity={eventSeverity} onSeverity={setEventSeverity} query={eventQuery} onQuery={setEventQuery} positions={statusPositions.current} onSetup={mission.program==="IDLE"?()=>statusNavigate("setup"):undefined} onMain={()=>statusNavigate("main")} onLighting={()=>statusNavigate("lighting")} onStartup={openStartup} onLogout={logout} />}
-    {(screen === "main"||observer&&screen!=="status") && <MainHUD onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
+    {(screen === "main"||observer&&screen!=="status") && <MainHUD onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onParameter={editTestParameter} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
     {operatorView&&screen === "lighting" && <LightingControl onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} onSetup={()=>leaveDetail("setup")} draft={lighting} onDraft={setLighting} mission={mission} onBack={()=>setScreen(lightingReturn.current)} onMain={()=>leaveDetail("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
     {operatorView&&screen==="archive"&&<InspectionArchive onDeveloper={openDeveloper} onSettings={openSettings} view={archiveView} onView={setArchiveView} positions={archivePositions.current} mission={mission} onMission={setMission} onBack={()=>setScreen(archiveReturn.current)} onSetup={mission.program==="IDLE"?()=>archiveNavigate("setup"):undefined} onMain={()=>archiveNavigate("main")} onLighting={()=>archiveNavigate("lighting")} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
     {operatorView&&screen==="settings"&&<SettingsScreen onDeveloper={openDeveloper} preview={settings} onApply={values=>setSettings(prev=>({revision:prev.revision+1,values}))} tab={settingsTab} onTab={setSettingsTab} mission={mission} onMission={setMission} onBack={()=>setScreen(settingsReturn.current)} onSetup={mission.program==="IDLE"?()=>settingsNavigate("setup"):undefined} onMain={()=>settingsNavigate("main")} onLighting={()=>settingsNavigate("lighting")} onStatus={openStatus} onWheelProfile={openWheelProfile} onArchive={openArchive} onStartup={openStartup} onLogout={logout}/>}

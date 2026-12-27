@@ -71,3 +71,5 @@ Styling, placement and new screens are source-level changes; supported parameter
 [Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.
 
 Owner refinement, 27 December 2026: reuse the single shared HoldButton left-to-right fill surface (Developer Take/Release design) for deliberate holds. This is gesture progress, not command acceptance. Pending/result and protective-stop semantics remain distinct. Motion/PTZ use the shared translucent dark grip, contrasting directional arrows and cyan active ring/grip; geometry and input timing are unchanged.
+
+Use the shared current panel and selection palette for System Status and Lighting: working panel #1B2735, border #405164, selection surface #17222E/#101820, selected #263F5E with #60A5FA border. The existing Vision selection appearance remains identical. Login uses the dark #1E293B action surface.

@@ -67,7 +67,7 @@
 .system-screen .system-tabs button{min-height:48px;font-size:clamp(12px,1.4vw,15px);padding:0 7px;background:#17222e}
 .system-screen .system-tabs button[aria-current=page]{background:#263f5e;border-color:#60a5fa}
 .status-scroll{overflow:auto;min-height:0;overscroll-behavior:contain}
-.system-screen .system-card,.system-screen .status-banner{background:#1b2735;border-color:#405164;border-radius:10px;padding:12px}
+.system-screen .system-card,.system-screen .status-banner{background:var(--working-panel);border-color:var(--working-panel-border);border-radius:10px;padding:12px}
 .system-screen .system-card h2{margin-bottom:10px;font-size:17px}
 .system-screen .metric{font-size:14px;padding:6px 0}
 .system-screen .gauge-track{height:6px}
@@ -114,8 +114,8 @@
 .vision-camera-cell.error{color:#f87171;border-color:#f87171}.vision-camera-cell.observed{color:#60a5fa;border-color:#60a5fa}
 .vision-camera-cell .vision-camera{display:grid;justify-items:center;gap:4px;padding:3px 0;background:transparent;border:0;color:inherit;min-width:0;width:100%}
 .vision-camera .diagnostic-icon{width:26px;height:26px}.vision-camera small{font-size:clamp(9px,1.3vw,12px);overflow-wrap:anywhere;max-width:100%}.vision-camera strong{font-size:15px}
-.vision-camera-cell .vision-check{padding:0;min-width:32px;min-height:32px;width:32px;height:32px;border-radius:6px;border:1px solid #64748b;background:#101820;color:#f5f7fa;font-size:21px;line-height:1}
-.vision-camera-cell .vision-check[aria-pressed=true]{border-color:#60a5fa;background:#263f5e;color:#dbeafe}
+.vision-camera-cell .vision-check{padding:0;min-width:32px;min-height:32px;width:32px;height:32px;border-radius:6px;border:1px solid var(--selection-border);background:var(--selection-base);color:#f5f7fa;font-size:21px;line-height:1}
+.vision-camera-cell .vision-check[aria-pressed=true]{border-color:var(--selection-accent);background:var(--selection-active);color:var(--selection-text)}
 .vision-capture-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-left:auto;max-width:100%}
 .vision-capture-toolbar button{min-height:44px;padding:0 10px;font-size:14px;white-space:nowrap}
 .vision-capture-toolbar .vision-photo{min-width:132px;min-height:54px;padding:0 16px;font-size:17px;font-weight:600;background:#263f5e;border-color:#60a5fa}
