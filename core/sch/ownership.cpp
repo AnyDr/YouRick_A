@@ -25,7 +25,8 @@ std::uint64_t OwnershipRevision::observe(const OwnershipView& v, bool logical,
     // authority in Ownership; it is not a semantic change for subscribers.
     const auto key = [](const OwnershipView& x) {
         return std::tie(x.state, x.generation, x.lease, x.subject, x.role, x.reason,
-                        x.warning, x.protection, x.adapter_fault);
+                        x.warning, x.protection, x.adapter_fault, x.power_available,
+                        x.power_block_reason,x.power_request_id,x.power_state,x.power_reason);
     };
     const bool deadline_changed = previous_ && v.state != OwnershipState::Held &&
                                   v.deadline != previous_->deadline;

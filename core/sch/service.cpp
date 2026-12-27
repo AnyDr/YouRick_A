@@ -81,7 +81,9 @@ void encode(const Result& value, v1::Result* out) {
     p->set_request_id(op.request_id); p->set_operation_id(op.operation_id);
     p->set_command_id(op.command_id);
     p->set_lane(op.lane == Lane::Normal ? v1::NORMAL : v1::PROTECTION);
-    if (op.program) {
+    if (op.power) {
+        p->mutable_power()->set_action(*op.power==PowerAction::Shutdown?v1::SHUTDOWN:v1::REBOOT);
+    } else if (op.program) {
         auto* program=p->mutable_program();
         program->set_action(static_cast<v1::ProgramAction>(static_cast<int>(op.program->action)+1));
         program->set_expected_revision(op.program->expected_revision);
@@ -180,7 +182,7 @@ void encode_ownership(const OwnershipView& v, const std::string& code, bool logi
 Service::Service(const std::filesystem::path& root, Bindings bindings, AuthorityReader reader,
                  std::uint32_t timeout, std::optional<NativeOwnershipConfig> native,
                  std::optional<SafetyIngress> safety, std::optional<LogicIngress> logic,
-                 std::optional<CaptureIngress> capture)
+                 std::optional<CaptureIngress> capture, std::optional<std::filesystem::path> power_marker)
     : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
       generation_(ycl::uuid4()), core_(generation_, ycl::uuid4, timeout),
       ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4) : std::nullopt),
@@ -228,6 +230,12 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
         capture_router_=std::make_unique<ycl::LocalRouter>(c.path,c.access);
         capture_notice_=std::make_unique<ycl::LocalPublisher>(c.path.parent_path()/"work.sock",c.access);
     }
+    if (power_marker) {
+        if (!capture_config_ || *power_marker!=root/"power.fence")
+            throw std::invalid_argument("Invalid bench power configuration");
+        power_executor_.emplace(*power_marker);
+        if (power_executor_->fenced()) core_.restore_power_fence();
+    }
     if (supervisor_)
         admin_ = std::make_unique<ycl::LocalRouter>(supervisor_->lifecycle_path, supervisor_->access);
     if (native)
@@ -236,7 +244,12 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
 }
 
 Service::ObservedOwnership Service::observe_ownership(Ns now) {
-    const auto view = ownership_->view(now);
+    auto view = ownership_->view(now);
+    view.power_available=power_executor_.has_value();
+    view.power_block_reason=power_block(now);
+    if (const auto& op=core_.power_operation()) {
+        view.power_request_id=op->request_id; view.power_state=op->state; view.power_reason=op->reason;
+    }
     const bool logical = ownership_->authority(now).role != Role::None;
     const auto revision = ownership_revision_.observe(view, logical, notice_active(), notice_instance());
     return {view, logical, revision};
@@ -309,12 +322,48 @@ void Service::publish_capture_if_due() {
 void Service::reconcile_ownership() {
     if (!ownership_) return;
     const auto d = core_.diagnostics();
-    if (d.protective_latched || d.emergency_latched) ownership_->inhibit();
+    if (d.protective_latched || d.emergency_latched || core_.power_fenced()) ownership_->inhibit();
     ownership_->advance(ycl::monotonic_ns());
 }
 
 bool Service::logic_ready(Ns now) const {
     return logic_active_ && logic_observed_ && now>=logic_observed_ && now-logic_observed_<3000000000ULL;
+}
+
+std::string Service::power_block(Ns now) const {
+    if (!power_executor_) return "POWER_DISABLED";
+    if (core_.power_fenced()) return "POWER_FENCED";
+    if (!logic_ready(now) || !program_idle_) return "PROGRAM_NOT_IDLE";
+    if (core_.unsettled_normal()) return "OPERATIONS_PENDING";
+    if (!safety_.storage_settled(now)) return "STORAGE_UNSETTLED_OR_STALE";
+    return {};
+}
+void Service::advance_power(Ns now) {
+    if (!power_executor_ || !core_.power_operation()) return;
+    const auto& op=*core_.power_operation();
+    const auto previous=op.state;
+    if (op.state==State::Preparing) {
+        if (now>=op.result_by) {
+            core_.power_result(State::Failed,"POWER_STORAGE_UNCONFIRMED",now);
+        } else if (logic_ready(now) && program_idle_ && !core_.unsettled_normal() &&
+                   safety_.storage_settled(now,op.admitted)) {
+            if (power_executor_->start(*op.power)) core_.power_started(now);
+            else core_.power_result(State::Failed,"OS_REQUEST_NOT_STARTED",now);
+        }
+    } else if (op.state==State::Executing) {
+        if (const auto result=power_executor_->poll())
+            core_.power_result(*result?State::Completed:State::Uncertain,
+                *result?"OS_REQUEST_ACCEPTED":"OS_REQUEST_UNCONFIRMED",now);
+        else if (now>=op.result_by) {
+            power_executor_->cancel_wait();
+            core_.power_result(State::Uncertain,"OS_REQUEST_UNCONFIRMED",now);
+        }
+    } else if (op.state==State::Uncertain) {
+        // Reap a timed-out child if it exits; never revise or retry an uncertain call.
+        power_executor_->poll();
+    }
+    if (op.state!=previous)
+        std::cerr << "SCH_POWER " << op.request_id << " " << op.reason << '\n';
 }
 
 Authority Service::read_authority() {
@@ -323,6 +372,7 @@ Authority Service::read_authority() {
         auto a = ownership_->authority(ycl::monotonic_ns());
         a.logic_ready=logic_ready(ycl::monotonic_ns());
         a.logic_instance=logic_instance_;
+        a.power_ready=power_block(ycl::monotonic_ns()).empty();
         if (capture_config_) {
             if (capture_active_) a.capture_instance=capture_instance_;
             a.manual=a.logic_ready && diagnostic_manual_idle_;
@@ -442,7 +492,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             } else if (a.action()==v1::ADAPTER_RETIRE && logic_active_) {
                 logic_active_=false;
             } else return finish(ycl::v1::INVALID_REQUEST,"LOGIC_TRANSITION_DENIED");
-            logic_observed_=logic_sequence_=0; diagnostic_manual_idle_=false;
+            logic_observed_=logic_sequence_=0; diagnostic_manual_idle_=false; program_idle_=false;
             core_.advance(read_authority(),now);
             if (!logic_active_) core_.retire_logic(logic_instance_,now);
         }
@@ -486,7 +536,8 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const auto observed=ycl::monotonic_ns();
         if (observed >= h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
         if (!safety_.receive(r.sequence(),r.observed_monotonic_ns(),
-                v1::SafetyRestriction_Cause_Name(r.cause()),observed,r.diagnostic_capture_evidence_until_monotonic_ns()))
+                v1::SafetyRestriction_Cause_Name(r.cause()),observed,r.diagnostic_capture_evidence_until_monotonic_ns(),
+                r.storage_settled_observation_ns(),r.storage_settled_until_ns()))
             return finish(ycl::v1::INVALID_REQUEST,"SAFETY_FENCE");
         reply.mutable_safety_receipt()->set_sequence(r.sequence());
         return finish(ycl::v1::OK);
@@ -500,7 +551,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             p.observed_monotonic_ns()>now || now-p.observed_monotonic_ns()>=3000000000ULL)
             return finish(ycl::v1::INVALID_REQUEST,"LOGIC_PULSE_FENCE");
         logic_sequence_=p.sequence(); logic_observed_=p.observed_monotonic_ns();
-        diagnostic_manual_idle_=p.diagnostic_manual_idle();
+        diagnostic_manual_idle_=p.diagnostic_manual_idle(); program_idle_=p.program_idle();
         reply.mutable_logic_receipt()->set_sequence(logic_sequence_);
         return finish(ycl::v1::OK);
     }
@@ -510,7 +561,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const bool cmd_ok=ch==Channel::Cmd && (req.has_ownership_event() || req.has_ownership_query() ||
             req.has_registry() || req.has_diagnostics() ||
             (logic_config_ && ((req.has_submit() && (req.submit().has_program() ||
-                (capture_config_ && req.submit().has_capture()))) || req.has_lookup())));
+                (capture_config_ && req.submit().has_capture()) || (power_executor_ && req.submit().has_power()))) || req.has_lookup())));
         const bool logic_ok=ch==Channel::Logic && (req.has_program_guard() || req.has_claim() ||
             req.has_begin() || req.has_report());
         const bool camera_ok=ch==Channel::Camera && (req.has_claim() || req.has_capture_prepare() ||
@@ -536,6 +587,12 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const auto observed = observe_ownership(ycl::monotonic_ns());
         encode_ownership(observed.view, result, observed.logical, reply.mutable_ownership());
         reply.mutable_ownership()->set_ownership_revision(observed.revision);
+        reply.mutable_ownership()->set_power_available(observed.view.power_available);
+        reply.mutable_ownership()->set_power_block_reason(observed.view.power_block_reason);
+        if (const auto& op=core_.power_operation()) {
+            v1::Result result; encode(core_.status(Lane::Normal,op->request_id),&result);
+            *reply.mutable_ownership()->mutable_power_operation()=result.operation();
+        }
     } else if (ch == Channel::Cmd && req.has_registry()) {
         auto* r = reply.mutable_registry();
         r->set_revision(registry::revision); r->set_canonical_json(registry::json);
@@ -554,12 +611,29 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const auto& s = req.submit();
         if (s.registry_revision() != registry::revision)
             return finish(ycl::v1::INVALID_REQUEST, "REGISTRY_MISMATCH");
-        if (!parse_request_id(s.request_id()) || !s.has_context() || (!s.has_capture() && !s.has_program()) ||
+        if (!parse_request_id(s.request_id()) || !s.has_context() || (!s.has_capture() && !s.has_program() && !s.has_power()) ||
             !ycl::valid_id(s.context().session_id()) || !ycl::valid_id(s.context().lease_id()) ||
             !ycl::valid_id(s.context().epoch()))
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
         const Context context{s.context().session_id(),s.context().lease_id(),s.context().epoch()};
-        if (s.has_program()) {
+        if (s.has_power()) {
+            if (!power_executor_ || (s.power().action()!=v1::SHUTDOWN && s.power().action()!=v1::REBOOT))
+                return finish(ycl::v1::INVALID_REQUEST,"POWER_NOT_CONFIGURED");
+            auto result=core_.submit_power(s.request_id(),s.command_id(),context,
+                s.power().action()==v1::SHUTDOWN?PowerAction::Shutdown:PowerAction::Reboot,
+                s.start_by_monotonic_ns(),authority,now);
+            if (result.code=="POWER_NOT_READY") {
+                const auto block=power_block(now);
+                if (!block.empty()) result.code=block;
+            }
+            if (result.operation && !result.replay && result.code=="OK") {
+                if (!power_executor_->mark()) core_.power_result(State::Failed,"POWER_FENCE_WRITE_FAILED",now);
+                reconcile_ownership();
+                result=core_.status(Lane::Normal,s.request_id());
+                std::cerr << "SCH_POWER " << s.request_id() << " " << result.operation->reason << '\n';
+            }
+            encode(result,reply.mutable_result());
+        } else if (s.has_program()) {
             if ((logic_config_ && !ycl::valid_id(s.program().expected_logic_instance())) ||
                 (!logic_config_ && !s.program().expected_logic_instance().empty()))
                 return finish(ycl::v1::INVALID_REQUEST,"INVALID_LOGIC_INSTANCE");
@@ -658,6 +732,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
                 const auto action=result.operation->program->action;
                 if (action==ProgramAction::SelectAuto || action==ProgramAction::Start || action==ProgramAction::Resume)
                     diagnostic_manual_idle_=false;
+                if (action==ProgramAction::Start || action==ProgramAction::Resume) program_idle_=false;
             }
             encode(result,reply.mutable_result());
         } else if (req.has_report() && req.report().has_operation() && valid_ref(req.report().operation(), lane)) {
@@ -725,6 +800,7 @@ void Service::step() {
     if (capture_router_) serve(*capture_router_,Channel::Camera,0);
     publish_ownership_if_due();
     publish_capture_if_due();
+    advance_power(ycl::monotonic_ns());
 }
 void Service::close() {
     if (capture_notice_) capture_notice_->close();

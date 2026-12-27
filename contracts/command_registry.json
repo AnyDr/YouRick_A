@@ -1,5 +1,5 @@
 {
-  "registry_revision": 4,
+  "registry_revision": 5,
   "commands": [
     {
       "id": "camera.capture",
@@ -64,6 +64,24 @@
       "admission_window_ms": 5000,
       "execution_timeout_ms": 5000,
       "confirmation_policy": "LOGICAL_STATE_RESULT"
+    },
+    {
+      "id": "system.power",
+      "schema_version": 1,
+      "target": "system",
+      "type": "MAINTENANCE_ACTION",
+      "parameters": {"action": {"type": "enum", "values": ["SHUTDOWN", "REBOOT"]}},
+      "allowed_sources": ["OPERATOR"],
+      "allowed_roles": ["INSPECTOR", "DEVELOPER"],
+      "allowed_modes": ["MAN", "AUTO"],
+      "lease_required": true,
+      "required_capabilities": ["system.power.bench"],
+      "preconditions": ["CURRENT_AUTHORITY", "PROGRAM_IDLE", "NO_UNSETTLED_OPERATIONS", "STORAGE_SETTLED"],
+      "priority": "P2",
+      "execution_policy": "BOOT_SCOPED_LATCH",
+      "admission_window_ms": 5000,
+      "execution_timeout_ms": 10000,
+      "confirmation_policy": "OS_REQUEST_ACCEPTANCE"
     }
   ]
 }

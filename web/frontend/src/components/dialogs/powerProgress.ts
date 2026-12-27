@@ -12,8 +12,8 @@ export function powerPhase(action:PowerAction,previousBoot:string,receipt:PowerR
     if(connected)return "SYNCING";
     return action==="shutdown"?"SHUTDOWN_OFFLINE":"WAIT_CONNECTION";
   }
-  if(receipt==="SENDING")return "SENT";
   if(expired)return "UNCHANGED";
+  if(receipt==="SENDING")return "SENT";
   return action==="shutdown"?"SHUTDOWN_WAIT":"WAIT_REBOOT";
 }
 

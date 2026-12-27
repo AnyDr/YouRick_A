@@ -282,7 +282,7 @@ class ProgramClientTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(_generation,grant.generation)
             self.assertEqual(payload.request_id.rsplit(":",1)[0],
                              f"{grant.generation}:{payload.start_by_monotonic_ns}")
-            self.assertEqual(payload.registry_revision,4)
+            self.assertEqual(payload.registry_revision,5)
             self.assertEqual(payload.context.session_id,session)
             self.assertEqual(payload.context.epoch,generation)
             self.assertEqual(payload.program.expected_logic_instance,instance)
@@ -386,6 +386,29 @@ class DiagnosticCaptureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(capture_public(result,generation,request)["receipt"]["operation_id"],op.storage_operation_id)
         result.capture_exposure_until_monotonic_ns=deadline
         with self.assertRaises(ProtocolError):capture_public(result,generation,request)
+
+class PowerClientTests(unittest.IsolatedAsyncioTestCase):
+    async def test_one_power_admission_no_replay_after_lost_reply(self):
+        grant=AdapterGrant(uid(),uid(),True,False)
+        client=AsyncOwnershipClient("/unused",grant,SharedAccess(1,2),namespace="LIVE")
+        session,generation,lease=uid(),uid(),uid()
+        request=f"{grant.generation}:{monotonic_ns()+3_000_000_000}:{uid()}"
+        calls=[]
+        def exchange(field,payload,*_):
+            calls.append(field)
+            if field=="ownership_query":
+                return wire.Reply(ownership=wire.OwnershipSnapshot(
+                    code="OK",state=wire.HELD,logical_authority=True,generation=generation,
+                    subject_session_id=session,lease_id=lease,adapter_sequence=0))
+            self.assertEqual(field,"submit")
+            self.assertEqual((payload.command_id,payload.registry_revision,payload.power.action),
+                             ("system.power",5,wire.REBOOT))
+            self.assertEqual(payload.request_id,request)
+            raise ProtocolError("INJECTED_LOST_REPLY")
+        client._peer.exchange=exchange
+        result=await client.power(session,generation,lease,request,"REBOOT")
+        self.assertEqual(result["state"],"OUTCOME_UNKNOWN")
+        self.assertEqual(calls,["ownership_query","submit"])
 
 if __name__ == '__main__':
     unittest.main()

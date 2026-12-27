@@ -410,7 +410,7 @@ class AsyncOwnershipClient:
                     context=wire.Context(session_id=session_id, lease_id=lease_id, epoch=generation),
                     program=wire.ProgramTransition(action=action, expected_revision=revision,
                                                    expected_logic_instance=logic_instance),
-                    start_by_monotonic_ns=deadline, registry_revision=4)
+                    start_by_monotonic_ns=deadline, registry_revision=5)
                 try:
                     reply = await asyncio.to_thread(self._peer.exchange, "submit", submit, "result", self._generation)
                     self._check()
@@ -452,13 +452,55 @@ class AsyncOwnershipClient:
                 submit=wire.Submit(request_id=request_id,command_id="camera.capture",
                     context=wire.Context(session_id=session_id,lease_id=lease_id,epoch=generation),
                     capture=wire.Capture(camera_id=camera_id,preset_id=preset_id,preset_revision=preset_revision),
-                    start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=4)
+                    start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=5)
                 try:
                     r=await asyncio.to_thread(self._peer.exchange,"submit",submit,"result",self._generation)
                     self._check()
                     return capture_public(r.result,self._generation,request_id)
                 except Exception:
                     return capture_unknown(request_id)
+        finally:
+            self._pending-=1
+
+    async def power(self, session_id, generation, lease_id, request_id, action):
+        from vision.capture_authority import sch_request_id
+        if not sch_request_id(request_id) or self._peer.namespace!="LIVE" or action not in ("SHUTDOWN","REBOOT"):
+            raise ValueError("Invalid live power request")
+        base={"request_id":request_id,"namespace":"LIVE","action":action}
+        if request_id.split(":")[0]!=self._generation:
+            return {**base,"state":"OUTCOME_UNKNOWN","reason":"GENERATION_CHANGED"}
+        if not all(_valid_id(x) for x in (session_id,generation,lease_id)):
+            raise ValueError("Invalid control identity")
+        self._admit()
+        try:
+            async with self._lock:
+                self._check()
+                v=await self._query()
+                if v.adapter_sequence!=self._sequence:
+                    self._failed=True
+                    raise ProtocolError("ADAPTER_SEQUENCE_MISMATCH")
+                if not v.logical_authority or (v.subject_session_id,v.generation,v.lease_id)!=(session_id,generation,lease_id):
+                    return {**base,"state":"REJECTED","reason":"AUTHORITY_DENIED"}
+                submit=wire.Submit(request_id=request_id,command_id="system.power",
+                    context=wire.Context(session_id=session_id,lease_id=lease_id,epoch=generation),
+                    power=wire.PowerRequest(action=wire.PowerAction.Value(action)),
+                    start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=5)
+                try:
+                    r=await asyncio.to_thread(self._peer.exchange,"submit",submit,"result",self._generation)
+                    self._check()
+                    result=r.result
+                    if not result.HasField("operation") and result.code and result.code!="OK":
+                        return {**base,"state":"REJECTED","reason":result.code}
+                    if result.code!="OK" or not result.HasField("operation") or any((
+                            result.test_permit_until_monotonic_ns,result.logical_permit_until_monotonic_ns,
+                            result.capture_prepare_until_monotonic_ns,result.capture_exposure_until_monotonic_ns)):
+                        raise ProtocolError("POWER_RESULT_DOMAIN")
+                    view=power_public(result.operation)
+                    if view["request_id"]!=request_id or view["action"]!=action:
+                        raise ProtocolError("POWER_RESULT_IDENTITY")
+                    return view
+                except Exception:
+                    return {**base,"state":"OUTCOME_UNKNOWN","reason":"SCH_UNCONFIRMED"}
         finally:
             self._pending-=1
 
@@ -481,6 +523,18 @@ class AsyncOwnershipClient:
                     return capture_unknown(request_id)
         finally:
             self._pending-=1
+
+
+def power_public(op):
+    from vision.capture_authority import sch_request_id
+    if (op.command_id!="system.power" or not op.HasField("power") or
+            not sch_request_id(op.request_id) or not _valid_id(op.operation_id) or
+            op.power.action not in (wire.SHUTDOWN,wire.REBOOT) or
+            op.state not in (wire.PREPARING,wire.EXECUTING,wire.COMPLETED,wire.FAILED,wire.UNCERTAIN) or
+            (op.state==wire.COMPLETED and op.reason!="OS_REQUEST_ACCEPTED")):
+        raise ProtocolError("INVALID_POWER_OPERATION")
+    return {"request_id":op.request_id,"namespace":"LIVE","action":wire.PowerAction.Name(op.power.action),
+            "state":wire.State.Name(op.state),"reason":op.reason}
 
 
 def capture_unknown(request_id, code="SCH_UNCONFIRMED"):

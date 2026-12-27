@@ -54,6 +54,15 @@ int main() {
         {"writer_ready",Value{true}},{"writable",Value{true}},{"error_code",Value{}}}};
     check(ssm::diagnostic_ready("camera.cam01.status",camera));
     check(ssm::diagnostic_ready("storage.service.status",storage));
+    check(!ssm::storage_settled(storage)); // N/A is not zero
+    auto settled=storage;
+    auto& fields=std::get<Value::Object>(settled.data);
+    fields["unresolved_count"]=Value{std::int64_t(0)};
+    check(ssm::storage_settled(settled));
+    fields["unresolved_count"]=Value{std::int64_t(1)};
+    check(!ssm::storage_settled(settled));
+    fields["unresolved_count"]=Value{true};
+    check(!ssm::storage_settled(settled));
     check(!ssm::diagnostic_ready("camera.cam02.status",camera));
     auto bad=storage; std::get<Value::Object>(bad.data)["writable"]=Value{};
     check(!ssm::diagnostic_ready("storage.service.status",bad));
@@ -66,7 +75,10 @@ int main() {
         std::vector<ssm::Evidence> peripherals{
             {"camera.cam01.status","vision.camera.cam01",true,10,20,true},
             {"storage.service.status","storage.service.status",true,10,100,true}};
+        peripherals[1].storage_settled=true;
         auto scoped=evaluate(peripherals);
+        check(scoped.storage_settled_observation==publication-101000000ULL && scoped.storage_settled_until==publication+2899000000ULL);
+        check(!evaluate(peripherals,true,2900000000ULL).storage_settled_until);
         check(scoped.coverage==Coverage::Unknown && scoped.capture_evidence_until==publication+2899000000ULL);
         check(!evaluate(peripherals,false).capture_evidence_until);
         check(!evaluate(peripherals,true,2900000000ULL).capture_evidence_until);

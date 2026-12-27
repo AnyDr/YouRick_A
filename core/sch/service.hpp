@@ -3,6 +3,7 @@
 #include "core.hpp"
 #include "safety_fence.hpp"
 #include "ownership.hpp"
+#include "power.hpp"
 #include "protocol.hpp"
 #include "sch_command_v1.pb.h"
 
@@ -50,7 +51,8 @@ public:
             std::optional<NativeOwnershipConfig> native = std::nullopt,
             std::optional<SafetyIngress> safety = std::nullopt,
             std::optional<LogicIngress> logic = std::nullopt,
-            std::optional<CaptureIngress> capture = std::nullopt);
+            std::optional<CaptureIngress> capture = std::nullopt,
+            std::optional<std::filesystem::path> power_marker = std::nullopt);
     Service(const Service&) = delete;
     Service& operator=(const Service&) = delete;
     void step();
@@ -61,6 +63,9 @@ private:
     const AuthorityReader authority_;
     const std::string generation_;
     Core core_;
+    std::optional<PowerExecutor> power_executor_;
+    std::string power_block(Ns now) const;
+    void advance_power(Ns now);
     std::optional<Ownership> ownership_;
     const std::optional<AdapterSupervisor> supervisor_;
     const std::optional<SafetyIngress> safety_config_;
@@ -76,7 +81,7 @@ private:
     void publish_capture_if_due();
     std::unique_ptr<ycl::LocalRouter> logic_router_;
     std::string logic_instance_;
-    bool logic_active_ = false, diagnostic_manual_idle_ = false;
+    bool logic_active_ = false, diagnostic_manual_idle_ = false, program_idle_ = false;
     Ns logic_observed_ = 0, logic_sequence_ = 0;
     bool logic_ready(Ns now) const;
     SafetyFence safety_;

@@ -280,6 +280,18 @@ class ControlConnections:
                 if raw["stream_id"] != stream:
                     break
                 kind, p = raw["type"], raw["payload"]
+                if kind=="control.power" and self.ready(session):
+                    rid=p.get("request_id")
+                    if (session.role not in ("INSPECTOR","DEVELOPER") or
+                            set(p)!={"request_id","generation","lease_id","action"} or
+                            not sch_request_id(rid) or p["action"] not in ("SHUTDOWN","REBOOT")):
+                        break
+                    receipt=await access.native.power(session,canonical(p["generation"]),
+                                                     canonical(p["lease_id"]),rid,p["action"])
+                    if not current() or not self.ready(session):
+                        return
+                    await send("control.power.receipt",receipt)
+                    continue
                 if kind == "control.capture.status" and self.ready(session):
                     rid = p.get("request_id")
                     if session.role not in ("INSPECTOR","DEVELOPER") or set(p)!={"request_id"} or not sch_request_id(rid):

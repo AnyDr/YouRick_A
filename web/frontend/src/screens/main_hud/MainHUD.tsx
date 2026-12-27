@@ -75,9 +75,9 @@ export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, 
       <nav className="menu-links" aria-label="Screens">
         {entries.filter(({page})=>role==="OBSERVER"?["startup","main","status","developer"].includes(page):page!=="developer"||role!==null).map(({page,label,action})=><button key={page} className="menu-link" type="button" disabled={!action||(page==="lighting"&&eligible&&!view?.owned)} aria-current={page===current?"page":undefined} onClick={action}><MenuIcon page={page}/><span>{label}</span>{page===current&&<span className="menu-current-dot" aria-hidden="true"/>}{page==="developer"&&role!=="DEVELOPER"&&<span className="menu-lock" title="Developer authorization locked"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>}</button>)}
       </nav>
-      <div className="menu-bottom">{onLogout&&<button className="menu-link menu-logout" onClick={onLogout} type="button"><MenuIcon page="logout"/><span>Logout</span></button>}{eligible&&(powerProgress.canStart||powerProgress.tracking)&&<button className="menu-link menu-power" type="button" aria-label="Power control" onClick={()=>{if(powerProgress.tracking){powerProgress.show();onClose();}else setPowerOpen(true);}}><MenuIcon page="startup"/></button>}</div>
+      <div className="menu-bottom">{onLogout&&<button className="menu-link menu-logout" onClick={onLogout} type="button"><MenuIcon page="logout"/><span>Logout</span></button>}{eligible&&(powerProgress.available||powerProgress.tracking)&&<button className="menu-link menu-power" type="button" aria-label="Power control" onClick={()=>{if(powerProgress.tracking){powerProgress.show();onClose();}else setPowerOpen(true);}}><MenuIcon page="startup"/></button>}</div>
     </aside>
-    {powerOpen&&eligible&&powerProgress.canStart&&<PowerDialog key={view?.generation} onClose={()=>setPowerOpen(false)} onSubmitted={onClose}/>}
+    {powerOpen&&eligible&&powerProgress.available&&<PowerDialog key={view?.generation} onClose={()=>setPowerOpen(false)} onSubmitted={onClose}/>}
   </div>;
 }
 // HUD-02 reserves its only video surface for CAM05. The static TEST artwork

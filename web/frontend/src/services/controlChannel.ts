@@ -4,7 +4,7 @@ type Socket=Pick<WebSocket,"readyState"|"onopen"|"onmessage"|"onerror"|"onclose"
 export type ControlView=Readonly<{state:"FREE"|"HELD"|"INHIBITED"|"TRANSFER_PENDING"|"RESERVED";generation:string;
   lease_id:string|null;owner_role:"INSPECTOR"|"DEVELOPER"|null;owned:boolean;link_warning:boolean;
   reason:string;protection_active:boolean;accepted:boolean;hardware_dispatch:false;
-  reserved_role:"INSPECTOR"|"DEVELOPER"|null;reservation_seconds:number|null}>;
+  reserved_role:"INSPECTOR"|"DEVELOPER"|null;reservation_seconds:number|null;power_available?:boolean;power_block_reason?:string;power_operation?:PowerResult|null}>;
 export type ControlAction=Readonly<{kind:"take"|"release";phase:"pending"|"confirmed"|"denied"|"unconfirmed"}>;
 export type ControlFailure="TRANSPORT"|"TIMEOUT"|"PROTOCOL"|"UNSUPPORTED_VERSION"|"SESSION_OR_STREAM_FENCE"|"AUTHORITY_UNAVAILABLE";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -18,6 +18,19 @@ function parseCapture(p:Record<string,unknown>,rid:string):CaptureResult{
   const receipt=p.receipt as Record<string,unknown>|undefined;
   if(p.state==="COMPLETED"&&(!receipt||typeof receipt.original_media_id!=="string"||!uuid.test(receipt.original_media_id)||typeof receipt.metadata_media_id!=="string"||!uuid.test(receipt.metadata_media_id)))throw Error("Missing durable receipt");
   return {request_id:rid,state:p.state as CaptureResult["state"],error_code:typeof p.error_code==="string"?p.error_code:null,reason:typeof p.reason==="string"?p.reason:undefined,...(p.state==="COMPLETED"?{original_media_id:String(receipt!.original_media_id)}:{})};
+}
+export type PowerAction="shutdown"|"reboot";
+export type PowerResult=Readonly<{request_id:string;action:"SHUTDOWN"|"REBOOT";state:"SENDING"|"PREPARING"|"EXECUTING"|"COMPLETED"|"FAILED"|"UNCERTAIN"|"OUTCOME_UNKNOWN"|"REJECTED";reason:string}>;
+const powerTerminal=(v:PowerResult)=>["COMPLETED","FAILED","UNCERTAIN","REJECTED"].includes(v.state);
+function parsePower(raw:unknown):PowerResult{
+  const p=raw as Record<string,unknown>;
+  if(!p||p.namespace!=="LIVE"||typeof p.request_id!=="string"||
+    !/^([0-9a-f-]{36}):[1-9][0-9]{0,19}:([0-9a-f-]{36})$/.test(p.request_id)||
+    !p.request_id.split(":").filter((_,i)=>i!==1).every(v=>uuid.test(v))||
+    !["SHUTDOWN","REBOOT"].includes(String(p.action))||
+    !["PREPARING","EXECUTING","COMPLETED","FAILED","UNCERTAIN","OUTCOME_UNKNOWN","REJECTED"].includes(String(p.state))||
+    typeof p.reason!=="string"||(p.state==="COMPLETED"&&p.reason!=="OS_REQUEST_ACCEPTED"))throw Error("Invalid power receipt");
+  return {request_id:p.request_id,action:p.action,state:p.state,reason:p.reason} as PowerResult;
 }
 export type CaptureGroup=Readonly<{id:string;started_at_ms:number;results:readonly CaptureResult[];settled_ms?:number}>;
 const isCamera=(x:unknown):x is CaptureCamera=>typeof x==="string"&&/^CAM0[1-5]$/.test(x);
@@ -35,7 +48,7 @@ function parsePresets(raw:unknown):CapturePreset[]{
   }
   return raw as CapturePreset[];
 }
-export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[]}>;
+export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];power?:PowerResult|null}>;
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{32}$/.test(x);
 function parseView(p:Record<string,unknown>):ControlView {
   if(!["FREE","HELD","INHIBITED","TRANSFER_PENDING","RESERVED"].includes(String(p.state))||!validId(p.generation)||
@@ -47,11 +60,14 @@ function parseView(p:Record<string,unknown>):ControlView {
     (p.state==="RESERVED")!==(p.reserved_role!==null)||(p.state==="RESERVED")!==(p.reservation_seconds!==null)||
     p.hardware_dispatch!==false||(p.state==="HELD")!==(p.owner_role!==null)||(p.owned&&p.state!=="HELD"))
     throw Error("Invalid Control projection");
-  return Object.freeze({...p}) as ControlView;
+  if(p.power_available!==undefined&&(typeof p.power_available!=="boolean"||typeof p.power_block_reason!=="string"))
+    throw Error("Invalid Power availability");
+  return Object.freeze({...p,...(p.power_operation?{power_operation:parsePower(p.power_operation)}:{})}) as ControlView;
 }
 type Options={origin:string;onChange:()=>void;createSocket?:(url:string)=>Socket;
   schedule?:(cb:()=>void,ms:number)=>ReturnType<typeof setTimeout>;cancel?:(id:ReturnType<typeof setTimeout>)=>void;now?:()=>number};
 export class ControlChannel{
+  #power:PowerResult|null=null;
   #capture:CaptureResult|null=null;#group:CaptureGroup|null=null;#presets:CapturePreset[]=[];#captureStarted:number|null=null;#captureSync=false;#clock:{generation:string;ns:bigint;at:number}|null=null;
   #options:Options;#stateStream:string|null=null;#socket:Socket|null=null;#stream:string|null=null;#seq=0;#heartbeat=0;
   #queued:{type:"control.take"|"control.release";payload:Record<string,unknown>;generation:string}|null=null;#actionPending=false;#result:ControlAction|null=null;#lost=false;#failure:ControlFailure|null=null;
@@ -62,10 +78,10 @@ export class ControlChannel{
   #now(){return (this.#options.now??(()=>performance.now()))();}
   get snapshot():ControlSnapshot{
     if(this.#view&&this.#now()>=this.#livenessDeadline)
-      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets};
+      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,power:this.#power};
     const view=this.#view&&this.#reservationDeadline!==null?
     {...this.#view,reservation_seconds:Math.max(0,Math.ceil((this.#reservationDeadline-this.#now())/1000))}:this.#view;
-    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets};}
+    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,power:this.#power};}
   #emit(){this.#options.onChange();}
   #captureClock(p:Record<string,unknown>){
     const c=p.capture_clock as Record<string,unknown>|undefined;
@@ -78,12 +94,32 @@ export class ControlChannel{
     try{this.#socket.send(JSON.stringify({version:PROTOCOL_VERSION,type,stream_id:this.#stream,payload}));return true;}
     catch{this.#retry("TRANSPORT");return false;}
   }
-  #captureContext(){
+  #captureContext(power=false){
     const v=this.#view,c=this.#clock;
     if(!v?.owned||!v.lease_id||v.link_warning||v.protection_active||!c||this.#now()-c.at>2000||
-        this.#now()>=this.#livenessDeadline||(this.#capture&&!captureSettled(this.#capture))||
-        this.#group?.results.some(r=>!captureSettled(r)))return null;
+        this.#now()>=this.#livenessDeadline||(!power&&((this.#capture&&!captureSettled(this.#capture))||
+        this.#group?.results.some(r=>!captureSettled(r)))))return null;
     return {generation:v.generation,lease_id:v.lease_id,sch:c.generation,deadline:c.ns+BigInt(Math.floor((this.#now()-c.at+3000)*1e6))};
+  }
+  requestPower(action:PowerAction):string|null{
+    const c=this.#captureContext(true),v=this.#view;
+    if(!c||!v?.power_available||v.power_block_reason!==""||
+      (this.#power&&!powerTerminal(this.#power)))return null;
+    const rid=c.sch+":"+c.deadline+":"+crypto.randomUUID(),wireAction=action==="shutdown"?"SHUTDOWN":"REBOOT";
+    this.#power={request_id:rid,action:wireAction,state:"SENDING",reason:"AWAITING_SCH"};
+    this.#emit();
+    if(!this.#captureSend("control.power",{request_id:rid,generation:c.generation,lease_id:c.lease_id,action:wireAction})){
+      if(this.#power)this.#power={...this.#power,state:"OUTCOME_UNKNOWN",reason:"SCH_UNCONFIRMED"};this.#emit();
+    }
+    return rid; // Even a lost send is never retried automatically.
+  }
+  clearPower(){this.#power=null;this.#emit();}
+  #applyPower(p:PowerResult){
+    if(!this.#power||this.#power.request_id!==p.request_id)return;
+    if(this.#power.action!==p.action)throw Error("Power action mismatch");
+    if(powerTerminal(this.#power))return;
+    if(this.#power.state==="EXECUTING"&&p.state==="PREPARING")return;
+    this.#power=p;
   }
   capture(camera_id:CaptureCamera="CAM01",preset?:CapturePreset):boolean{
     const c=this.#captureContext();
@@ -131,6 +167,9 @@ export class ControlChannel{
       this.#clearCountdown();this.#reservationDeadline=previous===null?deadline:Math.min(previous,deadline);
       this.#count();
     }
+    if(v.power_operation)this.#applyPower(v.power_operation);
+    if(this.#power&&!powerTerminal(this.#power)&&this.#clock&&this.#power.request_id.split(":")[0]!==this.#clock.generation)
+      this.#power={...this.#power,state:"OUTCOME_UNKNOWN",reason:"GENERATION_CHANGED"};
     this.#view=v;
   }
   #scheduleOwner(){this.#cancel();if(this.#view?.owned&&this.#view.lease_id)this.#arm(500,()=>this.#tick());}
@@ -138,6 +177,7 @@ export class ControlChannel{
   stop(){this.#stateStream=null;this.#result=null;this.#lost=false;this.#failure=null;this.#disconnect();}
   #disconnect(){
     this.#clock=null;this.#presets=[];
+    if(this.#power&&!powerTerminal(this.#power))this.#power={...this.#power,state:"OUTCOME_UNKNOWN",reason:"SCH_UNCONFIRMED"};
     if(this.#group?.results.some(r=>!captureSettled(r))){this.#group={...this.#group,results:this.#group.results.map(r=>captureSettled(r)?r:{...r,state:"OUTCOME_UNKNOWN"})};this.#captureSync=true;}
     if(this.#capture&&!captureSettled(this.#capture)){this.#capture={...this.#capture,state:"OUTCOME_UNKNOWN"};this.#captureSync=true;}
     if(this.#result?.phase==="pending")this.#result={...this.#result,phase:"unconfirmed"};
@@ -168,6 +208,11 @@ export class ControlChannel{
           if(m.type==="control.liveness"){
             if(!this.#view||Object.keys(m.payload).length!==0)throw Error("Invalid Control liveness");
             this.#seq=m.seq;this.#fresh();return;
+          }
+          if(m.type==="control.power.receipt"){
+            const p=parsePower(m.payload);
+            if(!this.#power||this.#power.request_id!==p.request_id)throw Error("Unexpected power receipt");
+            this.#applyPower(p);this.#seq=m.seq;this.#fresh();this.#emit();return;
           }
           if(m.type==="control.receipt"){
             const previous=this.#group?.results.find(r=>r.request_id===m.payload.request_id)??(this.#capture?.request_id===m.payload.request_id?this.#capture:null);

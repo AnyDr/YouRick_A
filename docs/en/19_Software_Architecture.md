@@ -917,6 +917,8 @@ flowchart TD
 
 Shutdown status published before connection ends. Reserve energy for normal Linux shutdown based on measurements; hot swap is not shutdown with stable supply. HUD loss alone does not initiate shutdown: revoke manual lease and apply protective policy. E-STOP, reboot, forced Pi off and independent electrical protection are separate functions.
 
+**Bench implementation scope (owner-approved R04 follow-up C):** before motion/peripheral qualification, Inspector or Developer with current Control Ownership may request Pi 5 Shutdown/Reboot via `system.power` in Command Registry 5 and existing Control WSS. SCH is the sole admission owner: confirmed logical IDLE, no unresolved commands, fresh Storage settled evidence; fence new work and require a subsequent actual Storage observation before the standard systemd/login1 request. No new service, Web privilege or direct REST dispatch. Boot-scoped admitted/uncertain fence survives process restart; no auto replay/release on failure, inspect locally and establish a new boot. OS request acceptance is not physical HALTED. The complete robot shutdown and native Pi button routing above remain future qualification.
+
 ### L.4. Watchdog hierarchy and recovery
 
 | Layer | Responsibility / action |

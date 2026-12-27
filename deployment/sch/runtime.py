@@ -231,7 +231,7 @@ class Runtime:
         instance = ident(self.read("admin.json", self.ids.sch_gid))
         binary = self.install/"bin/yorik_sch"
         require(self.ids.capture_gid > 0, "Vision capability not configured")
-        os.execv(binary, [str(binary), "--operational-camera", str(self.run), str(self.ids.web_gid),
+        os.execv(binary, [str(binary), "--operational-camera-power", str(self.run), str(self.ids.web_gid),
                          str(self.ids.admin_gid), instance, str(self.ids.safety_gid), str(self.ids.logic_gid), str(self.ids.capture_gid)])
 
     def sch_ready(self):

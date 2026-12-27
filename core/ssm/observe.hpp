@@ -70,14 +70,16 @@ inline Observation read_assessment(const sdh::Registry& registry, ycl::LocalDeal
                         sdh::Value value;
                         if (v.has_text()) value.data=v.text();
                         else if (v.has_boolean()) value.data=v.boolean();
+                        else if (v.has_integer()) value.data=static_cast<std::int64_t>(v.integer());
                         else if (!(v.has_null_value() && v.null_value())) {
                             if (entry.key()=="state" || entry.key()=="error_code" || entry.key()=="owns_device" ||
-                                entry.key()=="writer_ready" || entry.key()=="writable") valid=false;
+                                entry.key()=="writer_ready" || entry.key()=="writable" || entry.key()=="unresolved_count") valid=false;
                             continue;
                         }
                         if (!fields.emplace(entry.key(),std::move(value)).second) valid=false;
                     }
                     e.diagnostic_ready=valid && ssm::diagnostic_ready(e.id,sdh::Value{fields});
+                    e.storage_settled=valid && e.id=="storage.service.status" && ssm::storage_settled(sdh::Value{fields});
                 }
             }
             evidence.push_back(std::move(e));

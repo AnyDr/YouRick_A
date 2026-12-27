@@ -150,6 +150,7 @@ private:
             auto heartbeat=command(); auto* pulse=heartbeat.mutable_logic_pulse();
             pulse->set_sequence(seq_); pulse->set_observed_monotonic_ns(ycl::monotonic_ns());
             pulse->set_diagnostic_manual_idle(state.mode==logic::Mode::Man && state.program==logic::Program::Idle);
+            pulse->set_program_idle(state.program==logic::Program::Idle);
             auto ack=sch_call(heartbeat);
             if (!ack.has_logic_receipt() || ack.logic_receipt().sequence()!=seq_)
                 throw ycl::Error("LOGIC_PULSE_UNCONFIRMED");

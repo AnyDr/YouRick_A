@@ -86,6 +86,14 @@ def scenario(binary):
         pulse(evidence=False)
         submit("SSM_RESTRICTED")
         pulse()
+        deadline=time.monotonic_ns()+3_000_000_000
+        denied=cmd.exchange(cmd.request("submit",wire.Submit(
+            request_id=sch.request_id(cmd.generation,deadline),command_id="system.power",
+            registry_revision=sch.REGISTRY["registry_revision"],start_by_monotonic_ns=deadline,
+            context=wire.Context(session_id=held.subject_session_id,lease_id=held.lease_id,epoch=held.generation),
+            power=wire.PowerRequest(action=wire.REBOOT))))
+        sch.check(denied.header.result!=sch.ycl_wire.OK and not (root/"private/power.fence").exists(),
+                  "isolated camera launcher cannot dispatch power")
         accepted = submit()
         def wake():
             data = sub.receive(50)

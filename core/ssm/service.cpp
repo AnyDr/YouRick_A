@@ -33,14 +33,18 @@ Reply exchange(ycl::LocalDealer& dealer,const Request& request) {
 
 bool restrict_sch(const std::filesystem::path& path, ycl::SharedAccess access,
                   const std::string& instance, const std::string& generation, std::uint64_t sequence, std::uint64_t observed,
-                  cw::SafetyRestriction::Cause cause, std::uint64_t capture_evidence_until) {
+                  cw::SafetyRestriction::Cause cause, const ssm::Assessment& assessment) {
     try {
         ycl::LocalDealer dealer(path,access);
         cw::Request request;
         *request.mutable_header()=ycl::make_request_header(instance,timeout,generation);
         auto* r=request.mutable_safety_restriction();
         r->set_sequence(sequence); r->set_observed_monotonic_ns(observed); r->set_cause(cause);
-        if (capture_evidence_until>observed) r->set_diagnostic_capture_evidence_until_monotonic_ns(capture_evidence_until);
+        if (assessment.capture_evidence_until>observed) r->set_diagnostic_capture_evidence_until_monotonic_ns(assessment.capture_evidence_until);
+        if (assessment.storage_settled_until>observed) {
+            r->set_storage_settled_observation_ns(assessment.storage_settled_observation);
+            r->set_storage_settled_until_ns(assessment.storage_settled_until);
+        }
         auto reply=exchange<cw::Request,cw::Reply>(dealer,request);
         return reply.has_safety_receipt() && reply.safety_receipt().sequence()==sequence;
     } catch (const std::exception&) {
@@ -135,7 +139,7 @@ int main(int argc,char** argv) {
                 const auto observed=ycl::monotonic_ns();
                 if (seq>=sdh::max_safe_integer) throw ycl::Error("SSM_SEQUENCE_LIMIT");
                 ++seq;
-                bool ack=restrict_sch(sch_socket,{sch_uid,sch_gid},instance,sch_generation,seq,observed,cause,assessment.capture_evidence_until);
+                bool ack=restrict_sch(sch_socket,{sch_uid,sch_gid},instance,sch_generation,seq,observed,cause,assessment);
                 // Failed SDH publication is not retried with the old epoch.
                 publish(root/"safety/receiver.sock",{sdh_uid,write_gid},epoch,generation,registry,seq,
                         observed,assessment,cause,ack);

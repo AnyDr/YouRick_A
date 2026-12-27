@@ -32,6 +32,9 @@ struct OwnershipView {
     Ns deadline = 0;
     bool warning = false, protection = false, adapter_fault = false;
     std::uint64_t sequence = 0;
+    bool power_available=false;
+    std::string power_block_reason, power_request_id, power_reason;
+    State power_state=State::Rejected;
 };
 
 // Read-only semantic revision for the sole SCH owner's projection. Never

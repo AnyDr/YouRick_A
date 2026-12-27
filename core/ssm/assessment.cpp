@@ -44,10 +44,23 @@ bool diagnostic_ready(const std::string& id,const sdh::Value& value) {
     if (id=="storage.service.status") return yes("writer_ready") && yes("writable");
     return false;
 }
+bool storage_settled(const sdh::Value& value) {
+    const auto* obj=std::get_if<sdh::Value::Object>(&value.data);
+    if (!obj) return false;
+    const auto field=[&](const char* key)->const sdh::Value* {
+        const auto it=obj->find(key); return it==obj->end()?nullptr:&it->second;
+    };
+    const auto *state=field("state"), *ready=field("writer_ready"), *count=field("unresolved_count"), *error=field("error_code");
+    return state && std::get_if<std::string>(&state->data) && std::get<std::string>(state->data)=="READY"
+        && ready && std::get_if<bool>(&ready->data) && std::get<bool>(ready->data)
+        && count && std::get_if<std::int64_t>(&count->data) && std::get<std::int64_t>(count->data)==0
+        && error && error->absent();
+}
 bool same_coverage(const Assessment& a, const Assessment& b) noexcept {
     return a.coverage==b.coverage && a.expected==b.expected && a.current==b.current &&
            a.unknown_measurement_age==b.unknown_measurement_age &&
-           bool(a.capture_evidence_until)==bool(b.capture_evidence_until);
+           bool(a.capture_evidence_until)==bool(b.capture_evidence_until) &&
+           bool(a.storage_settled_until)==bool(b.storage_settled_until);
 }
 Assessment assess(const sdh::Registry& registry, bool live_snapshot,
                   std::uint64_t revision, std::uint64_t publication_ns,
@@ -76,6 +89,20 @@ Assessment assess(const sdh::Registry& registry, bool live_snapshot,
                 if (publication_ns<=std::numeric_limits<std::uint64_t>::max()-remaining_ns &&
                     publication_ns+remaining_ns>now_ns)
                     capture_deadlines.emplace(item.id,publication_ns+remaining_ns);
+            }
+        }
+        if (item.id=="storage.service.status" && registry.entries().count(item.id) &&
+            item.producer=="storage.service.status" && item.valid_live_observation &&
+            item.storage_settled && item.received_age_ms && item.measurement_age_ms) {
+            const auto limit=*registry.at(item.id).freshness_limit_ms;
+            const auto age=std::max(*item.received_age_ms,*item.measurement_age_ms);
+            // Ages are integer milliseconds: subtract one extra ms for
+            // a conservative lower bound of the true source observation.
+            if (age<limit && limit-age>1 && publication_ns>(age+1)*1000000ULL &&
+                publication_ns<=std::numeric_limits<std::uint64_t>::max()-(limit-age-1)*1000000ULL &&
+                publication_ns+(limit-age-1)*1000000ULL>now_ns) {
+                result.storage_settled_observation=publication_ns-(age+1)*1000000ULL;
+                result.storage_settled_until=publication_ns+(limit-age-1)*1000000ULL;
             }
         }
         auto found = expected.find(item.id);

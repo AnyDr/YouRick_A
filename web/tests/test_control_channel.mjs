@@ -204,3 +204,24 @@ test("group disconnection queries only unresolved IDs and never replays a captur
   assert.equal(f.channel.snapshot.captureGroup.results[1].state,"REJECTED");
   f.channel.stop();
 });
+
+test("Power uses one SCH request; stale admission and lost transport never replay",()=>{
+  const f=fixture(),clock={sch_generation:"12345678-1234-4234-8234-123456789abc",monotonic_ns:"10000000000"};
+  const ready={power_available:true,power_block_reason:"",power_operation:null,capture_clock:clock};
+  f.msg("control.snapshot",2,f.view(true,{...ready,power_block_reason:"OPERATIONS_PENDING"}));
+  assert.equal(f.channel.requestPower("reboot"),null);
+  f.msg("control.update",3,f.view(true,ready));
+  const rid=f.channel.requestPower("reboot");
+  assert.ok(rid);assert.equal(f.sockets[0].sent.at(-1).type,"control.power");
+  assert.equal(f.channel.requestPower("shutdown"),null);
+  const receipt={namespace:"LIVE",request_id:rid,action:"REBOOT",state:"PREPARING",reason:"WAIT_STORAGE_CONFIRMATION"};
+  f.msg("control.power.receipt",4,receipt);
+  assert.equal(f.channel.snapshot.power.state,"PREPARING");
+  f.sockets[0].onclose();assert.equal(f.channel.snapshot.power.state,"OUTCOME_UNKNOWN");
+  f.fire();f.msg("control.hello",1,{hardware_dispatch:false});
+  f.msg("control.snapshot",2,f.view(false,{...ready,power_block_reason:"POWER_FENCED",
+    power_operation:{...receipt,state:"COMPLETED",reason:"OS_REQUEST_ACCEPTED"}}));
+  assert.equal(f.channel.snapshot.power.state,"COMPLETED");
+  assert.deepEqual(f.sockets.at(-1).sent.map(x=>x.type),["control.bind"]);
+  f.channel.stop();
+});

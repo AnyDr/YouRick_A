@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import type { TransportStatus } from "../services/dataTransport";
 import { WssStateRuntime, type RuntimeStatus } from "../services/wssStateRuntime";
 import { PreviewSession, type SessionSnapshot } from "../services/previewSession";
-import { ControlChannel, type ControlSnapshot, type CaptureCamera, type CapturePreset } from "../services/controlChannel";
+import { ControlChannel, type ControlSnapshot, type CaptureCamera, type CapturePreset, type PowerAction } from "../services/controlChannel";
 import type { LinkSnapshot } from "../services/stateConnection";
 import { useWebStateStore } from "./WebStateProvider";
 import type { DataRecord } from "./webStateStore";
@@ -10,7 +10,7 @@ import type { DataRecord } from "./webStateStore";
 type SyncFailure = Readonly<{stage:string;kind:string}>;
 type Runtime = { transport: WssStateRuntime; status: TransportStatus; revision: number;
   demandAvailable: boolean; syncFailure: SyncFailure | null; session: PreviewSession;
-  sessionState: SessionSnapshot; link: LinkSnapshot; control: ControlSnapshot; takeControl:()=>boolean; releaseControl:()=>boolean;capturePhoto:(camera:CaptureCamera,preset:CapturePreset)=>boolean;captureGroup:(cameras:readonly CaptureCamera[],preset:CapturePreset)=>boolean };
+  sessionState: SessionSnapshot; link: LinkSnapshot; control: ControlSnapshot; takeControl:()=>boolean; releaseControl:()=>boolean;capturePhoto:(camera:CaptureCamera,preset:CapturePreset)=>boolean;captureGroup:(cameras:readonly CaptureCamera[],preset:CapturePreset)=>boolean;requestPower:(action:PowerAction)=>string|null;clearPower:()=>void };
 export function presentationStatus(status: RuntimeStatus): TransportStatus {
   switch(status) {
     case "CONNECTING": return "SYNCING";
@@ -49,6 +49,8 @@ export function WssDataRuntimeProvider({ children }: { children: ReactNode }) {
   const failure=transport.failure;
   const value:Runtime={transport,session,sessionState,link,control:controlStream&&controlState.stream===controlStream?controlState:{view:null,busy:false,connected:false,stream:null,action:null,lost:sessionState.confirmedAccess&&!sessionState.workAllowed,failure:null},
     takeControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.take(),releaseControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.release(),
+    clearPower:()=>control.clearPower(),
+    requestPower:action=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream?control.requestPower(action):null,
     capturePhoto:(camera,preset)=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream&&control.capture(camera,preset),
     captureGroup:(cameras,preset)=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream&&control.captureGroup(cameras,preset),
     status:presentationStatus(transport.status),revision:transport.revision,

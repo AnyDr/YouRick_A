@@ -24,16 +24,17 @@ def render(path):
             and type(data["registry_revision"]) is int
             and 1 <= data["registry_revision"] <= 2**32-1, "registry revision")
     commands = data["commands"]
-    require(type(commands) is list and len(commands) == 3
+    require(type(commands) is list and len(commands) == 4
             and all(type(c) is dict for c in commands), "R02.C command set")
     by_id = {c.get("id"): c for c in commands}
-    require(set(by_id) == {"camera.capture", "motion.stop", "program.transition"}, "R02.C command IDs")
+    require(set(by_id) == {"camera.capture", "motion.stop", "program.transition", "system.power"}, "R02.C command IDs")
     capture, stop, program = by_id["camera.capture"], by_id["motion.stop"], by_id["program.transition"]
     common = {"id", "schema_version", "target", "type", "parameters", "allowed_sources",
               "allowed_roles", "allowed_modes", "lease_required", "required_capabilities",
               "preconditions", "priority", "execution_policy", "admission_window_ms",
               "execution_timeout_ms", "confirmation_policy"}
-    for c in (capture, stop, program):
+    power = by_id["system.power"]
+    for c in (capture, stop, program, power):
         require(set(c) == common and type(c["schema_version"]) is int
                 and c["schema_version"] == 1, "command fields/schema")
         require(type(c["admission_window_ms"]) is int and 1 <= c["admission_window_ms"] <= 5000
@@ -75,6 +76,17 @@ def render(path):
         "execution_timeout_ms": 5000, "confirmation_policy": "LOGICAL_STATE_RESULT"}, "program policy")
     require(type(program["parameters"]["expected_revision"]["minimum"]) is int and
             type(program["parameters"]["expected_revision"]["maximum"]) is int, "program revision type")
+    require(power == {
+        "id": "system.power", "schema_version": 1, "target": "system",
+        "type": "MAINTENANCE_ACTION", "parameters": {
+            "action": {"type": "enum", "values": ["SHUTDOWN", "REBOOT"]}},
+        "allowed_sources": ["OPERATOR"], "allowed_roles": ["INSPECTOR", "DEVELOPER"],
+        "allowed_modes": ["MAN", "AUTO"], "lease_required": True,
+        "required_capabilities": ["system.power.bench"],
+        "preconditions": ["CURRENT_AUTHORITY", "PROGRAM_IDLE", "NO_UNSETTLED_OPERATIONS", "STORAGE_SETTLED"],
+        "priority": "P2", "execution_policy": "BOOT_SCOPED_LATCH",
+        "admission_window_ms": 5000, "execution_timeout_ms": 10000,
+        "confirmation_policy": "OS_REQUEST_ACCEPTANCE"}, "power policy")
     params = capture["parameters"]
     require(type(params) is dict and set(params) == {"camera_id", "preset_id", "preset_revision"},
             "capture parameters")
@@ -104,6 +116,9 @@ def render(path):
         f"inline constexpr char program_id[] = {json.dumps(program['id'])};",
         f"inline constexpr auto program_window_ms = {program['admission_window_ms']}u;",
         f"inline constexpr auto program_timeout_ms = {program['execution_timeout_ms']}u;",
+        f"inline constexpr char power_id[] = {json.dumps(power['id'])};",
+        f"inline constexpr auto power_window_ms = {power['admission_window_ms']}u;",
+        f"inline constexpr auto power_timeout_ms = {power['execution_timeout_ms']}u;",
         f"inline constexpr char stop_id[] = {json.dumps(stop['id'])};",
         f"inline constexpr auto camera_max = {params['camera_id']['max_length']}u;",
         f"inline constexpr auto preset_max = {params['preset_id']['max_length']}u;",

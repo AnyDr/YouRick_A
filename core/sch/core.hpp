@@ -48,6 +48,7 @@ struct Capture {
         return camera == rhs.camera && preset == rhs.preset && revision == rhs.revision;
     }
 };
+enum class PowerAction { Shutdown, Reboot };
 enum class ProgramAction { SelectMan, SelectAuto, Start, Pause, Resume, Finish };
 struct ProgramTransition {
     ProgramAction action;
@@ -70,6 +71,7 @@ struct Authority {
     std::string logic_instance{};
     bool logic_ready = false; // authenticated real logical executor, never physical permission
     std::string capture_instance{}; // actual supervised Vision capability, empty in TEST
+    bool power_ready = false; // current scoped bench readiness
 };
 struct Operation {
     std::string request_id, operation_id, command_id, target;
@@ -78,6 +80,7 @@ struct Operation {
     Context context;
     Capture capture;
     std::optional<ProgramTransition> program;
+    std::optional<PowerAction> power;
     State state = State::Queued;
     std::string reason, executor;
     Ns admitted = 0, start_by = 0, dispatched = 0, started = 0, result_by = 0, updated = 0;
@@ -122,6 +125,14 @@ public:
                   const Context&, const Capture&, Ns start_by, const Authority&, Ns now, bool operational_capture = false);
     Result submit_program(const std::string& request, const std::string& command,
                           const Context&, const ProgramTransition&, Ns start_by, const Authority&, Ns now);
+    Result submit_power(const std::string&, const std::string&, const Context&, PowerAction, Ns,
+                        const Authority&, Ns);
+    bool power_fenced() const { return power_fenced_; }
+    void restore_power_fence() { power_fenced_=true; }
+    bool unsettled_normal() const;
+    const std::optional<Operation>& power_operation() const { return power_; }
+    void power_started(Ns now);
+    void power_result(State state, const char* reason, Ns now);
     Result protect(const std::string& request, const std::string& command, Trigger, Ns now);
     Result status(Lane, const std::string& request) const;
     Result claim(Lane, const std::string& executor, const Authority&, Ns now, const Targets&);
@@ -165,6 +176,9 @@ private:
     // service restart (TEST only; production latch recovery belongs to SSM).
     std::array<std::optional<Operation>, 2> stops_;
     Diagnostics diag_;
+    // One bounded, boot-scoped maintenance slot; ordinary resource quotas unchanged.
+    std::optional<Operation> power_;
+    bool power_fenced_=false;
     Ns capture_revision_ = 0;
     void capture_changed(const Operation&);
     bool inhibited() const { return stops_[0].has_value() || stops_[1].has_value(); }

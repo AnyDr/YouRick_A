@@ -150,6 +150,10 @@ Existing SCH's optional camera capability and root lifecycle, target-only work n
 - Pi read-only inventory: HEAD and working tree, installed services/units/drop-ins/restarts, systemd version, lsblk UUID/MOUNTPOINTS, findmnt/df and inode availability, actual Storage and BENCH roots/permissions, device nodes and groups. rpicam-hello --list-cameras only with competing Vision service stopped under permission. No secret output, disk formatting, service mutation or physical testing by this note.
 - See canonical EngineeringAudit.md for all findings, accepted historical measurements, required tests and scope. No new architecture decision merely by this file. Apply mandatory Architecture Conformance Gate in docs/AGENTS.md before each block; if actual implementation needs deviation, stop and agree it first.
 
+## Current follow-up checkpoint (27 December 2026)
+
+A/B isolated acceptance owner-reported PASS; user requires simple diagnostic archive and group capture (separate originals), hardware data vs immutable selectable preset, status-tray camera readiness, Power through SCH. Combined R04 A/B/C source staged and target release/functional acceptance OPEN. iPad preview issue explicitly deferred pending owner's investigation; Android preview reported working. Do not change transport as part of this block. Only CAM01 physical capture qualified; UI exposes five selectable targets but unsupported targets remain explicitly rejected. Full multi-camera capture and inspection panorama are separate. See [current HUD handover](../../../web/Developing.md).
+
 ## Disposal
 
 **Delete this document once its applicable work is completed, verified and accepted by the owner.** Update existing Developing.md, canonical audit dispositions, engineering history and approved EN/RU specifications only where required, retaining commit/test evidence. Do not copy this note to another folder or keep an obsolete audit/plan archive in the live tree; Git history preserves it. If some items are explicitly deferred further, their actionable requirements must first be recorded in the existing authoritative handover with owner agreement. No unsupported PASS or dropped evidence.

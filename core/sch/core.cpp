@@ -76,6 +76,7 @@ Result Core::deny(const char* code) {
 }
 const Operation* Core::find(Lane lane, const std::string& id) const {
     if (lane == Lane::Normal) {
+        if (power_ && power_->request_id==id) return &*power_;
         const auto it = ledger_.find(id);
         return it == ledger_.end() ? nullptr : &it->second;
     }
@@ -88,6 +89,7 @@ Operation* Core::find(Lane lane, const std::string& id) {
 }
 std::string Core::authority_error(const Operation& op, const Authority& a, Ns now, bool check_capture_ready) const {
     const auto& context=op.context; const auto& capture=op.capture;
+    if (power_fenced_) return "POWER_FENCED";
     if (inhibited()) return "PROTECTIVE_INHIBIT";
     if (!context_valid(context) || !(context == a.context) || now >= a.expires ||
         (a.role != Role::Inspector && a.role != Role::Developer)) return "AUTHORITY_DENIED";
@@ -119,7 +121,7 @@ void Core::change(Operation& op, State state, const char* reason, Ns now) {
     if (state == State::Expired) ++diag_.expired;
     if (state == State::Uncertain) ++diag_.uncertain;
     if (state == State::Completed) ++diag_.completed;
-    if (op.lane == Lane::Normal && !unresolved(state)) terminal_.push_back(op.request_id);
+    if (op.lane == Lane::Normal && !op.power && !unresolved(state)) terminal_.push_back(op.request_id);
 }
 void Core::update(Operation& op, const Authority& a, Ns now) {
     if (op.state == State::Queued || op.state == State::Dispatched) {
@@ -257,6 +259,49 @@ Result Core::admit(Operation op,const Authority& a,Ns now) {
     resource.queue.push_back(request); ++resource.retained; ++diag_.admitted;
     capture_changed(it->second);
     return okay(it->second);
+}
+bool Core::unsettled_normal() const {
+    // Includes retired uncertain logical operations not occupying a resource.
+    // The existing terminal index contains every settled ordinary entry;
+    // retired uncertain entries remain in ledger_ but not in terminal_.
+    return ledger_.size()!=terminal_.size();
+}
+Result Core::submit_power(const std::string& request,const std::string& command,const Context& context,
+                          PowerAction action,Ns start_by,const Authority& a,Ns now) {
+    advance(a,now);
+    if (command!=registry::power_id || !context_valid(context) ||
+        (action!=PowerAction::Shutdown && action!=PowerAction::Reboot)) return deny("INVALID_COMMAND");
+    if (power_ && power_->request_id==request)
+        return power_->context==context && power_->power==action && power_->start_by==start_by
+            ? okay(*power_,true) : deny("REQUEST_CONFLICT");
+    if (power_fenced_) return deny("POWER_FENCED");
+    if (inhibited() || !(context==a.context) || now>=a.expires ||
+        (a.role!=Role::Inspector && a.role!=Role::Developer)) return deny("AUTHORITY_DENIED");
+    if (!a.power_ready) return deny("POWER_NOT_READY");
+    if (unsettled_normal()) return deny("OPERATIONS_PENDING");
+    auto identity=parse_request_id(request);
+    if (!identity || identity->generation!=generation_ || identity->start_by!=start_by || find(Lane::Normal,request))
+        return deny("INVALID_REQUEST_ID");
+    if (start_by<=now || start_by-now>registry::power_window_ms*ms) return deny("INVALID_START_DEADLINE");
+    Operation op; op.request_id=request; op.command_id=command; op.target="system";
+    op.operation_id=ids_(); op.context=context; op.power=action;
+    op.admitted=op.updated=now; op.start_by=start_by;
+    op.result_by=after(now,registry::power_timeout_ms*ms);
+    op.reason="WAIT_STORAGE_CONFIRMATION"; op.state=State::Preparing;
+    power_=std::move(op); power_fenced_=true;
+    ++diag_.admitted;
+    return okay(*power_);
+}
+void Core::power_started(Ns now) {
+    if (!power_ || power_->state!=State::Preparing) throw std::logic_error("Power begin fence");
+    power_->started=now; change(*power_,State::Executing,"OS_REQUEST_SENT",now); ++diag_.begun;
+}
+void Core::power_result(State state,const char* reason,Ns now) {
+    if (!power_ || (power_->state!=State::Preparing && power_->state!=State::Executing) ||
+        (state!=State::Completed && state!=State::Failed && state!=State::Uncertain) ||
+        (state==State::Completed && power_->state!=State::Executing))
+        throw std::logic_error("Power result fence");
+    change(*power_,state,reason,now);
 }
 Result Core::protect(const std::string& request, const std::string& command, Trigger trigger, Ns now) {
     if (!identifier(request) || command != registry::stop_id ||
@@ -441,7 +486,7 @@ Result Core::report(Lane lane, const std::string& request, const std::string& op
     if (!op || op->operation_id != operation || op->executor != executor ||
         (lane == Lane::Normal && std::find(targets.begin(), targets.end(), op->target) == targets.end()))
         return deny("EXECUTOR_FENCE");
-    if (op->operational_capture) return deny("CONFIRMATION_DOMAIN_MISMATCH");
+    if (op->operational_capture || op->power) return deny("CONFIRMATION_DOMAIN_MISMATCH");
     const bool real=confirmation==Confirmation::Logical;
     if (real != op->operational_logic || (real && !op->program))
         return deny("CONFIRMATION_DOMAIN_MISMATCH");

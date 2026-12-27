@@ -24,11 +24,12 @@ gid_t group(const char* argument) {
 int main(int argc, char** argv) {
     using namespace yorik;
     try {
-        const bool camera=argc==9 && std::string_view(argv[1])=="--operational-camera";
+        const bool power=argc==9 && std::string_view(argv[1])=="--operational-camera-power";
+        const bool camera=power || (argc==9 && std::string_view(argv[1])=="--operational-camera");
         const bool operational=camera || (argc==8 && std::string_view(argv[1])=="--operational-logic");
         if ((!operational && ((argc != 6 && argc != 7) || std::string_view(argv[1]) != "--logical-only")) ||
             getuid() == 0 || getuid() != geteuid() || getgid() != getegid())
-            throw std::invalid_argument("Usage: yorik_sch --logical-only RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE [SSM_GID] or --operational-logic RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE SSM_GID LOGIC_GID or --operational-camera RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE SSM_GID LOGIC_GID VISION_GID (nonroot)");
+            throw std::invalid_argument("Usage: yorik_sch --logical-only RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE [SSM_GID] or --operational-logic RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE SSM_GID LOGIC_GID or --operational-camera or --operational-camera-power RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE SSM_GID LOGIC_GID VISION_GID (nonroot)");
         const std::filesystem::path root(argv[2]);
         const auto web = group(argv[3]), admin = group(argv[4]);
         if (web == admin || web == getgid() || admin == getgid())
@@ -59,7 +60,8 @@ int main(int argc, char** argv) {
         sch::Service service(root/"private",
             {ycl::uuid4(), ycl::uuid4(), ycl::uuid4(), ycl::uuid4()}, {}, 0,
             sch::NativeOwnershipConfig{root/"web/cmd.sock", {geteuid(), web},
-                sch::AdapterSupervisor{root/"admin/lifecycle.sock", {geteuid(), admin}, argv[5]}}, safety,logic,capture);
+                sch::AdapterSupervisor{root/"admin/lifecycle.sock", {geteuid(), admin}, argv[5]}}, safety,logic,capture,
+                    power?std::optional<std::filesystem::path>(root/"private/power.fence"):std::nullopt);
         std::cout << "SCH_LOGICAL_READY " << (operational?"LIVE":"TEST") << "\n" << std::flush;
         while (running) service.step();
         service.close();

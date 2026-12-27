@@ -56,6 +56,8 @@ enum ProgramAction {
   PROGRAM_RESUME = 5;
   PROGRAM_FINISH = 6;
 }
+enum PowerAction { POWER_ACTION_UNSPECIFIED = 0; SHUTDOWN = 1; REBOOT = 2; }
+message PowerRequest { PowerAction action = 1; }
 message ProgramTransition { ProgramAction action = 1; uint64 expected_revision = 2; string expected_logic_instance = 3; }
 // Read-only logical guard for the configured executor, not a permit.
 message ProgramGuardQuery {}
@@ -66,7 +68,7 @@ message Submit {
   string request_id = 1;
   string command_id = 2;
   Context context = 3;
-  oneof parameters { Capture capture = 4; ProgramTransition program = 7; }
+  oneof parameters { Capture capture = 4; ProgramTransition program = 7; PowerRequest power = 8; }
   uint64 start_by_monotonic_ns = 5;
   uint32 registry_revision = 6;
 }
@@ -200,6 +202,10 @@ message OwnershipSnapshot {
   // Semantic visibility revision scoped to the SCH process generation.
   // Normal lease ACKs do not advance it if projected ownership is unchanged.
   uint64 ownership_revision = 15;
+  // Bench-only readiness and exact current one-shot operation, no OS completion claim.
+  bool power_available = 16;
+  string power_block_reason = 17;
+  Operation power_operation = 18;
 }
 // Read-only Web-capability PUB/SUB wake/announcement. No lease, session,
 // command or permission payload. Confirm via a correlated OwnershipQuery.
@@ -228,6 +234,8 @@ message SafetyRestriction {
   }
   Cause cause = 3;
   uint64 diagnostic_capture_evidence_until_monotonic_ns = 4; // only CAM01/Storage evidence; never global permission
+  uint64 storage_settled_observation_ns = 5; // conservative lower bound of actual observation time
+  uint64 storage_settled_until_ns = 6; // same source freshness, independently expires
 }
 message SafetyReceipt { uint64 sequence = 1; }
 // Only the existing trusted supervisor may rotate a stopped SSM instance.
@@ -246,6 +254,7 @@ message LogicPulse {
   uint64 sequence = 1;
   uint64 observed_monotonic_ns = 2;
   bool diagnostic_manual_idle = 3; // confirmed logical MAN/IDLE, not physical standstill
+  bool program_idle = 4; // logical IDLE in either mode, not physical standstill
 }
 message LogicReceipt { uint64 sequence = 1; }
 // Supervised CAM01 owner, separate from Web, Logic and SSM.
@@ -296,6 +305,7 @@ message Operation {
     Capture capture = 5;
     Trigger trigger = 6;
     ProgramTransition program = 16;
+    PowerRequest power = 25;
   }
   State state = 7;
   string reason = 8;

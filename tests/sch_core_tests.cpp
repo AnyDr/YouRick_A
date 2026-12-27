@@ -1,5 +1,6 @@
 #include "core.hpp"
 #include "safety_fence.hpp"
+#include "power.hpp"
 #include "registry_generated.hpp"
 #include "../libraries/sch/request_id.hpp"
 
@@ -62,6 +63,46 @@ void safety() {
     check(f.submit("accepted").code=="OK","test authority only");
     auto op=f.claim();
     check(f.begin(op,base,denied).code!="OK","deny begin");
+}
+void power_fences() {
+    Fixture f;
+    auto ready=authority; ready.power_ready=true;
+    auto submit=[&](const Authority& a, const std::string& id="power") {
+        return f.core.submit_power(rid(id),registry::power_id,ctx,PowerAction::Reboot,start_by,a,base);
+    };
+    check(submit(authority).code=="POWER_NOT_READY","power requires confirmed readiness");
+    auto observer=ready;observer.role=Role::Observer;
+    check(submit(observer).code=="AUTHORITY_DENIED","observer denied");
+    check(f.submit("photo").code=="OK","queued photo");
+    check(submit(ready).code=="OPERATIONS_PENDING","no interruption of queued operation");
+    auto op=f.claim();check(f.begin(op).code=="OK","photo begins");
+    check(submit(ready).code=="OPERATIONS_PENDING","no interruption of executing operation");
+    f.report(op);
+    auto request=submit(ready);
+    check(request.code=="OK"&&request.operation->state==State::Preparing&&f.core.power_fenced(),"power admitted and fenced");
+    check(submit(ready).replay,"no duplicate power admission");
+    check(submit(ready,"second").code=="POWER_FENCED","no second operation");
+    check(f.submit("new-photo").code=="POWER_FENCED","no new capture");
+    f.core.power_started(base+ms);
+    f.core.power_result(State::Completed,"OS_REQUEST_ACCEPTED",base+2*ms);
+    check(f.core.status(Lane::Normal,rid("power")).operation->state==State::Completed,"OS acknowledgement only");
+    SafetyFence fence;
+    check(!fence.storage_settled(base),"no cold evidence");
+    check(fence.receive(1,base,"HARDWARE_UNQUALIFIED",base,0,base-ms,base+ms),"source settled evidence");
+    check(fence.storage_settled(base)&&!fence.storage_settled(base,base),"must observe after admission");
+    check(!fence.storage_settled(base+ms),"storage freshness independent");
+    check(!fence.receive(2,base+ms,"SDH_UNAVAILABLE",base+ms,0,base,base+2*ms),"no fabricated storage evidence");
+    Fixture restored;restored.core.restore_power_fence();
+    check(restored.core.submit_power(rid("new"),registry::power_id,ctx,PowerAction::Shutdown,start_by,ready,base).code=="POWER_FENCED","restart remains fenced");
+    // Marker only: no process spawn and no hardware action.
+    char directory[]="/tmp/yorik-power-fence-XXXXXX";
+    const auto root=::mkdtemp(directory);
+    check(root!=nullptr,"temporary marker directory");
+    const auto marker=std::filesystem::path(root)/"power.fence";
+    PowerExecutor executor(marker);
+    check(!executor.fenced()&&executor.mark()&&executor.fenced()&&!executor.mark(),"exclusive boot marker");
+    check(PowerExecutor(marker).fenced(),"same boot restart detects marker");
+    std::filesystem::remove_all(root);
 }
 void request_identity_validation() {
     const auto valid=rid("valid");
@@ -518,6 +559,7 @@ void operational_capture_test() {
 } // namespace
 int main() {
     try {
+        power_fences(); std::cout << "POWER_ADMISSION_STORAGE_AND_BOOT_FENCES PASS\n";
         program_test(); std::cout << "TEST_PROGRAM_AUTHORITY_AND_LEDGER PASS\n";
         operational_program_test(); std::cout << "OPERATIONAL_PROGRAM_DOMAIN_AND_LEDGER PASS\n";
         operational_capture_test(); std::cout << "OPERATIONAL_CAPTURE_PREPARE_BEGIN_DURABLE_RECEIPT PASS\n";

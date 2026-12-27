@@ -177,6 +177,32 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(native.capture.await_count,5)
         await peer.disconnect()
 
+    async def test_power_dispatch_is_only_correlated_native_command(self):
+        token=self.token(Role.INSPECTOR)
+        self.state.synchronized=Mock(return_value=True)
+        native=self.access.native
+        native.namespace="LIVE"
+        generation=str(uuid4())
+        native.grant=SimpleNamespace(generation=generation)
+        native.event.return_value=SimpleNamespace(code="OK",generation=generation,ownership_revision=1)
+        native.public=Mock(return_value={})
+        rid=generation+":123456789:"+str(uuid4())
+        lease=str(uuid4())
+        native.power=AsyncMock(return_value={"request_id":rid,"namespace":"LIVE",
+            "action":"REBOOT","state":"PREPARING","reason":"WAIT_STORAGE_CONFIRMATION"})
+        peer=self.control(token)
+        await self.hello(peer)
+        await peer.incoming.put({"type":"websocket.receive","text":encode_message("control.bind",
+            {"state_stream":"state"},stream_id=peer.stream)})
+        await self.message(peer)
+        await peer.incoming.put({"type":"websocket.receive","text":encode_message("control.power",
+            {"generation":generation,"lease_id":lease,"request_id":rid,"action":"REBOOT"},stream_id=peer.stream)})
+        result=await self.message(peer)
+        self.assertEqual(result["type"],"control.power.receipt")
+        self.assertEqual(result["payload"]["state"],"PREPARING")
+        native.power.assert_awaited_once_with(self.access.sessions[token],generation,lease,rid,"REBOOT")
+        await peer.disconnect()
+
 
 class DispatchConfigurationTests(unittest.TestCase):
     def test_old_environment_cannot_enable_direct_capture(self):

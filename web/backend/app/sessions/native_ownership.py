@@ -74,7 +74,12 @@ class NativeOwnership:
             raise NativeUnavailable("SCH adapter cannot be reused")
         self.client = AsyncOwnershipClient(self.path, self.grant, self.capability, namespace=self.namespace)
         v = await self.snapshot()
-        if v.state != wire.FREE or v.adapter_sequence != 0 or not v.ownership_revision:
+        # A boot-scoped admitted Power command survives a SCH/Web process
+        # restart. A fresh adapter may observe that fence but cannot acquire it.
+        power_fenced=(self.namespace=="LIVE" and v.state==wire.INHIBITED and
+                      v.power_available and v.power_block_reason=="POWER_FENCED" and
+                      v.protection_active and not v.logical_authority and not v.lease_id)
+        if (v.state != wire.FREE and not power_fenced) or v.adapter_sequence != 0 or not v.ownership_revision:
             self.retire()
             raise NativeUnavailable("SCH adapter must start empty")
 
@@ -173,6 +178,17 @@ class NativeOwnership:
         except Exception:
             return capture_unknown(request_id)
 
+    async def power(self, session, generation, lease, request_id, action):
+        base={"request_id":request_id,"namespace":"LIVE","action":action,
+              "state":"OUTCOME_UNKNOWN","reason":"SCH_UNCONFIRMED"}
+        if not self.available or self.namespace!="LIVE":
+            return {**base,"state":"REJECTED","reason":"POWER_UNAVAILABLE"}
+        try:
+            return await self.client.power(canonical(session.session_id),canonical(generation),
+                                           canonical(lease),request_id,action)
+        except Exception:
+            return base
+
     async def capture_status(self, request_id):
         from libraries.sch.client import capture_unknown
         if not self.available or self.namespace!="LIVE":
@@ -225,6 +241,11 @@ class NativeOwnership:
             raise NativeUnavailable("SCH session mutation rejected")
 
     @staticmethod
+    def _power_view(v):
+        from libraries.sch.client import power_public
+        return power_public(v.power_operation) if v.HasField("power_operation") else None
+
+    @staticmethod
     def public(v, session, accepted):
         import sch_command_v1_pb2 as wire
         held = v.state == wire.HELD
@@ -238,4 +259,7 @@ class NativeOwnership:
                 "protection_active": v.protection_active, "accepted": accepted,
                 "reserved_role": role if v.state == wire.RESERVED else None,
                 "reservation_seconds": max(0, math.ceil((v.deadline_monotonic_ns - monotonic_ns()) / 1e9))
-                if v.state == wire.RESERVED else None, "hardware_dispatch": False}
+                if v.state == wire.RESERVED else None, "hardware_dispatch": False,
+                "power_available":v.power_available,
+                "power_block_reason":v.power_block_reason,
+                "power_operation":NativeOwnership._power_view(v)}
