@@ -29,10 +29,12 @@ class WorkerSnapshot:
     error_code: str | None = None
     capture_activity: str | None = None
     capture_request_id: str | None = None
+    independent_storage: bool = False
+    storage_observed_ns: int | None = None
 
 
 def _status(snapshot):
-    status = wire.WorkerStatus(
+    status = wire.WorkerStatus(independent_storage=snapshot.independent_storage,
         camera_id=snapshot.binding.camera_id, provider_id=snapshot.binding.provider_id,
         state=wire.WorkerState.Value(snapshot.state),
         storage_state=wire.StorageState.Value(snapshot.storage_state),
@@ -44,7 +46,7 @@ def _status(snapshot):
         if camera.owns_device is not None:
             status.owns_device = camera.owns_device
         status.capture_ready = camera.capture_ready
-    for field in ("recovery_mode", "clean_shutdown", "error_code"):
+    for field in ("recovery_mode", "clean_shutdown", "error_code", "storage_observed_ns"):
         value = getattr(snapshot, field)
         if value is not None:
             setattr(status, field, value)
@@ -88,7 +90,11 @@ def respond_vision(data, generation, snapshot, *, capture=None):
                 observation = capture.start(Intent(identity_for(request), p.camera_id, p.preset_id,
                                                    p.preset_revision))
             elif payload == "capture_status":
-                observation = capture.status(request.capture_status.request_id)
+                p = request.capture_status
+                if p.HasField("authority_scope"):
+                    observation = capture.status(p.request_id, p.authority_scope)
+                else:
+                    observation = capture.status(p.request_id)
             elif payload == "capture_decision":
                 observation = capture.decide(lambda fence: apply_decision(
                     fence, request, generation, time.monotonic_ns()))
@@ -133,7 +139,11 @@ def validate_status_reply(data, request):
                                           wire.CAMERA_BUSY, wire.CAMERA_ERROR, wire.CAMERA_STOPPING)
                 or not s.camera_id or not s.provider_id
                 or not 0 < s.observed_monotonic_ns <= time.monotonic_ns()
-                or (s.state == wire.READY and s.storage_state != wire.STORAGE_READY)
+                or (s.state == wire.READY and not s.independent_storage and s.storage_state != wire.STORAGE_READY)
+                or (s.HasField("storage_observed_ns") and (not s.independent_storage
+                    or not 0 < s.storage_observed_ns <= s.observed_monotonic_ns))
+                or (s.independent_storage and s.storage_state in (wire.STORAGE_READY, wire.STORAGE_ERROR, wire.CLOSED)
+                    and not s.HasField("storage_observed_ns"))
                 or (s.state == wire.ERROR and not s.error_code)
                 or (s.camera_state == wire.CAMERA_UNSPECIFIED and
                     any(s.HasField(field) for field in

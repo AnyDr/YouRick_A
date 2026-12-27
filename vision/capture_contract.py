@@ -49,6 +49,9 @@ def validate_capture_request(request, generation, now_ns):
     if kind == "capture_start":
         if not identifier(p.camera_id) or not identifier(p.preset_id) or not identifier(p.authority_scope) or not p.preset_revision:
             return ycl.INVALID_REQUEST
+    elif kind == "capture_status":
+        if p.HasField("authority_scope") and not identifier(p.authority_scope):
+            return ycl.INVALID_REQUEST
     elif kind == "capture_decision":
         if (not identifier(p.authority_scope) or not uuid4_id(p.challenge_id)
                 or p.checkpoint not in _PHASES or p.decision not in (wire.PERMIT, wire.DENY)):

@@ -30,6 +30,7 @@ from storage.recovery import Recovery
 FRAME_BYTES = 64 * 1024**2
 METADATA_BYTES = 64 * 1024
 RESERVATION_BYTES = 2 * FRAME_BYTES
+MAX_UNSETTLED = 1024  # isolated implementation ceiling, not a production workload setting
 
 
 @dataclass(frozen=True)
@@ -89,7 +90,7 @@ class StorageOwner:
         self.reserve_bytes = _size(reserve_bytes, zero=True)
         self.max_unsettled = _size(max_unsettled)
         self.spool_budget_bytes = _size(spool_budget_bytes)
-        if self.max_unsettled > 1024 or self.spool_budget_bytes < self.max_unsettled * FRAME_BYTES:
+        if self.max_unsettled > MAX_UNSETTLED or self.spool_budget_bytes < self.max_unsettled * FRAME_BYTES:
             raise ValueError("spool budget must cover configured outstanding frame budget")
         self._thread = current_thread()
         self.catalogue = Catalogue(self.root, reserve_bytes=reserve_bytes, service_layout=True)
@@ -284,7 +285,7 @@ class StorageOwner:
             # Exact retry after producer removed spool: reverify committed bytes
             # under the existing Publication contract; Lookup is history-only.
             receipt = self.publication.commit_set(operation_id, ids)
-            return {"request_id": request_id, "operation_id": operation_id, "state": "COMMITTED", "receipt": receipt}
+            return self._receipt(request_id, operation_id, frame_id, original, metadata, receipt)
         if op["state"] not in ("ADMITTED", "SEALED"):
             raise Conflict("operation not publishable")
         # Open and validate both exact immutable references before registration.
@@ -309,4 +310,10 @@ class StorageOwner:
         # The ExitStack checked spool identity after both streams were consumed.
         # Only the existing complete-set fsync + SQLite boundary issues receipt.
         receipt = self.publication.commit_set(operation_id, ids)
-        return {"request_id": request_id, "operation_id": operation_id, "state": "COMMITTED", "receipt": receipt}
+        return self._receipt(request_id, operation_id, frame_id, original, metadata, receipt)
+
+    @staticmethod
+    def _receipt(request_id, operation_id, frame_id, original, metadata, receipt):
+        return {"request_id": request_id, "operation_id": operation_id, "state": "COMMITTED",
+                "receipt": {**receipt, "frame_id": frame_id, "original_media_id": original.media_id,
+                            "metadata_media_id": metadata.media_id}}

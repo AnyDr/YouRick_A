@@ -1,6 +1,34 @@
 # Vision — development handover
 
-## Current handover — 26 December 2026 (paused)
+## 27 December 2026 · R03.A.3 — isolated independent Camera Manager
+
+Source staged for C4/C5 of the [canonical sequence](../docs/Build_Development/05_Vision/DeferredWork.md); operational and target acceptance OPEN. Existing BENCH composition remains explicit until replacement qualifies. No Core, HUD, registry, installed service or physical capture change.
+
+- One CameraManager capture/checkpoint path; optional independent Storage client instead of local Catalogue/Publication. Explicit `--isolated-storage-root ~/yorik-storage-*` on the existing Vision worker, dedicated empty Vision root, CAM01 binding, no implicit capture opt-in, still requires both one-shot authority checkpoints. Separate historical read client on Vision IPC thread; status requires authority_scope in this mode (correlation, not production authentication). Independent camera readiness is not Storage readiness: latest Storage observation timestamp is separate from preview and query timestamps. Storage absence rejects exposure without stopping a healthy preview; native ERROR still fences exposure/preview. No periodic per-terminal Storage polling. Historical read at most two bounded IPC exchanges; actual latency under mixed load remains to measure.
+- Sidecar-first durable bounded spool, exact original/metadata Media IDs, SHA-256 and frame identity; Storage remains sole durable owner. Failed/lost reply retains spool; explicit same-intent retry reconciles only the existing reservation, never creates a new exposure. After Vision restart explicit same-ID request can reconcile an exact complete ready pair in a bounded spool scan (max 2048 entries, no archive/startup scan); incomplete/unknown files retained and no new exposure. Already committed receipts recover as history; residual spool after abrupt exit during cleanup requires evidence-aware maintenance, not auto purge. State PENDING_STORAGE is an unsettled owner observation, not proof Storage has not committed. Separate read-only Lookup gives durable historical outcome.
+- Existing native AF: explicit completed False -> READY with AF_NOT_CONFIRMED, capture_ready false, cancel only proven unstarted and restore known healthy preview. Timeout/nonboolean result -> ERROR; no blind preview resume/re-exposure. Native synchronous owner calls, bounded rediscovery/missing-device handling, stop escalation, actual stuck-driver and repeated real AF-failure qualification remain open C4/C5/C6/C7. No physical safety authority from this mode.
+- Local software verification: 89 Camera (78 prior + 11 integration groups), 118 Storage, 32 Processing, 23 Capture Execution, 18 Authority PASS; real SQLite/files, fake provider and fixture client. Includes lost admission/commit reply, same-ID storage-only recovery after generation change or lost RAM, partial spool/no re-exposure, timeout vs settled AF, history independent of blocked camera. Wire/worker generated-module sources syntax checked; executor does not have protoc/pyzmq/Python Protobuf. No claim of actual native IPC or real CAM01 acceptance. Existing isolated historical evidence remains unchanged.
+
+For the previously agreed combined Pi acceptance (not a separate user run now), generate both typed contracts together from this exact release; run actual isolated IPC tests in each approved runtime. No installation or hardware from these tests:
+
+```bash
+GEN="$(mktemp -d)"
+protoc -I contracts/ycl/v1 -I contracts/storage/v1 -I contracts/vision/v1 --python_out="$GEN" \\
+  contracts/ycl/v1/ycl_transport_v1.proto \\
+  contracts/storage/v1/storage_service_v1.proto \\
+  contracts/vision/v1/vision_worker_v1.proto
+for PY in /usr/bin/python3 "$HOME/.local/venvs/yorik-web/bin/python"; do
+  PYTHONPATH="$PWD:$GEN" "$PY" -B tests/accept_storage_service_ipc.py
+  for TEST in test_vision_capture_contract.py test_vision_worker.py test_vision_capture_execution_wire.py test_vision_preview.py test_vision_recovery.py; do
+    PYTHONPATH="$PWD:$GEN" "$PY" -B -m unittest discover -s tests -p "$TEST" -q
+  done
+done
+```
+
+The new real IPC scenario starts a sacrificial Storage process and fake CAM01 owner, dual authority decisions, exact receipt/independent history, Storage stop with no additional fake exposure, Vision stop without claiming Storage shutdown. It is not a real photo or kill/power-loss qualification. Next C1/C6/C7: freeze actual SDH/status, distinct identities/permissions, verified NVMe volume and producer/supervision contracts, complete outstanding fault/rediscovery and combined acceptance before R03.C. No TD closure or production exposure.
+
+
+## Historical handover — 26 December 2026 (before R03.A)
 
 The shared Core is accepted for its qualified logical scope at `57401b7`. R03/R04 Vision integration has not started: no real operational camera executor or current iPad video claim. Follow the [consolidated corrective plan](../docs/Build_Development/EngineeringAudit.md): G0/R02.G before R03/R04. CAM01 belongs in System Status Vision modal; MainHUD exclusively CAM05. Real diagnostic photo in segregated storage, full-resolution viewing, no simulated live data or fabricated Mission. Earlier isolated bench evidence remains scope-limited.
 

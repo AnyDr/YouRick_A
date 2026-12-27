@@ -11,7 +11,7 @@ from threading import Condition
 import time
 
 from storage.catalogue import InsufficientSpace
-from vision.capture_authority import CaptureAuthorityFence, CaptureIdentity, Challenge, uuid4_id
+from vision.capture_authority import CaptureAuthorityFence, CaptureIdentity, Challenge, uuid4_id, identifier
 from vision.provider import CaptureProfile, ProviderError, ProviderState
 
 LOG = logging.getLogger(__name__)
@@ -80,11 +80,37 @@ def _historical(catalogue, row):
     return Observation(rid, "COMPLETED", op, receipt=receipt)
 
 
+def storage_observation(result):
+    """Project the independent Storage receipt without a Catalogue connection."""
+    rid, state = result["request_id"], result["state"]
+    op = result.get("operation_id")
+    if state == "NOT_FOUND":
+        return Observation(rid, "NOT_FOUND")
+    if state == "CANCELLED":
+        return Observation(rid, "CANCELLED", op)
+    if state in ("RESERVED", "UNSETTLED", "ABANDONED"):
+        return Observation(rid, "UNCERTAIN", op, "STORAGE_RECONCILIATION_REQUIRED")
+    if state == "COMMITTED":
+        r = result["receipt"]
+        ids = (op, r["frame_id"], r["original_media_id"], r["metadata_media_id"])
+        if (not all(uuid4_id(x) for x in ids) or len(set(ids)) != 4
+                or r["operation_id"] != op or set(r["members"]) != set(ids[2:])
+                or any(type(v) is not int or v <= 0 for v in r["members"].values())
+                or type(r["committed_ns"]) is not int or r["committed_ns"] <= 0):
+            raise ValueError("invalid independent Storage receipt")
+        return Observation(rid, "COMPLETED", op, receipt=Receipt(
+            ids[1], ids[2], ids[3], r["members"][ids[2]], r["members"][ids[3]], r["committed_ns"]))
+    if state == "CONFLICT":
+        return Observation(rid, "CONFLICT", error_code="REQUEST_CONFLICT")
+    return Observation(rid, "BUSY", error_code="LOOKUP_UNAVAILABLE")
+
+
 class CaptureExecution:
-    def __init__(self, binding, profile, stop):
+    def __init__(self, binding, profile, stop, *, storage_lookup=None):
         if not isinstance(profile, CaptureProfile):
             raise TypeError("resolved capture profile required")
         self.binding, self.profile, self.stop = binding, profile, stop
+        self.storage_lookup = storage_lookup  # independent IPC-thread reader; None = legacy BENCH
         self._cv = Condition()
         self._ready = False
         self._blocked = False
@@ -114,6 +140,14 @@ class CaptureExecution:
             if self._intent is not None and rid == self._intent.request_id:
                 if intent != self._intent:
                     return Observation(rid, "CONFLICT", error_code="REQUEST_CONFLICT")
+                if (self.storage_lookup is not None and self._job is None and self._ready
+                        and not self.stop.is_set() and self._latest.state == "PENDING_STORAGE"):
+                    # Explicit same-intent reconciliation of the retained frame.
+                    # CameraManager must prove the original reservation; never
+                    # reuse this path to dispatch exposure.
+                    self._job = intent
+                    self._fence = CaptureAuthorityFence(intent.identity)
+                    self._cv.notify_all()
                 return self._latest
             if not self._available():
                 return Observation(rid, "REJECTED", error_code="CAPTURE_UNAVAILABLE")
@@ -126,7 +160,20 @@ class CaptureExecution:
             self._cv.notify_all()
             return self._latest
 
-    def status(self, request_id):
+    def status(self, request_id, authority_scope=None):
+        if self.storage_lookup is not None:
+            if not identifier(authority_scope):
+                return Observation(request_id, "REJECTED", error_code="SCOPE_REQUIRED")
+            with self._cv:
+                if self._intent is not None and request_id == self._intent.request_id:
+                    if self._intent.identity.authority_scope != authority_scope:
+                        return Observation(request_id, "CONFLICT", error_code="REQUEST_CONFLICT")
+                    return self._latest
+            # No camera-owner slot, condition lock or Catalogue writer needed.
+            try:
+                return storage_observation(self.storage_lookup(request_id, authority_scope))
+            except Exception:
+                return Observation(request_id, "BUSY", error_code="LOOKUP_UNAVAILABLE")
         with self._cv:
             if self._latest is not None and request_id == self._latest.request_id:
                 return self._latest
@@ -173,6 +220,8 @@ class CaptureExecution:
             self._latest = Observation(self._intent.request_id, state, operation_id)
 
     def _execute(self, manager, intent):
+        if self.storage_lookup is not None:
+            return self._execute_storage(manager, intent)
         catalogue = manager.catalogue
         rid = intent.request_id
         try:
@@ -223,6 +272,47 @@ class CaptureExecution:
                 # submitted without the PREPARING progress observation.
                 return Observation(rid, "FAILED_UNSTARTED", error_code="STORAGE_UNAVAILABLE"), True
 
+    def _execute_storage(self, manager, intent):
+        rid, scope = intent.request_id, intent.identity.authority_scope
+        if (intent.camera_id, intent.preset_id, intent.revision) != (
+                self.binding.camera_id, self.profile.preset_id, self.profile.revision):
+            return Observation(rid, "REJECTED", error_code="UNSUPPORTED_CAPTURE_PROFILE"), False
+        try:
+            result = manager.capture(rid, scope, self.profile)
+            if result["state"] == "COMPLETED":
+                receipt = result["receipt"]
+                observed = storage_observation({"request_id": rid, "state": "COMMITTED",
+                                                "operation_id": receipt["operation_id"], "receipt": receipt})
+            else:
+                observed = storage_observation({"request_id": rid, "operation_id": result["operation_id"],
+                                                "state": result["catalogue_state"]})
+            return observed, manager.provider.status().state == ProviderState.ERROR
+        except Exception as exc:
+            LOG.warning("CAPTURE_STORAGE_FAILED: %s", str(exc)[:512])
+            op = self._latest.operation_id
+            native_error = manager.provider.status().state == ProviderState.ERROR
+            if manager.state == "PENDING_STORAGE" and op is not None:
+                return Observation(rid, "PENDING_STORAGE", op, "STORAGE_RECONCILIATION_REQUIRED"), True
+            if op is not None:
+                if manager.state == "FAILED_UNSTARTED":
+                    try:
+                        observed = storage_observation(manager.storage.lookup(rid, scope))
+                        if observed.state == "CANCELLED":
+                            return observed, native_error
+                    except Exception:
+                        pass
+                return Observation(rid, "UNCERTAIN", op, "STORAGE_RECONCILIATION_REQUIRED"), native_error
+            code = getattr(exc, "code", "STORAGE_UNAVAILABLE")
+            if code == "AUTHORITY_DENIED":
+                return Observation(rid, "REJECTED", error_code=code), native_error
+            if code in ("STORAGE_CONFLICT", "REQUEST_CONFLICT"):
+                return Observation(rid, "CONFLICT", error_code="REQUEST_CONFLICT"), native_error
+            if code == "STORAGE_BUSY":
+                return Observation(rid, "BUSY", error_code="STORAGE_BUSY"), native_error
+            # No positive admission was observed; this owner did not submit
+            # exposure. A lost Admit may still leave a durable reservation.
+            return Observation(rid, "FAILED_UNSTARTED", error_code="STORAGE_UNAVAILABLE"), native_error
+
     def run(self, manager, publish_camera, *, idle=None):
         """Called exclusively by the existing owner; all Catalogue/native work here."""
         with self._cv:
@@ -231,7 +321,7 @@ class CaptureExecution:
             while True:
                 with self._cv:
                     while (self._job is None and not self.stop.is_set()
-                           and (idle is None or self._blocked)):
+                           and (idle is None or (self._blocked and self.storage_lookup is None))):
                         self._cv.wait(WAIT_S)
                     job = self._job
                     if self.stop.is_set():
@@ -256,6 +346,9 @@ class CaptureExecution:
                         if blocked:
                             self._blocked = True
                             self._blocked_request_id = job.request_id
+                        elif self.storage_lookup is not None:
+                            self._blocked = False
+                            self._blocked_request_id = None
                         self._fence.invalidate()
                         self._fence = None
                         self._job = None

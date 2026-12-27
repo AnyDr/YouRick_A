@@ -38,9 +38,15 @@ class CameraWorker:
 
     def __init__(self, root, binding, stop, *, provider_factory,
                  catalogue_factory=Catalogue, recovery_factory=Recovery, capture_profile=None,
-                 preview_enabled=False):
+                 preview_enabled=False, storage_factory=None, storage_lookup=None):
         self.root, self.binding, self.stop = root, binding, stop
+        if (storage_factory is None) != (storage_lookup is None):
+            raise ValueError("independent Storage requires both writer client and reader")
+        if storage_factory is not None and root is not None:
+            raise ValueError("independent Vision must not open a local catalogue")
         self.provider_factory = provider_factory
+        self.storage_factory = storage_factory
+        self.generation = str(uuid4())
         self.catalogue_factory = catalogue_factory
         self.recovery_factory = recovery_factory
         self._lock = Lock()
@@ -49,10 +55,11 @@ class CameraWorker:
         self.preview_enabled = preview_enabled
         self._preview_reader = None
         # No profile means deny-all. D.3.4 explicitly resolves the isolated BENCH profile.
-        self.capture_execution = (CaptureExecution(binding, capture_profile, stop)
+        self.capture_execution = (CaptureExecution(binding, capture_profile, stop, storage_lookup=storage_lookup)
                                   if capture_profile is not None else None)
         self._snapshot = WorkerSnapshot(binding, "STARTING", time.monotonic_ns(), "NOT_OPEN",
-                                        capture_activity="DISABLED")
+                                        capture_activity="DISABLED",
+                                        independent_storage=storage_factory is not None)
 
     def snapshot(self):
         with self._lock:
@@ -60,7 +67,8 @@ class CameraWorker:
         if self.capture_execution is not None:
             activity, rid = self.capture_execution.activity()
             snapshot = replace(snapshot, capture_activity=activity, capture_request_id=rid,
-                               observed_ns=time.monotonic_ns())
+                               observed_ns=(snapshot.observed_ns if snapshot.independent_storage
+                                            else time.monotonic_ns()))
         return snapshot
 
     def preview_snapshot(self):
@@ -80,7 +88,8 @@ class CameraWorker:
             snap = self._preview_reader()
         if self.capture_execution is not None and snap.state != PreviewState.ERROR:
             activity, _ = self.capture_execution.activity()
-            if activity == "UNSETTLED" or (activity == "ACTIVE" and snap.state == PreviewState.STOPPED):
+            if ((activity == "UNSETTLED" and self.storage_factory is None)
+                    or (activity == "ACTIVE" and snap.state == PreviewState.STOPPED)):
                 return PreviewSnapshot(PreviewState.PAUSED)
         return PreviewSnapshot() if self.stop.is_set() else snap
 
@@ -89,30 +98,40 @@ class CameraWorker:
             self._snapshot = replace(self._snapshot, observed_ns=time.monotonic_ns(), **changes)
 
     def run(self):
-        catalogue = provider = manager = None
+        catalogue = provider = manager = storage = None
         failure = None
         phase = "STORAGE_OPEN_FAILED"
         try:
-            catalogue = self.catalogue_factory(self.root)
-            self._publish(storage_state="RECOVERING")
-            phase = "STORAGE_RECOVERY_FAILED"
-            with self.recovery_factory(catalogue) as recovery:
-                self._publish(recovery_mode=recovery.mode)
-                while not recovery.done and not self.stop.is_set():
-                    recovery.step()
-                if not recovery.complete:
-                    if self.stop.is_set():
-                        raise RuntimeError("startup recovery interrupted")
-                    raise RuntimeError("startup recovery incomplete")
-            # Recovery can finish its scan while preserving unresolved sets.
-            # Report that distinctly; never treat an unfinished commit as ready.
-            phase = "STORAGE_RECOVERY_CHECK_FAILED"
-            if (catalogue.next_operation("ADMITTED") is not None
-                    or catalogue.next_operation("SEALED") is not None
-                    or catalogue.next_unsettled() is not None):
-                phase = "STORAGE_RECONCILIATION_REQUIRED"
-                raise RuntimeError("unresolved catalogue operations preserved")
-            self._publish(storage_state="STORAGE_READY")
+            if self.storage_factory is not None:
+                storage = self.storage_factory(self.generation, lambda ready: self._publish(
+                    storage_state="STORAGE_READY" if ready else "STORAGE_ERROR",
+                    storage_observed_ns=time.monotonic_ns()))
+                try:
+                    storage.observe()
+                except Exception:
+                    # Optional Storage must not prevent camera/preview startup.
+                    self._publish(storage_state="STORAGE_ERROR", storage_observed_ns=time.monotonic_ns())
+            else:
+                catalogue = self.catalogue_factory(self.root)
+                self._publish(storage_state="RECOVERING")
+                phase = "STORAGE_RECOVERY_FAILED"
+                with self.recovery_factory(catalogue) as recovery:
+                    self._publish(recovery_mode=recovery.mode)
+                    while not recovery.done and not self.stop.is_set():
+                        recovery.step()
+                    if not recovery.complete:
+                        if self.stop.is_set():
+                            raise RuntimeError("startup recovery interrupted")
+                        raise RuntimeError("startup recovery incomplete")
+                # Recovery can finish its scan while preserving unresolved sets.
+                # Report that distinctly; never treat an unfinished commit as ready.
+                phase = "STORAGE_RECOVERY_CHECK_FAILED"
+                if (catalogue.next_operation("ADMITTED") is not None
+                        or catalogue.next_operation("SEALED") is not None
+                        or catalogue.next_unsettled() is not None):
+                    phase = "STORAGE_RECONCILIATION_REQUIRED"
+                    raise RuntimeError("unresolved catalogue operations preserved")
+                self._publish(storage_state="STORAGE_READY")
             if not self.stop.is_set():
                 phase = "PROVIDER_SETUP_FAILED"
                 provider = self.provider_factory(self.binding)
@@ -135,7 +154,7 @@ class CameraWorker:
                 phase = "MANAGER_SETUP_FAILED"
                 executor = self.capture_execution
                 if executor is None:
-                    manager = CameraManager(provider, catalogue, authority_check=lambda _: False)
+                    manager = CameraManager(provider, catalogue, storage=storage, authority_check=lambda _: False)
                 else:
                     def checkpoint(scope, point, operation_id):
                         self._publish(camera=provider.status())
@@ -147,7 +166,7 @@ class CameraWorker:
                         if state != "ACQUIRING":
                             self._publish(camera=provider.status())
 
-                    manager = CameraManager(provider, catalogue, checkpoint_check=checkpoint,
+                    manager = CameraManager(provider, catalogue, storage=storage, checkpoint_check=checkpoint,
                                             progress=progress, preview_priority=self.preview_enabled,
                                             preview_resume_allowed=lambda: not self.stop.is_set())
                 if not self.stop.is_set():
@@ -171,6 +190,8 @@ class CameraWorker:
             changes = {"state": "ERROR", "error_code": failure}
             if phase.startswith("STORAGE_"):
                 changes["storage_state"] = "STORAGE_ERROR"
+                if self.storage_factory is not None:
+                    changes["storage_observed_ns"] = time.monotonic_ns()
             self._publish(**changes)
         finally:
             # Drop the manager before releasing the resources it references.
@@ -206,6 +227,13 @@ class CameraWorker:
                         failure = failure or "STORAGE_SHUTDOWN_FAILED"
                         LOG.error("STORAGE_CLOSE_FAILED: %s", str(exc)[:512])
                         self._publish(storage_state="STORAGE_ERROR")
+            if storage is not None:
+                try:
+                    storage.client.close()
+                    self._publish(storage_state="CLOSED", storage_observed_ns=time.monotonic_ns())
+                except Exception as exc:
+                    failure = failure or "STORAGE_CLIENT_CLOSE_FAILED"
+                    LOG.error("STORAGE_CLIENT_CLOSE_FAILED: %s", str(exc)[:512])
             self._publish(state="ERROR" if failure else "STOPPED", error_code=failure)
 
 
@@ -232,6 +260,7 @@ def _serve_one(router, timeout_ms, respond):
 def serve(path, worker):
     """Existing IPC thread owns both sockets; one nonblocking preview per control turn."""
     generation = str(uuid4())
+    worker.generation = generation
     thread = Thread(target=worker.run, name="vision-owner", daemon=False)
     with ExitStack() as stack:
         router = stack.enter_context(LocalRouter(path))
@@ -308,6 +337,8 @@ def main():
                         help="explicit isolated BENCH capture; existing typed authority required")
     parser.add_argument("--bench-profile", metavar="ID@REVISION",
                         help="explicit BENCH profile (default L09_BENCH@1)")
+    parser.add_argument("--isolated-storage-root",
+                        help="existing private ~/yorik-storage-* service root; no local Catalogue")
     parser.add_argument("--bench-preview", action="store_true",
                         help="explicit local BENCH preview; does not grant capture authority")
     reconcile = parser.add_mutually_exclusive_group()
@@ -320,7 +351,7 @@ def main():
     if not offline and not args.device_id:
         parser.error("--device-id is required to start the worker")
     if offline and (args.device_id is not None or args.bench_capture or args.bench_preview
-                    or args.bench_profile is not None):
+                    or args.bench_profile is not None or args.isolated_storage_root is not None):
         parser.error("--reconcile-endpoint does not accept a device ID or capture opt-in")
     try:
         profile = select_bench_profile(args.bench_capture, args.bench_profile)
@@ -341,13 +372,39 @@ def main():
         # Composition root: only this bench entry point selects the adapter.
         from vision.providers.picamera2 import PROVIDER_ID, Picamera2Provider
 
-        root = isolated_root(args.root)
+        independent = args.isolated_storage_root is not None
+        root = isolated_root(args.root, prepare_storage=not independent)
         binding = CameraBinding("CAM01", PROVIDER_ID, args.device_id)
-        worker = CameraWorker(root / "storage", binding, stop, provider_factory=Picamera2Provider,
-                              capture_profile=profile, preview_enabled=args.bench_preview)
-        result = serve(root / "worker.sock", worker)
-        if result.state == "STOPPED" and result.clean_shutdown is True:
-            print("VISION_WORKER_CLEAN_STOP", flush=True)
+        with ExitStack() as stack:
+            options = {}
+            if independent:
+                from storage.client import StorageClient
+                from vision.storage_capture import CaptureStorage
+
+                service_root = Path(args.isolated_storage_root).expanduser().absolute()
+                _private_directory(service_root)
+                if (service_root.parent != Path.home().resolve()
+                        or not service_root.name.startswith("yorik-storage-") or (root / "storage").exists()):
+                    raise ValueError("separate dedicated private ~/yorik-storage-* and empty Vision data root required")
+                for name in ("spool", "ipc"):
+                    _private_directory(service_root / name)
+                history = stack.enter_context(StorageClient(service_root / "ipc"))
+
+                def lookup(request_id, scope):
+                    observed = history.status()
+                    return history.lookup(request_id, scope, generation=observed["generation"])
+
+                def create_storage(generation, observe):
+                    return CaptureStorage(StorageClient(service_root / "ipc"), service_root / "spool",
+                                          generation, on_status=observe)
+
+                options = {"storage_factory": create_storage, "storage_lookup": lookup}
+            worker = CameraWorker(None if independent else root / "storage", binding, stop,
+                                  provider_factory=Picamera2Provider, capture_profile=profile,
+                                  preview_enabled=args.bench_preview, **options)
+            result = serve(root / "worker.sock", worker)
+        if result.state == "STOPPED" and (independent or result.clean_shutdown is True):
+            print("VISION_WORKER_STOPPED" if independent else "VISION_WORKER_CLEAN_STOP", flush=True)
             return 0
         LOG.error("VISION_WORKER_FAILED: %s", result.error_code)
     except Exception as exc:

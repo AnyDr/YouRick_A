@@ -135,8 +135,12 @@ def validate_reply(data, request):
                 raise ValueError("receipt state")
             if op.HasField("receipt"):
                 r = op.receipt
-                if r.operation_id != op.operation_id or len(r.members) != 2 or not r.committed_ns:
+                ids = (r.operation_id, r.frame_id, r.original_media_id, r.metadata_media_id)
+                if (r.operation_id != op.operation_id or len(set(ids)) != 4
+                        or set(r.members) != {r.original_media_id, r.metadata_media_id} or not r.committed_ns):
                     raise ValueError("receipt integrity")
+                for identity in ids:
+                    _uuid(identity)
                 for member, revision in r.members.items():
                     _uuid(member)
                     if not revision:

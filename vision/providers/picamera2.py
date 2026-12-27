@@ -383,12 +383,19 @@ class Picamera2Provider:
         self._set_status(ProviderState.BUSY, True)
         try:
             job = self._camera.autofocus_cycle(wait=False)
-            if self._camera.wait(job, timeout=timeout_s) is not True:
-                raise ValueError("autofocus did not report success")
+            focused = self._camera.wait(job, timeout=timeout_s)
+            if focused is not True and focused is not False:
+                raise ValueError("autofocus outcome not confirmed")
         except Exception as exc:
             # Timed-out native jobs may still be pending; no further capture
             # or reconfiguration until explicit owner release.
             raise self._capture_error("AF_FAILED", exc) from exc
+        if focused is False:
+            # Native wait completed with an explicit negative result, not a
+            # live job that might still own the ISP. No exposure is permitted.
+            error = ProviderError("AF_NOT_CONFIRMED", "autofocus settled without confirmed focus")
+            self._set_status(ProviderState.READY, True, error)
+            raise error
         self._focused = True
         self._set_status(ProviderState.READY, True, capture_ready=True)
 

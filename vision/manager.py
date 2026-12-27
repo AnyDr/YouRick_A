@@ -39,13 +39,18 @@ def _boot_id():
 
 
 class CameraManager:
-    def __init__(self, provider, catalogue, *, authority_check=None, checkpoint_check=None, progress=None,
+    def __init__(self, provider, catalogue=None, *, storage=None, authority_check=None, checkpoint_check=None, progress=None,
                  reservation=SINGLE_FRAME_RESERVATION, preview_priority=False, preview_resume_allowed=None):
         if type(reservation) is not int or reservation <= METADATA_BUDGET:
             raise ValueError("invalid single-frame reservation")
+        if (catalogue is None) == (storage is None):
+            raise ValueError("exactly one Storage backend required")
         self.provider = provider
-        self.catalogue = catalogue
-        self.publication = Publication(catalogue)
+        self.catalogue = catalogue  # explicit legacy BENCH only
+        self.storage = storage
+        self.publication = Publication(catalogue) if catalogue is not None else None
+        if storage is not None and reservation != SINGLE_FRAME_RESERVATION:
+            raise ValueError("independent Storage uses the agreed single-frame budget")
         if (authority_check is None) == (checkpoint_check is None):
             raise ValueError("exactly one authority callback required")
         self.authority_check = authority_check
@@ -102,31 +107,62 @@ class CameraManager:
             raise ProviderError("WRONG_THREAD", "capture owner thread required")
         if self._active:
             raise ProviderError("BUSY", "zero queued captures")
-        if self.catalogue.needs_startup_recovery:
+        if self.catalogue is not None and self.catalogue.needs_startup_recovery:
             raise ProviderError("RECOVERY_REQUIRED", "finish targeted storage recovery first")
-        if self._pending is not None and self._pending["request_id"] != request_id:
+        if self._pending is not None and (self._pending["request_id"] != request_id
+                                           or self._pending.get("scope") != scope):
             raise ProviderError("PENDING_CAPTURE", "reconcile retained original first")
 
         self._active = True
         self.state = "ADMITTING"
         try:
-            self._authority(scope, Checkpoint.ADMISSION)
             parameters = self.parameters(profile)
+            if self.storage is not None and self._pending is not None:
+                # A retained original can only reconcile with the exact
+                # existing reservation. Never admit again after a lost reply,
+                # different Storage root or missing history.
+                if self._pending["parameters"] != parameters:
+                    raise ProviderError("REQUEST_CONFLICT", "pending capture profile differs")
+                self.state = "PENDING_STORAGE"
+                observed = self.storage.lookup(request_id, scope)
+                if (observed.get("operation_id") != self._pending["operation_id"]
+                        or observed["state"] not in ("RESERVED", "UNSETTLED", "COMMITTED")):
+                    raise ProviderError("STORAGE_RECONCILIATION_REQUIRED", "retained original not matched")
+                return self._save(self._pending, {}, replay=True)
+            self._authority(scope, Checkpoint.ADMISSION)
             start = time.perf_counter_ns()
-            op = self.catalogue.admit(request_id, scope, parameters, self.reservation)
-            operation_id = op["id"]
+            if self.storage is not None:
+                op = self.storage.admit(request_id, scope, profile, self.provider.binding.camera_id)
+                operation_id = op["operation_id"]
+            else:
+                op = self.catalogue.admit(request_id, scope, parameters, self.reservation)
+                operation_id = op["id"]
             timings = {"admission_ms": (time.perf_counter_ns() - start) / 1e6}
-            if not op["created"]:
-                if self._pending is not None:
+            if not op.get("created", False):
+                if (self._pending is not None and op["state"] not in ("ABANDONED", "CANCELLED")
+                        and self._pending["operation_id"] == operation_id):
                     return self._save(self._pending, timings, replay=True)
                 if op["state"] == "COMMITTED":
-                    seal = self.catalogue.set_record(operation_id)
-                    receipt = self.publication.commit_set(operation_id, list(json.loads(seal["members"])))
+                    if self.storage is not None:
+                        # Historical durable receipt is not a current file audit.
+                        receipt = op["receipt"]
+                    else:
+                        seal = self.catalogue.set_record(operation_id)
+                        receipt = self.publication.commit_set(operation_id, list(json.loads(seal["members"])))
                     self.state = "COMPLETED"
                     return self._result(receipt, replay=True, timings=timings)
+                if self.storage is not None and op["state"] in ("RESERVED", "UNSETTLED"):
+                    self._progress("SAVING", operation_id)
+                    receipt = self.storage.reconcile_existing(request_id, scope, operation_id,
+                                                              self.provider.binding.camera_id, profile)
+                    if receipt is not None:
+                        self.state = "COMPLETED"
+                        return self._result(receipt, replay=True, timings=timings)
                 self.state = op["state"] if op["state"] == "CANCELLED" else "UNCERTAIN"
                 return {"state": self.state, "operation_id": operation_id,
                         "catalogue_state": op["state"], "replay": True}
+            if self.storage is not None and op["state"] != "RESERVED":
+                raise ProviderError("STORAGE_OUTCOME_UNKNOWN", "new reservation not confirmed")
             capture_dispatched = False
             preview_paused = False
             try:
@@ -157,7 +193,7 @@ class CameraManager:
                 # Stable IDs and the same original are retained in this owner
                 # until publication succeeds; a retry cannot re-expose.
                 self._pending = {"frame": frame, "request_id": request_id,
-                                 "operation_id": operation_id, "frame_id": str(uuid4()),
+                                 "scope": scope, "operation_id": operation_id, "frame_id": str(uuid4()),
                                  "original_id": str(uuid4()), "metadata_id": str(uuid4()),
                                  "parameters": parameters, "configuration": configured,
                                  "boot_id": _boot_id(), "timings": dict(timings)}
@@ -165,13 +201,27 @@ class CameraManager:
             except Exception:
                 if not capture_dispatched:
                     self.state = "FAILED_UNSTARTED"
-                    self.catalogue.cancel_unused(operation_id, confirmed_unstarted=True)
-                    if preview_paused:
-                        self._restore_preview()
+                    if self.storage is not None:
+                        try:
+                            self.storage.cancel_unused(request_id, scope, operation_id)
+                        except Exception:
+                            self.state = "UNCERTAIN"
+                            raise
+                        finally:
+                            if preview_paused:
+                                self._restore_preview()
+                    else:
+                        self.catalogue.cancel_unused(operation_id, confirmed_unstarted=True)
+                        if preview_paused:
+                            self._restore_preview()
                 elif self._pending is None:
                     self.state = "UNCERTAIN"
                 else:
                     self.state = "PENDING_STORAGE"
+                    # Independent Storage failure must not stop a known-healthy
+                    # preview owner. Uncertain native ownership still blocks.
+                    if self.storage is not None and preview_paused:
+                        self._restore_preview()
                 raise
             # Outside the acquisition/publication exception handler: a video
             # fault after durable ACK must never classify the still as uncertain.
@@ -182,6 +232,9 @@ class CameraManager:
             self._active = False
 
     def _result(self, receipt, *, replay, timings):
+        if self.storage is not None:
+            return {"state": "COMPLETED", "replay": replay, "receipt": receipt,
+                    "timings_ms": timings}
         members = []
         for media_id in receipt["members"]:
             row = self.catalogue.media(media_id)
@@ -218,11 +271,21 @@ class CameraManager:
                 "capture_timings_ms": pending["timings"],
                 "original": {"extension": frame.extension, "bytes": len(frame.payload),
                              "sha256": _digest(frame.payload)}})
+            if self.storage is not None:
+                context["namespace"] = "TEST"
+                context["material_purpose"] = "TEST"
             encoded = json.dumps(context, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
             if (not 0 < len(frame.payload) <= self.reservation - METADATA_BUDGET
                     or len(encoded) > METADATA_BUDGET):
                 raise ValueError("capture payload exceeds bounded reservation")
             start = time.perf_counter_ns()
+            if self.storage is not None:
+                receipt = self.storage.commit(pending, encoded)
+                timings["storage_commit_ms"] = (time.perf_counter_ns() - start) / 1e6
+                result = self._result(receipt, replay=replay, timings=timings)
+                self._pending = None
+                self.state = "COMPLETED"
+                return result
             if self.catalogue.operation(op)["state"] == "ADMITTED":
                 self.catalogue.register_frame(op, self.provider.binding.camera_id, context, frame_id=fid)
                 for media_id, extension, data in ((original, frame.extension, frame.payload),

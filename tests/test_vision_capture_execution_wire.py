@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 from threading import Event, Thread
 import time
 import unittest
@@ -11,6 +13,9 @@ import vision_worker_v1_pb2 as wire
 import ycl_transport_v1_pb2 as ycl
 
 from storage.catalogue import Catalogue
+from storage.client import StorageClient
+from storage.service import FRAME_BYTES
+from vision.storage_capture import CaptureStorage
 from vision.bench_capture import L09
 from vision.capture_contract import make_capture_request, validate_capture_reply
 from vision.worker import CameraWorker, serve
@@ -226,6 +231,107 @@ class NativeIPCExecutionTests(unittest.TestCase):
             with Catalogue(storage, reserve_bytes=0) as cat:
                 self.assertEqual(cat.operation_by_request(rid)["id"], completed.operation_id)
                 self.assertEqual(len(cat.settled_receipt(completed.operation_id)["members"]), 2)
+
+
+class IndependentStorageWireTests(unittest.TestCase):
+    def test_native_ipc_storage_and_vision_distinct_owners(self):
+        with tempfile.TemporaryDirectory(prefix="yorik-storage-") as directory, tempfile.TemporaryDirectory() as vision_dir:
+            root, vp = Path(directory), Path(vision_dir)
+            for name in ("data", "spool", "ipc"):
+                (root / name).mkdir(mode=0o700)
+            args = [sys.executable, "-B", "-m", "storage.runtime", "--isolated-root", str(root),
+                    "--reserve-bytes", "0", "--max-unsettled", "2",
+                    "--spool-budget-bytes", str(2 * FRAME_BYTES)]
+            storage = subprocess.Popen(args)
+            stop, results, errors, providers = Event(), [], [], []
+            def run():
+                try:
+                    with StorageClient(root / "ipc") as history:
+                        def lookup(rid, scope):
+                            return history.lookup(rid, scope, generation=history.status()["generation"])
+                        def factory(generation, observe):
+                            return CaptureStorage(StorageClient(root / "ipc"), root / "spool",
+                                                  generation, on_status=observe)
+                        def provider(binding):
+                            p = FakeProvider(binding)
+                            providers.append(p)
+                            return p
+                        worker = CameraWorker(None, BINDING, stop, provider_factory=provider,
+                                              capture_profile=L09, storage_factory=factory, storage_lookup=lookup)
+                        results.append(serve(vp / "worker.sock", worker))
+                except BaseException as exc:
+                    errors.append(exc)
+            thread = Thread(target=run)
+            client = None
+            try:
+                from libraries.ycl.transport import TransportError
+                with StorageClient(root / "ipc") as read:
+                    deadline = time.monotonic() + 10
+                    while time.monotonic() < deadline and storage.poll() is None:
+                        try:
+                            if read.status(timeout_ms=300)["writer_ready"]:
+                                break
+                        except TransportError:
+                            pass
+                    else:
+                        self.fail("Storage startup failed")
+                thread.start()
+                wait_until(lambda: ((vp / "worker.sock").exists(), errors), lambda x: x[0] or x[1])
+                self.assertFalse(errors)
+                client = VisionClient(vp / "worker.sock")
+                status = wait_until(client.status, lambda r: r.status.capture_activity == wire.CAPTURE_ACTIVITY_IDLE)
+                self.assertTrue(status.status.independent_storage)
+                self.assertTrue(status.status.HasField("storage_observed_ns"))
+                generation = status.header.worker_generation
+                def exchange(p):
+                    reply = client.capture(p, expected_generation=generation)
+                    self.assertEqual(reply.header.result, ycl.OK)
+                    return reply.capture_status
+                rid = uid()
+                def query(request_id=rid):
+                    return exchange(wire.CaptureStatusRequest(request_id=request_id, authority_scope="TEST_BENCH"))
+                def permit(point, request_id=rid):
+                    challenge = wait_until(lambda: query(request_id),
+                                           lambda s: s.state == wire.CAPTURE_WAITING_AUTHORITY and s.challenge.checkpoint == point)
+                    exchange(decision_payload(challenge))
+                self.assertEqual(exchange(start_payload(rid)).state, wire.CAPTURE_ACCEPTED)
+                permit(wire.ADMISSION)
+                permit(wire.BEFORE_EXPOSURE)
+                completed = wait_until(query, lambda s: s.state == wire.CAPTURE_COMPLETED)
+                self.assertEqual(providers[0].events.count("capture"), 1)
+                self.assertFalse(list((root / "spool").iterdir()))
+                self.assertFalse((vp / "catalogue.sqlite3").exists())
+                other = uid()
+                self.assertEqual(exchange(start_payload(other)).state, wire.CAPTURE_ACCEPTED)
+                challenge = wait_until(lambda: query(other), lambda s: s.state == wire.CAPTURE_WAITING_AUTHORITY)
+                # History uses the independent Storage read endpoint even while
+                # the camera owner is waiting for new authority.
+                self.assertEqual(query(rid), completed)
+                self.assertEqual(exchange(wire.CaptureStatusRequest(request_id=rid)).state, wire.CAPTURE_REJECTED)
+                exchange(decision_payload(challenge, allow=False))
+                wait_until(lambda: query(other), lambda s: s.state == wire.CAPTURE_REJECTED)
+                storage.terminate()
+                self.assertEqual(storage.wait(10), 0)
+                offline = uid()
+                self.assertEqual(exchange(start_payload(offline)).state, wire.CAPTURE_ACCEPTED)
+                permit(wire.ADMISSION, offline)
+                wait_until(lambda: query(offline), lambda s: s.state == wire.CAPTURE_FAILED_UNSTARTED)
+                self.assertEqual(client.status().status.state, wire.READY)
+                self.assertEqual(client.status().status.storage_state, wire.STORAGE_ERROR)
+                self.assertEqual(providers[0].events.count("capture"), 1)
+            finally:
+                if client is not None:
+                    client.close()
+                stop.set()
+                if thread.ident is not None:
+                    thread.join(10)
+                    self.assertFalse(thread.is_alive())
+                if storage.poll() is None:
+                    storage.kill()
+                    storage.wait(5)
+            self.assertFalse(errors)
+            self.assertEqual(results[0].state, "STOPPED")
+            self.assertIsNone(results[0].clean_shutdown)  # Vision does not own Storage shutdown
 
 
 if __name__ == "__main__":

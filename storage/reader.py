@@ -291,23 +291,33 @@ class MediaReader:
                     or row["unsettled"] is not None):
                 raise ValueError("inconsistent durable operation")
             members = _object(row["members"])
-            if not 1 <= len(members) <= 64:
-                raise ValueError("unbounded receipt")
+            if len(members) != 2:
+                raise ValueError("invalid single-frame receipt")
             for key, revision in members.items():
                 _uuid(key)
                 _size(revision)
-            registered = db.execute("""SELECT id, state FROM media
-                WHERE operation_id=? LIMIT 65""", (row["id"],)).fetchall()
+            registered = db.execute("""SELECT id, state, kind, frame_id, relative_path FROM media
+                WHERE operation_id=? LIMIT 3""", (row["id"],)).fetchall()
             if ({r["id"] for r in registered} != set(members)
-                    or any(r["state"] != "COMMITTED" for r in registered)):
+                    or any(r["state"] != "COMMITTED" or r["kind"] != "WORKING" for r in registered)
+                    or len({r["frame_id"] for r in registered}) != 1):
                 raise ValueError("invalid receipt membership")
+            frame_id = _uuid(registered[0]["frame_id"])
+            originals = [r["id"] for r in registered if r["relative_path"].endswith(".dng")]
+            sidecars = [r["id"] for r in registered if r["relative_path"].endswith(".json")]
+            if len(originals) != 1 or len(sidecars) != 1 or len({row["id"], frame_id, *members}) != 4:
+                raise ValueError("invalid receipt roles")
+            frame = db.execute("SELECT operation_id FROM frames WHERE id=?", (frame_id,)).fetchone()
+            if frame is None or frame["operation_id"] != row["id"]:
+                raise ValueError("receipt frame mismatch")
             for media_id, revision in members.items():
                 if db.execute("SELECT 1 FROM metadata WHERE media_id=? AND revision=?",
                               (media_id, revision)).fetchone() is None:
                     raise ValueError("receipt metadata revision missing")
             return {**result, "state": "COMMITTED", "receipt": {
                 "operation_id": result["operation_id"], "members": members,
-                "committed_ns": _size(row["committed_ns"])}}
+                "committed_ns": _size(row["committed_ns"]), "frame_id": frame_id,
+                "original_media_id": originals[0], "metadata_media_id": sidecars[0]}}
 
     def storage_status(self, reserve_bytes):
         """Read-only capacity of the pinned data filesystem, not writer liveness."""

@@ -67,6 +67,8 @@ message WorkerStatus {
   optional CaptureActivity capture_activity = 13;
   optional string capture_request_id = 14;
   // Readiness of the executor, not permission to capture or control.
+  bool independent_storage = 15; // camera readiness does not imply Storage readiness
+  optional uint64 storage_observed_ns = 16; // last independent Storage observation, not preview/query time
 }
 
 // Every capture request requires an explicit expected_worker_generation.
@@ -80,7 +82,10 @@ message CaptureStart {
   uint32 preset_revision = 4;
   string authority_scope = 5;
 }
-message CaptureStatusRequest { string request_id = 1; }
+message CaptureStatusRequest {
+  string request_id = 1;
+  optional string authority_scope = 2; // required by independent Storage-backed worker
+}
 
 enum AuthorityCheckpoint {
   CHECKPOINT_UNSPECIFIED = 0;

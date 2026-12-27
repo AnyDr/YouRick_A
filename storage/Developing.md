@@ -1,5 +1,9 @@
 # Storage Service — development handover
 
+## 27 December 2026 · R03.A.3 — Camera integration receipt and spool
+
+The independent Camera Manager consumes the typed Storage API, never opens the Catalogue. Storage v6 schema unchanged; the isolated Protobuf receipt adds the durable frame ID and explicit original/sidecar Media IDs (with the existing sealed revisions). Build both generated contracts together; no deployed mixed-release compatibility claim. Lookup verifies the two members, frame association and sealed revisions before projecting these fields; Commit returns the matching exact receipt. Camera-owned spool writes bounded canonical sidecar first (the stable request/operation/frame/hash mapping), then original, with exclusive same-filesystem ready publication and sync. The caller retains evidence until receipt; lost reply or restart with a complete matching pair permits explicit same-ID storage-only reconciliation, never another exposure. Partials/orphans remain reserved/evidence; committed residual cleanup after abrupt process loss, production account/mount/inode constraints and resource qualification remain C6/C7. See [Vision handover](../vision/Developing.md). Local 118 Storage tests PASS; actual wire/target pending.
+
 ## 27 December 2026 · R03.A.2 — isolated independent Storage owner
 
 Scope C2/C3 under the [canonical engineering plan](../docs/Build_Development/EngineeringAudit.md) and [Vision work sequence](../docs/Build_Development/05_Vision/DeferredWork.md). Source staged; target IPC, deployment and operational qualification OPEN.
