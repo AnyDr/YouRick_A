@@ -38,6 +38,26 @@ def required_record(snapshots, group, data_id):
     return values[0]
 
 
+def require_peripheral_projection(snapshots):
+    """Registry 9 real diagnostic read access, including the unimplemented cameras."""
+    camera=required_record(snapshots,"vision","camera.cam01.status")
+    check(camera["source"]=="LIVE" and camera["validity"]=="VALID" and
+          camera["producer"]=="vision.camera.cam01" and camera["value"]["owns_device"] is True
+          and camera["value"]["capture_ready"] is False
+          and camera["value"]["preview_state"]=="STREAMING", "CAM01 preview projection missing")
+    for i in range(2,6):
+        row=required_record(snapshots,"vision",f"camera.cam{i:02}.status")
+        check(row["validity"]=="UNINITIALIZED" and row["value"] is None and
+              row["source"] is None and row["producer"] is None, "Unimplemented camera fabricated")
+    status=required_record(snapshots,"storage_service","storage.service.status")
+    capacity=required_record(snapshots,"storage_service_capacity","storage.service.capacity")
+    check(status["source"]==capacity["source"]=="LIVE" and
+          status["validity"]==capacity["validity"]=="VALID" and
+          status["producer"]=="storage.service.status" and capacity["producer"]=="storage.service.capacity"
+          and status["value"]["writer_ready"] is True and capacity["value"]["admissible_bytes"]>0,
+          "Storage diagnostic projection missing")
+
+
 async def http_startup_ready(client):
     # Registry separates Computing and Safety delivery. A bounded acceptance
     # read checks each independently; it does not change runtime acquisition.
@@ -106,6 +126,7 @@ async def scenario(pins, origin, cert):
               and value["active"] in ("development","standalone","office")
               and isinstance(value["status_revision"],str) and bool(value["status_revision"]),
               "Operational SDH profile projection missing")
+        require_peripheral_projection(snapshots)
         browser_states.append({"registry":registry["payload"], "snapshots":snapshots})
     async def program_state(client):
         sample = (await asyncio.to_thread(client.json, PROGRAM_STATE))["records"][0]
@@ -241,6 +262,8 @@ async def scenario(pins, origin, cert):
                 tasks.append(asyncio.create_task(drain(w)))
             dc, dv = await bind(stack, developer)
             check(not dv["owned"] and dv["owner_role"]=="INSPECTOR", "Elevation took control")
+            check(len(browser_states)==5, "Peripheral role projection incomplete")
+            print("FIVE_PEER_CAMERA_STORAGE_SDH_PROJECTION_PASS",flush=True)
             old = await program_state(inspector)
             denied_payload = {"mode":"AUTO" if old["mode"]=="MAN" else "MAN",
                               "revision":old["revision"],"logic_instance":old["logic_instance"],**lease(held)}

@@ -426,6 +426,51 @@ class Runtime:
                 time.sleep(.15)
         raise RuntimeError("Peripheral observation unconfirmed")
 
+    def inspect(self):
+        """One coherent read of the actual SDH evidence; no producer refresh."""
+        import sdh_state_v1_pb2 as wire
+        self.core.root()
+        states = {p:self.core.status(seconds=2, principal=p) for p in SPEC}
+        with self.core.snapshot_client() as client:
+            snapshot = client.sync()
+        require(all(state.sdh_generation == snapshot.generation for state in states.values()),
+                "SDH generation changed during peripheral inspection")
+        records = {r.id:r for r in snapshot.records}
+
+        def public(data_id):
+            r=records[data_id]
+            value=None
+            if r.HasField("value"):
+                require(r.value.HasField("object"),"Unexpected diagnostic value")
+                value={}
+                for item in r.value.object.entries:
+                    kind=item.value.WhichOneof("kind")
+                    require(kind in ("null_value","boolean","integer","text") and item.key not in value,
+                            "Unexpected diagnostic scalar")
+                    value[item.key]=None if kind=="null_value" else getattr(item.value,kind)
+            return {"validity":wire.Validity.Name(r.validity), "producer":r.producer or None,
+                    "epoch":r.producer_generation or None,
+                    "sequence":r.producer_sequence if r.HasField("producer_sequence") else None,
+                    "value":value}
+
+        result={"generation":snapshot.generation,
+                "active":{p:state.active for p,state in states.items()},
+                "records":{data_id:public(data_id) for names in SPEC.values() for _,data_id in names}}
+        for i in range(2,6):
+            row=public(f"camera.cam{i:02}.status")
+            require(row["validity"]=="UNINITIALIZED" and row["value"] is None,
+                    "Unimplemented camera has unexpected evidence")
+        for principal,state in states.items():
+            if state.active:
+                grant=self.load(principal)
+                require(self.ops.Grant.from_state(state,principal)==grant,"Peripheral grant changed")
+                for name,data_id in SPEC[principal]:
+                    row=result["records"][data_id]
+                    if row["validity"]=="VALID":
+                        require(row["producer"]==name and row["epoch"]==dict(grant.epochs)[name]
+                                and row["sequence"],"Peripheral evidence epoch mismatch")
+        return result
+
     def stopped(self, principal):
         self.core.root()
         uid = self.core.ids.storage_uid if principal == "storage" else self.core.ids.vision_uid
@@ -451,6 +496,9 @@ def main():
     runtime = Runtime(core_runtime.Runtime(core_runtime.Identities.load()), core_runtime)
     if len(sys.argv) == 5 and sys.argv[1] == "configure":
         runtime.configure(*sys.argv[2:])
+        return
+    if sys.argv[1:] == ["inspect"]:
+        print(json.dumps(runtime.inspect()),flush=True)
         return
     require(len(sys.argv) == 3 and sys.argv[1] in SPEC
             and sys.argv[2] in ("prepare", "launch", "ready", "stopped"), "Invalid peripheral runtime action")
