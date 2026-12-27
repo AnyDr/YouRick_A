@@ -86,7 +86,7 @@ Operation* Core::find(Lane lane, const std::string& id) {
     // All mutation is through the one owner of this non-const instance.
     return const_cast<Operation*>(std::as_const(*this).find(lane, id));
 }
-std::string Core::authority_error(const Operation& op, const Authority& a, Ns now) const {
+std::string Core::authority_error(const Operation& op, const Authority& a, Ns now, bool check_capture_ready) const {
     const auto& context=op.context; const auto& capture=op.capture;
     if (inhibited()) return "PROTECTIVE_INHIBIT";
     if (!context_valid(context) || !(context == a.context) || now >= a.expires ||
@@ -100,6 +100,7 @@ std::string Core::authority_error(const Operation& op, const Authority& a, Ns no
     if (op.operational_capture ? (!uuid4(a.capture_instance) || a.capture_instance!=op.capture_instance)
                                : !a.capture_instance.empty()) return "CAPTURE_INSTANCE_FENCE";
     if (!a.manual) return "MODE_DENIED";
+    if (!check_capture_ready && op.operational_capture) return {}; // owner may be in bounded AF/configure
     if (!a.capture_ready || !(capture == a.ready_profile)) return "CAPABILITY_UNAVAILABLE";
     if (!a.safety_allows_capture) return "SSM_RESTRICTED";
     return {};
@@ -125,7 +126,10 @@ void Core::update(Operation& op, const Authority& a, Ns now) {
     } else if (op.state == State::Executing || op.state == State::Preparing) {
         if (now >= op.result_by) change(op, State::Uncertain, "RESULT_TIMEOUT", now);
         else if (op.lane == Lane::Normal) {
-            const auto reason = authority_error(op, a, now);
+            // Native preparation may temporarily invalidate readiness. The
+            // exposure checkpoint rechecks all current evidence; lease/mode,
+            // owner loss, inhibition and timeout still invalidate immediately.
+            const auto reason = authority_error(op, a, now, op.state!=State::Preparing);
             if (!reason.empty()) change(op, State::Uncertain, reason.c_str(), now);
         }
         // Uncertain is not cancellation; a matching result may reconcile it.
@@ -169,6 +173,26 @@ void Core::retire_logic(const std::string& instance, Ns) {
         if (op.operational_logic && op.executor==instance && op.state==State::Uncertain)
             active.reset();
     }
+}
+void Core::retire_capture(const std::string& instance, Ns now) {
+    auto& active=resources_.at(registry::capture_target).active;
+    if (!active) return;
+    auto& op=ledger_.at(*active);
+    if (!op.operational_capture || op.executor!=instance) return;
+    if (op.state==State::Dispatched) {
+        change(op,State::Rejected,"VISION_RETIRED_BEFORE_PREPARE",now);
+        active.reset(); // no preparation or exposure was authorized
+        return;
+    }
+    if (op.state==State::Preparing || op.state==State::Executing)
+        change(op,State::Uncertain,"VISION_RETIRED",now);
+    if (op.state==State::Uncertain) op.capture_retired=true;
+}
+bool Core::capture_work_pending() const {
+    const auto& r=resources_.at(registry::capture_target);
+    if (!r.active) return !r.queue.empty();
+    const auto& op=ledger_.at(*r.active);
+    return op.operational_capture && op.capture_retired && op.state==State::Uncertain;
 }
 void Core::advance_protection(Ns now) {
     for (auto& stop : stops_) if (stop) update(*stop, Authority{}, now);
@@ -268,6 +292,17 @@ Result Core::claim(Lane lane, const std::string& executor, const Authority& a, N
             if (stops_[index] && stops_[index]->state == State::Queued)
                 return issue(*stops_[index], executor, now);
     } else {
+        // Read-only historical work after confirmed old-owner exit. Never
+        // redispatch an uncertain exposure as a new task.
+        if (a.capture_instance==executor && uuid4(executor) &&
+            std::find(targets.begin(),targets.end(),registry::capture_target)!=targets.end()) {
+            const auto& active=resources_.at(registry::capture_target).active;
+            if (active) {
+                const auto& old=ledger_.at(*active);
+                if (old.operational_capture && old.capture_retired && old.state==State::Uncertain && old.executor!=executor)
+                    return {"RECONCILE",old,false,0};
+            }
+        }
         Resource* chosen = nullptr;
         for (auto& [target, resource] : resources_) {
             if (std::find(targets.begin(), targets.end(), target) == targets.end() ||
@@ -297,6 +332,11 @@ Result Core::begin(Lane lane, const std::string& request, const std::string& ope
         return deny("EXECUTOR_FENCE");
     if (op->operational_capture) {
         if (op->state!=State::Preparing || !uuid4(storage_operation)) return deny("BEGIN_DENIED");
+        const auto restriction=authority_error(*op,a,now);
+        if (!restriction.empty()) {
+            change(*op,State::Uncertain,restriction.c_str(),now);
+            return deny(restriction.c_str());
+        }
         const auto until=std::min({after(now,begin_window),op->result_by,a.expires});
         if (until<=now) return deny("BEGIN_DENIED");
         op->storage_operation=storage_operation;
@@ -337,10 +377,16 @@ Result Core::prepare_capture(const std::string& request, const std::string& oper
 Result Core::report_capture(const std::string& request, const std::string& operation,
                             const std::string& executor, CaptureDisposition disposition, Ns now,
                             const Targets& targets,const std::string& reason,
-                            const std::string& storage_operation,const std::optional<StorageReceipt>& receipt) {
+                            const std::string& storage_operation,const std::optional<StorageReceipt>& receipt,
+                            const Authority* reconciliation_authority) {
     auto* op=find(Lane::Normal,request);
-    if (!op || !op->operational_capture || op->operation_id!=operation || op->executor!=executor ||
+    if (!op || !op->operational_capture || op->operation_id!=operation ||
         std::find(targets.begin(),targets.end(),op->target)==targets.end()) return deny("EXECUTOR_FENCE");
+    if (reconciliation_authority) {
+        if (!op->capture_retired || op->executor==executor || !uuid4(executor) ||
+            reconciliation_authority->capture_instance!=executor || disposition==CaptureDisposition::Unknown)
+            return deny("EXECUTOR_FENCE");
+    } else if (op->capture_retired || op->executor!=executor) return deny("EXECUTOR_FENCE");
     if (!identifier(reason)) return deny("INVALID_RESULT_REASON");
     switch (disposition) {
     case CaptureDisposition::Committed:
@@ -354,6 +400,9 @@ Result Core::report_capture(const std::string& request, const std::string& opera
         change(*op,State::Completed,reason.c_str(),now);
         break;
     case CaptureDisposition::Unstarted:
+        // Replacement-owner reconciliation requires affirmative durable cancellation
+        // evidence, not an empty RAM/NOT_FOUND assertion after the old owner exited.
+        if (reconciliation_authority && storage_operation.empty()) return deny("INVALID_UNSTARTED_EVIDENCE");
         if (receipt || (!storage_operation.empty() && !uuid4(storage_operation)) ||
             (!op->storage_operation.empty() && op->storage_operation!=storage_operation))
             return deny("INVALID_UNSTARTED_EVIDENCE");

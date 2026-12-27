@@ -59,12 +59,33 @@ inline Observation read_assessment(const sdh::Registry& registry, ycl::LocalDeal
                 r.producer_sequence() > 0 && r.has_received_utc_ns();
             if (r.has_received_age_ms()) e.received_age_ms = r.received_age_ms();
             if (r.has_age_ms()) e.measurement_age_ms = r.age_ms();
+            if (e.valid_live_observation && (e.id=="camera.cam01.status" || e.id=="storage.service.status")) {
+                // Only the fields used for this target assessment; SDH has
+                // already validated the complete published object.
+                if (r.value().has_object()) {
+                    sdh::Value::Object fields;
+                    bool valid=true;
+                    for (const auto& entry : r.value().object().entries()) {
+                        const auto& v=entry.value();
+                        sdh::Value value;
+                        if (v.has_text()) value.data=v.text();
+                        else if (v.has_boolean()) value.data=v.boolean();
+                        else if (!(v.has_null_value() && v.null_value())) {
+                            if (entry.key()=="state" || entry.key()=="error_code" || entry.key()=="owns_device" ||
+                                entry.key()=="writer_ready" || entry.key()=="writable") valid=false;
+                            continue;
+                        }
+                        if (!fields.emplace(entry.key(),std::move(value)).second) valid=false;
+                    }
+                    e.diagnostic_ready=valid && ssm::diagnostic_ready(e.id,sdh::Value{fields});
+                }
+            }
             evidence.push_back(std::move(e));
         }
         auto result = ssm::assess(registry,snapshot.store_mode()==wire::LIVE,
             snapshot.registry_revision(),snapshot.publication_monotonic_ns(),
             ycl::monotonic_ns(),evidence);
         return {result,snapshot.generation(),snapshot.version(),
-                observation_key(snapshot,observation_sources(registry))};
+                observation_key(snapshot,relevant_sources(registry))};
 }
 }

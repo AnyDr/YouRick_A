@@ -102,13 +102,14 @@ enum CaptureDisposition {
   CONFIRMED_UNSTARTED = 2;
   CAPTURE_OUTCOME_UNKNOWN = 3;
 }
-// Accepted only by the actual camera-target capability once wired. No generic
+// Accepted only by the actual camera-target capability. No generic
 // TEST/LOGICAL outcome can represent a durable capture receipt.
 message CaptureReport {
   OperationRef operation = 1;
   CaptureDisposition disposition = 2;
   string reason = 3;
   StorageReceipt receipt = 4;
+  bool reconcile = 5; // retired owner: durable evidence only
 }
 message Report {
   OperationRef operation = 1;
@@ -212,7 +213,8 @@ message OwnershipNotice {
   uint64 publication_sequence = 7;
   uint64 published_monotonic_ns = 8;
 }
-// Deny-only SSM heartbeat. No allow or clear-latch operation in R02.E.2.
+// Global deny-only SSM heartbeat plus scoped diagnostic evidence deadline.
+// No global allow or clear-latch operation.
 // The configured Linux capability and supervisor instance fence are mandatory.
 message SafetyRestriction {
   uint64 sequence = 1;
@@ -224,6 +226,7 @@ message SafetyRestriction {
     OBSERVATIONS_INCOMPLETE = 3;
   }
   Cause cause = 3;
+  uint64 diagnostic_capture_evidence_until_monotonic_ns = 4; // only CAM01/Storage evidence; never global permission
 }
 message SafetyReceipt { uint64 sequence = 1; }
 // Only the existing trusted supervisor may rotate a stopped SSM instance.
@@ -238,8 +241,26 @@ message SafetyStatus {
 // Dedicated supervisor lifecycle and acknowledged SDH-publication heartbeat.
 message LogicLifecycle { AdapterAction action = 1; string expected_instance = 2; }
 message LogicStatus { string instance = 1; bool active = 2; bool ready = 3; }
-message LogicPulse { uint64 sequence = 1; uint64 observed_monotonic_ns = 2; }
+message LogicPulse {
+  uint64 sequence = 1;
+  uint64 observed_monotonic_ns = 2;
+  bool diagnostic_manual_idle = 3; // confirmed logical MAN/IDLE, not physical standstill
+}
 message LogicReceipt { uint64 sequence = 1; }
+// Supervised CAM01 owner, separate from Web, Logic and SSM.
+message CaptureLifecycle { AdapterAction action = 1; string expected_instance = 2; }
+message CaptureStatus { string instance = 1; bool active = 2; }
+// A wake/liveness announcement only; all mutations require correlated RPC.
+message CaptureNotice {
+  uint32 protocol_version = 1;
+  string sch_generation = 2;
+  string instance = 3;
+  bool active = 4;
+  uint64 sequence = 5;
+  uint64 published_monotonic_ns = 6;
+  bool work_pending = 7;
+  bool evidence_current = 8;
+}
 message Request {
   yorik.ycl.v1.RequestHeader header = 1;
   oneof payload {
@@ -262,6 +283,7 @@ message Request {
     LogicPulse logic_pulse = 18;
     OperationRef capture_prepare = 19;
     CaptureReport capture_report = 20;
+    CaptureLifecycle capture_lifecycle = 21;
   }
 }
 message Operation {
@@ -290,6 +312,7 @@ message Operation {
   string storage_operation_id = 21;
   StorageReceipt storage_receipt = 22;
   bool confirmed_unstarted = 23;
+  bool capture_retired = 24;
 }
 message Result {
   string code = 1;
@@ -343,5 +366,6 @@ message Reply {
     ProgramGuard program_guard = 12;
     LogicStatus logic_status = 13;
     LogicReceipt logic_receipt = 14;
+    CaptureStatus capture_status = 15;
   }
 }

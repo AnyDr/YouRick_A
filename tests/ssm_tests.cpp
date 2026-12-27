@@ -47,5 +47,38 @@ int main() {
     check(evaluate(rows,true,1000000000000ULL).coverage==Coverage::Unknown);
     check(ssm::assess(registry,true,registry.revision()+1,publication,publication,rows).coverage==Coverage::Unknown);
     check(ssm::assess(registry,true,registry.revision(),publication,publication-1,rows).coverage==Coverage::Unknown);
+    using sdh::Value;
+    const auto camera=Value{Value::Object{{"state",Value{std::string("READY")}},
+        {"owns_device",Value{true}},{"capture_ready",Value{false}},{"error_code",Value{}}}};
+    const auto storage=Value{Value::Object{{"state",Value{std::string("READY")}},
+        {"writer_ready",Value{true}},{"writable",Value{true}},{"error_code",Value{}}}};
+    check(ssm::diagnostic_ready("camera.cam01.status",camera));
+    check(ssm::diagnostic_ready("storage.service.status",storage));
+    check(!ssm::diagnostic_ready("camera.cam02.status",camera));
+    auto bad=storage; std::get<Value::Object>(bad.data)["writable"]=Value{};
+    check(!ssm::diagnostic_ready("storage.service.status",bad));
+    bad=camera; std::get<Value::Object>(bad.data)["error_code"]=Value{std::string("AF_FAILED")};
+    check(!ssm::diagnostic_ready("camera.cam01.status",bad));
+    if (registry.entries().count("camera.cam01.status")) {
+        check(ssm::relevant_sources(registry).size()==rows.size()+2);
+        // No unrelated OS coverage requirement; the scoped decision must not
+        // change the original coverage or global physical restriction.
+        std::vector<ssm::Evidence> peripherals{
+            {"camera.cam01.status","vision.camera.cam01",true,10,20,true},
+            {"storage.service.status","storage.service.status",true,10,100,true}};
+        auto scoped=evaluate(peripherals);
+        check(scoped.coverage==Coverage::Unknown && scoped.capture_evidence_until==publication+2899000000ULL);
+        check(!evaluate(peripherals,false).capture_evidence_until);
+        check(!evaluate(peripherals,true,2900000000ULL).capture_evidence_until);
+        auto denied=peripherals; denied[0].measurement_age_ms.reset();
+        check(!evaluate(denied).capture_evidence_until);
+        denied=peripherals; denied[1].producer="wrong";
+        check(!evaluate(denied).capture_evidence_until);
+        denied=peripherals; denied[0].diagnostic_ready=false;
+        check(!evaluate(denied).capture_evidence_until);
+        denied=peripherals; denied.push_back(denied[0]);
+        check(!evaluate(denied).capture_evidence_until);
+        check(!ssm::same_coverage(scoped,evaluate(denied)));
+    }
     std::cout << "SSM_OBSERVATION_COVERAGE_FAIL_CLOSED PASS\n";
 }

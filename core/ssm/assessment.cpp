@@ -1,6 +1,8 @@
 #include "assessment.hpp"
 #include "groups.hpp"
 #include <set>
+#include <algorithm>
+#include <limits>
 
 namespace yorik::ssm {
 std::map<std::string,std::string> observation_sources(const sdh::Registry& registry) {
@@ -12,9 +14,40 @@ std::map<std::string,std::string> observation_sources(const sdh::Registry& regis
     }
     return expected;
 }
+namespace {
+const std::map<std::string,std::string> capture_sources{
+    {"camera.cam01.status","vision.camera.cam01"},
+    {"storage.service.status","storage.service.status"}
+};
+}
+std::map<std::string,std::string> relevant_sources(const sdh::Registry& registry) {
+    auto result=observation_sources(registry);
+    // Registry 8 isolated/previous releases contain no peripheral definitions.
+    for (const auto& source : capture_sources)
+        if (registry.entries().count(source.first)) result.insert(source);
+    return result;
+}
+bool diagnostic_ready(const std::string& id,const sdh::Value& value) {
+    const auto* obj=std::get_if<sdh::Value::Object>(&value.data);
+    if (!obj) return false;
+    const auto field=[&](const char* key)->const sdh::Value* {
+        const auto it=obj->find(key); return it==obj->end()?nullptr:&it->second;
+    };
+    const auto yes=[&](const char* key) {
+        const auto* v=field(key); return v && std::get_if<bool>(&v->data) && std::get<bool>(v->data);
+    };
+    const auto* state=field("state");
+    const auto* error=field("error_code");
+    if (!state || !error || !error->absent() || !std::get_if<std::string>(&state->data) ||
+        std::get<std::string>(state->data)!="READY") return false;
+    if (id=="camera.cam01.status") return yes("owns_device"); // preview readiness is not exposure permission
+    if (id=="storage.service.status") return yes("writer_ready") && yes("writable");
+    return false;
+}
 bool same_coverage(const Assessment& a, const Assessment& b) noexcept {
     return a.coverage==b.coverage && a.expected==b.expected && a.current==b.current &&
-           a.unknown_measurement_age==b.unknown_measurement_age;
+           a.unknown_measurement_age==b.unknown_measurement_age &&
+           bool(a.capture_evidence_until)==bool(b.capture_evidence_until);
 }
 Assessment assess(const sdh::Registry& registry, bool live_snapshot,
                   std::uint64_t revision, std::uint64_t publication_ns,
@@ -27,8 +60,24 @@ Assessment assess(const sdh::Registry& registry, bool live_snapshot,
     const auto elapsed = now_ns-publication_ns;
     const auto elapsed_ms = elapsed/1000000 + (elapsed%1000000 != 0);
     std::set<std::string> seen;
+    std::map<std::string,std::uint64_t> capture_deadlines;
     for (const auto& item : evidence) {
         if (!seen.insert(item.id).second) return Assessment{Coverage::Unknown,result.expected};
+        auto target=capture_sources.find(item.id);
+        if (target!=capture_sources.end() && registry.entries().count(item.id) &&
+            item.producer==target->second && item.valid_live_observation && item.diagnostic_ready &&
+            item.received_age_ms && item.measurement_age_ms) {
+            const auto limit=*registry.at(item.id).freshness_limit_ms;
+            const auto age=std::max(*item.received_age_ms,*item.measurement_age_ms);
+            // Snapshot ages are integer milliseconds. Round conservatively,
+            // include transport elapsed time, and avoid re-timestamping sources.
+            if (age<limit && limit-age>1) {
+                const auto remaining_ns=(limit-age-1)*1000000ULL;
+                if (publication_ns<=std::numeric_limits<std::uint64_t>::max()-remaining_ns &&
+                    publication_ns+remaining_ns>now_ns)
+                    capture_deadlines.emplace(item.id,publication_ns+remaining_ns);
+            }
+        }
         auto found = expected.find(item.id);
         if (found == expected.end() || item.producer != found->second ||
             !item.valid_live_observation || !item.received_age_ms) continue;
@@ -40,6 +89,10 @@ Assessment assess(const sdh::Registry& registry, bool live_snapshot,
             (item.measurement_age_ms && !fresh(*item.measurement_age_ms))) continue;
         ++result.current;
         if (!item.measurement_age_ms) ++result.unknown_measurement_age;
+    }
+    if (capture_deadlines.size()==capture_sources.size()) {
+        result.capture_evidence_until=std::min(capture_deadlines.at("camera.cam01.status"),
+                                                capture_deadlines.at("storage.service.status"));
     }
     result.coverage = result.current == result.expected ? Coverage::Current :
                       result.current ? Coverage::Partial : Coverage::Unknown;

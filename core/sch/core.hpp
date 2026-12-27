@@ -89,6 +89,7 @@ struct Operation {
     Ns prepared = 0;
     std::optional<StorageReceipt> storage_receipt;
     bool confirmed_unstarted = false;
+    bool capture_retired = false;
 };
 struct Result {
     std::string code;
@@ -133,12 +134,15 @@ public:
     Result report_capture(const std::string& request, const std::string& operation,
                            const std::string& executor, CaptureDisposition, Ns now, const Targets&,
                            const std::string& reason, const std::string& storage_operation = {},
-                           const std::optional<StorageReceipt>& receipt = std::nullopt);
+                           const std::optional<StorageReceipt>& receipt = std::nullopt,
+                           const Authority* reconciliation_authority = nullptr);
     Result report(Lane, const std::string& request, const std::string& operation,
                   const std::string& executor, Outcome, Ns now, const Targets&, const std::string& reason = {},
                   Confirmation confirmation = Confirmation::Test);
     void advance(const Authority&, Ns now);
     void retire_logic(const std::string& instance, Ns now);
+    void retire_capture(const std::string& instance, Ns now);
+    bool capture_work_pending() const;
     void advance_protection(Ns now);
     Diagnostics diagnostics() const;
 private:
@@ -163,7 +167,7 @@ private:
     bool inhibited() const { return stops_[0].has_value() || stops_[1].has_value(); }
     Operation* find(Lane, const std::string&);
     const Operation* find(Lane, const std::string&) const;
-    std::string authority_error(const Operation&, const Authority&, Ns) const;
+    std::string authority_error(const Operation&, const Authority&, Ns, bool check_capture_ready = true) const;
     Result admit(Operation, const Authority&, Ns);
     void change(Operation&, State, const char*, Ns);
     void update(Operation&, const Authority&, Ns);

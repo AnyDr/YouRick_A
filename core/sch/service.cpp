@@ -102,6 +102,7 @@ void encode(const Result& value, v1::Result* out) {
     p->set_prepared_monotonic_ns(op.prepared);
     p->set_storage_operation_id(op.storage_operation);
     p->set_confirmed_unstarted(op.confirmed_unstarted);
+    p->set_capture_retired(op.capture_retired);
     if (op.storage_receipt) {
         const auto& r=*op.storage_receipt;
         auto* receipt=p->mutable_storage_receipt();
@@ -178,12 +179,13 @@ void encode_ownership(const OwnershipView& v, const std::string& code, bool logi
 
 Service::Service(const std::filesystem::path& root, Bindings bindings, AuthorityReader reader,
                  std::uint32_t timeout, std::optional<NativeOwnershipConfig> native,
-                 std::optional<SafetyIngress> safety, std::optional<LogicIngress> logic)
+                 std::optional<SafetyIngress> safety, std::optional<LogicIngress> logic,
+                 std::optional<CaptureIngress> capture)
     : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
       generation_(ycl::uuid4()), core_(generation_, ycl::uuid4, timeout),
       ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4) : std::nullopt),
       supervisor_(validate_supervisor(native, bindings_)),
-      safety_config_(std::move(safety)), logic_config_(std::move(logic)),
+      safety_config_(std::move(safety)), logic_config_(std::move(logic)), capture_config_(std::move(capture)),
       cmd_(native ? native->command_path : root / "cmd.sock",
            native ? std::optional<ycl::SharedAccess>(native->web_access) : std::nullopt),
       protect_(root / "protect.sock"), exec_(root / "exec.sock"),
@@ -211,6 +213,20 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
             l.path.parent_path()==safety_config_->path.parent_path())
             throw std::invalid_argument("Invalid Robot Logic capability");
         logic_router_=std::make_unique<ycl::LocalRouter>(l.path,l.access);
+    }
+    if (capture_config_) {
+        const auto& c=*capture_config_;
+        if (!logic_config_ || !safety_config_ || !supervisor_ || !native ||
+            c.access.owner!=native->web_access.owner || !c.access.group ||
+            c.access.group==native->web_access.group || c.access.group==supervisor_->access.group ||
+            c.access.group==safety_config_->access.group || c.access.group==logic_config_->access.group ||
+            c.path.parent_path()==root || c.path.parent_path()==native->command_path.parent_path() ||
+            c.path.parent_path()==supervisor_->lifecycle_path.parent_path() ||
+            c.path.parent_path()==safety_config_->path.parent_path() ||
+            c.path.parent_path()==logic_config_->path.parent_path())
+            throw std::invalid_argument("Invalid Vision capture capability");
+        capture_router_=std::make_unique<ycl::LocalRouter>(c.path,c.access);
+        capture_notice_=std::make_unique<ycl::LocalPublisher>(c.path.parent_path()/"work.sock",c.access);
     }
     if (supervisor_)
         admin_ = std::make_unique<ycl::LocalRouter>(supervisor_->lifecycle_path, supervisor_->access);
@@ -260,6 +276,34 @@ void Service::publish_ownership_if_due() {
     next_ownership_announcement_ = now + ownership_announcement_ns;
 }
 
+void Service::publish_capture_if_due() {
+    if (!capture_notice_) return;
+    const auto now=ycl::monotonic_ns();
+    const auto pending=core_.capture_work_pending();
+    const bool evidence=capture_active_ && logic_ready(now) && diagnostic_manual_idle_ && safety_.capture_allowed(now);
+    if (now<next_capture_notice_ && capture_notice_instance_==capture_instance_ &&
+        capture_notice_active_==capture_active_ && capture_notice_pending_==pending &&
+        capture_notice_evidence_==evidence) return;
+    if (capture_notice_sequence_==std::numeric_limits<Ns>::max()) throw std::overflow_error("Capture notice sequence");
+    v1::CaptureNotice notice;
+    notice.set_protocol_version(ycl::version); notice.set_sch_generation(generation_);
+    notice.set_instance(capture_instance_); notice.set_active(capture_active_);
+    notice.set_sequence(++capture_notice_sequence_); notice.set_published_monotonic_ns(now);
+    notice.set_work_pending(pending); notice.set_evidence_current(evidence);
+    std::string bytes;
+    if (!notice.SerializeToString(&bytes) || bytes.size()>ownership_notice_limit)
+        throw std::logic_error("Capture notice budget");
+    try { capture_notice_->publish(bytes); }
+    catch (const ycl::Error& error) {
+        std::cerr << "SCH_CAPTURE_NOTICE_UNAVAILABLE " << error.what() << '\n';
+        capture_notice_.reset(); // no grants are carried here; other lanes unaffected
+        return;
+    }
+    capture_notice_instance_=capture_instance_; capture_notice_active_=capture_active_;
+    capture_notice_pending_=pending; capture_notice_evidence_=evidence;
+    next_capture_notice_=now+ownership_announcement_ns;
+}
+
 void Service::reconcile_ownership() {
     if (!ownership_) return;
     const auto d = core_.diagnostics();
@@ -277,6 +321,14 @@ Authority Service::read_authority() {
         auto a = ownership_->authority(ycl::monotonic_ns());
         a.logic_ready=logic_ready(ycl::monotonic_ns());
         a.logic_instance=logic_instance_;
+        if (capture_config_) {
+            if (capture_active_) a.capture_instance=capture_instance_;
+            a.manual=a.logic_ready && diagnostic_manual_idle_;
+            // SSM observed actual provider ownership and writer readiness.
+            a.capture_ready=capture_active_;
+            a.safety_allows_capture=safety_.capture_allowed(ycl::monotonic_ns());
+            a.ready_profile={"CAM01","L09_DIAGNOSTIC",1};
+        }
         // Explicit TEST qualification, never a physical permit. R02.E/F must
         // supply independent protection and actual readiness before actuation.
         if (!supervisor_ && a.role != Role::None) {
@@ -308,7 +360,8 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     if (ch == Channel::Safety && !safety_active_)
         return finish(ycl::v1::INVALID_REQUEST, "SSM_INACTIVE");
     if (ch==Channel::Logic && !logic_active_) return finish(ycl::v1::INVALID_REQUEST,"LOGIC_INACTIVE");
-    const auto& source = ch==Channel::Logic ? logic_instance_ : ch == Channel::Safety ? safety_instance_ :
+    if (ch==Channel::Camera && !capture_active_) return finish(ycl::v1::INVALID_REQUEST,"VISION_INACTIVE");
+    const auto& source = ch==Channel::Camera ? capture_instance_ : ch==Channel::Logic ? logic_instance_ : ch == Channel::Safety ? safety_instance_ :
                          ch == Channel::Admin ? supervisor_->instance :
                          ch == Channel::Cmd ? (supervisor_ ? adapter_instance_ : bindings_.operator_instance) :
                          ch == Channel::Protect ? bindings_.protection_instance :
@@ -387,12 +440,35 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             } else if (a.action()==v1::ADAPTER_RETIRE && logic_active_) {
                 logic_active_=false;
             } else return finish(ycl::v1::INVALID_REQUEST,"LOGIC_TRANSITION_DENIED");
-            logic_observed_=logic_sequence_=0;
+            logic_observed_=logic_sequence_=0; diagnostic_manual_idle_=false;
             core_.advance(read_authority(),now);
             if (!logic_active_) core_.retire_logic(logic_instance_,now);
         }
         auto* status=reply.mutable_logic_status();
         status->set_instance(logic_instance_); status->set_active(logic_active_); status->set_ready(logic_ready(now));
+        return finish(ycl::v1::OK);
+    }
+    if (ch==Channel::Admin && req.has_capture_lifecycle()) {
+        if (!capture_config_) return finish(ycl::v1::INVALID_REQUEST,"VISION_NOT_CONFIGURED");
+        now=ycl::monotonic_ns();
+        if (now>=h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
+        const auto& a=req.capture_lifecycle();
+        if (a.action()==v1::ADAPTER_STATUS) {
+            if (!a.expected_instance().empty()) return finish(ycl::v1::INVALID_REQUEST,"INVALID_STATUS_QUERY");
+        } else {
+            if (!h.has_expected_worker_generation() || a.expected_instance()!=capture_instance_)
+                return finish(ycl::v1::INVALID_REQUEST,"VISION_INSTANCE_FENCE");
+            if (a.action()==v1::ADAPTER_ACTIVATE && !capture_active_) {
+                capture_instance_=ycl::uuid4(); capture_active_=true;
+            } else if (a.action()==v1::ADAPTER_RETIRE && capture_active_) {
+                // Supervisor certifies that the old native owner has exited.
+                capture_active_=false;
+                core_.advance(read_authority(),now);
+                core_.retire_capture(capture_instance_,now);
+            } else return finish(ycl::v1::INVALID_REQUEST,"VISION_TRANSITION_DENIED");
+        }
+        auto* status=reply.mutable_capture_status();
+        status->set_instance(capture_instance_); status->set_active(capture_active_);
         return finish(ycl::v1::OK);
     }
     if (req.has_health()) {
@@ -408,7 +484,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const auto observed=ycl::monotonic_ns();
         if (observed >= h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
         if (!safety_.receive(r.sequence(),r.observed_monotonic_ns(),
-                v1::SafetyRestriction_Cause_Name(r.cause()),observed))
+                v1::SafetyRestriction_Cause_Name(r.cause()),observed,r.diagnostic_capture_evidence_until_monotonic_ns()))
             return finish(ycl::v1::INVALID_REQUEST,"SAFETY_FENCE");
         reply.mutable_safety_receipt()->set_sequence(r.sequence());
         return finish(ycl::v1::OK);
@@ -422,6 +498,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             p.observed_monotonic_ns()>now || now-p.observed_monotonic_ns()>=3000000000ULL)
             return finish(ycl::v1::INVALID_REQUEST,"LOGIC_PULSE_FENCE");
         logic_sequence_=p.sequence(); logic_observed_=p.observed_monotonic_ns();
+        diagnostic_manual_idle_=p.diagnostic_manual_idle();
         reply.mutable_logic_receipt()->set_sequence(logic_sequence_);
         return finish(ycl::v1::OK);
     }
@@ -430,10 +507,13 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     if (supervisor_) {
         const bool cmd_ok=ch==Channel::Cmd && (req.has_ownership_event() || req.has_ownership_query() ||
             req.has_registry() || req.has_diagnostics() ||
-            (logic_config_ && ((req.has_submit() && req.submit().has_program()) || req.has_lookup())));
+            (logic_config_ && ((req.has_submit() && (req.submit().has_program() ||
+                (capture_config_ && req.submit().has_capture()))) || req.has_lookup())));
         const bool logic_ok=ch==Channel::Logic && (req.has_program_guard() || req.has_claim() ||
             req.has_begin() || req.has_report());
-        if (!cmd_ok && !logic_ok) return finish(ycl::v1::INVALID_REQUEST,"LOGICAL_ONLY");
+        const bool camera_ok=ch==Channel::Camera && (req.has_claim() || req.has_capture_prepare() ||
+            req.has_begin() || req.has_capture_report() || req.has_lookup());
+        if (!cmd_ok && !logic_ok && !camera_ok) return finish(ycl::v1::INVALID_REQUEST,"LOGICAL_ONLY");
     }
     const bool protective = ch == Channel::Protect || ch == Channel::ProtectExec;
     // No lease or authority-provider dependency for the protective lanes.
@@ -489,7 +569,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         } else {
             encode(core_.submit(s.request_id(),s.command_id(),context,
                 {s.capture().camera_id(),s.capture().preset_id(),s.capture().preset_revision()},
-                s.start_by_monotonic_ns(),authority,now),reply.mutable_result());
+                s.start_by_monotonic_ns(),authority,now,capture_config_.has_value()),reply.mutable_result());
         }
     } else if (ch == Channel::Protect && req.has_protect()) {
         const auto& p = req.protect();
@@ -508,6 +588,43 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
         encode(core_.status(ch == Channel::Cmd ? Lane::Normal : Lane::Protective,
                             req.lookup().request_id()), reply.mutable_result());
+    } else if (ch==Channel::Camera) {
+        static const Core::Targets targets{registry::capture_target};
+        if (req.has_claim()) {
+            encode(core_.claim(Lane::Normal,source,authority,now,targets),reply.mutable_result());
+        } else if (req.has_capture_prepare() && valid_ref(req.capture_prepare(),Lane::Normal)) {
+            const auto& r=req.capture_prepare();
+            encode(core_.prepare_capture(r.request_id(),r.operation_id(),source,authority,now,targets),reply.mutable_result());
+        } else if (req.has_begin() && parse_request_id(req.begin().request_id()) &&
+                   ycl::valid_id(req.begin().operation_id()) && ycl::valid_id(req.begin().storage_operation_id())) {
+            const auto& r=req.begin();
+            encode(core_.begin(Lane::Normal,r.request_id(),r.operation_id(),source,authority,now,targets,
+                               r.storage_operation_id()),reply.mutable_result());
+        } else if (req.has_lookup() && parse_request_id(req.lookup().request_id())) {
+            const auto result=core_.status(Lane::Normal,req.lookup().request_id());
+            if (result.operation && !result.operation->operational_capture)
+                return finish(ycl::v1::INVALID_REQUEST,"TARGET_FENCE");
+            encode(result,reply.mutable_result());
+        } else if (req.has_capture_report() && req.capture_report().has_operation()) {
+            const auto& report=req.capture_report(); const auto& r=report.operation();
+            if (!parse_request_id(r.request_id()) || !ycl::valid_id(r.operation_id()))
+                return finish(ycl::v1::INVALID_REQUEST,"INVALID_IDENTITY");
+            CaptureDisposition disposition;
+            switch (report.disposition()) {
+            case v1::STORAGE_COMMITTED: disposition=CaptureDisposition::Committed; break;
+            case v1::CONFIRMED_UNSTARTED: disposition=CaptureDisposition::Unstarted; break;
+            case v1::CAPTURE_OUTCOME_UNKNOWN: disposition=CaptureDisposition::Unknown; break;
+            default: return finish(ycl::v1::INVALID_REQUEST,"INVALID_CAPTURE_DISPOSITION");
+            }
+            std::optional<StorageReceipt> receipt;
+            if (report.has_receipt()) {
+                const auto& p=report.receipt();
+                receipt=StorageReceipt{p.operation_id(),p.frame_id(),p.original_media_id(),p.metadata_media_id(),
+                    p.original_metadata_revision(),p.sidecar_metadata_revision(),p.committed_realtime_ns()};
+            }
+            encode(core_.report_capture(r.request_id(),r.operation_id(),source,disposition,now,targets,report.reason(),
+                r.storage_operation_id(),receipt,report.reconcile()?&authority:nullptr),reply.mutable_result());
+        } else return finish(ycl::v1::INVALID_REQUEST,"ENDPOINT_PAYLOAD_DENIED");
     } else if (ch == Channel::Exec || ch == Channel::ProtectExec || ch==Channel::Logic) {
         const auto lane = ch == Channel::ProtectExec ? Lane::Protective : Lane::Normal;
         // Endpoint identity supplies the resource capability; a wire request
@@ -532,8 +649,15 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         } else if (req.has_claim()) {
             encode(core_.claim(lane, source, authority, now, targets), reply.mutable_result());
         } else if (req.has_begin() && valid_ref(req.begin(), lane)) {
-            encode(core_.begin(lane, req.begin().request_id(), req.begin().operation_id(),
-                               source, authority, now, targets), reply.mutable_result());
+            auto result=core_.begin(lane, req.begin().request_id(), req.begin().operation_id(),
+                                    source, authority, now, targets);
+            // Logical state can now change before its next confirmed SDH pulse.
+            if (ch==Channel::Logic && result.permit_until && result.operation && result.operation->program) {
+                const auto action=result.operation->program->action;
+                if (action==ProgramAction::SelectAuto || action==ProgramAction::Start || action==ProgramAction::Resume)
+                    diagnostic_manual_idle_=false;
+            }
+            encode(result,reply.mutable_result());
         } else if (req.has_report() && req.report().has_operation() && valid_ref(req.report().operation(), lane)) {
             const auto& r = req.report();
             Outcome outcome;
@@ -596,9 +720,13 @@ void Service::step() {
     serve(exec_, Channel::Exec, 0);
     if (logic_router_) serve(*logic_router_,Channel::Logic,0);
     // Last in the pass: visibility cannot precede command/protection arbitration.
+    if (capture_router_) serve(*capture_router_,Channel::Camera,0);
     publish_ownership_if_due();
+    publish_capture_if_due();
 }
 void Service::close() {
+    if (capture_notice_) capture_notice_->close();
+    if (capture_router_) capture_router_->close();
     if (ownership_notice_) ownership_notice_->close();
     if (logic_router_) logic_router_->close();
     if (safety_router_) safety_router_->close();

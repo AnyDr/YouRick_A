@@ -423,6 +423,10 @@ void operational_capture_test() {
     // Native AF can last 10 s; preserve the immutable 5 s start window by
     // starting the 60 s execution budget at preparation, not extending it.
     const auto focused=base+11000*ms;
+    core.advance(no_ssm,focused-ms);
+    check(core.status(Lane::Normal,request).operation->state==State::Preparing,
+          "temporary AF observation loss does not grant exposure or discard preparation");
+
     check(core.begin(Lane::Normal,request,op,vision,live,focused,camera_targets).permit_until==0,
           "durable reservation required before exposure");
     check(core.report_capture(request,op,vision,CaptureDisposition::Committed,focused,camera_targets,
@@ -480,6 +484,30 @@ void operational_capture_test() {
     check(unresolved.report_capture(r3,op3,vision,CaptureDisposition::Unstarted,base+ms,camera_targets,
           "NO_SHOT").code=="INVALID_UNSTARTED_EVIDENCE","no empty cancellation after Begin");
     check(unresolved.claim(Lane::Normal,vision,live,base+ms,camera_targets).code=="NO_WORK","no redispatch unknown");
+    check(!unresolved.capture_work_pending(),"no same-owner replay announcement");
+    unresolved.retire_capture(vision,base+2*ms);
+    check(unresolved.capture_work_pending(),"retired operation can be reconciled");
+    auto replacement=live; replacement.capture_instance=other;
+    auto recovery=unresolved.claim(Lane::Normal,other,replacement,base+2*ms,camera_targets);
+    check(recovery.code=="RECONCILE" && recovery.operation->capture_retired && !recovery.permit_until,
+          "replacement sees original operation without execution permit");
+    check(unresolved.begin(Lane::Normal,r3,op3,other,replacement,base+2*ms,camera_targets,receipt.operation).permit_until==0,
+          "replacement cannot expose");
+    check(unresolved.report_capture(r3,op3,vision,CaptureDisposition::Committed,base+2*ms,camera_targets,
+          "STORAGE_COMMITTED",receipt.operation,receipt).code=="EXECUTOR_FENCE","old owner retired");
+    check(unresolved.report_capture(r3,op3,other,CaptureDisposition::Unstarted,base+2*ms,camera_targets,
+          "NO_SHOT",{},std::nullopt,&replacement).code=="INVALID_UNSTARTED_EVIDENCE","replacement cannot assume no shot");
+    check(unresolved.report_capture(r3,op3,other,CaptureDisposition::Committed,base+2*ms,camera_targets,
+          "STORAGE_COMMITTED",receipt.operation,receipt,&replacement).operation->state==State::Completed,
+          "replacement can reconcile exact durable receipt");
+    check(!unresolved.capture_work_pending(),"resolved retired work removed");
+    SafetyFence fence;
+    check(!fence.receive(1,base,"SDH_UNAVAILABLE",base,base+ms),"unavailable SDH cannot authorize target");
+    check(!fence.receive(1,base,"HARDWARE_UNQUALIFIED",base,base+SafetyFence::freshness_ns+1),"evidence cannot extend freshness");
+    check(fence.receive(1,base,"HARDWARE_UNQUALIFIED",base,base+ms),"scoped fresh evidence accepted");
+    check(fence.capture_allowed(base) && !fence.capture_allowed(base+ms),"expires at source deadline independently of heartbeat");
+    check(std::string(fence.status(base+ms))=="HARDWARE_UNQUALIFIED","global restriction unchanged");
+
 }
 } // namespace
 int main() {

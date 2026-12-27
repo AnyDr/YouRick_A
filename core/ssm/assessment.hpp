@@ -10,15 +10,20 @@ struct Evidence {
     std::string id, producer;
     bool valid_live_observation = false;
     std::optional<std::uint64_t> received_age_ms, measurement_age_ms;
+    bool diagnostic_ready = false;
 };
 struct Assessment {
     Coverage coverage = Coverage::Unknown;
     std::size_t expected = 0, current = 0, unknown_measurement_age = 0;
+    // Zero = no scoped evidence; never extends a source freshness deadline.
+    std::uint64_t capture_evidence_until = 0;
     // No qualified hardware evidence, limits or protective executor exist yet.
     bool physical_execution_allowed() const noexcept { return false; }
 };
 // Shared membership for assessment and relevant-observation wakeups.
 std::map<std::string,std::string> observation_sources(const sdh::Registry&);
+std::map<std::string,std::string> relevant_sources(const sdh::Registry&);
+bool diagnostic_ready(const std::string& id,const sdh::Value&);
 bool same_coverage(const Assessment&, const Assessment&) noexcept;
 Assessment assess(const sdh::Registry&, bool live_snapshot,
                   std::uint64_t registry_revision, std::uint64_t publication_ns,

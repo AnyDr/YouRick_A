@@ -33,13 +33,14 @@ Reply exchange(ycl::LocalDealer& dealer,const Request& request) {
 
 bool restrict_sch(const std::filesystem::path& path, ycl::SharedAccess access,
                   const std::string& instance, const std::string& generation, std::uint64_t sequence, std::uint64_t observed,
-                  cw::SafetyRestriction::Cause cause) {
+                  cw::SafetyRestriction::Cause cause, std::uint64_t capture_evidence_until) {
     try {
         ycl::LocalDealer dealer(path,access);
         cw::Request request;
         *request.mutable_header()=ycl::make_request_header(instance,timeout,generation);
         auto* r=request.mutable_safety_restriction();
         r->set_sequence(sequence); r->set_observed_monotonic_ns(observed); r->set_cause(cause);
+        if (capture_evidence_until>observed) r->set_diagnostic_capture_evidence_until_monotonic_ns(capture_evidence_until);
         auto reply=exchange<cw::Request,cw::Reply>(dealer,request);
         return reply.has_safety_receipt() && reply.safety_receipt().sequence()==sequence;
     } catch (const std::exception&) {
@@ -101,7 +102,7 @@ int main(int argc,char** argv) {
         // Subscribe first so a change between initial RPC and wait is not lost.
         const ycl::SharedAccess read_access{sdh_uid,read_gid};
         ycl::LocalSubscriber updates(root/"read/state.sock",read_access);
-        const auto sources=ssm::observation_sources(registry);
+        const auto sources=ssm::relevant_sources(registry);
         std::optional<ssm::Observation> last_observation;
         std::optional<ssm::Assessment> last_published;
         auto last_cause=cw::SafetyRestriction::SDH_UNAVAILABLE;
@@ -134,7 +135,7 @@ int main(int argc,char** argv) {
                 const auto observed=ycl::monotonic_ns();
                 if (seq>=sdh::max_safe_integer) throw ycl::Error("SSM_SEQUENCE_LIMIT");
                 ++seq;
-                bool ack=restrict_sch(sch_socket,{sch_uid,sch_gid},instance,sch_generation,seq,observed,cause);
+                bool ack=restrict_sch(sch_socket,{sch_uid,sch_gid},instance,sch_generation,seq,observed,cause,assessment.capture_evidence_until);
                 // Failed SDH publication is not retried with the old epoch.
                 publish(root/"safety/receiver.sock",{sdh_uid,write_gid},epoch,generation,registry,seq,
                         observed,assessment,cause,ack);
