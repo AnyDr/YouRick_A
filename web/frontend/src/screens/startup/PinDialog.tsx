@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-export function PinDialog({pending,message,onSubmit,onClose,title="YORIK-A · Login",prompt="Enter six-digit Inspector PIN.",submitLabel="Login"}: {
-  pending:boolean; message:string; onSubmit:(pin:string)=>void; onClose:()=>void; title?:string; prompt?:string; submitLabel?:string;
+export function PinDialog({pending,message,onSubmit,onClose,title="YORIK-A · Login",prompt="Enter six-digit Inspector PIN.",submitLabel="Login",onObserve}: {
+  pending:boolean; message:string; onSubmit:(pin:string)=>void; onClose:()=>void; title?:string; prompt?:string; submitLabel?:string; onObserve?:()=>void;
 }) {
   const [pin,setPin] = useState("");
   const add=(digit:string)=>{if(!pending)setPin(prev=>prev.length<6?prev+digit:prev);};
@@ -20,6 +20,7 @@ export function PinDialog({pending,message,onSubmit,onClose,title="YORIK-A · Lo
       </div>
       {message&&<p role="status" className="pin-message">{message}</p>}
       <button type="button" className="pin-submit" disabled={pending||pin.length!==6} onClick={submit}>{pending?"Signing in…":submitLabel}</button>
+      {onObserve&&<button type="button" className="pin-observe" disabled={pending} onClick={()=>{setPin("");onObserve();}}>Login as Observer</button>}
     </section>
   </div>;
 }

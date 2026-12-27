@@ -6,16 +6,16 @@ import { useTestNumber } from "../indicators/TestReadout";
 import { formatTestNumber } from "../indicators/testPresentation";
 
 import { STORAGE_IDS, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "../../screens/system_status/livePresentation";
-import { startupIndicators } from "../../screens/startup/startupStatus";
+import { piTelemetry, STARTUP_COMPUTING_IDS } from "../../screens/startup/startupStatus";
 
-type Icon = "wifi" | "battery" | "sys" | "camera" | "memory" | "audio" | "menu";
+type Icon = "wifi" | "battery" | "sys" | "camera" | "pi" | "audio" | "menu";
 function TrayIcon({kind,charge="—"}: {kind:Icon;charge?:string}) {
   if(kind==="battery") return <svg viewBox="0 0 42 24" aria-hidden="true" className="tray-battery-icon"><rect x="1" y="3" width="36" height="18" rx="3"/><path d="M37 9h3v6h-3"/><text x="19" y="16" textAnchor="middle" fill="currentColor" stroke="none" fontSize="12">{charge}</text></svg>;
   return <svg viewBox="0 0 24 24" aria-hidden="true">
     {kind==="wifi"&&<><path d="M2 9a16 16 0 0 1 20 0M6 13a10 10 0 0 1 12 0M10 17a3 3 0 0 1 4 0"/><circle cx="12" cy="21" r="1" fill="currentColor" stroke="none"/></>}
     {kind==="sys"&&<><path d="M12 2 23 21H1Z"/><text x="12" y="18" textAnchor="middle" fill="currentColor" stroke="none" fontSize="12">?</text></>}
     {kind==="camera"&&<><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></>}
-    {kind==="memory"&&<><path d="M3 12 6 4h12l3 8v8H3ZM3 12h18"/><text x="12" y="11" textAnchor="middle" fill="currentColor" stroke="none" fontSize="8">?</text><path d="M16 16h2"/></>}
+    {kind==="pi"&&<><rect x="3" y="2" width="18" height="20" rx="3"/><rect x="7" y="5" width="9" height="9" rx="1"/><path d="M11 5v-2m0 11v2M7 9H5m11 0h3M7 18h10M7 20h6"/><circle cx="18" cy="18" r=".6" fill="currentColor"/></>}
     {kind==="audio"&&<><path d="M2 9h4l6-5v16l-6-5H2ZM15 9q5 3 0 6M18 5q8 7 0 14"/></>}
     {kind==="menu"&&<path d="M3 5h18M3 12h18M3 19h18"/>}
   </svg>;
@@ -38,13 +38,15 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
 }) {
   const {volume,onVolume}=useContext(AudioDraftContext);
   const {sessionState,link,control}=useDataRuntime();
-  const storage=useLiveGroup(STORAGE_IDS,sessionState.workAllowed&&sessionState.role!=="OBSERVER");
+  const storage=useLiveGroup(STORAGE_IDS,sessionState.workAllowed);
+  const computing=useLiveGroup(STARTUP_COMPUTING_IDS,sessionState.workAllowed);
   const safety=useLiveGroup(SAFETY_IDS,sessionState.workAllowed);
   const cameras=useLiveGroup(CAMERA_STATUS_IDS,sessionState.workAllowed);
   const camera=cameraAvailability(cameras.records,CAMERA_STATUS_IDS,cameras.status==="READY"&&sessionState.workAllowed);
   const cameraButton=<button onClick={()=>onStatus("Vision")} type="button" aria-label={camera.detail} title={camera.detail} data-camera-state={camera.state}><TrayIcon kind="camera"/><span>CAM {camera.ready??"—"}/5</span></button>;
   const sys=safetyPresentation(safety.records[SAFETY_IDS[0]],safety.status==="READY");
-  const disk=startupIndicators(sessionState,link,{},storage.records).disk;
+  const pi=piTelemetry(computing.records,storage.records,sessionState.workAllowed&&link.status==="CONNECTED"&&computing.status==="READY"&&storage.status==="READY");
+  const piButton=<button onClick={()=>onStatus("Computing")} type="button" data-pi-state={pi.state} aria-label={pi.detail} title={pi.detail}><TrayIcon kind="pi"/><span>Pi 5</span></button>;
   const role=sessionState.role;
   const authority=controlStatus(role,control);
   const [audioOpen,setAudioOpen]=useState(false);
@@ -52,7 +54,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
   function toggleAudio(open:boolean) {setAudioOpen(open);onAudioOpenChange?.(open);}
   if(role==="OBSERVER")return <div className="status-tray compact-tray" aria-label="Observer status tray">
     <div className="tray-group tray-link-group"><button type="button" onClick={()=>onStatus("Network")}><TrayIcon kind="wifi"/><span>Network</span></button></div>
-    <div className="tray-group tray-health-group"><button className="tray-sys" type="button" onClick={()=>onStatus("Computing")} aria-label={"System "+sys.label+" · "+sys.detail}><TrayIcon kind="sys"/><span>SYS</span></button><button type="button" onClick={()=>onStatus("Computing")}><TrayIcon kind="memory"/><span>Computing</span></button>{cameraButton}</div>
+    <div className="tray-group tray-health-group"><button className="tray-sys" type="button" onClick={()=>onStatus("Computing")} aria-label={"System "+sys.label+" · "+sys.detail}><TrayIcon kind="sys"/><span>SYS</span></button>{piButton}{cameraButton}</div>
     <div className="tray-group tray-operator-group">{onMenu&&<><span className="tray-role">OBSERVER</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/><span>Menu</span></button></>}</div>
   </div>;
   return <>
@@ -69,7 +71,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
       <div className="tray-group tray-health-group">
         <button className="tray-sys" onClick={()=>onStatus("Overview")} type="button" aria-label={"System "+sys.label+" · "+sys.detail} title={sys.detail} data-safety-tone={sys.tone}><TrayIcon kind="sys"/><span>SYS</span></button>
         {cameraButton}
-        <button onClick={()=>onStatus("Computing")} type="button" data-filesystem={disk.state} aria-label={disk.detail} title={disk.detail}><TrayIcon kind="memory"/><span>{disk.state==="confirmed"?"MEM · FS":"MEM"}</span></button>
+        {piButton}
       </div>
       <div className="tray-group tray-operator-group">
         <button type="button" className="tray-audio" onClick={()=>toggleAudio(!audioOpen)} aria-label="Audio volume preview" aria-expanded={audioOpen}><TrayIcon kind="audio"/><span>Audio</span></button>

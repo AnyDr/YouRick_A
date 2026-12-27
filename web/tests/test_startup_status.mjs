@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {startupIndicators, rootCapacity} from "../frontend/src/screens/startup/startupStatus.ts";
+import {startupIndicators, rootCapacity, piTelemetry} from "../frontend/src/screens/startup/startupStatus.ts";
 const session=(patch={})=>({state:"CHECKING",confirmedAccess:false,workAllowed:false,logoutRequested:false,...patch});
 const link=(status="STOPPED")=>({status});
 const auth=session({state:"AUTHENTICATED",confirmedAccess:true,workAllowed:true});
@@ -49,7 +49,7 @@ test("HUD-00 uses existing authorized group lifecycle, no acquisition or navigat
   const s=readFileSync(new URL("../frontend/src/screens/startup/StartupScreen.tsx",import.meta.url),"utf8");
   assert.match(s,/useLiveGroup\(STARTUP_COMPUTING_IDS,visibleData\)/);
   assert.match(s,/useLiveGroup\(STORAGE_IDS,visibleData\)/);
-  assert.match(s,/Green ✓ · Confirmed Preview function, not full subsystem readiness/);
+  assert.doesNotMatch(s,/Green ✓ · Confirmed Preview function/);
   assert.doesNotMatch(s,/fetch\(|new WebSocket|setTimeout\(|setInterval\(/);
 });
 
@@ -88,4 +88,13 @@ test("filesystem segments distinguish allocated, service-available and unavailab
     {"system.storage.free":record(40,{provenance:"FIXTURE"})},
     {"system.storage.free":null}
   ])assert.equal(rootCapacity(storage(patch)),null);
+});
+
+test("Pi 5 combines fresh observations without inferring readiness from HTTPS or stale records",()=>{
+  assert.equal(piTelemetry(compute,storage(),true).state,"confirmed");
+  assert.equal(piTelemetry({},storage(),true).state,"partial");
+  assert.equal(piTelemetry(compute,storage(),false).state,"unknown");
+  assert.equal(piTelemetry(compute,storage({"system.storage.free":record(40,{validity:"STALE"})}),true).state,"partial");
+  assert.equal(piTelemetry(compute,storage({"system.storage.free":record(80)}),true).state,"fault");
+  assert.equal(piTelemetry(compute,storage({"system.storage.free":record(0),"system.storage.used":record(100)}),true).state,"fault");
 });

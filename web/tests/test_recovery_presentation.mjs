@@ -60,7 +60,10 @@ test("confirmed revoke or logout supersedes old exhaustion and blocks work; Regi
 const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
 test("startup footer, notice lifetime and work lock mounted with WSS",()=>{
   const startup=read("screens/startup/StartupScreen.tsx"),ui=read("components/dialogs/ConnectionRecovery.tsx"),main=read("app/main.tsx");
-  assert.match(startup,/Retry Connection<\/button>[\s\S]*Login[\s\S]*Logout<\/button>/);
+  assert.match(startup,/className="startup-login"/);
+  assert.match(startup,/logoutRequested&&<button[^>]+>Retry logout<\/button>/);
+  assert.match(startup,/className="startup-retry"/);
+  assert.match(startup,/onObserve=\{session==="AUTH_REQUIRED"&&!logoutRequested\?onObserve:undefined\}/);
   assert.match(startup,/recovery\?\.initialNotice&&!pinOpen&&<InitialConnectionNotice\/>/);
   assert.match(ui,/if\(dismissed\)return null/);assert.match(ui,/onClick=\{\(\)=>setDismissed\(true\)\}/);
   assert.match(ui,/inert=\{blocked\}/);assert.match(ui,/>\{children\}<\/div>/);

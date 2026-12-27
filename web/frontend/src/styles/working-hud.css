@@ -12,8 +12,9 @@
 .test-reticle i{position:absolute;top:50%;left:50%;width:18px;height:18px;border:1.5px solid #22d3ee;border-radius:50%;transform:translate(-50%,-50%)}
 .camera-test-label{position:absolute;top:58%;left:50%;transform:translateX(-50%);padding:6px 10px;border:1px solid #c084fc;border-radius:4px;background:#101820d9;color:#e9d5ff;text-align:center;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.04em}
 .main-program{position:absolute;top:clamp(58px,10.7%,88px);left:2%;right:2%;display:grid;grid-template-columns:minmax(0,2.4fr) minmax(130px,1fr);gap:12px;z-index:3}
-.mission-bar{display:grid;grid-template-columns:minmax(104px,1.6fr) minmax(60px,.65fr) minmax(75px,1fr) minmax(80px,1fr);gap:8px;align-items:stretch}
-.mode-segment{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:8px;background:#101820a0}
+.mission-bar{display:grid;grid-template-columns:minmax(84px,1fr) minmax(90px,1fr) minmax(84px,1fr);gap:8px;align-items:stretch}
+.mission-bar.mission-active{grid-template-columns:repeat(4,minmax(80px,1fr))}
+.mode-segment{position:relative;display:grid;min-width:0}
 .hold-control{position:relative;isolation:isolate;touch-action:none;min-height:56px;white-space:nowrap;font-size:16px;font-weight:650;background:#101820a8;border:1px solid #cbd5e16b}
 .mode-segment .hold-control{min-height:50px;padding:0 5px}
 .hold-control.selected{background:#255999;color:#fff;border-color:#60a5fa}
@@ -21,9 +22,12 @@
 .hold-control.pause{background:#facc15ed;color:#101820;border-color:#facc15}
 .hold-control.finish{background:#bc252fe8;border-color:#ef4444;min-width:64px}
 .hold-control:disabled{opacity:.52;cursor:default}.hold-control.selected:disabled{opacity:1}
-.hold-outline{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.hold-outline rect{fill:none;stroke:#22d3ee;stroke-width:2;vector-effect:non-scaling-stroke;stroke-dasharray:100;stroke-dashoffset:100}
-.holding .hold-outline rect{stroke-dashoffset:0;transition:stroke-dashoffset var(--hold-time) linear}
+/* Shared hold feedback: one surface, no additional timing owner. */
+.hold-control{overflow:hidden;--hold-fill-color:#22d3ee44}
+.hold-control.start{--hold-fill-color:#4ade8077}.hold-control.finish{--hold-fill-color:#f8717177}.hold-control.pause{--hold-fill-color:#fde68a88}
+.hold-fill{position:absolute;inset:0;background:var(--hold-fill-color);transform:scaleX(0);transform-origin:left center;pointer-events:none;transition:none;z-index:0}
+.holding .hold-fill{transform:scaleX(1);transition:transform var(--hold-time) linear}
+.hold-fill-label{position:relative;z-index:1;pointer-events:none}
 .program-state,.object-id{display:grid;place-content:center;justify-items:center;gap:3px;min-height:56px;padding:5px 8px;border-radius:8px;background:#101820a8;color:#f5f7fa}
 .program-state small{font-size:11px;color:#c084fc}.program-state strong{font-size:15px}.program-RUN strong{color:#4ade80}.program-PAUSE strong{color:#facc15}
 .object-id{border:1px solid #94a3b8;min-width:0}.object-id strong{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.object-id span{font-size:13px;color:#cbd5e1}
@@ -55,15 +59,15 @@
 .preview-pad{position:relative;display:grid;place-items:center;touch-action:none;width:1px;height:1px;color:#fff;user-select:none}
 .pad-hit{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(48px,6.1vw,76px);height:clamp(48px,6.1vw,76px);border-radius:50%;touch-action:none;cursor:grab;z-index:3}
 .ptz .pad-hit{width:clamp(52px,7vw,80px);height:clamp(52px,7vw,80px)}
-.pad-grip{position:absolute;left:50%;top:50%;width:clamp(26px,3.3vw,40px);height:clamp(26px,3.3vw,40px);border:1.5px solid #ffffffcf;border-radius:50%;background:#ffffff55;transform:translate(-50%,-50%);pointer-events:none;transition:transform 120ms ease,background 80ms;z-index:2}
+.pad-grip{position:absolute;left:50%;top:50%;width:clamp(26px,3.3vw,40px);height:clamp(26px,3.3vw,40px);border:1.5px solid #cbd5e1;border-radius:50%;background:#101820b8;box-shadow:0 2px 6px #0008;transform:translate(-50%,-50%);pointer-events:none;transition:transform 120ms ease,background 80ms;z-index:2}
 .ptz .pad-grip{width:clamp(38px,5.2vw,56px);height:clamp(38px,5.2vw,56px)}
-.pad-arrow{position:absolute;width:26px;height:26px;fill:none;stroke:#ffffffdc;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #101820);pointer-events:none}
+.pad-arrow{position:absolute;width:26px;height:26px;fill:none;stroke:#e2e8f0;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #101820);pointer-events:none}
 .arrow-up{bottom:calc(100% + 8px);left:50%;transform:translateX(-50%)}
 .arrow-down{top:calc(100% + 8px);left:50%;transform:translateX(-50%) rotate(180deg)}
 .arrow-left{right:calc(100% + 8px);top:50%;transform:translateY(-50%) rotate(-90deg)}
 .arrow-right{left:calc(100% + 8px);top:50%;transform:translateY(-50%) rotate(90deg)}
-.pad-ring{position:absolute;left:50%;top:50%;width:clamp(152px,23vw,240px);height:clamp(152px,23vw,240px);border:1.5px solid #ffffffad;border-radius:50%;opacity:0;transition:opacity 150ms;pointer-events:none}.ptz .pad-ring{width:clamp(130px,18vw,195px);height:clamp(130px,18vw,195px)}
-.pad-ring.visible{opacity:1}.preview-pad.active .pad-grip{background:#ffffffa0;transition:none}.pad-disabled{opacity:.38}.pad-disabled .pad-hit{cursor:default}
+.pad-ring{position:absolute;left:50%;top:50%;width:clamp(152px,23vw,240px);height:clamp(152px,23vw,240px);border:1.5px solid #cbd5e1aa;background:#10182030;box-shadow:inset 0 0 0 3px #10182044;border-radius:50%;opacity:0;transition:opacity 150ms;pointer-events:none}.ptz .pad-ring{width:clamp(130px,18vw,195px);height:clamp(130px,18vw,195px)}
+.pad-ring.visible{opacity:1}.preview-pad.active .pad-ring{border-color:#22d3eeaa}.preview-pad.active .pad-grip{background:#164e63d9;border-color:#22d3ee;transition:none}.pad-disabled{opacity:.38}.pad-disabled .pad-hit{cursor:default}
 .slide-anchor .preview-pad{width:100%;height:50px}.slide-track{display:flex;justify-content:space-between;align-items:center;width:100%;height:50px;border-radius:26px;background:#10182066;padding:0 12px;font-size:24px;color:#fff}.slide .pad-grip{width:clamp(68px,8.5vw,86px);height:44px;background:#101820b0;border:1px solid #cbd5e174;display:grid;place-items:center;font-size:14px;font-weight:600;border-radius:24px}.slide.active .pad-grip{background:#334155df}.slide .pad-hit{width:clamp(68px,8.5vw,86px);height:50px}
 .main-readings{position:absolute;bottom:2.7%;left:29%;width:42%;display:grid;grid-template-columns:1.3fr 1fr 1fr;background:#10182080;border-radius:8px;padding:9px 4px;z-index:2}
 .main-readings>div{display:grid;place-items:center;gap:3px;border-right:1px solid #f5f7fa60;text-align:center}.main-readings>div:last-child{border:0}.main-readings small{font-size:12px;color:#cbd5e1}.main-readings strong{font-size:22px;font-variant-numeric:tabular-nums}
@@ -124,7 +128,7 @@
 .search-control button{min-width:0;padding:0 8px}.search-on{border-color:#60a5fa;background:#255999}
 .lighting-layout .lighting-note{grid-column:1/-1;margin:0;font-size:12px;text-align:center}
 @media(max-height:500px){.main-program{top:54px}.camera-test-label{top:61%;font-size:11px}.main-readings{padding:5px 3px}.main-readings strong{font-size:18px}.main-readings small{font-size:10px}}
-@media(max-width:720px){.main-program{grid-template-columns:minmax(0,1fr) minmax(110px,.35fr);gap:6px}.mission-bar{gap:4px;grid-template-columns:minmax(100px,1.3fr) minmax(54px,.6fr) minmax(64px,.8fr) minmax(68px,.9fr)}.hold-control{font-size:14px;padding:0 5px}.main-readings{left:24%;width:48%}.main-readings small{font-size:10px}.lighting-layout{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.main-program{grid-template-columns:minmax(0,1fr) minmax(110px,.35fr);gap:6px}.mission-bar{gap:4px;grid-template-columns:repeat(3,minmax(75px,1fr))}.hold-control{font-size:14px;padding:0 5px}.main-readings{left:24%;width:48%}.main-readings small{font-size:10px}.lighting-layout{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* HUD-02 tablet tuning: visual bounds are deliberately smaller than hit areas. */
 .main-hud .compact-tray{z-index:6;height:48px;min-height:48px;padding:0 6px;gap:0;align-items:start;background:linear-gradient(to bottom,#0b121bee 0 39px,transparent 48px);border:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
@@ -140,18 +144,23 @@
 .compact-tray svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .compact-tray .tray-battery-icon{width:36px}
 .main-hud .main-program{top:50px;right:auto;display:block;width:max-content;max-width:96%}
-.main-hud .mission-bar{width:max-content;max-width:100%;grid-template-columns:104px auto 80px 88px;gap:10px}
-.main-hud .mode-segment{padding:0;gap:4px;background:none;border-radius:0}
-.main-hud .mission-bar .hold-control{min-height:56px;padding:0 5px;background:none;border:0;box-shadow:none;font-size:14px;text-shadow:0 1px 3px #101820;z-index:0}
-.main-hud .mission-bar .hold-control::before{content:"";position:absolute;inset:8px 0;border:1px solid #cbd5e16b;border-radius:6px;background:#10182055;z-index:-1;pointer-events:none}
-.main-hud .mode-segment .hold-control{min-height:56px}
-.main-hud .mission-bar .hold-control.selected::before{background:#25599970;border-color:#60a5fa}
-.main-hud .mission-bar .hold-control.start::before{background:#15803d66;border-color:#4ade80}
-.main-hud .mission-bar .hold-control.pause{color:#fef9c3}
-.main-hud .mission-bar .hold-control.pause::before{background:#a1620766;border-color:#facc15}
-.main-hud .mission-bar .hold-control.finish::before{background:#bc252f66;border-color:#ef4444}
-.main-hud .mission-bar .hold-outline{inset:8px 0;height:calc(100% - 16px)}
-.main-hud .program-state,.main-hud .object-id{background:none;border:0;padding:0 4px;min-height:56px;text-shadow:0 1px 3px #0b121b,0 0 4px #0b121b}
+/* Program bar shares the same button surface and color vocabulary as the other screens. */
+.main-hud .mission-bar{width:max-content;max-width:100%;padding:6px;grid-template-columns:106px minmax(90px,auto) 106px;gap:8px;border:1px solid #475569;background:#101820d9;border-radius:10px;box-shadow:0 3px 12px #0005}
+.main-hud .mission-bar.mission-active{grid-template-columns:106px minmax(90px,auto) 106px 106px}
+.main-hud .mission-bar .hold-control{min-height:56px;padding:0 8px;font-size:16px;text-shadow:0 1px 3px #101820}
+.main-hud .program-state{border:1px solid #475569;background:#1e293b;padding:5px 10px;min-height:56px}
+.main-hud .program-state small{font-size:11px;letter-spacing:.03em;color:#94a3b8}
+.main-hud .program-state strong{font-size:19px;letter-spacing:.04em}
+.main-hud .program-UNKNOWN strong{color:#94a3b8}
+.main-hud .object-id{background:none;border:0;padding:0 4px;min-height:56px;text-shadow:0 1px 3px #0b121b,0 0 4px #0b121b}
+.main-program.mode-open{z-index:12}
+.mode-dismiss{position:fixed;inset:0;z-index:1;background:#0003}
+.mode-options.dialog{position:absolute;top:calc(100% + 6px);left:0;z-index:2;display:grid;gap:6px;width:180px;padding:10px;box-shadow:0 8px 24px #0008}
+.mode-options header{display:flex;align-items:center;justify-content:space-between}
+.mode-options header button{min-width:48px;font-size:22px;background:transparent;border:0}
+.mode-options>button[aria-pressed=true]{background:#263f5e;border-color:#60a5fa}
+.inspect-action .hold-fill-label{display:grid;justify-items:center;gap:2px}
+.hud-outline-action.hold-control{touch-action:none}
 .main-hud .object-id{position:absolute;left:2%;bottom:2.7%;max-width:24%;min-height:48px;z-index:4;justify-items:start;text-align:left}
 .main-hud .object-id span{color:#f5f7fa}
 .main-hud .ptz .pad-grip{width:clamp(26px,3.3vw,40px);height:clamp(26px,3.3vw,40px)}
@@ -182,7 +191,7 @@
 .parameter-popup .parameter-apply:disabled{opacity:.5}
 .offset-field{display:grid;gap:12px;padding:12px 0;color:#cbd5e1;font-size:14px}
 .offset-field input{width:100%;min-height:48px;border:1px solid #94a3b8;border-radius:6px;background:#101820;color:#f5f7fa;font:inherit;font-size:20px;text-align:center;padding:8px}
-@media(max-width:720px){.main-hud .mission-bar{grid-template-columns:104px auto 64px 80px;gap:5px}.main-hud .main-program{gap:4px}.main-hud .main-readings{width:39%}}
+@media(max-width:720px){.main-hud .mission-bar{grid-template-columns:84px minmax(78px,auto) 84px;gap:5px}.main-hud .mission-bar.mission-active{grid-template-columns:repeat(4,minmax(70px,auto))}.main-hud .main-program{gap:4px}.main-hud .main-readings{width:39%}}
 @media(max-height:500px){.parameter-popup{gap:3px;padding:8px}.picker-frame,.speed-wheel{height:144px}.speed-wheel{padding:48px 0}.picker-focus{top:48px}}
 
 
@@ -307,21 +316,18 @@
 .live-camera-selector button[aria-pressed=true]{border-color:#22d3ee;color:#e0f2fe;background:#164e63}
 .live-camera-selector small{font-size:8px;color:#94a3b8}
 
-/* Cyan identifies observed filesystem capacity, not MEM OK or write readiness. */
-.compact-tray .tray-group>button[data-filesystem="confirmed"]{color:#22d3ee}
-.compact-tray .tray-group>button[data-filesystem="stale"],.compact-tray .tray-group>button[data-filesystem="invalid"],.compact-tray .tray-group>button[data-filesystem="unavailable"]{color:#facc15}
+/* Pi 5 is confirmed OS telemetry, not a safety or storage-writer verdict. */
+.compact-tray button[data-pi-state="confirmed"]{color:#4ade80}
+.compact-tray button[data-pi-state="partial"]{color:#facc15}
+.compact-tray button[data-pi-state="fault"]{color:#f87171}
 
-/* Larger program controls on the operator's landscape HUD; other controls unchanged. */
+/* Larger controls in landscape without retaining empty START/FINISH slots. */
 @media(min-width:1000px) and (min-height:650px){
-  .main-hud .mission-bar{grid-template-columns:208px auto 160px 176px;gap:20px}
-  .main-hud .mode-segment{gap:8px}
-  .main-hud .mission-bar .hold-control,.main-hud .program-state{min-height:112px}
-  .main-hud .mission-bar .hold-control{font-size:28px;padding:0 10px}
-  .main-hud .mission-bar .hold-control::before,.main-hud .mission-bar .hold-outline{inset:16px 0}
-  .main-hud .mission-bar .hold-outline{height:calc(100% - 32px)}
-  .main-hud .program-state{padding:0 8px;gap:6px}
-  .main-hud .program-state small{font-size:22px}
-  .main-hud .program-state strong{font-size:30px}
+  .main-hud .mission-bar{grid-template-columns:140px minmax(140px,auto) 156px;gap:10px}
+  .main-hud .mission-bar.mission-active{grid-template-columns:140px minmax(140px,auto) 156px 156px}
+  .main-hud .mission-bar .hold-control,.main-hud .program-state{min-height:80px}
+  .main-hud .mission-bar .hold-control{font-size:24px;padding:0 12px}
+  .main-hud .program-state small{font-size:15px}
+  .main-hud .program-state strong{font-size:26px}
 }
-
 .compact-tray button[data-camera-state="READY"]{color:#4ade80}.compact-tray button[data-camera-state="PARTIAL"]{color:#facc15}.compact-tray button[data-camera-state="UNAVAILABLE"]{color:#f87171}

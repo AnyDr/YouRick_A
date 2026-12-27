@@ -26,9 +26,5 @@
 .developer-actions .developer-control-button{overflow:hidden;opacity:1;font-size:16px;min-height:64px;padding:12px 10px;touch-action:none;white-space:normal;font-weight:700;letter-spacing:.025em;isolation:isolate}
 .developer-actions .take-control{background:#e8a82b;color:#171c23;border:1px solid #facc15;--hold-fill-color:#ffdc84}
 .developer-actions .release-control{background:#243244;color:#f5f7fa;border:1px solid #64748b;--hold-fill-color:#4b617a}
-/* One compositor-friendly progress surface; no SVG ring or second progress bar. */
-.developer-actions .hold-fill{position:absolute;inset:0;background:var(--hold-fill-color);transform:scaleX(0);transform-origin:left center;pointer-events:none;transition:none;z-index:0}
-.developer-actions .holding .hold-fill{transform:scaleX(1);transition:transform var(--hold-time) linear}
-.developer-actions .hold-fill-label{position:relative;z-index:1;pointer-events:none}
 .developer-actions .developer-control-button:disabled{opacity:.42}
 .control-action-result{min-height:20px;font-size:13px;color:#e2e8f0}

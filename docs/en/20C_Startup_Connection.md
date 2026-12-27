@@ -6,7 +6,7 @@
 
 > YORIK-A · Rev. 1.0 · Local splash screen and connection recovery.
 
-Owner decision, 21 December 2026: HUD-00 is restricted to Login, Logout and minimal connection/session indication. Owner clarification, 23 December 2026: add a fixed Retry Connection button immediately left of Login / Logout in the footer, disabled until needed. It has no direct working-screen shortcuts or Connection Settings entry. The authorized entry flow opens HUD-01 automatically; profile provisioning/settings placement remains open. This supersedes any HUD-00 Connection Settings control in earlier illustrations or text, without removing the requirement for secure robot provisioning.
+Owner decision, 27 December 2026: HUD-00 uses centered Login with Inspector PIN and Observer admission inside its dialog, Retry Connection bottom right and compact version bottom left. Ordinary Logout is in the working menu; retry an unconfirmed Logout on HUD-00. No connection-settings shortcuts; authorization, synchronization and secure provisioning are unchanged. See D02.B.03.
 
 
 

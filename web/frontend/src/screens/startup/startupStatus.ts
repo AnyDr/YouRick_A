@@ -5,6 +5,7 @@ import type { DataRecord } from "../../store/webStateStore";
 
 export type IndicatorState = "unknown"|"checking"|"confirmed"|"stale"|"unavailable"|"invalid"|"partial";
 export type Indicator = Readonly<{state:IndicatorState;detail:string}>;
+export const STARTUP_COMPUTING_IDS = ["system.uptime","system.memory.total"] as const;
 type Records = Readonly<Record<string,DataRecord|null>>;
 export const UNKNOWN_INDICATOR:Indicator={state:"unknown",detail:"UNKNOWN · subsystem readiness not confirmed"};
 const indicator=(state:IndicatorState,detail:string):Indicator=>({state,detail});
@@ -77,4 +78,22 @@ export function cameraIndicator(state:string|undefined):Indicator {
     case "UNAVAILABLE":return indicator("unavailable","Camera readiness not confirmed");
     default:return UNKNOWN_INDICATOR;
   }
+}
+
+// Green requires fresh OS observations, not merely a reachable HTTPS endpoint.
+export function piTelemetry(computing:Records,storage:Records,synchronized:boolean) {
+  const unknown={state:"unknown",detail:"Pi 5 · OS telemetry unavailable"} as const;
+  if(!synchronized)return unknown;
+  const uptime=computing[STARTUP_COMPUTING_IDS[0]],ram=computing[STARTUP_COMPUTING_IDS[1]];
+  const records=[uptime,ram,storage["system.storage.total"],storage["system.storage.free"],storage["system.storage.used"]];
+  const capacity=rootCapacity(storage);
+  if(records.some(r=>live(r)&&r?.validity==="INVALID")||(records.slice(2).every(freshNumber)&&!capacity))
+    return {state:"fault",detail:"Pi 5 · Invalid OS telemetry"};
+  if(capacity&&(capacity.total-capacity.available)/capacity.total>=.9)
+    return {state:"fault",detail:"Pi 5 · Root filesystem capacity critical"};
+  if(freshNumber(uptime)&&freshNumber(ram)&&ram.value>0&&capacity){
+    if((capacity.total-capacity.available)/capacity.total>=.8)return {state:"partial",detail:"Pi 5 · Root filesystem capacity warning"};
+    return {state:"confirmed",detail:"Pi 5 · Fresh uptime, RAM and root filesystem capacity; not a safety or writer readiness verdict"};
+  }
+  return records.some(r=>live(r))?{state:"partial",detail:"Pi 5 · OS telemetry incomplete or stale"}:unknown;
 }

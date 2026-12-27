@@ -22,7 +22,6 @@ button:active{background:#334155}button:focus-visible{outline:2px solid #60a5fa;
 .subsystem.invalid .subsystem-badge{border-color:currentColor}
 .subsystem.checking .subsystem-badge{border-color:var(--info) transparent var(--info) var(--info);animation:subsystem-spin 1s linear infinite}
 @keyframes subsystem-spin{to{transform:rotate(360deg)}}
-.connection .subsystem-legend{font-size:12px;color:var(--unknown)}
 .subsystem-badge{position:absolute;bottom:1px;right:1px;border:1px solid #94a3b8;background:#101820;border-radius:50%;width:17px;height:17px;font-size:12px;line-height:15px}
 .identity{font-size:20px;margin:0}
 .connection{display:grid;justify-items:center;gap:6px;min-height:102px}
@@ -74,3 +73,15 @@ footer button{font-size:14px}
 .subsystem.partial,.subsystem.partial .subsystem-badge{color:#facc15;border-color:currentColor}
 
 .subsystem-count{position:absolute;bottom:0;right:-5px;padding:1px 5px;border:1px solid currentColor;background:#101820;border-radius:6px;font-size:12px;line-height:15px;font-weight:600;white-space:nowrap}
+
+/* Login is the central action; retry remains an independent recovery action. */
+.startup-footer{display:grid;grid-template-columns:1fr minmax(120px,260px) 1fr;align-items:center;gap:12px}
+.startup-footer .startup-login{min-height:64px;background:#263f5e;border:1px solid #60a5fa;font-size:22px;font-weight:700;letter-spacing:.08em;border-radius:10px}
+.startup-footer .startup-login:not(:disabled):active{background:#33597e}
+.startup-footer .startup-login:disabled{opacity:.42;cursor:default}
+.startup-footer .startup-actions{justify-self:end}
+.startup-retry{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;background:#1e293b;color:#cbd5e1}
+.startup-retry svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pin-observe{border-color:#64748b;background:#17222e;font-weight:600}
+@media(max-width:540px){.startup-footer{grid-template-columns:1fr minmax(120px,1.5fr) 1fr;gap:6px}.startup-footer .startup-login{min-height:52px;font-size:18px}.startup-retry{font-size:12px;padding:4px;gap:4px;flex-wrap:wrap}}
+@media(max-height:500px){.startup-footer .startup-login{min-height:48px;font-size:18px}}

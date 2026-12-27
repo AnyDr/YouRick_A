@@ -69,3 +69,5 @@ Device, Data, Command, Configuration, Widget, Screen and Icon registries, design
 Styling, placement and new screens are source-level changes; supported parameters and compatible devices use registered configuration/data, new components/protocols require development where affected. Preserve IDs, never recycle retired IDs, default optional fields, version schemas, validate migrations and retain working revisions. No automatic activation of incompatible layouts.
 
 [Mission Lifecycle](MissionLifecycle.md) is the final D02.B policy.
+
+Owner refinement, 27 December 2026: reuse the single shared HoldButton left-to-right fill surface (Developer Take/Release design) for deliberate holds. This is gesture progress, not command acceptance. Pending/result and protective-stop semantics remain distinct. Motion/PTZ use the shared translucent dark grip, contrasting directional arrows and cyan active ring/grip; geometry and input timing are unchanged.

@@ -5,10 +5,11 @@ import {powerPhase} from "../frontend/src/components/dialogs/powerProgress.ts";
 const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
 
 test("Developer hold actions select one fill surface without changing the 800 ms gate",()=>{
-  const console=read("screens/developer_console/DeveloperConsole.tsx"), controls=read("components/controls/PreviewControls.tsx"), css=read("styles/developer-console.css");
-  assert.match(console,/label="TAKE CONTROL".*progress="fill" duration=\{800\}/);
-  assert.match(console,/label="RELEASE CONTROL".*progress="fill" duration=\{800\}/);
-  assert.match(controls,/progress==="fill"\?null:progress==="edges"/);
+  const console=read("screens/developer_console/DeveloperConsole.tsx"), controls=read("components/controls/PreviewControls.tsx"), css=read("styles/working-hud.css");
+  assert.match(console,/label="TAKE CONTROL".*duration=\{800\}/);
+  assert.match(console,/label="RELEASE CONTROL".*duration=\{800\}/);
+  assert.match(controls,/className="hold-fill"/);
+  assert.doesNotMatch(controls,/hold-outline|hold-edges/);
   assert.match(controls,/holdToken.current!==token/);
   assert.match(css,/\.holding \.hold-fill\{transform:scaleX\(1\);transition:transform var\(--hold-time\) linear\}/);
   assert.doesNotMatch(css,/\.developer-control-button::after|\.take-control \.hold-outline/);
@@ -44,4 +45,14 @@ test("camera count requires current admitted LIVE evidence, not preview transpor
     assert.equal(cameraAvailability({[ids[0]]:{...ready,...quality}},ids,true).state,"UNKNOWN");
   }
   assert.equal(cameraAvailability(Object.fromEntries(ids.map(i=>[i,ready])),ids,true).state,"READY");
+});
+test("mode popup uses the original hold gate, cancels other gestures, and keeps mission actions uncommissioned",()=>{
+  const main=read("screens/main_hud/MainHUD.tsx"), controls=read("components/controls/PreviewControls.tsx");
+  assert.match(main,/hint="Hold to select mode" duration=\{400\}/);
+  assert.match(main,/onComplete=\{\(\)=>showMode\(true\)\}/);
+  assert.match(main,/if\(mode!==mission.mode&&!modeBlocked\)onChange/);
+  assert.match(main,/gesturesDisabled=barBlocked\|\|modeOpen/);
+  assert.match(main,/activeMission&&<HoldButton label="FINISH" duration=\{3000\} tone="finish" disabled/);
+  assert.match(main,/label=\{action\} duration=\{400\} tone=\{action==="PAUSE"\?"pause":"start"\} disabled/);
+  assert.match(controls,/owner.current !== e.pointerId/);
 });

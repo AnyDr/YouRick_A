@@ -6,7 +6,7 @@
 
 19 Dec 2026 · 01–09 approved. Implementation pending. G1–G3 NOT TESTED. Dimensions and timings are initial targets.
 
-Owner refinement, 21 Dec 2026: HUD-00 interaction is limited to Login/Logout and minimum connection status. Owner clarification, 23 Dec 2026: add a fixed Retry Connection button immediately left of Login / Logout in the footer, disabled until needed (see §04). Remove direct Connection Settings and working-screen shortcuts; the placement of future profile provisioning/settings is open. Successful authorized entry opens HUD-01 automatically. This supersedes earlier HUD-00 settings controls; all operational authentication/synchronization and secure provisioning requirements remain.
+Owner refinement, 27 Dec 2026: HUD-00 has a prominent centered lower Login button; Inspector PIN and passwordless Observer share its dialog. Retry Connection stays bottom right, disabled until needed; compact current connection status and V xx.xx bottom left. Ordinary Logout belongs to the working menu; retain exceptional Retry logout when revocation is unconfirmed. No direct Connection Settings or work-screen shortcuts. Successful authorized entry opens HUD-01 (Observer follows its read-only view); authentication, synchronization and secure provisioning remain unchanged.
 
 ## 01 · Layout and identity
 
@@ -18,7 +18,7 @@ One landscape screen. Use [B.01](DesignSystem.md) anchors and touch limits. Pres
 | B | 110–390 | Robot with subsystem icons on both sides |
 | C | 398–438 | Selected robot, e.g. YORIK-A · 001 |
 | D | 444–544 | Link icon (36–40 px), phase (18 px), explanation (14 px), indeterminate activity |
-| E | 544–600 | Local HUD version left, Retry Connection / Login / Logout right |
+| E | 544–600 | Compact version left, Login center, Retry Connection right |
 
 Platform, Configuration and Unit Number are separate fields. Numbering is per configuration. Keep the selected identity while offline. Open Add Robot if no profiles exist and a selector icon for multiple registered robots. Switch explicitly. Use centred dialogs for selection, connection settings, role, password and error details. Accommodate the keyboard and pause decorative effects during dialogs.
 
@@ -93,7 +93,7 @@ Preview serves one Pi at the active HTTPS endpoint. Select Development/Standalon
 
 ## 06 · Authentication and access
 
-Inspector: six-digit PIN, one slot. Observer: separate passwordless button, up to three sessions; fourth denied, no Developer admission bypass. Developer: one slot, separate six-digit PIN via locked Console from an authenticated session. No eviction, persistent Remembered Token or downgrade; common Logout. Valid session may reconnect after revalidation; backend/Pi restart requires fresh login.
+Inspector: six-digit PIN, one slot. Observer: passwordless choice inside Login dialog, up to three sessions; fourth denied, no Developer admission bypass. Developer: one slot, separate six-digit PIN via locked Console from an authenticated session. No eviction, persistent Remembered Token or downgrade; common Logout. Valid session may reconnect after revalidation; backend/Pi restart requires fresh login.
 
 Observer receives allowed LIVE Computing/Storage/Network only, HUD-02 without real video or control. Inspector automatically receives vacant/returned logical Lease after synchronization; Developer elevation does not preempt. TAKE/RELEASE only in Console; Inspector sees OVERRIDDEN, notifications and superior-terminal loss countdown, automatic return. See CommandControl §03 and current checkpoint. Physical safety and full G1–G3 remain unqualified.
 

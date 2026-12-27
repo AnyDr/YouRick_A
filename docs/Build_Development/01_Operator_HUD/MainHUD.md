@@ -20,7 +20,7 @@ Both joysticks show a translucent white ball and thin X/Y arrows at rest. Touch 
 
 ### 1 · MAN / AUTO — approved
 
-Use a segmented control. Show the confirmed mode in blue with white text, available alternative in translucent fill with white text, locked alternative in grey with a padlock. Hold to request a change without a dialog. Use the Design System pending outline and rejection feedback with a reason. Keep the confirmed selection until the robot confirms the change.
+Use one blue selector displaying the confirmed MAN/AUTO mode. Holding it for 400 ms opens an anchored selection dialog; a fresh tap on MAN or AUTO requests the change through the existing authority and revision checks. Opening the dialog alone cannot dispatch a command. Cancel other manual gestures while it is open and close on authority loss. Keep the confirmed selection until Robot Logic confirms the change.
 
 Default MAN for new Mission; restore mode on Continue Existing. Select in IDLE or confirmed stationary PAUSE, locked in RUN and Detailed Inspection. After mode change in PAUSE require explicit RESUME with admission checks.
 
@@ -38,7 +38,7 @@ Check visual fit, spacing and label legibility together during screen developmen
 
 ### 3 · START / PAUSE / RESUME / FINISH — approved
 
-FINISH occupies the former STOP slot; adjacent slot START in IDLE, PAUSE in RUN and RESUME in PAUSE. FINISH available for OPEN Mission.
+Visual refinement (27 December 2026): START and FINISH share the primary action position, with PAUSE/RESUME retained independently in RUN/PAUSE. In the present uncommissioned Mission UI, IDLE shows disabled START, RUN/PAUSE show disabled FINISH and PAUSE/RESUME. OPEN Mission FINISH eligibility remains governed by Mission Lifecycle; reconcile the OPEN/IDLE case during its integration.
 
 - START checks admission and clears previous inputs. MAN starts interval capture and waits for a new drive gesture. AUTO runs the authorized plan.
 - PAUSE requests immediate standstill and preserves pose, direction, plan and progress. Inhibit ordinary driving. Allow Detailed Inspection after confirmed standstill and transfer. PTZ and lighting remain subject to permissions.
@@ -48,7 +48,7 @@ FINISH occupies the former STOP slot; adjacent slot START in IDLE, PAUSE in RUN 
 
 ### 4 · Availability and touch safeguards — approved
 
-All Mission Control Bar commands, including MAN/AUTO, PAUSE and FINISH, require a deliberate hold without a dialog. Only a fresh contact starting inside an enabled button can arm it. Show perimeter progress immediately. Cancel on early release, exit, lost touch, loss of authority or a change of action. Sliding into a button never arms it. At threshold, recheck eligibility and dispatch once. Require a new contact for any further action. Show pending feedback separately from hold progress.
+All Mission Control Bar action buttons, including PAUSE and FINISH, require a deliberate hold; MAN/AUTO instead uses the held selector described above. Only a fresh contact starting inside an enabled button can arm it. Show shared left-to-right fill progress immediately. Cancel on early release, exit, lost touch, loss of authority or a change of action. Sliding into a button never arms it. At threshold, recheck eligibility and dispatch once. Require a new contact for any further action. Show pending feedback separately from hold progress.
 
 Hide inapplicable actions; explain inhibits. Observer read-only; Developer needs lease. Prevent duplicates and guard START/RESUME repeat (500 ms initial); PAUSE remains accessible during ordinary pending request. Protection independent of UI.
 

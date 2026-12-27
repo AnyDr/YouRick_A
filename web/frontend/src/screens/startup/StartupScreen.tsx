@@ -6,9 +6,8 @@ import { InitialConnectionNotice } from "../../components/dialogs/ConnectionReco
 import type { RecoveryView } from "../../components/dialogs/recoveryPresentation";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { STORAGE_IDS, CAMERA_STATUS_IDS, cameraAvailability } from "../system_status/livePresentation";
-import { startupIndicators, cameraIndicator, UNKNOWN_INDICATOR, type Indicator } from "./startupStatus";
+import { startupIndicators, cameraIndicator, STARTUP_COMPUTING_IDS, UNKNOWN_INDICATOR, type Indicator } from "./startupStatus";
 
-const STARTUP_COMPUTING_IDS = ["system.uptime","system.memory.total"] as const;
 const BADGE:Record<Indicator["state"],string>={unknown:"?",checking:"",confirmed:"✓",stale:"◷",unavailable:"—",invalid:"!",partial:"!"};
 
 const left = [
@@ -78,18 +77,18 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
       <h3>{recovery?.heading??(logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND")}</h3>
       <p>{recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…")}</p>
       {authorized&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER")&&<p data-control-status={controlStatus(sessionState.role,control)}>{controlStatus(sessionState.role,control)}</p>}
-      <p className="subsystem-legend">Green ✓ · Confirmed Preview function, not full subsystem readiness</p>
       {recovery?.diagnostic&&!authorized&&session!=="AUTH_REQUIRED"&&<p className="recovery-diagnostic">{recovery.diagnostic}</p>}
     </section>
-    <footer><span>HUD-00 · 0.1.15-dev</span><div className="startup-actions">
-      <button type="button" disabled={!recovery?.retryAvailable||!onRetry||pending} onClick={onRetry}>Retry Connection</button>
-      <button type="button" disabled={(!authorized&&session!=="AUTH_REQUIRED")||pending||logoutRequested} onClick={onLogin}>{pending&&session==="CHECKING"&&!logoutRequested?"Checking…":"Login"}</button>
-      <button type="button" disabled={session!=="AUTH_REQUIRED"||pending||logoutRequested} onClick={onObserve}>Observe</button>
-      <button type="button" disabled={!onLogout||pending} onClick={onLogout}>Logout</button>
-    </div></footer>
+    <footer className="startup-footer"><span>V 01.15</span>
+      <button className="startup-login" type="button" disabled={(!authorized&&session!=="AUTH_REQUIRED")||pending||logoutRequested} onClick={onLogin}>{pending&&session==="CHECKING"&&!logoutRequested?"Checking…":"LOGIN"}</button>
+      <div className="startup-actions">
+        {logoutRequested&&<button type="button" disabled={!onLogout||pending} onClick={onLogout}>Retry logout</button>}
+        <button className="startup-retry" type="button" disabled={!recovery?.retryAvailable||!onRetry||pending} onClick={onRetry}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M4.6 9a8 8 0 0 1 13.6-4L20 7M4 17l2 2a8 8 0 0 0 13.4-4"/></svg>Retry Connection</button>
+      </div>
+    </footer>
     {recovery?.initialNotice&&!pinOpen&&<InitialConnectionNotice/>}
     {message&&!pinOpen&&!recovery?.initialNotice&&<div role="status" className="session-notice">{message}</div>}
-    {pinOpen&&<PinDialog pending={pending} message={message} onSubmit={onPin} onClose={onCancelPin}/>}
+    {pinOpen&&<PinDialog pending={pending} message={message} onSubmit={onPin} onClose={onCancelPin} onObserve={session==="AUTH_REQUIRED"&&!logoutRequested?onObserve:undefined}/>}
 
   </main>;
 }

@@ -23,7 +23,7 @@ Landscape orientation. Mockup reference viewport is 800 × 600 logical units (4:
 
 | Area | Elements |
 |---|---|
-| Top status tray | Wi-Fi, DJI, A, B, TERM, SYS, Current Activity, CAM, MEM, Audio, Menu |
+| Top status tray | Wi-Fi, DJI, A, B, TERM, SYS, Current Activity, CAM, Pi 5, Audio, Menu |
 | Upper left below tray | LIGHT, MAN/AUTO, IDLE/RUN/PAUSE, FINISH, START/PAUSE/RESUME |
 | Upper right | Brief object identification |
 | Center | Live video, thin axes and crosshair |
@@ -52,7 +52,7 @@ Status tray in the mockup is 25 of 600 units high, approximately 4.2% of screen.
 | PAUSE (RUN) | Request program pause; after confirmation — RESUME. Finish an existing series only under §21 Complete Current Station conditions. Protective STOP overrides completion |
 | RESUME (PAUSE) | Continue same program after permission checks, without creating new mission |
 
-Hold any Mission Control Bar command within its original target until the progress outline completes. FINISH hold is 3000 ms; PAUSE and protective stop timings are unchanged. Protective actions remain independent of this gesture.
+Hold Mission Control Bar action buttons within their original target until the shared fill completes. The confirmed MAN/AUTO selector opens its small selection dialog after a hold. START/FINISH share the primary action position; PAUSE/RESUME remain independently visible where applicable. The present stand does not have OPEN Mission evidence; actual FINISH eligibility remains governed by Mission Lifecycle. FINISH hold is 3000 ms; PAUSE and protective stop timings are unchanged. Protective actions remain independent of this gesture.
 
 For a blocked action show the primary inhibit and count of further reasons on tap, without starting a hold. List all reasons in Events. SSM may lift a temporary limit. A paused program still requires explicit RESUME and renewed admission under §21.
 
