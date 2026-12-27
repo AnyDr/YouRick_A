@@ -150,7 +150,13 @@ async def state_sync(state, *, include_test=True, include_program=False, periodi
                 sample = True
                 snapshots.append(p)
             else:
-                check(kind == "state.heartbeat" or (kind in ("state.delta","state.event") and p["group"] in subscribed), "State synchronization failed")
+                # Preserve the server's admission/error diagnostic; do not
+                # skip an error or accept an unauthorized subscription.
+                error = p.get("error")
+                code = error.get("code") if kind == "state.error" and isinstance(error,dict) else None
+                check(kind == "state.heartbeat" or (kind in ("state.delta","state.event") and p.get("group") in subscribed),
+                      f"State synchronization failed: requested={group}, type={kind}, "
+                      f"received_group={p.get('group')}, error={code}")
         subscribed.add(group)
 
     return snapshots

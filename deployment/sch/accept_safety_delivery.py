@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SAFETY = "system.safety.status"
 ROLES = ("Inspector", "Developer", "Observer1", "Observer2", "Observer3")
+CONTROLLERS = frozenset(("Inspector", "Developer"))
 FRESH_MS = 3000
 STABLE_NS = 4_500_000_000
 MAX_EVENTS = 256
@@ -33,6 +34,12 @@ EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 def require(ok, message):
     if not ok:
         raise RuntimeError(message)
+
+
+def program_allowed(role):
+    # Existing role policy: Program is not an Observer Data ID.
+    require(role in ROLES, "Unknown acceptance peer")
+    return role in CONTROLLERS
 
 
 def receipt_key(ns):
@@ -139,9 +146,14 @@ def verify_results(report, phases, initial):
             traffic = Counter(group for stamp, group in data["other"]
                               if phase["start_ns"] <= stamp <= phase["end_ns"])
             # A retired Computing producer sends a changed loss record once,
-            # not fabricated periodic data. Program remains independently LIVE.
-            require(traffic["computing"] >= (1 if name=="loss" else 2) and traffic["program"] >= 3,
-                    f"{role}: missing concurrent Computing/Program traffic")
+            # not fabricated periodic data. Only controllers may see Program.
+            require(traffic["computing"] >= (1 if name=="loss" else 2),
+                    f"{role}: missing concurrent Computing traffic")
+            if program_allowed(role):
+                require(traffic["program"] >= 3, f"{role}: missing concurrent Program traffic")
+            else:
+                require(not any(group=="program" for _,group in data["other"]),
+                        f"{role}: forbidden Program traffic")
             rows.append({**phase_result(data["events"], phase, role), "other_traffic": dict(traffic)})
         results[name] = rows
     samples = sorted(row["delta_ms_upper"] for rows in results.values() for row in rows)
@@ -208,6 +220,7 @@ async def peer_scenario(origin, ca, pins):
             require(len(target) < MAX_EVENTS, "Safety evidence limit")
             target.append({"ns": stamp, "kind": kind, "record": r})
         elif group and kind in ("state.delta","state.event","state.snapshot"):
+            require(group!="program" or program_allowed(role), f"{role}: forbidden Program traffic")
             target = data[role]["other"]
             require(len(target) < MAX_EVENTS, "Concurrent traffic evidence limit")
             target.append((stamp, group))
@@ -233,7 +246,11 @@ async def peer_scenario(origin, ca, pins):
                 states = {}
                 for role, client in clients.items():
                     state = await open_wire(stack, client, "state")
-                    snaps = await state_sync(state, include_test=False, include_program=True, periodic_ms=1000)
+                    try:
+                        snaps = await state_sync(state, include_test=False,
+                                                 include_program=program_allowed(role), periodic_ms=1000)
+                    except AssertionError as error:
+                        raise AssertionError(f"{role}: {error}") from error
                     samples = [r for s in snaps if s["group"] == "safety" for r in s["records"]]
                     require(len(samples) == 1, "Missing initial Safety snapshot")
                     data[role] = {"initial": validate_full(samples[0]), "events": [], "other": []}

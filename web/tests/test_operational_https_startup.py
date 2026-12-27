@@ -65,5 +65,52 @@ class OperationalStartupTests(unittest.IsolatedAsyncioTestCase):
             required_record([snapshot("network_profile",[data,data])],"network_profile","network.profile")
 
 
+class SafetyPeerScopeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_all_five_peers_subscribe_only_to_projected_groups(self):
+        from app.gateways.data_gateway import DataGateway
+        from app.protocol import ProtocolError, error_body
+        from app.sessions.permissions import registry_view
+        from app.sessions.preview import Role
+        from app.sessions.subscriptions import SubscriptionPlan
+        from accept_capture_wss import state_sync
+        from deployment.sch.accept_safety_delivery import ROLES, program_allowed
+
+        registry = DataGateway(sdh_consumer=object()).registry_payload()
+
+        class ProjectedWire:
+            def __init__(self, projected):
+                self.plan = SubscriptionPlan(projected["groups"])
+                self.messages = []
+                self.requested = []
+            async def hello(self, kind):
+                self_outer.assertEqual(kind,"state.hello")
+            async def send(self, kind, payload):
+                group = payload["group"]
+                self.requested.append(group)
+                try:
+                    ack = self.plan.change(kind,payload)
+                except ProtocolError as error:
+                    self.messages.append({"type":"state.error","payload":error_body(error.code)})
+                    return
+                self.messages.extend(({"type":"state.subscription","payload":ack},
+                                      {"type":"state.snapshot","payload":{"group":group}}))
+            async def receive(self):
+                return self.messages.pop(0)
+
+        self_outer = self
+        for role in ROLES:
+            with self.subTest(role=role):
+                actual = Role(role.upper()) if role in ("Inspector","Developer") else Role.OBSERVER
+                projected = registry_view(registry,actual)
+                wire = ProjectedWire(projected)
+                await state_sync(wire,include_test=False,include_program=program_allowed(role),periodic_ms=1000)
+                self.assertEqual(set(wire.requested), {g["id"] for g in projected["groups"]})
+                self.assertEqual("program" in wire.requested,actual!=Role.OBSERVER)
+        # Reproduce the original invalid subscription, without changing permissions.
+        wire = ProjectedWire(registry_view(registry,Role.OBSERVER))
+        with self.assertRaisesRegex(AssertionError,"requested=program.*error=UNKNOWN_DATA_GROUP"):
+            await state_sync(wire,include_test=False,include_program=True,periodic_ms=1000)
+
+
 if __name__ == "__main__":
     unittest.main()

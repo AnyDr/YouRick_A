@@ -35,7 +35,10 @@ def five_peer_fixture():
     other = [(loss["start_ns"]+1,"computing")]
     other += [(recovery["start_ns"]+n*1_000_000,"computing") for n in (1,2)]
     other += [(phase["start_ns"]+n*1_000_000_000,"program") for phase in (loss,recovery) for n in (1,2,3)]
-    report = {r:deepcopy({"events":le+re,"other":other,"initial":CURRENT}) for r in test.ROLES}
+    report = {r:deepcopy({"events":le+re,
+                         "other":[(stamp,group) for stamp,group in other
+                                  if group!="program" or test.program_allowed(r)],
+                         "initial":CURRENT}) for r in test.ROLES}
     return report,{"loss":loss,"recovery":recovery}
 
 
@@ -83,6 +86,22 @@ class SafetyAcceptanceTests(unittest.TestCase):
         self.assertAlmostEqual(result["p99_ms_upper"],11.0,places=3)
         self.assertTrue(result["within_proposed_100ms"])
         self.assertEqual(len(result["phases"]["loss"]),5)
+
+    def test_program_state_role_scope(self):
+        self.assertEqual({r for r in test.ROLES if test.program_allowed(r)}, {"Inspector","Developer"})
+        with self.assertRaisesRegex(RuntimeError,"Unknown acceptance peer"):
+            test.program_allowed("unknown")
+
+    def test_observer_program_leak_and_controller_missing_traffic_rejected(self):
+        report,phases = five_peer_fixture()
+        report["Observer1"]["other"].append((phases["loss"]["start_ns"]+1,"program"))
+        with self.assertRaisesRegex(RuntimeError,"forbidden Program traffic"):
+            test.verify_results(report,phases,CURRENT)
+        report,phases=five_peer_fixture()
+        report["Developer"]["other"]=[(stamp,group) for stamp,group in report["Developer"]["other"]
+                                      if group!="program"]
+        with self.assertRaisesRegex(RuntimeError,"missing concurrent Program"):
+            test.verify_results(report,phases,CURRENT)
 
     def test_later_equal_value_not_original_delta(self):
         report,phases = five_peer_fixture()
