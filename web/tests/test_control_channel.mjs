@@ -163,3 +163,44 @@ test("LIVE capture sends one immutable request, accepts durable receipt independ
   f.msg("control.snapshot",5,f.view(true,{capture_clock:clock}));
   f.channel.stop();
 });
+
+const groupClock={sch_generation:"8ad21a9c-8260-4b89-8fba-4cfd4dad39c2",monotonic_ns:"1234567890000"};
+const groupPreset={preset_id:"L09_DIAGNOSTIC",preset_revision:1,camera_ids:["CAM01"],resolution:[4608,2592],exposure_us:50000,analogue_gain:1.123,colour_gains:[2.30,1.35]};
+test("five selected cameras share one bounded intent; per-member durable confirmation; no silent omission",()=>{
+  const f=fixture();
+  // Rebind with the actual operational catalogue.
+  f.sockets[0].onclose();f.fire();f.msg("control.hello",1,{hardware_dispatch:false,capture_presets:[groupPreset]});
+  f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
+  assert.deepEqual(f.channel.snapshot.capturePresets,[groupPreset]);
+  assert.equal(f.channel.captureGroup(["CAM01","CAM01"],groupPreset),false);
+  assert.equal(f.channel.captureGroup(["CAM01","CAM02","CAM03","CAM04","CAM05"],groupPreset),true);
+  assert.equal(f.channel.capture(),false);
+  const request=f.sockets.at(-1).sent.at(-1);
+  assert.equal(request.type,"control.capture.group");
+  const targets=request.payload.targets;
+  assert.equal(targets.length,5);
+  assert.equal(new Set(targets.map(t=>t.request_id.split(":").slice(0,2).join(":"))).size,1);
+  for(const t of targets)assert.equal(t.request_id.split(":")[2],request.payload.group_id.slice(0,-2)+t.camera_id.slice(-2));
+  f.msg("control.receipt",3,{namespace:"LIVE",request_id:targets[0].request_id,state:"PREPARING"});
+  for(let i=1;i<5;i++)f.msg("control.receipt",3+i,{namespace:"LIVE",request_id:targets[i].request_id,state:"REJECTED",error_code:"CAPABILITY_UNAVAILABLE"});
+  assert.equal(f.channel.snapshot.captureGroup.results.filter(r=>r.state==="REJECTED").length,4);
+  assert.equal(f.channel.snapshot.captureGroup.settled_ms,undefined);
+  f.fire();assert.equal(f.sockets.at(-1).sent.at(-1).type,"control.heartbeat");
+  f.msg("control.receipt",8,{namespace:"LIVE",request_id:targets[0].request_id,state:"COMPLETED",receipt:{original_media_id:"b85328f5-ea1f-4fea-80a1-192f62b8a029",metadata_media_id:"d7b1eb1f-d5e2-4d88-a2e2-e93a960aee20"}});
+  assert.equal(f.channel.snapshot.captureGroup.results[0].confirmation_ms,500);
+  assert.equal(f.channel.snapshot.captureGroup.settled_ms,500);
+  f.channel.stop();
+});
+test("group disconnection queries only unresolved IDs and never replays a capture",()=>{
+  const f=fixture();f.sockets[0].onclose();f.fire();f.msg("control.hello",1,{hardware_dispatch:false,capture_presets:[groupPreset]});
+  f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
+  assert.equal(f.channel.captureGroup(["CAM01","CAM05"],groupPreset),true);
+  const targets=f.sockets.at(-1).sent.at(-1).payload.targets;
+  f.msg("control.receipt",3,{namespace:"LIVE",request_id:targets[1].request_id,state:"REJECTED",error_code:"CAPABILITY_UNAVAILABLE"});
+  f.sockets.at(-1).onclose();f.fire();f.msg("control.hello",1,{hardware_dispatch:false,capture_presets:[groupPreset]});
+  f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
+  assert.deepEqual(f.sockets.at(-1).sent.map(m=>m.type),["control.bind","control.capture.status"]);
+  assert.equal(f.sockets.at(-1).sent.at(-1).payload.request_id,targets[0].request_id);
+  assert.equal(f.channel.snapshot.captureGroup.results[1].state,"REJECTED");
+  f.channel.stop();
+});

@@ -9,7 +9,9 @@ export type ControlAction=Readonly<{kind:"take"|"release";phase:"pending"|"confi
 export type ControlFailure="TRANSPORT"|"TIMEOUT"|"PROTOCOL"|"UNSUPPORTED_VERSION"|"SESSION_OR_STREAM_FENCE"|"AUTHORITY_UNAVAILABLE";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const captureStates=["QUEUED","DISPATCHED","PREPARING","EXECUTING","COMPLETED","REJECTED","EXPIRED","FAILED","CANCELLED","UNCERTAIN","OUTCOME_UNKNOWN","NOT_FOUND","SENDING"] as const;
-export type CaptureResult=Readonly<{request_id:string;state:typeof captureStates[number];error_code?:string|null;reason?:string;original_media_id?:string;confirmation_ms?:number;started_at_ms?:number}>;
+export type CaptureCamera="CAM01"|"CAM02"|"CAM03"|"CAM04"|"CAM05";
+export type CapturePreset=Readonly<{preset_id:string;preset_revision:number;camera_ids:readonly CaptureCamera[];resolution:readonly number[];exposure_us:number;analogue_gain:number;colour_gains:readonly number[]}>;
+export type CaptureResult=Readonly<{request_id:string;camera_id?:CaptureCamera;state:typeof captureStates[number];error_code?:string|null;reason?:string;original_media_id?:string;confirmation_ms?:number;started_at_ms?:number}>;
 export const captureSettled=(v:CaptureResult|null|undefined)=>!!v&&["COMPLETED","REJECTED","EXPIRED","FAILED","CANCELLED"].includes(v.state);
 function parseCapture(p:Record<string,unknown>,rid:string):CaptureResult{
   if(p.namespace!=="LIVE"||p.request_id!==rid||!captureStates.includes(p.state as CaptureResult["state"])||p.state==="SENDING")throw Error("Invalid capture receipt");
@@ -17,7 +19,23 @@ function parseCapture(p:Record<string,unknown>,rid:string):CaptureResult{
   if(p.state==="COMPLETED"&&(!receipt||typeof receipt.original_media_id!=="string"||!uuid.test(receipt.original_media_id)||typeof receipt.metadata_media_id!=="string"||!uuid.test(receipt.metadata_media_id)))throw Error("Missing durable receipt");
   return {request_id:rid,state:p.state as CaptureResult["state"],error_code:typeof p.error_code==="string"?p.error_code:null,reason:typeof p.reason==="string"?p.reason:undefined,...(p.state==="COMPLETED"?{original_media_id:String(receipt!.original_media_id)}:{})};
 }
-export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null}>;
+export type CaptureGroup=Readonly<{id:string;started_at_ms:number;results:readonly CaptureResult[];settled_ms?:number}>;
+const isCamera=(x:unknown):x is CaptureCamera=>typeof x==="string"&&/^CAM0[1-5]$/.test(x);
+function parsePresets(raw:unknown):CapturePreset[]{
+  if(raw===undefined)return [];
+  if(!Array.isArray(raw)||raw.length>16)throw Error("Invalid capture catalog");
+  const valid=(x:unknown)=>typeof x==="number"&&Number.isFinite(x)&&x>0;
+  const pair=(x:unknown)=>Array.isArray(x)&&x.length===2&&x.every(valid);
+  const keys=new Set<string>();
+  for(const p of raw){
+    if(!p||typeof p.preset_id!=="string"||!p.preset_id||!Number.isInteger(p.preset_revision)||p.preset_revision<1||
+      !Array.isArray(p.camera_ids)||!p.camera_ids.length||p.camera_ids.length>5||!p.camera_ids.every(isCamera)||new Set(p.camera_ids).size!==p.camera_ids.length||
+      !pair(p.resolution)||!p.resolution.every(Number.isInteger)||!Number.isInteger(p.exposure_us)||!valid(p.exposure_us)||!valid(p.analogue_gain)||!pair(p.colour_gains))throw Error("Invalid capture preset");
+    const key=p.preset_id+"@"+p.preset_revision;if(keys.has(key))throw Error("Duplicate capture preset");keys.add(key);
+  }
+  return raw as CapturePreset[];
+}
+export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[]}>;
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{32}$/.test(x);
 function parseView(p:Record<string,unknown>):ControlView {
   if(!["FREE","HELD","INHIBITED","TRANSFER_PENDING","RESERVED"].includes(String(p.state))||!validId(p.generation)||
@@ -34,7 +52,7 @@ function parseView(p:Record<string,unknown>):ControlView {
 type Options={origin:string;onChange:()=>void;createSocket?:(url:string)=>Socket;
   schedule?:(cb:()=>void,ms:number)=>ReturnType<typeof setTimeout>;cancel?:(id:ReturnType<typeof setTimeout>)=>void;now?:()=>number};
 export class ControlChannel{
-  #capture:CaptureResult|null=null;#captureStarted:number|null=null;#captureSync=false;#clock:{generation:string;ns:bigint;at:number}|null=null;
+  #capture:CaptureResult|null=null;#group:CaptureGroup|null=null;#presets:CapturePreset[]=[];#captureStarted:number|null=null;#captureSync=false;#clock:{generation:string;ns:bigint;at:number}|null=null;
   #options:Options;#stateStream:string|null=null;#socket:Socket|null=null;#stream:string|null=null;#seq=0;#heartbeat=0;
   #queued:{type:"control.take"|"control.release";payload:Record<string,unknown>;generation:string}|null=null;#actionPending=false;#result:ControlAction|null=null;#lost=false;#failure:ControlFailure|null=null;
   #timer:ReturnType<typeof setTimeout>|null=null;#timerTag:object|null=null;#view:ControlView|null=null;#busy=false;
@@ -44,10 +62,10 @@ export class ControlChannel{
   #now(){return (this.#options.now??(()=>performance.now()))();}
   get snapshot():ControlSnapshot{
     if(this.#view&&this.#now()>=this.#livenessDeadline)
-      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture};
+      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets};
     const view=this.#view&&this.#reservationDeadline!==null?
     {...this.#view,reservation_seconds:Math.max(0,Math.ceil((this.#reservationDeadline-this.#now())/1000))}:this.#view;
-    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture};}
+    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets};}
   #emit(){this.#options.onChange();}
   #captureClock(p:Record<string,unknown>){
     const c=p.capture_clock as Record<string,unknown>|undefined;
@@ -60,18 +78,38 @@ export class ControlChannel{
     try{this.#socket.send(JSON.stringify({version:PROTOCOL_VERSION,type,stream_id:this.#stream,payload}));return true;}
     catch{this.#retry("TRANSPORT");return false;}
   }
-  capture():boolean{
+  #captureContext(){
     const v=this.#view,c=this.#clock;
     if(!v?.owned||!v.lease_id||v.link_warning||v.protection_active||!c||this.#now()-c.at>2000||
-        this.#now()>=this.#livenessDeadline||(this.#capture&&!captureSettled(this.#capture)))return false;
-    const deadline=c.ns+BigInt(Math.floor((this.#now()-c.at+3000)*1e6));
-    const request_id=c.generation+":"+deadline+":"+crypto.randomUUID();
-    this.#captureStarted=this.#now();this.#capture={request_id,state:"SENDING",started_at_ms:this.#captureStarted};this.#emit();
-    if(this.#captureSend("control.request",{command_id:"camera.capture",request_id,generation:v.generation,
-       lease_id:v.lease_id,camera_id:"CAM01",preset_id:"L09_DIAGNOSTIC",preset_revision:1}))return true;
-    this.#capture={request_id,state:"OUTCOME_UNKNOWN",started_at_ms:this.#captureStarted};this.#captureSync=true;this.#emit();return false;
+        this.#now()>=this.#livenessDeadline||(this.#capture&&!captureSettled(this.#capture))||
+        this.#group?.results.some(r=>!captureSettled(r)))return null;
+    return {generation:v.generation,lease_id:v.lease_id,sch:c.generation,deadline:c.ns+BigInt(Math.floor((this.#now()-c.at+3000)*1e6))};
   }
-  clearCapture(){this.#captureStarted=null;this.#capture=null;this.#captureSync=false;this.#emit();}
+  capture(camera_id:CaptureCamera="CAM01",preset?:CapturePreset):boolean{
+    const c=this.#captureContext();
+    if(!c||!isCamera(camera_id)||(preset&&!this.#presets.some(p=>p.preset_id===preset.preset_id&&p.preset_revision===preset.preset_revision&&p.camera_ids.includes(camera_id))))return false;
+    const request_id=c.sch+":"+c.deadline+":"+crypto.randomUUID();
+    this.#group=null;this.#captureStarted=this.#now();this.#capture={request_id,camera_id,state:"SENDING",started_at_ms:this.#captureStarted};this.#emit();
+    if(this.#captureSend("control.request",{command_id:"camera.capture",request_id,generation:c.generation,
+       lease_id:c.lease_id,camera_id,preset_id:preset?.preset_id??"L09_DIAGNOSTIC",preset_revision:preset?.preset_revision??1}))return true;
+    this.#capture={...this.#capture,state:"OUTCOME_UNKNOWN"};this.#captureSync=true;this.#emit();return false;
+  }
+  captureGroup(cameras:readonly CaptureCamera[],preset:CapturePreset):boolean{
+    const c=this.#captureContext();
+    if(!c||cameras.length<1||cameras.length>5||!cameras.every(isCamera)||new Set(cameras).size!==cameras.length||
+       !this.#presets.some(p=>p.preset_id===preset.preset_id&&p.preset_revision===preset.preset_revision))return false;
+    // A group nonce ends in 00; per-camera nonces reserve the last byte for
+    // the camera slot. All remain valid UUIDv4 and retain one deadline.
+    const id=crypto.randomUUID().slice(0,-2)+"00", started=this.#now();
+    const targets=cameras.map(camera_id=>({camera_id,request_id:c.sch+":"+c.deadline+":"+id.slice(0,-2)+camera_id.slice(-2),
+      preset_id:preset.preset_id,preset_revision:preset.preset_revision}));
+    this.#capture=null;this.#captureStarted=started;
+    this.#group={id,started_at_ms:started,results:targets.map(t=>({request_id:t.request_id,camera_id:t.camera_id,state:"SENDING",started_at_ms:started}))};
+    this.#emit();
+    if(this.#captureSend("control.capture.group",{generation:c.generation,lease_id:c.lease_id,group_id:id,targets}))return true;
+    this.#group={...this.#group,results:this.#group.results.map(r=>({...r,state:"OUTCOME_UNKNOWN"}))};this.#captureSync=true;this.#emit();return false;
+  }
+  clearCapture(){this.#captureStarted=null;this.#capture=null;this.#group=null;this.#captureSync=false;this.#emit();}
 
   #cancel(){this.#timerTag=null;if(this.#timer!==null){(this.#options.cancel??clearTimeout)(this.#timer);this.#timer=null;}}
   #arm(ms:number,cb:()=>void){this.#cancel();const tag={};this.#timerTag=tag;
@@ -99,7 +137,8 @@ export class ControlChannel{
   start(stateStream:string){if(this.#stateStream===stateStream)return;this.stop();this.#stateStream=stateStream;this.#connect();}
   stop(){this.#stateStream=null;this.#result=null;this.#lost=false;this.#failure=null;this.#disconnect();}
   #disconnect(){
-    this.#clock=null;
+    this.#clock=null;this.#presets=[];
+    if(this.#group?.results.some(r=>!captureSettled(r))){this.#group={...this.#group,results:this.#group.results.map(r=>captureSettled(r)?r:{...r,state:"OUTCOME_UNKNOWN"})};this.#captureSync=true;}
     if(this.#capture&&!captureSettled(this.#capture)){this.#capture={...this.#capture,state:"OUTCOME_UNKNOWN"};this.#captureSync=true;}
     if(this.#result?.phase==="pending")this.#result={...this.#result,phase:"unconfirmed"};
     this.#cancel();this.#clearLiveness();this.#clearCountdown();const socket=this.#socket;this.#socket=null;this.#stream=null;this.#seq=0;this.#heartbeat=0;this.#view=null;this.#busy=false;this.#requestDeadline=0;this.#queued=null;this.#actionPending=false;
@@ -121,7 +160,7 @@ export class ControlChannel{
           const m=decodeControlMessage(e.data);
           if(this.#stream===null){
             if(m.type!=="control.hello"||m.seq!==1||m.payload.hardware_dispatch!==false)throw Error("Invalid Control hello");
-            this.#stream=m.stream_id;this.#seq=1;this.#send("control.bind",{state_stream:this.#stateStream});return;
+            this.#presets=parsePresets(m.payload.capture_presets);this.#stream=m.stream_id;this.#seq=1;this.#send("control.bind",{state_stream:this.#stateStream});return;
           }
           if(m.stream_id!==this.#stream||m.seq!==this.#seq+1)throw Error("Invalid Control stream");
           if((this.#view&&this.#now()>=this.#livenessDeadline)||
@@ -131,11 +170,15 @@ export class ControlChannel{
             this.#seq=m.seq;this.#fresh();return;
           }
           if(m.type==="control.receipt"){
-            if(!this.#capture||m.payload.request_id!==this.#capture.request_id)throw Error("Unexpected capture receipt");
-            const previous=this.#capture;
+            const previous=this.#group?.results.find(r=>r.request_id===m.payload.request_id)??(this.#capture?.request_id===m.payload.request_id?this.#capture:null);
+            if(!previous)throw Error("Unexpected capture receipt");
             const parsed=parseCapture(m.payload,previous.request_id);
             const confirmation=previous.confirmation_ms??(parsed.state==="COMPLETED"&&this.#captureStarted!==null?this.#now()-this.#captureStarted:undefined);
-            this.#capture={...parsed,...(this.#captureStarted!==null?{started_at_ms:this.#captureStarted}:{}),...(confirmation!==undefined?{confirmation_ms:confirmation}:{})};
+            const next={...parsed,camera_id:previous.camera_id,...(this.#captureStarted!==null?{started_at_ms:this.#captureStarted}:{}),...(confirmation!==undefined?{confirmation_ms:confirmation}:{})};
+            if(this.#group){
+              const results=this.#group.results.map(r=>r.request_id===next.request_id?next:r);
+              this.#group={...this.#group,results,...(results.every(captureSettled)?{settled_ms:this.#group.settled_ms??this.#now()-this.#group.started_at_ms}:{})};
+            }else this.#capture=next;
             this.#seq=m.seq;this.#fresh();this.#emit();return;
           }
           if(m.type==="control.update"){
@@ -157,9 +200,10 @@ export class ControlChannel{
           const queued=this.#queued;this.#queued=null;
           if(queued&&queued.generation===v.generation&&this.#send(queued.type,queued.payload))return;
           if(queued&&this.#result?.phase==="pending")this.#result={...this.#result,phase:"denied"};
-          if(this.#captureSync&&this.#capture&&!captureSettled(this.#capture)){
+          if(this.#captureSync){
             this.#captureSync=false;
-            this.#captureSend("control.capture.status",{request_id:this.#capture.request_id});
+            const unresolved=(this.#group?.results??(this.#capture?[this.#capture]:[])).filter(r=>!captureSettled(r));
+            for(const r of unresolved)if(!this.#captureSend("control.capture.status",{request_id:r.request_id})){this.#captureSync=true;break;}
           }
           this.#emit();
           this.#scheduleOwner();

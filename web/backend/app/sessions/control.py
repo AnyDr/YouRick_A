@@ -1,6 +1,7 @@
 """Bounded logical Control transport; direct capture dispatch retired."""
 import asyncio
 from dataclasses import dataclass, field
+from vision.capture_profiles import L09_DIAGNOSTIC
 from time import monotonic, monotonic_ns
 from uuid import uuid4
 
@@ -24,15 +25,46 @@ class ControlPeer:
     bound: bool = False
     delivered_revision: int = 0
     sync_revision: int = 0
-    capture_request: str | None = None
+    captures: dict[str, dict] = field(default_factory=dict)
     capture_revision: int = -1
-    capture_last: dict | None = None
     wake: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 # Unknown and UNCERTAIN are not successful or confirmed-unstarted outcomes.
 # They remain visible; only a changed source revision or explicit resync queries.
 CAPTURE_TERMINAL = frozenset({"COMPLETED","REJECTED","EXPIRED","FAILED","CANCELLED"})
+
+CAMERAS = frozenset({"CAM01","CAM02","CAM03","CAM04","CAM05"})
+
+def capture_catalog():
+    # The same immutable recipe used by the operational Vision worker.
+    p = L09_DIAGNOSTIC
+    return [{"preset_id":p.preset_id,"preset_revision":p.revision,
+             "camera_ids":["CAM01"],"resolution":list(p.resolution),
+             "exposure_us":p.exposure_us,"analogue_gain":p.analogue_gain,
+             "colour_gains":list(p.colour_gains)}]
+
+def capture_target(p):
+    return (type(p) is dict and set(p)=={"request_id","camera_id","preset_id","preset_revision"}
+            and sch_request_id(p["request_id"]) and type(p["camera_id"]) is str
+            and p["camera_id"] in CAMERAS and p["preset_id"]==L09_DIAGNOSTIC.preset_id
+            and type(p["preset_revision"]) is int and p["preset_revision"]==L09_DIAGNOSTIC.revision)
+
+def capture_group(p):
+    """Validate the entire bounded intent before submitting any member."""
+    if set(p)!={"generation","lease_id","group_id","targets"}:
+        raise ValueError("Invalid group fields")
+    group,targets=p["group_id"],p["targets"]
+    if not uuid4_id(group) or not group.endswith("00") or type(targets) is not list or not 1<=len(targets)<=5:
+        raise ValueError("Invalid capture group")
+    if not all(capture_target(t) for t in targets) or len({t["camera_id"] for t in targets})!=len(targets):
+        raise ValueError("Invalid capture targets")
+    identities=[t["request_id"].split(":") for t in targets]
+    if (len({tuple(i[:2]) for i in identities})!=1 or
+            any(i[2]!=group[:-2]+t["camera_id"][-2:] for i,t in zip(identities,targets))):
+        raise ValueError("Invalid group correlation")
+    return targets
+
 
 class ControlConnections:
     def __init__(self, state: StateConnections) -> None:
@@ -186,7 +218,8 @@ class ControlConnections:
         receive_task = wake_task = None
         try:
             await asyncio.wait_for(socket.accept(), IO_TIMEOUT_SECONDS)
-            await send("control.hello", {"hardware_dispatch": False})
+            await send("control.hello", {"hardware_dispatch": False, **(
+                {"capture_presets":capture_catalog()} if getattr(access.native,"namespace",None)=="LIVE" else {})})
             while current() and not peer.lost:
                 if receive_task is None:
                     receive_task = asyncio.create_task(socket.receive())
@@ -209,16 +242,17 @@ class ControlConnections:
                             peer.wake.clear()
                             view = self._view
                             revision = getattr(access.native,"capture_revision",0)
-                            if peer.capture_request and revision != peer.capture_revision:
+                            if peer.captures and revision != peer.capture_revision:
                                 peer.capture_revision = revision
-                                receipt = await access.native.capture_status(peer.capture_request)
-                                if not current() or not self.ready(session):
-                                    break
-                                if receipt != peer.capture_last:
-                                    await send("control.receipt", receipt)
-                                    peer.capture_last = receipt
-                                if receipt["state"] in CAPTURE_TERMINAL:
-                                    peer.capture_request = None
+                                for rid, previous in tuple(peer.captures.items()):
+                                    receipt = await access.native.capture_status(rid)
+                                    if not current() or not self.ready(session):
+                                        return
+                                    if receipt != previous:
+                                        await send("control.receipt", receipt)
+                                        peer.captures[rid] = receipt
+                                    if receipt["state"] in CAPTURE_TERMINAL:
+                                        del peer.captures[rid]
                             if view is None:
                                 if not access.native.available:
                                     break
@@ -250,41 +284,62 @@ class ControlConnections:
                     rid = p.get("request_id")
                     if session.role not in ("INSPECTOR","DEVELOPER") or set(p)!={"request_id"} or not sch_request_id(rid):
                         break
-                    peer.capture_revision=getattr(access.native,"capture_revision",0)
+                    if rid not in peer.captures and len(peer.captures)>=5:
+                        break
+                    if not peer.captures:
+                        peer.capture_revision=getattr(access.native,"capture_revision",0)
                     receipt=await access.native.capture_status(rid)
                     if not current() or not self.ready(session):
                         break
-                    peer.capture_last=receipt
-                    peer.capture_request=None if receipt["state"] in CAPTURE_TERMINAL else rid
+                    if receipt["state"] in CAPTURE_TERMINAL:
+                        peer.captures.pop(rid,None)
+                    else:
+                        peer.captures[rid]=receipt
                     await send("control.receipt",receipt)
                     continue
-                if kind == "control.request" and self.ready(session):
+                if kind in ("control.request","control.capture.group") and self.ready(session):
                     rid = p.get("request_id")
-                    if uuid4_id(rid):
+                    if kind=="control.request" and uuid4_id(rid):
                         # Retired isolated protocol cannot invoke LIVE capture.
                         await send("control.receipt", CaptureView(
                             rid,"REJECTED",error_code="CAPTURE_UNAVAILABLE").public())
-                    elif sch_request_id(rid):
-                        if session.role not in ("INSPECTOR","DEVELOPER"):
-                            break
-                        if peer.capture_request and peer.capture_request != rid:
-                            await send("control.receipt", {"request_id":rid,"namespace":"LIVE","state":"REJECTED","error_code":"CAPTURE_BUSY"})
-                            continue
-                        if (set(p)!={"command_id","request_id","generation","lease_id","camera_id","preset_id","preset_revision"}
-                                or (p["command_id"],p["camera_id"],p["preset_id"],p["preset_revision"])
-                                    !=("camera.capture","CAM01","L09_DIAGNOSTIC",1)
-                                or type(p["preset_revision"]) is not int):
-                            break
-                        peer.capture_revision=getattr(access.native,"capture_revision",0)
-                        receipt=await access.native.capture(session,canonical(p["generation"]),
-                                                            canonical(p["lease_id"]),rid)
-                        if not current() or not self.ready(session):
-                            break
-                        peer.capture_last=receipt
-                        peer.capture_request=None if receipt["state"] in CAPTURE_TERMINAL else rid
-                        await send("control.receipt",receipt)
-                    else:
+                        continue
+                    if session.role not in ("INSPECTOR","DEVELOPER"):
                         break
+                    if kind=="control.capture.group":
+                        targets=capture_group(p)
+                    else:
+                        if (set(p)!={"command_id","request_id","generation","lease_id","camera_id","preset_id","preset_revision"}
+                                or p["command_id"]!="camera.capture"):
+                            break
+                        target={k:p[k] for k in ("request_id","camera_id","preset_id","preset_revision")}
+                        if not capture_target(target):
+                            break
+                        targets=[target]
+                    generation,lease=canonical(p["generation"]),canonical(p["lease_id"])
+                    if peer.captures:
+                        # Reconciliation, never re-admission, while any result is unconfirmed.
+                        for target in targets:
+                            rid=target["request_id"]
+                            if rid in peer.captures:
+                                await send("control.receipt",peer.captures[rid])
+                            else:
+                                await send("control.receipt",{"request_id":rid,"namespace":"LIVE","state":"REJECTED","error_code":"CAPTURE_BUSY"})
+                        continue
+                    peer.capture_revision=getattr(access.native,"capture_revision",0)
+                    for target in targets:
+                        rid=target["request_id"]
+                        if not current() or not self.ready(session):
+                            return
+                        # SCH independently authorizes every member. Unbound camera or
+                        # profile must be refused by SCH, not silently omitted by Web.
+                        receipt=await access.native.capture(session,generation,lease,rid,
+                            target["camera_id"],target["preset_id"],target["preset_revision"])
+                        if not current() or not self.ready(session):
+                            return
+                        if receipt["state"] not in CAPTURE_TERMINAL:
+                            peer.captures[rid]=receipt
+                        await send("control.receipt",receipt)
                     continue
                 result = await self._native_message(access, peer, kind, p, stream)
                 if result is None or not self.ready(session) or not current():

@@ -9,7 +9,8 @@ from types import SimpleNamespace
 from unittest.mock import patch, Mock, AsyncMock
 
 from app.protocol import CONTROL_SERVER_TYPES, decode_message, encode_message
-from app.sessions.control import ControlConnections
+from app.sessions.control import ControlConnections, capture_group, capture_catalog
+from uuid import uuid4
 from app.sessions.preview import PreviewAccess, Role, Session
 from app.sessions.state import StateConnections
 from test_state_connection import SocketPeer, HOST, ORIGIN
@@ -132,6 +133,48 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         native.event.assert_awaited_once()
         self.assertEqual(native.event.await_args.args[0],"SYNCHRONIZE")
         self.assertEqual(native.event.await_args.kwargs["ownership_generation"],"vacant")
+        await peer.disconnect()
+
+    async def test_group_admission_and_notice_preserve_each_selected_id(self):
+        token=self.token(Role.DEVELOPER)
+        self.state.synchronized=Mock(return_value=True)
+        native=self.access.native
+        native.namespace="LIVE"
+        generation=str(uuid4())
+        native.grant=SimpleNamespace(generation=generation)
+        native.capture_revision=0
+        native.event.return_value=SimpleNamespace(code="OK",generation=generation,ownership_revision=1)
+        native.public=Mock(return_value={})
+        async def submit(session, epoch, lease, rid, camera, preset, revision):
+            return {"request_id":rid,"namespace":"LIVE","state":"QUEUED" if camera=="CAM01" else "REJECTED",
+                    "error_code":None if camera=="CAM01" else "CAPABILITY_UNAVAILABLE"}
+        native.capture=AsyncMock(side_effect=submit)
+        native.capture_status=AsyncMock()
+        peer=self.control(token)
+        self.assertEqual((await peer.event())["type"],"websocket.accept")
+        hello=await self.message(peer)
+        self.assertEqual(hello["payload"]["capture_presets"],capture_catalog())
+        peer.stream=hello["stream_id"]
+        await peer.incoming.put({"type":"websocket.receive","text":encode_message("control.bind",{"state_stream":"state"},stream_id=peer.stream)})
+        await self.message(peer)
+        group=str(uuid4())[:-2]+"00"
+        targets=[{"request_id":generation+":123456789:"+group[:-2]+f"{i:02}","camera_id":f"CAM{i:02}",
+                  "preset_id":"L09_DIAGNOSTIC","preset_revision":1} for i in range(1,6)]
+        payload={"generation":generation,"lease_id":str(uuid4()),"group_id":group,"targets":targets}
+        for invalid in ([targets[0]]*2,targets+[targets[0]],[]):
+            with self.assertRaises(ValueError): capture_group({**payload,"targets":invalid})
+        with self.assertRaises(ValueError): capture_group({**payload,"group_id":str(uuid4())[:-2]+"00"})
+        await peer.incoming.put({"type":"websocket.receive","text":encode_message("control.capture.group",payload,stream_id=peer.stream)})
+        receipts=[(await self.message(peer))["payload"] for _ in targets]
+        self.assertEqual([r["request_id"] for r in receipts],[t["request_id"] for t in targets])
+        self.assertEqual([r["state"] for r in receipts],["QUEUED"]+["REJECTED"]*4)
+        self.assertEqual(native.capture.await_count,5)
+        native.capture_status.return_value={**receipts[0],"state":"COMPLETED"}
+        native.capture_revision=1
+        self.controls._active[token].wake.set()
+        self.assertEqual((await self.message(peer))["payload"]["state"],"COMPLETED")
+        native.capture_status.assert_awaited_once_with(targets[0]["request_id"])
+        self.assertEqual(native.capture.await_count,5)
         await peer.disconnect()
 
 

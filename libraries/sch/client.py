@@ -429,7 +429,8 @@ class AsyncOwnershipClient:
         finally:
             self._pending -= 1
 
-    async def capture(self, session_id, generation, lease_id, request_id):
+    async def capture(self, session_id, generation, lease_id, request_id,
+                      camera_id="CAM01", preset_id="L09_DIAGNOSTIC", preset_revision=1):
         """One diagnostic admission, using the caller's immutable Request ID."""
         from vision.capture_authority import sch_request_id
         if not sch_request_id(request_id) or self._peer.namespace!="LIVE":
@@ -450,7 +451,7 @@ class AsyncOwnershipClient:
                     return {"request_id":request_id,"namespace":"LIVE","state":"REJECTED","error_code":"AUTHORITY_DENIED"}
                 submit=wire.Submit(request_id=request_id,command_id="camera.capture",
                     context=wire.Context(session_id=session_id,lease_id=lease_id,epoch=generation),
-                    capture=wire.Capture(camera_id="CAM01",preset_id="L09_DIAGNOSTIC",preset_revision=1),
+                    capture=wire.Capture(camera_id=camera_id,preset_id=preset_id,preset_revision=preset_revision),
                     start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=4)
                 try:
                     r=await asyncio.to_thread(self._peer.exchange,"submit",submit,"result",self._generation)

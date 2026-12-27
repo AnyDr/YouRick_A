@@ -333,6 +333,27 @@ class DiagnosticCaptureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await client.capture_status(request))["state"],"QUEUED")
         self.assertEqual(calls,["ownership_query","submit","lookup"])
 
+    async def test_unqualified_member_still_reaches_native_authority_with_exact_target(self):
+        grant=AdapterGrant(uid(),uid(),True,False)
+        client=AsyncOwnershipClient("/unused",grant,SharedAccess(1,2),namespace="LIVE")
+        session,generation,lease=(uid() for _ in range(3))
+        deadline=monotonic_ns()+4_000_000_000
+        request=f"{grant.generation}:{deadline}:{uid()}"
+        def exchange(field,payload,reply,g):
+            if field=="ownership_query":
+                return wire.Reply(ownership=wire.OwnershipSnapshot(
+                    code="OK",state=wire.HELD,subject_session_id=session,subject_role=wire.INSPECTOR,
+                    generation=generation,lease_id=lease,deadline_monotonic_ns=deadline,
+                    logical_authority=True))
+            self.assertEqual(field,"submit")
+            self.assertEqual((payload.capture.camera_id,payload.capture.preset_id,payload.capture.preset_revision),
+                             ("CAM05","L09_DIAGNOSTIC",1))
+            self.assertEqual(payload.request_id,request)
+            return wire.Reply(result=wire.Result(code="CAPABILITY_UNAVAILABLE"))
+        client._peer.exchange=exchange
+        receipt=await client.capture(session,generation,lease,request,"CAM05","L09_DIAGNOSTIC",1)
+        self.assertEqual((receipt["state"],receipt["error_code"]),("REJECTED","CAPABILITY_UNAVAILABLE"))
+
     def test_retired_owner_lookup_uses_existing_storage_reader_only(self):
         from types import SimpleNamespace
         from vision.sch_capture import CaptureAdapter
