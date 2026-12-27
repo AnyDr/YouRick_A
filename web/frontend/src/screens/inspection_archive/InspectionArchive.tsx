@@ -74,7 +74,7 @@ export function InspectionArchive({view,onView,positions,mission,onMission,onBac
   const choosePage=(next:string[])=>{setFolder(prev=>prev.startsWith("TEST")?"TEST":prev);setExpanded(prev=>prev.filter(key=>!key.startsWith("TEST/")));setCursors(next);};
   const content=useRef<HTMLDivElement>(null);
   const running=mission.program==="RUN";
-  const listing=view.tab==="Inspections"||view.tab==="Files";
+  const listing=view.tab==="Inspections";
   const cursor=cursors.at(-1)??"";
   useEffect(()=>{
     setPage(null);setError(false);setViewer(null);
@@ -106,7 +106,7 @@ export function InspectionArchive({view,onView,positions,mission,onMission,onBac
     <div className="archive-scroll" ref={content} onScroll={e=>{positions[view.tab]=e.currentTarget.scrollTop;}}>
       {listing?<div className="archive-split">
         <section className="system-card archive-panel archive-tree">
-          <h2>{view.tab==="Inspections"?"Objects / Missions":"Folders"}</h2>
+          <h2>Objects / Missions</h2>
           {branch("demo","Inspection media · DEMO",branch("farm","ARKONA",branch("turbine","WTG014 · Turbine 014",
             branch("campaign","08 Dec 2026 · Campaign",branch("blade","Blade A · SN782341",branch("chamber","Chamber 1",
               <>{leaf("DEMO/M-014-A-01","M-014-A-01")}

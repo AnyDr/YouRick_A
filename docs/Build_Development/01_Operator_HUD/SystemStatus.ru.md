@@ -43,7 +43,7 @@ Network Profile — read-only LIVE строка в External · Wi-Fi для Obse
 G1: вкладки/меню, карточки, UI ролей, invalid/stale/offline/TEST, история/пропуски и фильтры/ACK. Доступ к подробной диагностике проверять в UI. G2: действующие права и транзакция Wheel Profile без физической отправки команд; заданное/подтверждённое/фактическое, без ложного ACK. G3: ресурсы, снятие подписок, длительные обновления, reconnect/recovery и ограниченная история. Аппаратные возможности и калибровка ожидают проверки. Без отдельных прогонов.
 
 ## Оставшееся детальное проектирование
-- D02.B.09 — HUD-06 Inspection Archive: Inspections и Files, общий HUD-04.
+- D02.B.09 — HUD-06 Inspection Archive: Inspections с просмотром медиа, общий HUD-04.
 - D02.B.10 — HUD-07 Settings и Developer Authorization.
 - D02.B.11 — минимальная Developer Console с существующей подробной диагностикой; HUD Editor отклонён.
 - Отдельный обзор Mission lifecycle до D02.C. Не программировать до технической спецификации.

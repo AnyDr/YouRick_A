@@ -108,3 +108,12 @@ test("startup wheel and LiDAR are static outline pictograms using the same statu
   assert.match(s,/\["Motion", "motion"\]/);
   assert.match(s,/\["LiDAR", "lidar"\]/);
 });
+
+test("filesystem capacity composition uses scoped, muted semantic colors",()=>{
+  const css=readFileSync(new URL("../frontend/src/styles/system-status.css",import.meta.url),"utf8");
+  for(const [segment,color] of [["used","#b87579"],["unavailable","#b6a16c"],["available","#65977e"]])
+    assert.ok(css.includes('.storage-capacity [data-capacity="'+segment+'"]{background:'+color+'}'));
+  const screen=readFileSync(new URL("../frontend/src/screens/system_status/ComputingScreen.tsx",import.meta.url),"utf8");
+  assert.match(screen,/Reserved \/ unavailable/);
+  assert.match(screen,/Capacity not confirmed/);
+});

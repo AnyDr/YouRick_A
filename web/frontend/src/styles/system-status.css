@@ -103,9 +103,9 @@
 .storage-capacity-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#cbd5e1;font-variant-numeric:tabular-nums}
 .storage-capacity-legend>span{display:inline-flex;align-items:center;gap:4px}
 .storage-capacity-legend i{width:9px;height:9px;flex:none;border-radius:2px}
-[data-capacity="used"]{background:#60a5fa}
-[data-capacity="unavailable"]{background:#64748b}
-[data-capacity="available"]{background:#334155}
+.storage-capacity [data-capacity="used"]{background:#b87579}
+.storage-capacity [data-capacity="unavailable"]{background:#b6a16c}
+.storage-capacity [data-capacity="available"]{background:#65977e}
 /* Vision uses the same dark cards, spacing and active outlines as System Status. */
 .vision-row,.vision-detail-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .vision-camera-cell{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:start;gap:3px;padding:7px;border:1px solid #475569;border-radius:8px;background:#17222e;color:#94a3b8;min-width:0}

@@ -138,6 +138,8 @@ P=V×I (W), Wh is integrated over time in hours; total source power is not exact
 
 Detailed charts and expanded service parameter rows are available after Developer Authorization. Separate indicators for system and data partitions. Do not interpret low RAM utilization or lack of SMART errors as a guarantee of health. Do not display logical services as independent processes when the actual implementation combines them.
 
+System filesystem capacity composition uses muted red for used, muted amber for reserved/unavailable and muted green for available; numbers and labels remain explicit. This is capacity composition, not a severity or RAM reservation indicator.
+
 ### 20B.6. Motion
 
 [SVG · Motion](../assets/20B_HUD_assets/20B_04_Motion.svg)

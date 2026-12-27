@@ -43,7 +43,7 @@ Newest first. All/Critical/Warning/Notice, Active Only, source, time and text/ID
 G1: tab/menu context, cards, display roles, invalid/stale/offline/TEST data, history/gaps and event filters/ACK. Check Developer-only detailed view at UI level. G2: existing authorization and Wheel Profile transaction with physical dispatch disabled; requested/confirmed/actual distinction, no false ACK. G3: resource use, subscription release, sustained event and chart updates, reconnect/recovery and bounded history. Hardware capability and calibration remain pending. No separate test campaigns.
 
 ## Remaining detailed design
-- D02.B.09 — HUD-06 Inspection Archive: Inspections and Files; reuse HUD-04.
+- D02.B.09 — HUD-06 Inspection Archive: Inspections with integrated media browsing; reuse HUD-04.
 - D02.B.10 — HUD-07 Settings and Developer Authorization.
 - D02.B.11 — minimal Developer Console using existing detailed diagnostics; HUD Editor rejected.
 - Review Mission lifecycle separately before D02.C. No programming before implementation specification.

@@ -1,6 +1,6 @@
 import type {DataRecord} from "../../store/webStateStore";
 // Archive navigation state. Actual records come only from the Storage media plane.
-export const archiveTabs=["Inspections","Completeness","Files","Export"] as const;
+export const archiveTabs=["Inspections","Completeness","Export"] as const;
 export type ArchiveTab=typeof archiveTabs[number];
 export const exportScopes=["Mission","Blade","Campaign","Turbine","All pending"] as const;
 export const exportTransports=["USB3 → GbE","External USB3 SSD","Wi-Fi","Server Sync"] as const;
