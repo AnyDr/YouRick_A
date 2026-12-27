@@ -432,7 +432,10 @@ class CadenceTrace:
             i = r["id"]
             receipt = r["received_time"]
             measure, age = r["measurement_time"], r["age_ms"]
-            require((measure is None)==(age is None), f"{self.role}/{i}: inconsistent measurement age")
+            # UTC metadata and same-host monotonic measurement age are independent
+            # optional SDH fields. SSM/Logic intentionally publish monotonic time only.
+            require(measure is None or isinstance(measure,str), f"{self.role}/{i}: invalid measurement UTC")
+            require(age is None or (type(age) is int and age>=0), f"{self.role}/{i}: invalid measurement age")
             if age is None:
                 self.unknown.add(i)
             if semantic["validity"]!="VALID":

@@ -205,6 +205,21 @@ class CadenceAcceptanceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"regressed receipt"):
             trace.observe(self.message(trace,seq=3,kind="state.event",receipt=(t-timedelta(seconds=1)).isoformat()))
 
+    def test_monotonic_age_and_utc_are_independent_optional_fields(self):
+        for utc_present,age_present in ((False,False),(False,True),(True,False),(True,True)):
+            trace=test.CadenceTrace("Inspector",self.fixture())
+            msg=self.message(trace)
+            for record in msg["payload"]["records"]:
+                record["measurement_time"]=record["received_time"] if utc_present else None
+                record["age_ms"]=5 if age_present else None
+            trace.observe(msg)
+            self.assertEqual(len(trace.unknown),0 if age_present else 3)
+        trace=test.CadenceTrace("Inspector",self.fixture())
+        msg=self.message(trace)
+        msg["payload"]["records"][0]["age_ms"]=-1
+        with self.assertRaisesRegex(RuntimeError,"invalid measurement age"):
+            trace.observe(msg)
+
     def test_receipt_gap_nearest_rank_is_descriptive(self):
         self.assertEqual(test.percentile([1,2,3]),3)
         self.assertIsNone(test.percentile([]))
