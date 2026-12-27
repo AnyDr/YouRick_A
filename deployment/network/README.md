@@ -439,3 +439,24 @@ status can be verified; Confirm is highlighted only while an eligible transactio
 is pending. If status is unavailable or the button remains disabled after target
 reconnection, inspect switch/confirm/rollback worker and HUD journals rather
 than bypassing confirmation.
+
+## TD-05 — SCH maintenance admission (Command Registry 7)
+
+Supersedes historical direct Web unit admission and read-only cutover. Developer
+with current Control Ownership may request Apply/Confirm only through SCH,
+with current root status revision, IDLE program, settled Storage and no unsettled
+operations. SCH starts one of the existing fixed root units asynchronously.
+Its acknowledgement is admission, not a confirmed network change. The root
+journal and independent 300 s rollback remain authoritative. The Polkit rule
+permits only SCH, not Web, to start the exact switch/confirm workers. No new
+service or Data ID. A boot-scoped private SCH marker fences ordinary admissions
+until root status establishes a settled revision; protection stays independent.
+If admission is uncertain, inspect the root journal and SCH/worker logs; do
+not repeat a request automatically or clear a fence blindly.
+
+Release requires the coordinated Registry 7 exchange, actual Polkit scope check
+(no network request), then owner-attended switch to Standalone, re-login as
+Developer (Take Control if needed), confirm, verify active and confirmed profile,
+then return to Development and confirm. Existing root publisher timing remains
+unchanged; intermediate TRANSITION visibility must still be verified. No full
+TD-05 PASS until the physical acceptance is supplied.

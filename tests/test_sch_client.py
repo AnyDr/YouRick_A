@@ -282,7 +282,7 @@ class ProgramClientTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(_generation,grant.generation)
             self.assertEqual(payload.request_id.rsplit(":",1)[0],
                              f"{grant.generation}:{payload.start_by_monotonic_ns}")
-            self.assertEqual(payload.registry_revision,6)
+            self.assertEqual(payload.registry_revision,7)
             self.assertEqual(payload.context.session_id,session)
             self.assertEqual(payload.context.epoch,generation)
             self.assertEqual(payload.program.expected_logic_instance,instance)
@@ -403,13 +403,39 @@ class PowerClientTests(unittest.IsolatedAsyncioTestCase):
                     deadline_monotonic_ns=monotonic_ns()+10**9,adapter_sequence=0))
             self.assertEqual(field,"submit")
             self.assertEqual((payload.command_id,payload.registry_revision,payload.power.action),
-                             ("system.power",6,wire.REBOOT))
+                             ("system.power",7,wire.REBOOT))
             self.assertEqual(payload.request_id,request)
             raise ProtocolError("INJECTED_LOST_REPLY")
         client._peer.exchange=exchange
         result=await client.power(session,generation,lease,request,"REBOOT")
         self.assertEqual(result["state"],"OUTCOME_UNKNOWN")
         self.assertEqual(calls,["ownership_query","submit"])
+
+class NetworkClientTests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_developer_and_no_automatic_replay(self):
+        grant=AdapterGrant(uid(),uid(),True,False)
+        client=AsyncOwnershipClient("/unused",grant,SharedAccess(1,2),namespace="LIVE")
+        session,generation,lease=uid(),uid(),uid()
+        request=f"{grant.generation}:{monotonic_ns()+3_000_000_000}:{uid()}"
+        calls=[]
+        role=wire.INSPECTOR
+        def exchange(field,payload,*_):
+            calls.append(field)
+            if field=="ownership_query":
+                return wire.Reply(ownership=wire.OwnershipSnapshot(
+                    code="OK",state=wire.HELD,logical_authority=True,generation=generation,
+                    subject_session_id=session,subject_role=role,lease_id=lease,
+                    deadline_monotonic_ns=monotonic_ns()+10**9,adapter_sequence=0))
+            self.assertEqual((payload.command_id,payload.registry_revision,payload.network.value),
+                             ("network.profile",7,"standalone"))
+            self.assertEqual(payload.network.action,wire.NetworkMaintenanceRequest.SWITCH)
+            raise ProtocolError("INJECTED_LOST_REPLY")
+        client._peer.exchange=exchange
+        self.assertEqual(await client.network(session,generation,lease,request,False,"standalone","rev"),"NETWORK_AUTHORITY_DENIED")
+        self.assertEqual(calls,["ownership_query"])
+        role=wire.DEVELOPER
+        self.assertEqual(await client.network(session,generation,lease,request,False,"standalone","rev"),"NETWORK_OUTCOME_UNKNOWN")
+        self.assertEqual(calls,["ownership_query","ownership_query","submit"])
 
 if __name__ == '__main__':
     unittest.main()

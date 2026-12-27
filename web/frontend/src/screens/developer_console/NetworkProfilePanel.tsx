@@ -18,7 +18,7 @@ function origin(value:unknown):value is string{
 function parseStatus(raw:unknown,revision:string,current:Profile,confirmed:Profile|null):Status{
   const v=raw as Status;
   if(!v||v.state!=="READY"||v.status_revision!==revision||v.hardware_dispatch!==false||
-    v.command_enabled!==false||v.current!==current||v.confirmed!==confirmed||!profile(v.current)||
+    typeof v.command_enabled!=="boolean"||v.current!==current||v.confirmed!==confirmed||!profile(v.current)||
     (v.confirmed!==null&&!profile(v.confirmed))||(v.recovery!==null&&!profile(v.recovery))||
     !v.profiles||!PROFILES.every(p=>typeof v.profiles[p]==="boolean")||
     !v.origins||!origin(v.origins[v.current])||
@@ -31,7 +31,8 @@ function parseStatus(raw:unknown,revision:string,current:Profile,confirmed:Profi
 }
 
 export function NetworkProfilePanel(){
-  const {sessionState}=useDataRuntime();
+  const {sessionState,control}=useDataRuntime();
+  const owns=!!control.connected&&!!control.view?.owned&&!control.view.link_warning&&!!control.view.lease_id;
   const authorized=sessionState.workAllowed&&sessionState.role==="DEVELOPER";
   const evidence=useLiveGroup(PROFILE_IDS,authorized);
   const observation=authorized&&evidence.status==="READY"?profileObservation(evidence.records["network.profile"]):null;
@@ -87,10 +88,10 @@ export function NetworkProfilePanel(){
   },[deadline]);
   const pending=status?.pending??null;
   const target=pending?.target??selected??status?.current??null;
-  const canApply=!!status?.command_enabled&&!!target&&status.profiles[target]&&!pending&&!sending&&!waiting&&
+  const canApply=owns&&!!status?.command_enabled&&!!target&&status.profiles[target]&&!pending&&!sending&&!waiting&&
     (target!==status.current||status.recovery===target);
   const seconds=pending&&deadline!==null?Math.max(0,Math.ceil((deadline-now)/1000)):undefined;
-  const canConfirm=!!status?.command_enabled&&!!pending&&pending.phase==="awaiting_confirmation"&&pending.target===status.current&&
+  const canConfirm=owns&&!!status?.command_enabled&&!!pending&&pending.phase==="awaiting_confirmation"&&pending.target===status.current&&
     (seconds??0)>0&&!sending&&!waiting;
   const countdown=seconds===undefined?"--:--":
     String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
@@ -111,18 +112,26 @@ export function NetworkProfilePanel(){
     const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),7000);
     try{
       const res=await fetch(PATH+"/"+kind,{method:"POST",credentials:"same-origin",cache:"no-store",signal:controller.signal,
-        headers:{"Content-Type":"application/json"},body:JSON.stringify(kind==="switch"?{profile:destination}:{id:pending!.id})});
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({...(kind==="switch"?{profile:destination}:{id:pending!.id}),status_revision:status.status_revision,generation:control.view!.generation,lease_id:control.view!.lease_id})});
       const result=await res.json() as {state:string;hardware_dispatch?:boolean};
       if(res.status===202&&result.state==="NETWORK_ACCEPTED"&&result.hardware_dispatch===false){
         if(kind==="switch")setMessage("Request accepted. Join "+LABEL[destination]+" Wi-Fi and open "+(address??"the configured HUD address")+". Log in as Developer, open Configuration and select Confirm Network Profile within 5 minutes.");
         return;
       }
       if([400,401,403,409].includes(res.status)){
-        setWaiting(null);setMessage("Request rejected. Check current status before trying again.");
+        setWaiting(null);setMessage("Request rejected: "+String(result.state??"NETWORK_UNAVAILABLE")+". Check current status before trying again.");
       }else setMessage("Request outcome unconfirmed. "+(kind==="switch"?"Check the target network or wait for rollback.":"Check the current profile status.")+" Do not repeat automatically.");
     }catch{setMessage(kind==="switch"?"Connection interrupted. Join "+LABEL[destination]+" Wi-Fi and open "+(address??"the configured HUD address")+". Log in as Developer to confirm.":"Confirmation outcome unconfirmed. Check the current profile status.");}
     finally{clearTimeout(timeout);requestInFlight.current=false;setSending(false);}
   }
+  useEffect(()=>{
+    if(!waiting)return;
+    const timeout=setTimeout(()=>{
+      setWaiting(null);
+      setMessage("Check the active and confirmed profile before retrying.");
+    },Math.max(0,waiting.until-Date.now()));
+    return()=>clearTimeout(timeout);
+  },[waiting]);
   useEffect(()=>{
     if(!status||!waiting)return;
     if(waiting.kind==="confirm"&&!status.pending){
@@ -144,7 +153,7 @@ export function NetworkProfilePanel(){
     {status?.command_enabled&&status?.recovery&&<p className="settings-note">Temporary recovery connection. Select and confirm a profile to retain it.</p>}
     <div className="network-profile-options" role="radiogroup" aria-label="Network profile">
       {PROFILES.map(p=><label key={p} className={"network-profile-option"+(target===p?" selected":"")}>
-        <input type="radio" name="yorik-network-profile" checked={target===p} disabled={!status?.command_enabled||!status.profiles[p]||!!pending||sending||!!waiting}
+        <input type="radio" name="yorik-network-profile" checked={target===p} disabled={!owns||!status?.command_enabled||!status.profiles[p]||!!pending||sending||!!waiting}
           onChange={()=>{setSelected(p);setMessage("");}}/>
         <span><strong>{LABEL[p]}</strong><small>{p==="development"?"Existing development Wi-Fi":p==="standalone"?"YORIK-A · Direct terminal connection":status?.profiles.office?"Configured office Wi-Fi":"Not configured"}</small></span>
       </label>)}
@@ -167,6 +176,7 @@ export function NetworkProfilePanel(){
       </div>
     </div>
     {status&&!status.command_enabled&&<p className="settings-note">Network changes unavailable until SCH maintenance admission is implemented.</p>}
+    {status?.command_enabled&&!owns&&<p className="settings-note">Take Control in the Developer Control tab to apply or confirm.</p>}
     {status?.command_enabled&&!pending&&<p className="settings-note">Join the target Wi-Fi, reopen the HUD and log in as Developer. Return here and select Confirm Network Profile within 5 minutes.</p>}
     {target&&status?.origins[target]&&<p className="network-profile-address">{status.origins[target]}</p>}
     {message&&<p className="settings-note" role="status">{message}</p>}

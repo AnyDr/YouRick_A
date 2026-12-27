@@ -24,7 +24,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_exact_canonical_registry(self):
         result = self.compile(self.data)
-        self.assertIn('revision = 6u', result)
+        self.assertIn('revision = 7u', result)
         self.assertIn('configuration_id[] = "vision.preset.select"', result)
         self.assertIn('power_id[] = "system.power"', result)
         self.assertIn('capture_id[] = "camera.capture"', result)

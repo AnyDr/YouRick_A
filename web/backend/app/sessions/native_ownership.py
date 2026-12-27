@@ -198,6 +198,18 @@ class NativeOwnership:
         except Exception:
             return configuration_unknown(request_id)
 
+    async def network(self, session, generation, lease, confirm, value, revision):
+        from time import monotonic_ns
+        from uuid import uuid4
+        if not self.available or self.namespace!="LIVE":
+            return "NETWORK_AUTHORITY_DENIED"
+        try:
+            request_id=f"{self.grant.generation}:{monotonic_ns()+4_000_000_000}:{uuid4()}"
+            return await self.client.network(canonical(session.session_id),canonical(generation),
+                canonical(lease),request_id,confirm,value,revision)
+        except Exception:
+            return "NETWORK_OUTCOME_UNKNOWN"
+
     async def power(self, session, generation, lease, request_id, action):
         base={"request_id":request_id,"namespace":"LIVE","action":action,
               "state":"OUTCOME_UNKNOWN","reason":"SCH_UNCONFIRMED"}

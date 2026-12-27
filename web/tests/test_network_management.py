@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import Request
 from app.sessions.preview import COOKIE, PreviewAccess, Role, Session
@@ -103,6 +103,27 @@ class NetworkManagementTests(unittest.IsolatedAsyncioTestCase):
             for kind,body in (("switch",{"profile":"standalone"}),("confirm",{"id":ID})):
                 response=await self.adapter.action(self.request(body),self.access,kind)
                 self.assertEqual(response.status_code,403)
+
+    async def test_live_sch_admission_and_revision_fence(self):
+        self.access.native=Mock(available=True,namespace="LIVE",network=AsyncMock(return_value="NETWORK_ACCEPTED"))
+        version=json.loads(self.adapter.status(self.request(),self.access).body)["status_revision"]
+        body={"profile":"standalone","status_revision":version,"generation":ID,"lease_id":ID}
+        self.assertIs(json.loads(self.adapter.status(self.request(),self.access).body)["command_enabled"],True)
+        self.assertEqual((await self.adapter.action(self.request(body,role=Role.INSPECTOR),self.access,"switch")).status_code,403)
+        self.assertEqual((await self.adapter.action(self.request(body,origin=None),self.access,"switch")).status_code,403)
+        self.assertEqual((await self.adapter.action(self.request({**body,"status_revision":"stale"}),self.access,"switch")).status_code,409)
+        self.assertEqual((await self.adapter.action(self.request({**body,"profile":"office"}),self.access,"switch")).status_code,409)
+        self.access.native.network.assert_not_awaited()
+        result=await self.adapter.action(self.request(body),self.access,"switch")
+        self.assertEqual(result.status_code,202)
+        self.access.native.network.assert_awaited_once()
+        self.assertEqual(self.access.native.network.await_args.args[3:],(False,"standalone",version))
+        self.write(projection(pending=waiting()))
+        version=json.loads(self.adapter.status(self.request(),self.access).body)["status_revision"]
+        confirmation={"id":ID,"status_revision":version,"generation":ID,"lease_id":ID}
+        result=await self.adapter.action(self.request(confirmation),self.access,"confirm")
+        self.assertEqual(result.status_code,202)
+        self.assertEqual(self.access.native.network.await_args.args[3:],(True,ID,version))
 
     async def test_open_file_revision_correlates_details_and_rejects_unsafe_sources(self):
         initial = self.adapter.status(self.request(),self.access)

@@ -97,6 +97,15 @@ def scenario(binary):
             power=wire.PowerRequest(action=wire.REBOOT))))
         sch.check(denied.header.result!=sch.ycl_wire.OK and not (root/"private/power.fence").exists(),
                   "isolated camera launcher cannot dispatch power")
+        denied_network=cmd.exchange(cmd.request("submit",wire.Submit(
+            request_id=sch.request_id(cmd.generation,deadline:=time.monotonic_ns()+3_000_000_000),
+            command_id="network.profile",registry_revision=sch.REGISTRY["registry_revision"],
+            start_by_monotonic_ns=deadline,
+            context=wire.Context(session_id=held.subject_session_id,lease_id=held.lease_id,epoch=held.generation),
+            network=wire.NetworkMaintenanceRequest(action=wire.NetworkMaintenanceRequest.SWITCH,
+                value="standalone",status_revision="isolated"))))
+        sch.check(denied_network.header.result!=sch.ycl_wire.OK and not (root/"private/network.fence").exists(),
+                  "isolated camera launcher cannot dispatch network maintenance")
         choice=wire.Submit(request_id=sch.request_id(cmd.generation,deadline:=time.monotonic_ns()+3_000_000_000),
             command_id="vision.preset.select",registry_revision=sch.REGISTRY["registry_revision"],
             start_by_monotonic_ns=deadline,

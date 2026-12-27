@@ -92,11 +92,17 @@ message ProgramGuardQuery {}
 message ProgramGuard { bool allowed = 1; Context context = 2; uint64 expires_monotonic_ns = 3; }
 // Normal request ID: SCH generation:start_by_monotonic_ns:nonce (1..36 ID chars, no colon).
 // The whole ID and deadline are immutable; expired IDs cannot execute after eviction.
+message NetworkMaintenanceRequest {
+  enum Action { ACTION_UNSPECIFIED = 0; SWITCH = 1; CONFIRM = 2; }
+  Action action = 1;
+  string value = 2;
+  string status_revision = 3;
+}
 message Submit {
   string request_id = 1;
   string command_id = 2;
   Context context = 3;
-  oneof parameters { Capture capture = 4; ProgramTransition program = 7; PowerRequest power = 8; ConfigurationSelection configuration = 9; }
+  oneof parameters { Capture capture = 4; ProgramTransition program = 7; PowerRequest power = 8; ConfigurationSelection configuration = 9; NetworkMaintenanceRequest network = 10; }
   uint64 start_by_monotonic_ns = 5;
   uint32 registry_revision = 6;
 }

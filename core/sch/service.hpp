@@ -4,6 +4,7 @@
 #include "safety_fence.hpp"
 #include "ownership.hpp"
 #include "power.hpp"
+#include "network_maintenance.hpp"
 #include "protocol.hpp"
 #include "sch_command_v1.pb.h"
 
@@ -64,6 +65,7 @@ private:
     const std::string generation_;
     Core core_;
     std::optional<PowerExecutor> power_executor_;
+    std::optional<NetworkMaintenance> network_;
     std::string power_block(Ns now) const;
     void advance_power(Ns now);
     std::optional<Ownership> ownership_;

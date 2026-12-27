@@ -261,6 +261,7 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
         if (!capture_config_ || *power_marker!=root/"power.fence")
             throw std::invalid_argument("Invalid bench power configuration");
         power_executor_.emplace(*power_marker);
+        if(root=="/run/yorik-sch/private") network_.emplace(root/"network.fence");
         if (power_executor_->fenced()) core_.restore_power_fence();
     }
     if (supervisor_)
@@ -591,7 +592,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const bool cmd_ok=ch==Channel::Cmd && (req.has_ownership_event() || req.has_ownership_query() ||
             req.has_registry() || req.has_diagnostics() ||
             (logic_config_ && ((req.has_submit() && (req.submit().has_program() ||
-                (capture_config_ && (req.submit().has_capture() || req.submit().has_configuration())) || (power_executor_ && req.submit().has_power()))) || req.has_lookup())));
+                (capture_config_ && (req.submit().has_capture() || req.submit().has_configuration())) || (power_executor_ && req.submit().has_power()) || (network_ && req.submit().has_network()))) || req.has_lookup())));
         const bool logic_ok=ch==Channel::Logic && (req.has_program_guard() || req.has_claim() ||
             req.has_begin() || req.has_report());
         const bool camera_ok=ch==Channel::Camera && (req.has_claim() || req.has_capture_prepare() ||
@@ -642,12 +643,33 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const auto& s = req.submit();
         if (s.registry_revision() != registry::revision)
             return finish(ycl::v1::INVALID_REQUEST, "REGISTRY_MISMATCH");
-        if (!parse_request_id(s.request_id()) || !s.has_context() || (!s.has_capture() && !s.has_program() && !s.has_power() && !s.has_configuration()) ||
+        if (!parse_request_id(s.request_id()) || !s.has_context() || (!s.has_capture() && !s.has_program() && !s.has_power() && !s.has_configuration() && !s.has_network()) ||
             !ycl::valid_id(s.context().session_id()) || !ycl::valid_id(s.context().lease_id()) ||
             !ycl::valid_id(s.context().epoch()))
             return finish(ycl::v1::INVALID_REQUEST, "INVALID_IDENTITY");
         const Context context{s.context().session_id(),s.context().lease_id(),s.context().epoch()};
-        if (s.has_configuration()) {
+        if (s.has_network()) {
+            const auto identity=parse_request_id(s.request_id());
+            const auto d=core_.diagnostics();
+            std::string code="NETWORK_AUTHORITY_DENIED";
+            if(network_ && s.command_id()=="network.profile" && identity &&
+               (s.network().action()==v1::NetworkMaintenanceRequest::SWITCH ||
+                s.network().action()==v1::NetworkMaintenanceRequest::CONFIRM) &&
+               identity->generation==generation_ && identity->start_by==s.start_by_monotonic_ns() &&
+               identity->start_by>now && identity->start_by-now<=5000000000ULL &&
+               core_.status(Lane::Normal,s.request_id()).code=="NOT_FOUND" &&
+               authority.role==Role::Developer && authority.context==context && authority.expires>now &&
+               !d.protective_latched && !d.emergency_latched && !core_.power_fenced()) {
+                if(!logic_ready(now)||!program_idle_||core_.unsettled_normal()||!safety_.storage_settled(now))
+                    code="NETWORK_NOT_READY";
+                else code=network_->start(s.network().action()==v1::NetworkMaintenanceRequest::CONFIRM,s.network().value(),
+                    s.network().status_revision(),s.request_id(),identity->start_by,now);
+            }
+            reply.mutable_result()->set_code(code);
+            std::cerr << "SCH_NETWORK " << s.request_id() << " " << code << '\n';
+        } else if(network_ && network_->fenced()) {
+            reply.mutable_result()->set_code("NETWORK_MAINTENANCE_PENDING");
+        } else if (s.has_configuration()) {
             if (!capture_config_) return finish(ycl::v1::INVALID_REQUEST,"VISION_NOT_CONFIGURED");
             const auto& choice=s.configuration();
             encode(core_.submit_configuration(s.request_id(),s.command_id(),context,
@@ -871,6 +893,7 @@ void Service::step() {
     if (capture_router_) serve(*capture_router_,Channel::Camera,0);
     publish_ownership_if_due();
     publish_capture_if_due();
+    if(network_) network_->reap();
     advance_power(ycl::monotonic_ns());
 }
 void Service::close() {

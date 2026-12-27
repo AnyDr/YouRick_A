@@ -303,9 +303,9 @@ async def scenario(pins, origin, cert):
                 {"request_id":str(uuid4()), "command_id":"camera.capture", **lease(take)}, "control.receipt")
             check(result["state"]=="REJECTED" and result["error_code"]=="CAPTURE_UNAVAILABLE", "Capture not gated")
             profile = await asyncio.to_thread(developer.json, NETWORK)
-            check(profile["state"]=="READY" and profile["command_enabled"] is False
+            check(profile["state"]=="READY" and profile["command_enabled"] is True
                   and profile["current"]==profile["confirmed"] and profile["pending"] is None,
-                  "Operational Network Profile read-only projection unavailable")
+                  "Operational Network Profile maintenance projection unavailable")
             # Developer was the last peer synchronized. Match its public SDH
             # revision against protected details from the same stable root view.
             public = required_record(browser_states[-1]["snapshots"],
@@ -315,7 +315,7 @@ async def scenario(pins, origin, cert):
                   "Protected details do not match SDH profile evidence")
             for c in (inspector, *observers):
                 await asyncio.to_thread(c.json, NETWORK, status=403)
-            print("NETWORK_PROFILE_READ_ONLY_PASS", flush=True)
+            print("NETWORK_PROFILE_MAINTENANCE_VISIBILITY_PASS", flush=True)
             print("NETWORK_PROFILE_SDH_DETAILS_REVISION_PASS", flush=True)
             maintenance = await asyncio.to_thread(developer.json, MAINT)
             check(maintenance["state"]=="DISABLED" and maintenance["hardware_dispatch"] is False,

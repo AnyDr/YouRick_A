@@ -1,4 +1,4 @@
-"""Read-only network management projection of the root transaction engine."""
+"""Network transaction projection and SCH-only maintenance admission."""
 import ipaddress
 import json
 import math
@@ -11,7 +11,8 @@ import uuid
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from app.sessions.preview import PreviewAccess, Role
+from app.sessions.preview import PreviewAccess, Role, json_object
+from app.sessions.native_ownership import canonical
 
 STATUS = Path("/run/yorik-network-ui/status.json")
 STATUS_OWNER = 0
@@ -110,7 +111,7 @@ def read_status(origin):
 
 
 class NetworkManagement:
-    """Read-only root transaction projection; Web cannot start or confirm units."""
+    """Web never starts units; only SCH may admit exact root workers."""
 
     def status(self, request: Request, access: PreviewAccess):
         if not (os.environ.get("YORIK_SCH_REQUIRED") == "1"
@@ -123,7 +124,41 @@ class NetworkManagement:
         except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
             return access.response("NETWORK_UNAVAILABLE", 503)
         return JSONResponse({"state": "READY", "hardware_dispatch": False,
-                             "command_enabled": False, **state})
+                             "command_enabled": access.native.namespace == "LIVE", **state})
 
     async def action(self, request: Request, access: PreviewAccess, kind):
-        return access.response("FORBIDDEN", 403)
+        session=access.session(request)
+        if not (os.environ.get("YORIK_SCH_REQUIRED")=="1" and access.native is not None
+                and access.native.namespace=="LIVE" and access.native.available and session is not None
+                and session.role==Role.DEVELOPER and access.post_allowed(request)):
+            return access.response("FORBIDDEN",403)
+        if kind not in ("switch","confirm"):
+            return access.response("INVALID_REQUEST",400)
+        key="id" if kind=="confirm" else "profile"
+        body=await json_object(request)
+        if not body or set(body)!={key,"status_revision","generation","lease_id"}:
+            return access.response("INVALID_REQUEST",400)
+        try:
+            generation,lease=canonical(body["generation"]),canonical(body["lease_id"])
+            value=body[key]
+            if type(value) is not str or (kind=="confirm" and not transaction_id(value)) or (
+                    kind=="switch" and value not in PROFILES):
+                raise ValueError("Invalid target")
+        except (ValueError,TypeError,AttributeError):
+            return access.response("INVALID_REQUEST",400)
+        try:
+            state=read_status(access.origin)
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,OverflowError):
+            return access.response("NETWORK_UNAVAILABLE",503)
+        pending=state["pending"]
+        if state["status_revision"]!=body["status_revision"] or (kind=="switch" and
+                (pending or not state["profiles"][value] or
+                 (state["current"]==value and state["recovery"]!=value))) or (
+                kind=="confirm" and (not pending or pending["id"]!=value or
+                 pending["phase"]!="awaiting_confirmation" or not pending["remaining_seconds"])):
+            return access.response("NETWORK_STATUS_CHANGED",409)
+        if not access._session_is_current(session):
+            return access.response("FORBIDDEN",403)
+        result=await access.native.network(session,generation,lease,kind=="confirm",value,state["status_revision"])
+        return access.response(result,202 if result=="NETWORK_ACCEPTED" else
+            503 if result=="NETWORK_OUTCOME_UNKNOWN" else 409)

@@ -6,7 +6,7 @@ import vm from "node:vm";
 const ruleSource=readFileSync(new URL("../../deployment/polkit/50-yorik-network.rules",import.meta.url),"utf8");
 let rule;
 vm.runInNewContext(ruleSource,{polkit:{addRule:r=>{rule=r;},Result:{YES:"YES"}}});
-const subject={user:"yorick",system_unit:"yorik-web.service",no_new_privileges:true};
+const subject={user:"yorik-sch",system_unit:"yorik-sch.service",no_new_privileges:true};
 function evaluate(unit,verb="start",s=subject,id="org.freedesktop.systemd1.manage-units"){
   return rule({id,lookup:key=>({unit,verb})[key]},s);
 }
@@ -19,7 +19,7 @@ test("deny all other units, verbs and subjects",()=>{
     assert.notEqual(evaluate(name),"YES");
   const unit="yorik-network-switch@standalone.service";
   for(const verb of ["stop","restart","reload","enable"])assert.notEqual(evaluate(unit,verb),"YES");
-  for(const s of [{...subject,user:"root"},{...subject,system_unit:"ssh.service"},{...subject,no_new_privileges:false}])
+  for(const s of [{...subject,user:"root"},{...subject,user:"yorik-web",system_unit:"yorik-web.service"},{...subject,user:"yorick",system_unit:"yorik-web.service"},{...subject,system_unit:"ssh.service"},{...subject,no_new_privileges:false}])
     assert.notEqual(evaluate(unit,"start",s),"YES");
   assert.notEqual(evaluate(unit,"start",subject,"org.freedesktop.systemd1.manage-unit-files"),"YES");
 });

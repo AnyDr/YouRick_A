@@ -40,7 +40,8 @@ if(YORIK_SCH_WITH_YCL)
             --cpp_out=${CMAKE_CURRENT_BINARY_DIR} "${SCH_PROTO}"
         DEPENDS "${SCH_PROTO}" "${YCL_PROTO}" protobuf::protoc
         VERBATIM)
-    add_library(yorik_sch_service STATIC service.cpp sch_command_v1.pb.cc sch_command_v1.pb.h)
+    add_library(yorik_sch_service STATIC service.cpp "${ROOT}/core/system_monitor/network_profile.cpp" sch_command_v1.pb.cc sch_command_v1.pb.h)
+    target_include_directories(yorik_sch_service PUBLIC "${ROOT}/core/system_monitor" "${ROOT}/core/sdh")
     target_link_libraries(yorik_sch_service PUBLIC yorik_sch_core yorik_ycl_cpp)
     add_dependencies(yorik_sch_service yorik_ycl_cpp)
     set_target_properties(yorik_sch_service PROPERTIES CXX_EXTENSIONS OFF)

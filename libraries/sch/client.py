@@ -19,7 +19,7 @@ from libraries.ycl.transport import LocalDealer, LocalSubscriber, SharedAccess
 
 WIRE_LIMIT = 8192
 RPC_MS = 250
-COMMAND_REGISTRY_REVISION = 6
+COMMAND_REGISTRY_REVISION = 7
 PENDING_LIMIT = 8
 EVENT_AGE_NS = 1_000_000_000
 NOTICE_LIMIT = 512
@@ -460,6 +460,45 @@ class AsyncOwnershipClient:
                     return capture_public(r.result,self._generation,request_id)
                 except Exception:
                     return capture_unknown(request_id)
+        finally:
+            self._pending-=1
+
+    async def network(self, session_id, generation, lease_id, request_id, confirm, value, revision):
+        from vision.capture_authority import sch_request_id
+        if (self._peer.namespace!="LIVE" or not sch_request_id(request_id)
+                or request_id.split(":")[0]!=self._generation
+                or not all(_valid_id(x) for x in (session_id,generation,lease_id))):
+            return "NETWORK_AUTHORITY_DENIED"
+        self._admit()
+        try:
+            async with self._lock:
+                self._check()
+                v=await self._query()
+                if v.adapter_sequence!=self._sequence:
+                    self._failed=True
+                    raise ProtocolError("ADAPTER_SEQUENCE_MISMATCH")
+                if (not v.logical_authority or v.subject_role!=wire.DEVELOPER or
+                    (v.subject_session_id,v.generation,v.lease_id)!=(session_id,generation,lease_id)):
+                    return "NETWORK_AUTHORITY_DENIED"
+                submit=wire.Submit(request_id=request_id,command_id="network.profile",
+                    context=wire.Context(session_id=session_id,lease_id=lease_id,epoch=generation),
+                    network=wire.NetworkMaintenanceRequest(action=wire.NetworkMaintenanceRequest.CONFIRM if confirm else wire.NetworkMaintenanceRequest.SWITCH,value=value,status_revision=revision),
+                    start_by_monotonic_ns=int(request_id.split(":")[1]),registry_revision=COMMAND_REGISTRY_REVISION)
+                try:
+                    r=await asyncio.to_thread(self._peer.exchange,"submit",submit,"result",self._generation)
+                    self._check()
+                    result=r.result
+                    if result.HasField("operation") or any((result.test_permit_until_monotonic_ns,
+                        result.logical_permit_until_monotonic_ns,result.capture_prepare_until_monotonic_ns,
+                        result.capture_exposure_until_monotonic_ns,result.configuration_permit_until_monotonic_ns)):
+                        raise ProtocolError("NETWORK_RESULT_DOMAIN")
+                    if result.code not in ("NETWORK_ACCEPTED","NETWORK_AUTHORITY_DENIED","NETWORK_BUSY",
+                        "NETWORK_STATUS_CHANGED","NETWORK_PHASE_OR_TARGET","NETWORK_FENCE_FAILED",
+                        "NETWORK_NOT_STARTED","NETWORK_NOT_READY","NETWORK_OUTCOME_UNKNOWN"):
+                        raise ProtocolError("NETWORK_RESULT_CODE")
+                    return result.code
+                except Exception:
+                    return "NETWORK_OUTCOME_UNKNOWN"
         finally:
             self._pending-=1
 
