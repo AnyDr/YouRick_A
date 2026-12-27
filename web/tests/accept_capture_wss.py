@@ -107,9 +107,24 @@ class Wire:
     async def exchange(self, kind, payload, expected):
         async with self.lock:
             await self.send(kind, payload)
-            result = await self.receive()
-            check(result["type"] == expected, "Unexpected response type")
-            return result["payload"]
+            end = time.monotonic()+4
+            while time.monotonic()<end:
+                result = await asyncio.wait_for(self.receive(), max(.01,end-time.monotonic()))
+                if result["type"] in ("control.update","control.liveness"):
+                    continue
+                check(result["type"] == expected, "Unexpected response type")
+                return result["payload"]
+            raise AssertionError("Response deadline")
+
+    async def control_update(self, predicate, timeout=4):
+        async with self.lock:
+            end = time.monotonic()+timeout
+            while time.monotonic()<end:
+                m = await asyncio.wait_for(self.receive(), max(.01,end-time.monotonic()))
+                if m["type"] == "control.update" and predicate(m["payload"]):
+                    return m["payload"]
+                check(m["type"] in ("control.update","control.liveness"), "Unexpected Control push")
+            raise AssertionError("Control push deadline")
 
 
 async def state_sync(state, *, include_test=True, include_program=False):

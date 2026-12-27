@@ -5,6 +5,7 @@ import os
 import secrets
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch, Mock, AsyncMock
 
 from app.protocol import CONTROL_SERVER_TYPES, decode_message, encode_message
@@ -77,6 +78,61 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         peer = self.control(token)
         self.assertEqual(await peer.closed(), 1008)
         self.access.native.event.assert_not_awaited()
+
+    async def test_bound_standby_idle_push_and_source_loss(self):
+        token = self.token(Role.DEVELOPER)
+        self.state.synchronized = Mock(return_value=True)
+        native = self.access.native
+        initial = SimpleNamespace(code="OK", generation="native", ownership_revision=1)
+        native.event.return_value = initial
+        native.public = Mock(side_effect=lambda v, session, accepted: {"revision":v.ownership_revision})
+        peer = self.control(token)
+        await self.hello(peer)
+        await peer.incoming.put({"type":"websocket.receive","text":encode_message(
+            "control.bind", {"state_stream":"state"}, stream_id=peer.stream)})
+        self.assertEqual((await self.message(peer))["type"], "control.snapshot")
+        # No 2 s inbound timeout for a synchronized non-owner.
+        await asyncio.sleep(2.1)
+        self.assertFalse(peer.task.done())
+        self.assertTrue(peer.outgoing.empty())
+        view = SimpleNamespace(ownership_revision=2, state=4, protection_active=False)
+        wire = SimpleNamespace(FREE=1, INHIBITED=2, RESERVED=3)
+        with patch.dict("sys.modules", {"sch_command_v1_pb2":wire}):
+            await self.controls.notice(view, self.access)
+            self.assertEqual((await self.message(peer))["type"], "control.update")
+            await self.controls.notice(view, self.access)
+            self.assertEqual((await self.message(peer))["type"], "control.liveness")
+        self.assertEqual(native.event.await_count, 2)  # BIND + SYNCHRONIZE only
+        native.available = False
+        self.controls.source_lost()
+        self.assertEqual(await peer.closed(),4002)
+
+    async def test_vacant_revision_calls_native_synchronize_once(self):
+        token = self.token(Role.INSPECTOR)
+        self.state.synchronized = Mock(return_value=True)
+        native = self.access.native
+        initial = SimpleNamespace(code="NO_AUTOMATIC_GRANT", generation="before", ownership_revision=1)
+        native.event.side_effect = [SimpleNamespace(code="OK", generation="before", ownership_revision=1), initial]
+        native.public = Mock(return_value={})
+        peer = self.control(token)
+        await self.hello(peer)
+        await peer.incoming.put({"type":"websocket.receive","text":encode_message(
+            "control.bind", {"state_stream":"state"}, stream_id=peer.stream)})
+        await self.message(peer)
+        native.event.reset_mock()
+        native.event.side_effect = None
+        native.event.return_value = SimpleNamespace(code="OK", generation="after", ownership_revision=3,
+                                                     state=4, protection_active=False)
+        vacant = SimpleNamespace(ownership_revision=2, state=1, protection_active=False, generation="vacant")
+        with patch.dict("sys.modules", {"sch_command_v1_pb2":SimpleNamespace(FREE=1,INHIBITED=2,RESERVED=3)}):
+            await self.controls.notice(vacant,self.access)
+            self.assertEqual((await self.message(peer))["type"],"control.update")
+            await self.controls.notice(vacant,self.access)
+            self.assertEqual((await self.message(peer))["type"],"control.liveness")
+        native.event.assert_awaited_once()
+        self.assertEqual(native.event.await_args.args[0],"SYNCHRONIZE")
+        self.assertEqual(native.event.await_args.kwargs["ownership_generation"],"vacant")
+        await peer.disconnect()
 
 
 class DispatchConfigurationTests(unittest.TestCase):

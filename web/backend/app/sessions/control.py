@@ -1,6 +1,7 @@
 """Bounded logical Control transport; direct capture dispatch retired."""
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -20,6 +21,10 @@ class ControlPeer:
     state_stream: str | None = None
     control_stream: str | None = None
     lost: bool = False
+    bound: bool = False
+    delivered_revision: int = 0
+    sync_revision: int = 0
+    wake: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 class ControlConnections:
@@ -27,6 +32,41 @@ class ControlConnections:
         self.state = state
         self._active: dict[str, ControlPeer] = {}
         self.state.control_lost = self.state_lost
+        self._view = None  # confirmed read-only projection; never grants authority
+
+    def source_lost(self):
+        self._view = None
+        for peer in self._active.values():
+            peer.wake.set()
+
+    async def notice(self, view, access):
+        """One confirmed source revision, coalesced latest-value wake per peer.
+        Only SCH can grant. No per-terminal read loop or replay of actions.
+        """
+        import sch_command_v1_pb2 as wire
+        # A previous one-shot SYNCHRONIZE may have returned a newer revision
+        # than the announcement's snapshot. Never regress that projection.
+        if self._view is not None and view.ownership_revision < self._view.ownership_revision:
+            view = self._view
+        if view.state in (wire.FREE, wire.INHIBITED) and not view.protection_active:
+            for peer in tuple(self._active.values()):
+                if (peer.bound and not peer.lost and peer.session.is_inspector
+                        and self.ready(peer.session) and access._session_is_current(peer.session)
+                        and peer.sync_revision < view.ownership_revision
+                        and peer.delivered_revision <= view.ownership_revision):
+                    peer.sync_revision = view.ownership_revision
+                    # The Inspector alone can automatically receive a vacant
+                    # lease. SCH decides whether this state actually allows it.
+                    view = await access.native.event("SYNCHRONIZE", peer.session,
+                        pair=(peer.state_stream, peer.control_stream),
+                        ownership_generation=view.generation)
+                    if view.code in ("STREAM_FENCE", "SESSION_FENCE"):
+                        peer.lost = True
+                    break
+        self._view = view
+        for peer in self._active.values():
+            if peer.bound:
+                peer.wake.set()
 
     def ready(self, session: Session) -> bool:
         return any(peer.session is session and not peer.lost and peer.state_stream is not None
@@ -37,6 +77,7 @@ class ControlConnections:
         if access.native is None or peer.lost or peer.state_stream is None:
             return
         peer.lost = True  # deduplicate State and Control closes before awaiting
+        peer.wake.set()
         try:
             await access.native.event("LOST", peer.session,
                                       pair=(peer.state_stream, peer.control_stream))
@@ -69,15 +110,6 @@ class ControlConnections:
         if not self.ready(session):
             return None
         pair = (peer.state_stream, stream)
-        if kind == "control.status" and not p:
-            v = await native.snapshot()
-            if not self.ready(session) or not access._session_is_current(session):
-                return None
-            v = await native.event("SYNCHRONIZE", session, pair=pair,
-                                   ownership_generation=v.generation)
-            if v.code in ("STREAM_FENCE", "SESSION_FENCE"):
-                return None  # need a fresh authenticated pair
-            return v, v.code in ("OK", "NO_AUTOMATIC_GRANT")
         if kind == "control.heartbeat" and set(p) == {"generation", "lease_id", "sequence"}:
             if type(p["sequence"]) is not int or not 0 < p["sequence"] < 2**64:
                 return None
@@ -140,11 +172,49 @@ class ControlConnections:
                                    IO_TIMEOUT_SECONDS)
 
         close_code = 1008  # expired credential, stale pair or rejected request
+        receive_task = wake_task = None
         try:
             await asyncio.wait_for(socket.accept(), IO_TIMEOUT_SECONDS)
             await send("control.hello", {"hardware_dispatch": False})
-            while current():
-                event = await asyncio.wait_for(socket.receive(), 2.0)
+            while current() and not peer.lost:
+                if receive_task is None:
+                    receive_task = asyncio.create_task(socket.receive())
+                if not peer.bound:
+                    event = await asyncio.wait_for(receive_task, 2.0)
+                    receive_task = None
+                else:
+                    # Exactly one receive and one coalesced wake per socket;
+                    # one writer preserves ACK/update order even during a race.
+                    wake_task = asyncio.create_task(peer.wake.wait())
+                    done, _ = await asyncio.wait((receive_task, wake_task),
+                        return_when=asyncio.FIRST_COMPLETED, timeout=max(0, session.expires-monotonic()))
+                    wake_task.cancel()
+                    await asyncio.gather(wake_task, return_exceptions=True)
+                    wake_task = None
+                    if not current() or not self.ready(session) or peer.lost:
+                        break
+                    if receive_task not in done:
+                        if peer.wake.is_set():
+                            peer.wake.clear()
+                            view = self._view
+                            if view is None:
+                                if not access.native.available:
+                                    break
+                            elif view.ownership_revision > peer.delivered_revision:
+                                await send("control.update", access.native.public(view, session, False))
+                                peer.delivered_revision = view.ownership_revision
+                                # Autonomous expiry retired the old native pair.
+                                # A new authenticated pair, not a heartbeat,
+                                # is required to recover a reservation.
+                                import sch_command_v1_pb2 as wire
+                                if (view.state == wire.RESERVED and
+                                        view.subject_session_id == canonical(session.session_id)):
+                                    break
+                            else:
+                                await send("control.liveness", {})
+                        continue
+                    event = receive_task.result()
+                    receive_task = None
                 if event["type"] == "websocket.disconnect":
                     return
                 if not current():
@@ -158,8 +228,6 @@ class ControlConnections:
                     rid = p.get("request_id")
                     if not uuid4_id(rid):
                         break
-                    # No direct BENCH capture and no native command
-                    # admission before the readiness/executor gates.
                     await send("control.receipt", CaptureView(
                         rid, "REJECTED", error_code="CAPTURE_UNAVAILABLE").public())
                     continue
@@ -167,8 +235,17 @@ class ControlConnections:
                 if result is None or not self.ready(session) or not current():
                     break
                 view, accepted = result
+                if view.ownership_revision < peer.delivered_revision:
+                    access.native.retire()
+                    raise NativeUnavailable("Ownership response regressed")
                 await send("control.snapshot", access.native.public(view, session, accepted))
-                continue
+                peer.delivered_revision = view.ownership_revision
+                if not peer.bound:
+                    peer.bound = True
+                    peer.sync_revision = view.ownership_revision
+                    # A newer confirmed revision may have arrived during bind.
+                    if self._view is not None and self._view.ownership_revision > peer.delivered_revision:
+                        peer.wake.set()
         except NativeUnavailable:
             close_code = 4002
         except (ProtocolError, ValueError):
@@ -178,6 +255,10 @@ class ControlConnections:
         except (WebSocketDisconnect, OSError):
             pass
         finally:
+            for task in (receive_task, wake_task):
+                if task is not None:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
             # An old socket closing after credential rotation cannot revoke
             # the newly rotated session or a different owner's lease.
             try:

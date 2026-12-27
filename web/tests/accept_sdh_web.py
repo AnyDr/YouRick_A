@@ -55,6 +55,7 @@ async def reader():
     peers = []
     control = None
     status_task = None
+    native_watch = None
     cpu = "system.cpu.utilization"
     heartbeat_count = 0
 
@@ -75,11 +76,16 @@ async def reader():
     async def control_exchange(kind, payload):
         await control.incoming.put({"type":"websocket.receive", "text":encode_message(
             kind, payload, stream_id=control.stream)})
-        event = await control.event(2)
-        check(event["type"] == "websocket.send", "control closed during SDH transition")
-        msg = decode_message(event["text"], allowed_types=CONTROL_SERVER_TYPES)
-        check(msg["type"] == "control.snapshot", "unexpected control response")
-        return msg["payload"]
+        end = time.monotonic()+2
+        while time.monotonic()<end:
+            event = await control.event(max(.01,end-time.monotonic()))
+            check(event["type"] == "websocket.send", "control closed during SDH transition")
+            msg = decode_message(event["text"], allowed_types=CONTROL_SERVER_TYPES)
+            if msg["type"] in ("control.update","control.liveness"):
+                continue
+            check(msg["type"] == "control.snapshot", "unexpected control response")
+            return msg["payload"]
+        raise AssertionError("Control response deadline")
 
     async def status_loop(generation, lease_id):
         nonlocal heartbeat_count
@@ -113,6 +119,7 @@ async def reader():
 
     try:
         await access.native.start()
+        native_watch = asyncio.create_task(main.watch_native(access.native))
         # CPU needs two actual samples; no synthetic producer or fallback.
         deadline = time.monotonic()+12
         while time.monotonic()<deadline:
@@ -196,6 +203,9 @@ async def reader():
             if not peer.task.done():
                 peer.task.cancel()
                 await asyncio.gather(peer.task, return_exceptions=True)
+        if native_watch is not None:
+            native_watch.cancel()
+            await asyncio.gather(native_watch, return_exceptions=True)
         access.native.retire()
         gateway.close()
 

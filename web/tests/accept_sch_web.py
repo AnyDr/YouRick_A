@@ -7,14 +7,18 @@ import asyncio
 import ipaddress
 import json
 import os
+import resource
+import sys
+import time
 import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from app.protocol import CONTROL_SERVER_TYPES, decode_message, encode_message
 from app.sessions.preview import COOKIE, pin_hash
+from app.sessions.permissions import registry_view
 from sdh_fixture import fixture_gateway
-from test_state_connection import SocketPeer, HOST, ORIGIN
+from test_state_connection import SocketPeer, HOST, ORIGIN, subscribe_initial, wait_synchronized
 
 
 def check(ok, label):
@@ -95,15 +99,17 @@ async def scenario(req):
         peers.append(p)
         return p
 
-    async def state_bind(token):
+    async def state_only(token):
         state = peer(token, "/ws/v1/state")
         await state.hello()
-        for group, interval in (("test", None), ("computing", 60000), ("storage", 60000), ("network", 60000)):
-            ack = await state.reply(encode_message("state.subscribe",
-                {"group": group, "interval_ms": interval}, stream_id=state.stream))
-            check(ack["type"] == "state.subscription", "subscription")
-            sample = await state.next_message()
-            check(sample["payload"].get("group") == group, "baseline publication")
+        role = access.sessions[token].role
+        for group in registry_view(gateway.registry_payload(), role)["groups"]:
+            await subscribe_initial(state, group)
+        await wait_synchronized(main.state_connections, token, state.stream)
+        return state
+
+    async def state_bind(token):
+        state = await state_only(token)
         control, view = await control_bind(token, state)
         return state, control, view
 
@@ -113,17 +119,41 @@ async def scenario(req):
         hello = decode_message((await control.event())["text"], allowed_types=CONTROL_SERVER_TYPES)
         check(hello["type"] == "control.hello", "control hello")
         control.stream = hello["stream_id"]
+        control.sequence = 1
         return control, await exchange(control, "control.bind", {"state_stream": state.stream})
+
+    async def next_control(p, timeout=4):
+        e = await p.event(timeout)
+        check(e["type"] == "websocket.send", "control connection closed")
+        m = decode_message(e["text"], allowed_types=CONTROL_SERVER_TYPES)
+        p.sequence += 1
+        check(m["seq"] == p.sequence and m["stream_id"] == p.stream, "control stream order")
+        if m["type"] == "control.liveness":
+            check(m["payload"] == {}, "liveness carries no authority")
+        return m
 
     async def exchange(p, kind, payload, expected="control.snapshot"):
         async with p.lock:
             await p.incoming.put({"type": "websocket.receive",
                 "text": encode_message(kind, payload, stream_id=p.stream)})
-            e = await p.event()
-            check(e["type"] == "websocket.send", "control connection closed")
-            m = decode_message(e["text"], allowed_types=CONTROL_SERVER_TYPES)
-            check(m["type"] == expected and m["stream_id"] == p.stream, "control result")
-            return m["payload"]
+            end = time.monotonic()+4
+            while time.monotonic() < end:
+                m = await next_control(p, max(.01,end-time.monotonic()))
+                if m["type"] in ("control.update", "control.liveness"):
+                    continue
+                check(m["type"] == expected, "control result")
+                return m["payload"]
+            raise AssertionError("control ACK deadline")
+
+    async def pushed(p, predicate, timeout=4):
+        async with p.lock:
+            end = time.monotonic()+timeout
+            while time.monotonic() < end:
+                m = await next_control(p, max(.01,end-time.monotonic()))
+                if m["type"] == "control.update" and predicate(m["payload"]):
+                    return m["payload"]
+                check(m["type"] in ("control.update","control.liveness"), "unrequested response")
+            raise AssertionError("Ownership push deadline")
 
     def lease(v):
         return {key: v[key] for key in ("generation", "lease_id")}
@@ -134,8 +164,8 @@ async def scenario(req):
             seq += 1
             reply = await exchange(control, "control.heartbeat", {**lease(initial), "sequence": seq})
             check(reply["accepted"] and reply["owned"] and lease(reply) == lease(initial),
-                  "inspector lease changed")
-            await asyncio.sleep(.2)
+                  "owner lease changed")
+            await asyncio.sleep(.5)
 
     heartbeat = None
     stop = asyncio.Event()
@@ -194,15 +224,56 @@ async def scenario(req):
                       "developer slot no eviction")
                 dev_state, dev_control, dev = await state_bind(dt)
                 check(not dev["owned"] and dev["owner_role"] == "INSPECTOR", "elevation not takeover")
+                # Actual five synchronized State sessions (two Control, three
+                # Observers). Standby terminal sends nothing during this sample.
+                observer_states = [await state_only(t) for t in observers]
+                check(main.state_connections.active_count == 5, "five synchronized State peers")
+                # Consume the initial independent anchor before measuring.
+                end = time.monotonic()+4
+                while time.monotonic()<end:
+                    if (await next_control(dev_control, max(.01,end-time.monotonic())))["type"] == "control.liveness":
+                        break
+                else:
+                    raise AssertionError("initial standby anchor missing")
+                original = access.native.client._peer.exchange
+                counts = {"query": 0, "event": 0}
+                def counted(field, payload, *rest):
+                    if field == "ownership_query":
+                        counts["query"] += 1
+                    elif field == "ownership_event":
+                        counts["event"] += 1
+                    return original(field, payload, *rest)
+                access.native.client._peer.exchange = counted
+                wall, cpu = time.monotonic(), time.process_time()
+                anchors = []
+                try:
+                    for _ in range(3):
+                        msg = await next_control(dev_control)
+                        check(msg["type"] == "control.liveness", "stable standby must receive only liveness")
+                        anchors.append(time.monotonic())
+                finally:
+                    access.native.client._peer.exchange = original
+                check(counts["query"] == 0 and counts["event"] >= 4, "no steady status RPC, owner heartbeat active")
+                elapsed = time.monotonic()-wall
+                sample = {"seconds": elapsed, "queries": counts["query"], "owner_events": counts["event"],
+                          "web_cpu_one_core_percent": (time.process_time()-cpu)/elapsed*100,
+                          "web_peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                          "max_anchor_gap_ms": max(b-a for a,b in zip(anchors, anchors[1:]))*1000}
                 stop.set()
                 await heartbeat
                 heartbeat = None
-                now = await exchange(ins_control, "control.status", {})
-                check(lease(now) == lease(held) and now["owned"], "unchanged inspector lease")
                 results.append("OBSERVER_ELEVATION_COOKIE_ROTATION_NO_TAKEOVER")
+                started = time.monotonic()
                 take = await exchange(dev_control, "control.take", {"generation": dev["generation"]})
                 check(take["owned"] and take["owner_role"] == "DEVELOPER" and take["lease_id"] != held["lease_id"],
                       "explicit takeover")
+                stop.clear()
+                heartbeat = asyncio.create_task(pulse(dev_control, take, stop))
+                overridden = await pushed(ins_control, lambda v: v["owner_role"] == "DEVELOPER" and not v["owned"])
+                sample["take_push_ms"] = (time.monotonic()-started)*1000
+                check(not overridden["lease_id"], "non-owner receives no lease")
+                # Observer transports remain independent; none acquires Control.
+                check(all(not p.task.done() for p in observer_states), "observer link changed")
                 old_heartbeat = await exchange(ins_control, "control.heartbeat", {**lease(held), "sequence": 999})
                 check(not old_heartbeat["accepted"] and not old_heartbeat["owned"], "old grant fenced")
                 denied = await exchange(dev_control, "control.request",
@@ -220,8 +291,11 @@ async def scenario(req):
                 check(not denied_take["accepted"] and not denied_take["owned"], "inspector cannot override developer")
                 # Control-only loss: the synchronized State stream survives,
                 # but the retired Control pair and old lease must not return.
+                stop.set()
+                await heartbeat
+                heartbeat = None
                 await dev_control.disconnect()
-                reserved = await exchange(ins_control, "control.status", {})
+                reserved = await pushed(ins_control, lambda v: v["state"] == "RESERVED")
                 check(reserved["state"] == "RESERVED" and reserved["reserved_role"] == "DEVELOPER"
                       and not reserved["owned"], "developer reservation")
                 dev_control, fresh = await control_bind(dt, dev_state)
@@ -229,9 +303,13 @@ async def scenario(req):
                 denied_heartbeat = await exchange(dev_control, "control.heartbeat",
                     {**lease(take), "sequence": 1})
                 check(not denied_heartbeat["accepted"], "retired developer lease fenced")
+                started = time.monotonic()
                 rel = await exchange(dev_control, "control.release", lease(fresh))
                 check(rel["accepted"] and not rel["owned"], "developer release")
-                restored = await exchange(ins_control, "control.status", {})
+                restored = await pushed(ins_control, lambda v: v["owned"])
+                sample["handback_push_ms"] = (time.monotonic()-started)*1000
+                print("CONTROL_ON_CHANGE_FIVE_SESSION " + json.dumps(sample), file=sys.stderr, flush=True)
+                results.append("CONTROL_ON_CHANGE_NO_STANDBY_POLLING")
                 check(restored["owned"] and restored["lease_id"] != held["lease_id"], "inspector handback")
                 results.append("TAKE_RELEASE_AND_LEGACY_COMMAND_BYPASS_DENIAL")
                 await ins_state.disconnect()

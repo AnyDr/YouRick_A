@@ -56,16 +56,13 @@ async def lifespan(_app):
 
 
 async def watch_native(native):
-    # Detect a lost generation even when no controller is connected.
-    from app.sessions.native_ownership import NativeUnavailable
+    # Source-driven visibility and independent liveness, not status polling.
     try:
-        while native.available:
-            await asyncio.sleep(1)
-            await native.snapshot()
-    except NativeUnavailable:
-        pass
-    # Loss or retirement is permanent for this process. No session/grant replay.
-    app.state.native_failed = True
+        await native.watch(lambda view: control_connections.notice(view, access))
+    finally:
+        native.retire()
+        control_connections.source_lost()
+        app.state.native_failed = True
 
 
 app = FastAPI(title="YORIK HUD development preview", docs_url=None, redoc_url=None,

@@ -1,4 +1,6 @@
 """One-way Web adapter for supervised logical SCH. No lease cache or local grant."""
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import math
 import os
@@ -71,9 +73,63 @@ class NativeOwnership:
             raise NativeUnavailable("SCH adapter cannot be reused")
         self.client = AsyncOwnershipClient(self.path, self.grant, self.capability, namespace=self.namespace)
         v = await self.snapshot()
-        if v.state != wire.FREE or v.adapter_sequence != 0:
+        if v.state != wire.FREE or v.adapter_sequence != 0 or not v.ownership_revision:
             self.retire()
             raise NativeUnavailable("SCH adapter must start empty")
+
+    async def watch(self, publish):
+        """One thread owns the SUB for its entire life. Only confirmed revision
+        changes/gaps cause a query; the 1 s source announcement is not an RPC.
+        A lost notice cannot silently preserve a previous grant.
+        """
+        from libraries.sch.client import OwnershipNoticeReader, NOTICE_FRESHNESS_NS
+        loop = asyncio.get_running_loop()
+        worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sch-ownership")
+        reader = None
+
+        def receive(timeout_ms):
+            nonlocal reader
+            if reader is None:
+                reader = OwnershipNoticeReader(self.path, self.grant, self.capability,
+                                               namespace=self.namespace)
+            return reader.receive(timeout_ms)
+
+        def close():
+            if reader is not None:
+                reader.close()
+
+        confirmed = None
+        last_ns = monotonic_ns()
+        try:
+            while self.available:
+                remaining = NOTICE_FRESHNESS_NS-(monotonic_ns()-last_ns)
+                if remaining <= 0:
+                    raise NativeUnavailable("Ownership notice expired")
+                notice = await loop.run_in_executor(worker, receive, min(1000, (remaining+999_999)//1_000_000))
+                if monotonic_ns()-last_ns >= NOTICE_FRESHNESS_NS:
+                    raise NativeUnavailable("Ownership notice expired")
+                if notice is not None:
+                    last_ns = notice.published_ns
+                    if confirmed is None or notice.gap or notice.revision > confirmed.ownership_revision:
+                        view = await self.snapshot()
+                        if (not view.ownership_revision or view.ownership_revision < notice.revision
+                                or confirmed is not None and view.ownership_revision < confirmed.ownership_revision):
+                            raise NativeUnavailable("Unconfirmed Ownership revision")
+                        confirmed = view
+                    if monotonic_ns()-last_ns >= NOTICE_FRESHNESS_NS:
+                        raise NativeUnavailable("Ownership notice expired")
+                    # Projection only, not a local authority cache. The consumer
+                    # may reconcile a newly vacant lease via one native event.
+                    await publish(confirmed)
+        except Exception as error:
+            if self.available:
+                LOG.warning("SCH Ownership visibility unavailable: %s", type(error).__name__)
+            self.retire()
+        finally:
+            try:
+                await loop.run_in_executor(worker, close)
+            finally:
+                worker.shutdown(wait=True)
 
     async def _call(self, operation):
         if not self.available:
@@ -105,7 +161,11 @@ class NativeOwnership:
             self.program_pending = False
 
     async def snapshot(self):
-        return await self._call(lambda: self.client.snapshot())
+        v = await self._call(lambda: self.client.snapshot())
+        if not v.ownership_revision:
+            self.retire()
+            raise NativeUnavailable("Missing Ownership revision")
+        return v
 
     async def event(self, action, session, *, pair=None, **fields):
         import sch_command_v1_pb2 as wire
@@ -118,6 +178,9 @@ class NativeOwnership:
         if pair is not None:
             e.state_stream_id, e.control_stream_id = map(canonical, pair)
         result = await self._call(lambda: self.client.event(e))
+        if not result.snapshot.ownership_revision:
+            self.retire()
+            raise NativeUnavailable("Missing Ownership revision")
         return result.snapshot
 
     async def session_event(self, action, session, replacement=None):

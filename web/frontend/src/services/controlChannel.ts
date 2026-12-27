@@ -22,22 +22,50 @@ function parseView(p:Record<string,unknown>):ControlView {
   return Object.freeze({...p}) as ControlView;
 }
 type Options={origin:string;onChange:()=>void;createSocket?:(url:string)=>Socket;
-  schedule?:(cb:()=>void,ms:number)=>ReturnType<typeof setTimeout>;cancel?:(id:ReturnType<typeof setTimeout>)=>void};
+  schedule?:(cb:()=>void,ms:number)=>ReturnType<typeof setTimeout>;cancel?:(id:ReturnType<typeof setTimeout>)=>void;now?:()=>number};
 export class ControlChannel{
   #options:Options;#stateStream:string|null=null;#socket:Socket|null=null;#stream:string|null=null;#seq=0;#heartbeat=0;
   #queued:{type:"control.take"|"control.release";payload:Record<string,unknown>;generation:string}|null=null;#actionPending=false;#result:ControlAction|null=null;#lost=false;#failure:ControlFailure|null=null;
   #timer:ReturnType<typeof setTimeout>|null=null;#timerTag:object|null=null;#view:ControlView|null=null;#busy=false;
+  #liveness:ReturnType<typeof setTimeout>|null=null;#livenessTag:object|null=null;#livenessDeadline=0;#requestDeadline=0;
+  #countdown:ReturnType<typeof setTimeout>|null=null;#reservationDeadline:number|null=null;
   constructor(options:Options){this.#options=options;}
-  get snapshot():ControlSnapshot{return {view:this.#view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure};}
+  #now(){return (this.#options.now??(()=>performance.now()))();}
+  get snapshot():ControlSnapshot{
+    if(this.#view&&this.#now()>=this.#livenessDeadline)
+      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT"};
+    const view=this.#view&&this.#reservationDeadline!==null?
+    {...this.#view,reservation_seconds:Math.max(0,Math.ceil((this.#reservationDeadline-this.#now())/1000))}:this.#view;
+    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure};}
   #emit(){this.#options.onChange();}
   #cancel(){this.#timerTag=null;if(this.#timer!==null){(this.#options.cancel??clearTimeout)(this.#timer);this.#timer=null;}}
   #arm(ms:number,cb:()=>void){this.#cancel();const tag={};this.#timerTag=tag;
     this.#timer=(this.#options.schedule??setTimeout)(()=>{if(this.#timerTag!==tag)return;this.#timer=null;this.#timerTag=null;cb();},ms);}
+  #clearLiveness(){this.#livenessDeadline=0;this.#livenessTag=null;if(this.#liveness!==null){(this.#options.cancel??clearTimeout)(this.#liveness);this.#liveness=null;}}
+  #fresh(){this.#clearLiveness();this.#livenessDeadline=this.#now()+3000;const tag={};this.#livenessTag=tag;
+    this.#liveness=(this.#options.schedule??setTimeout)(()=>{if(this.#livenessTag===tag)this.#retry("TIMEOUT");},3000);}
+  #clearCountdown(){if(this.#countdown!==null){(this.#options.cancel??clearTimeout)(this.#countdown);this.#countdown=null;}this.#reservationDeadline=null;}
+  #count(){if(this.#reservationDeadline===null)return;
+    const remaining=this.#reservationDeadline-this.#now();if(remaining<=0)return;
+    this.#countdown=(this.#options.schedule??setTimeout)(()=>{this.#countdown=null;this.#emit();this.#count();},remaining%1000||1000);}
+  #apply(v:ControlView){
+    const same=v.generation===this.#view?.generation;
+    if(!same)this.#heartbeat=0;
+    if(v.reservation_seconds===null)this.#clearCountdown();
+    else{
+      const deadline=this.#now()+v.reservation_seconds*1000;
+      const previous=same?this.#reservationDeadline:null;
+      this.#clearCountdown();this.#reservationDeadline=previous===null?deadline:Math.min(previous,deadline);
+      this.#count();
+    }
+    this.#view=v;
+  }
+  #scheduleOwner(){this.#cancel();if(this.#view?.owned&&this.#view.lease_id)this.#arm(500,()=>this.#tick());}
   start(stateStream:string){if(this.#stateStream===stateStream)return;this.stop();this.#stateStream=stateStream;this.#connect();}
   stop(){this.#stateStream=null;this.#result=null;this.#lost=false;this.#failure=null;this.#disconnect();}
   #disconnect(){
     if(this.#result?.phase==="pending")this.#result={...this.#result,phase:"unconfirmed"};
-    this.#cancel();const socket=this.#socket;this.#socket=null;this.#stream=null;this.#seq=0;this.#heartbeat=0;this.#view=null;this.#busy=false;this.#queued=null;this.#actionPending=false;
+    this.#cancel();this.#clearLiveness();this.#clearCountdown();const socket=this.#socket;this.#socket=null;this.#stream=null;this.#seq=0;this.#heartbeat=0;this.#view=null;this.#busy=false;this.#requestDeadline=0;this.#queued=null;this.#actionPending=false;
     if(socket){socket.onopen=null;socket.onmessage=null;socket.onerror=null;socket.onclose=null;try{socket.close();}catch{}}
     this.#emit();
   }
@@ -58,18 +86,34 @@ export class ControlChannel{
             if(m.type!=="control.hello"||m.seq!==1||m.payload.hardware_dispatch!==false)throw Error("Invalid Control hello");
             this.#stream=m.stream_id;this.#seq=1;this.#send("control.bind",{state_stream:this.#stateStream});return;
           }
-          if(m.type!=="control.snapshot"||m.stream_id!==this.#stream||m.seq!==this.#seq+1||!this.#busy)throw Error("Invalid Control stream");
-          const v=parseView(m.payload);if(v.generation!==this.#view?.generation)this.#heartbeat=0;
+          if(m.stream_id!==this.#stream||m.seq!==this.#seq+1)throw Error("Invalid Control stream");
+          if((this.#view&&this.#now()>=this.#livenessDeadline)||
+            (this.#busy&&this.#now()>=this.#requestDeadline)){this.#retry("TIMEOUT");return;}
+          if(m.type==="control.liveness"){
+            if(!this.#view||Object.keys(m.payload).length!==0)throw Error("Invalid Control liveness");
+            this.#seq=m.seq;this.#fresh();return;
+          }
+          if(m.type==="control.update"){
+            if(!this.#view)throw Error("Update before initial snapshot");
+            const v=parseView(m.payload), wasOwned=this.#view.owned, wasGeneration=this.#view.generation;
+            this.#seq=m.seq;this.#apply(v);this.#fresh();this.#emit();
+            // Updates never acknowledge a pending request, reset its timeout,
+            // or move a running owner heartbeat deadline.
+            if(!this.#busy&&(wasOwned!==v.owned||wasGeneration!==v.generation))this.#scheduleOwner();
+            return;
+          }
+          if(m.type!=="control.snapshot"||!this.#busy)throw Error("Invalid Control response");
+          const v=parseView(m.payload);
           if(this.#actionPending&&this.#result){
             const confirmed=v.accepted&&(this.#result.kind==="take"?v.owned:!v.owned);
             this.#result={...this.#result,phase:confirmed?"confirmed":"denied"};
           }
-          this.#seq=m.seq;this.#view=v;this.#busy=false;this.#actionPending=false;this.#lost=false;this.#failure=null;
+          this.#seq=m.seq;this.#apply(v);this.#fresh();this.#busy=false;this.#requestDeadline=0;this.#actionPending=false;this.#lost=false;this.#failure=null;
           const queued=this.#queued;this.#queued=null;
           if(queued&&queued.generation===v.generation&&this.#send(queued.type,queued.payload))return;
           if(queued&&this.#result?.phase==="pending")this.#result={...this.#result,phase:"denied"};
           this.#emit();
-          this.#arm(500,()=>this.#tick());
+          this.#scheduleOwner();
         }catch(error){this.#retry(error instanceof ProtocolError&&error.code==="UNSUPPORTED_VERSION"?"UNSUPPORTED_VERSION":"PROTOCOL");}
       };
       this.#arm(1800,()=>this.#retry("TIMEOUT"));
@@ -77,16 +121,17 @@ export class ControlChannel{
   }
   #send(type:string,payload:Record<string,unknown>):boolean{
     if(!this.#socket||this.#socket.readyState!==1||!this.#stream||this.#busy)return false;
-    this.#busy=true;this.#actionPending=type==="control.take"||type==="control.release";this.#emit();
+    if(this.#view&&this.#now()>=this.#livenessDeadline){this.#retry("TIMEOUT");return false;}
+    this.#busy=true;this.#requestDeadline=this.#now()+1500;this.#actionPending=type==="control.take"||type==="control.release";this.#emit();
     try{this.#socket.send(JSON.stringify({version:PROTOCOL_VERSION,type,stream_id:this.#stream,payload}));}
     catch{this.#retry("TRANSPORT");return false;}
     this.#arm(1500,()=>this.#retry("TIMEOUT"));return true;
   }
   #tick(){const v=this.#view;if(!v)return;
     if(v.owned&&v.lease_id)this.#send("control.heartbeat",{generation:v.generation,lease_id:v.lease_id,sequence:++this.#heartbeat});
-    else this.#send("control.status",{});
   }
   #action(type:"control.take"|"control.release",payload:Record<string,unknown>,generation:string):boolean{
+    if(this.#view&&this.#now()>=this.#livenessDeadline){this.#retry("TIMEOUT");return false;}
     if(this.#queued||this.#actionPending)return false;
     this.#result={kind:type==="control.take"?"take":"release",phase:"pending"};
     if(this.#busy){this.#queued={type,payload,generation};this.#emit();return true;}

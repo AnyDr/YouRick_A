@@ -2,8 +2,8 @@ import {useEffect,useRef,useState} from "react";
 import {useDataRuntime} from "../../store/DataRuntimeProvider";
 import {controlStatus,reservationTime,type ControlStatus} from "../../services/controlPresentation";
 
-// One presentation owner across all screens. No authority, requests or timer
-// for the reservation: the displayed seconds come directly from server snapshots.
+// One presentation owner across all screens. Reservation countdown is a local
+// ControlChannel projection of the native deadline, never a grant or request.
 export function ControlNotice(){
   const {sessionState,control}=useDataRuntime();
   const status=controlStatus(sessionState.role,control);

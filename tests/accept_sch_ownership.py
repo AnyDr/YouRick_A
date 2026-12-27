@@ -689,7 +689,7 @@ def main():
                 run('supervised_admin', (supervisor, admin_gid), action='retire', grant=new, expect_fault=False)
                 new = run('supervised_admin', (supervisor, admin_gid), action='activate', old_grant=new)
                 labels = run('actual_web', (web, web_gid), grant=new)
-                check(len(labels) == 4, 'Web acceptance groups')
+                check(len(labels) == 5, 'Web acceptance groups')
                 for label in labels:
                     passed(label)
                 run('supervised_admin', (supervisor, admin_gid), action='retire', grant=new, expect_fault=False)

@@ -245,14 +245,32 @@ async def scenario(pins, origin, cert):
             for c in (developer,*observers):
                 await asyncio.to_thread(c.json,PROGRAM,post=denied_payload,status=403)
             print("PROGRAM_NONOWNER_OBSERVER_DENIED PASS",flush=True)
+            # Five sessions: passive Developer receives independent native
+            # anchors; Inspector heartbeat remains active. No status request.
+            anchors = []
+            async with dc.lock:
+                end = time.monotonic()+5
+                while len(anchors)<3 and time.monotonic()<end:
+                    msg = await asyncio.wait_for(dc.receive(), max(.01,end-time.monotonic()))
+                    check(msg["type"]=="control.liveness" and msg["payload"]=={}, "Idle standby projection changed")
+                    anchors.append(time.monotonic())
+            check(len(anchors)==3, "Missing independent standby liveness")
+            print("CONTROL_STANDBY_LIVENESS_PASS", json.dumps({
+                "max_gap_ms":max(b-a for a,b in zip(anchors, anchors[1:]))*1000}), flush=True)
             pulse_stop.set()
             await pulse
             tasks.remove(pulse)
-            now = await ic.exchange("control.status", {}, "control.snapshot")
-            check(now["owned"] and lease(now)==lease(held), "Inspector lease changed during elevation")
+            now = held  # every owner heartbeat ACK above proved the same lease
+            started = time.monotonic()
             take = await dc.exchange("control.take", {"generation":dv["generation"]}, "control.snapshot")
             check(take["owned"] and take["owner_role"]=="DEVELOPER" and lease(take)!=lease(held),
                   "Explicit takeover failed")
+            pulse_stop.clear()
+            pulse = asyncio.create_task(pulse_loop(dc, take))
+            tasks.append(pulse)
+            overridden = await ic.control_update(lambda v: not v["owned"] and v["owner_role"]=="DEVELOPER")
+            take_push_ms = (time.monotonic()-started)*1000
+            check(overridden["lease_id"] is None, "Non-owner lease leak")
             superseded = await ic.exchange("control.heartbeat", {**lease(held), "sequence":999}, "control.snapshot")
             check(not superseded["accepted"],
                   "Old lease still accepted")
@@ -284,9 +302,15 @@ async def scenario(pins, origin, cert):
                                (NETWORK+"/confirm", {"id":"acceptance-invalid"})):
                 v = await asyncio.to_thread(developer.json, path, post=body, status=403)
                 check(v["state"]=="FORBIDDEN", "Direct OS route not disabled")
+            pulse_stop.set()
+            await pulse
+            tasks.remove(pulse)
+            started = time.monotonic()
             released = await dc.exchange("control.release", lease(take), "control.snapshot")
             check(released["accepted"] and not released["owned"], "Developer release failed")
-            restored = await ic.exchange("control.status", {}, "control.snapshot")
+            restored = await ic.control_update(lambda v: v["owned"])
+            print("CONTROL_ON_CHANGE_WSS_PASS", json.dumps({"take_push_ms":take_push_ms,
+                "handback_push_ms":(time.monotonic()-started)*1000}), flush=True)
             check(restored["owned"] and restored["lease_id"]!=held["lease_id"], "Inspector not restored")
             check((await req(developer, "/logout", {}))["state"]=="AUTH_REQUIRED", "Logout not confirmed")
             print("FIVE_HTTPS_SESSIONS_LIVE_SDH_TAKE_RELEASE_AND_DENIAL PASS", flush=True)

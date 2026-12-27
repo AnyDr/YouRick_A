@@ -8,7 +8,8 @@ import ipaddress
 import json
 import os
 import unittest
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 import test_role_sessions as roles
 from app.sessions.preview import PreviewAccess, Role
@@ -137,3 +138,45 @@ class NativeSessionTests(unittest.IsolatedAsyncioTestCase):
             await task
         self.assertFalse(self.native.available)
         self.assertFalse(self.access.sessions)
+
+
+class NativeVisibilityTests(unittest.IsolatedAsyncioTestCase):
+    async def test_stable_anchor_gap_and_silence(self):
+        # Exercise only watch scheduling, not simulated authority. Wire and
+        # exact Linux identity behavior are covered by native target acceptance.
+        native = NativeOwnership.__new__(NativeOwnership)
+        native.retired = False
+        native.path = "/unused"
+        native.grant = native.capability = None
+        native.namespace = "TEST"
+        native.client = SimpleNamespace(failed=False, retire=Mock())
+        native.snapshot = AsyncMock(side_effect=[
+            SimpleNamespace(ownership_revision=1),
+            SimpleNamespace(ownership_revision=3)])
+        clock = [1_000_000_000]
+        def frame(rev, gap=False):
+            return SimpleNamespace(revision=rev,gap=gap,published_ns=clock[0])
+        events = iter([(1,False),(1,False),(3,True),None,None,None])
+        closed = []
+        class Reader:
+            def __init__(self,*args,**kw):
+                self.thread = __import__("threading").get_ident()
+            def receive(self,timeout):
+                self.assert_thread()
+                clock[0] += 1_000_000_000
+                item = next(events)
+                return None if item is None else frame(*item)
+            def assert_thread(self):
+                assert self.thread == __import__("threading").get_ident()
+            def close(self):
+                self.assert_thread()
+                closed.append(True)
+        module = SimpleNamespace(OwnershipNoticeReader=Reader, NOTICE_FRESHNESS_NS=3_000_000_000)
+        publish = AsyncMock()
+        with patch.dict("sys.modules", {"libraries.sch.client":module}), \
+                patch("app.sessions.native_ownership.monotonic_ns",side_effect=lambda:clock[0]):
+            await native.watch(publish)
+        self.assertEqual([x.args[0].ownership_revision for x in publish.await_args_list],[1,1,3])
+        self.assertEqual(native.snapshot.await_count,2)
+        self.assertFalse(native.available)
+        self.assertEqual(closed,[True])
