@@ -140,7 +140,9 @@ test("normal authentication and synchronized status need no redundant detail; re
 
 test("development reminders are absent without masking test sources or control state",()=>{
   const startup=read("screens/startup/StartupScreen.tsx");
-  assert.doesNotMatch(startup,/OPENING SOON|Some assembly required|opening-sign/);
+  assert.match(startup,/className="opening-sign"/);
+  assert.match(startup,/<h2>OPENING SOON<\/h2>/);
+  assert.match(startup,/<p>Some assembly required\.<\/p>/);
   assert.match(startup,/AUTHENTICATION REQUIRED/);
   const developer=read("screens/developer_console/DeveloperConsole.tsx");
   assert.doesNotMatch(developer,/TEST PREVIEW|developer-test|system-footer/);

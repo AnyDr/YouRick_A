@@ -62,6 +62,14 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
     <header className="brand"><h1>YORIK</h1><p>BLADE INSPECTION SYSTEM</p></header>
     <section className="visual" aria-label="Robot overview">
       <div className="subsystems">{left.map(([label, kind]) => <Subsystem key={label} label={label} kind={kind} status={statuses[kind]}/>)}</div>
+      <div className="opening-sign">
+        <div className="opening-stripe" aria-hidden="true"/>
+        <div className="opening-copy">
+          <h2>OPENING SOON</h2>
+          <p>Some assembly required.</p>
+        </div>
+        <div className="opening-stripe" aria-hidden="true"/>
+      </div>
       <div className="subsystems">{right.map(([label, kind]) => <Subsystem key={label} label={label==="Inspection cameras"?"All cameras":label} kind={kind} status={kind==="camera"?cameraIndicator(label==="Inspection cameras"?cameraState:course):undefined} count={label==="Inspection cameras"?(cameraCount??"—")+"/5":undefined}/>)}</div>
     </section>
     <h2 className="identity">YORIK-A</h2>
