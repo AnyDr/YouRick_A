@@ -1,6 +1,6 @@
-/* Developer layout preview: authority and all privileged actions remain locked. */
+.developer-screen{grid-template-rows:auto auto auto auto minmax(0,1fr)}
 .developer-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border:1px solid #6b4987;background:#201b2b;border-radius:8px;padding:10px 12px;color:#cbd5e1;font-size:13px;margin-bottom:12px}
-.developer-banner strong,.developer-test{color:#c084fc}
+.developer-banner strong{color:#c084fc}
 .developer-banner>span:last-child{font-size:12px;color:#94a3b8}
 .developer-auth-overlay{z-index:25;background:#000b}
 .developer-auth .developer-preview-button{border-color:#6b4987;background:#332444;color:#e9d5ff}

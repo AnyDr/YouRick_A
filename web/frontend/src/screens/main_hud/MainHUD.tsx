@@ -82,7 +82,7 @@ export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, 
     {page:"developer",label:"Developer Console",action:role!==null?onDeveloper:undefined}
   ];
   return <div className="working-menu-overlay" onClick={onClose}>
-    <aside className="working-menu" aria-label="Development navigation" onClick={e=>e.stopPropagation()}>
+    <aside className="working-menu" aria-label="Navigation" onClick={e=>e.stopPropagation()}>
       <header><div className="menu-brand"><strong>YORIK-A</strong><small>{role??"TEST"}</small></div>
         <button className="menu-close" onClick={onClose} type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg></button></header>
 
@@ -164,7 +164,7 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
     {parameter&&parameterAllowed&&<ParameterPopup key={parameter} parameter={parameter} value={mission[parameter]} onClose={()=>setParameter(null)}
       onApply={value=>{if(parameterAllowed&&(parameter==="maxSpeed"||mission.program==="IDLE"))onParameter(parameter,value);setParameter(null);}}/>}
     {notice&&<div className="main-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")}>×</button></div>}
-    {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog inspection-identity-dialog" role="dialog" aria-modal="true" aria-label="Inspection identity" onClick={e=>e.stopPropagation()}><header><h2>Inspection identity</h2><button type="button" aria-label="Close inspection identity" onClick={()=>setObject(false)}>×</button></header><p>No registered mission · TEST layout</p><dl>{[["Wind Farm",identity?.farm],["Turbine Number",identity?.number],["Turbine Name",identity?.name],["Turbine Type",identity?.turbineType],["Blade",identity?.blade],["Blade Serial",identity?.serial],["Blade Type",identity?.bladeType],["Chamber",identity?.chamber],["Inspection Date",identity?.date],["Inspector",identity?.operator]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"—"}</dd></div>)}</dl></section></div>}
+    {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog inspection-identity-dialog" role="dialog" aria-modal="true" aria-label="Inspection identity" onClick={e=>e.stopPropagation()}><header><h2>Inspection identity</h2><button type="button" aria-label="Close inspection identity" onClick={()=>setObject(false)}>×</button></header><p>No registered mission</p><dl>{[["Wind Farm",identity?.farm],["Turbine Number",identity?.number],["Turbine Name",identity?.name],["Turbine Type",identity?.turbineType],["Blade",identity?.blade],["Blade Serial",identity?.serial],["Blade Type",identity?.bladeType],["Chamber",identity?.chamber],["Inspection Date",identity?.date],["Inspector",identity?.operator]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"—"}</dd></div>)}</dl></section></div>}
     {menu&&<WorkingMenu current="main" onDeveloper={()=>leave(onDeveloper)} onSettings={()=>leave(onSettings)} onArchive={()=>leave(onArchive)} onSetup={onSetup&&mission.program==="IDLE"?()=>leave(onSetup):undefined} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
   </main>;
 }

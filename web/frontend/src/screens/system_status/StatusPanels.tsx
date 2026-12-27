@@ -41,7 +41,7 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
     { title:"Vision", tab:"Vision", detail:"CAM01–05" },
     { title:"Navigation", tab:"Navigation", detail:"LiDAR · IMU · Odometry" },
     { title:"Peripherals", tab:"Peripherals", detail:"ESP32 · PTZ · Lighting" },
-    { title:"Network", tab:"Network", detail:"Development Web connection" },
+    { title:"Network", tab:"Network", detail:"Web connection" },
     { title:"Storage", tab:"Computing", detail:fieldText(gib(liveNumber(free))+" available",quality(free)), status:groupLabel(storage) },
     { title:"YAS Audio", tab:"Peripherals", detail:"Playback service" },
   ];
@@ -55,7 +55,6 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
     <Card title="Operation permissions">
       <div className="permission-grid">{["MANUAL","AUTO","INSPECT","PTZ","LIGHT","EXPORT"].map(label =>
         <div key={label}><strong>{label}</strong>{sys.denied&&label!=="EXPORT"?<span>NOT QUALIFIED</span>:<Unknown/>}</div>)}</div>
-      <p className="muted compact">Development preview · No physical command dispatch</p>
     </Card>
     <div className="system-source"><span>Control owner: {control.view?.owner_role??dash} · E-STOP: UNKNOWN · Uptime {fieldText(elapsed(liveNumber(c["system.uptime"])),quality(c["system.uptime"]))}</span><strong className={osStatus==="LIVE · OS"?"source-live":"source-stale"}>{osStatus}</strong></div>
   </>;

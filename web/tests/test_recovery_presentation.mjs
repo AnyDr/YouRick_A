@@ -134,5 +134,24 @@ test("normal authentication and synchronized status need no redundant detail; re
   assert.match(startup,/connectionDetail&&<p>\{connectionDetail\}<\/p>/);
   const lighting=read("screens/lighting_control/LightingControl.tsx");
   assert.doesNotMatch(lighting,/lighting-note|TEST values are local drafts/);
-  assert.match(lighting,/Lighting Control <small className="preview-tag">TEST<\/small>/);
+  assert.match(lighting,/<h1>Lighting Control<\/h1>/);
+  assert.doesNotMatch(lighting,/preview-tag/);
+});
+
+test("development reminders are absent without masking test sources or control state",()=>{
+  const startup=read("screens/startup/StartupScreen.tsx");
+  assert.doesNotMatch(startup,/OPENING SOON|Some assembly required|opening-sign/);
+  assert.match(startup,/AUTHENTICATION REQUIRED/);
+  const developer=read("screens/developer_console/DeveloperConsole.tsx");
+  assert.doesNotMatch(developer,/TEST PREVIEW|developer-test|system-footer/);
+  assert.match(developer,/Developer authorized/);
+  assert.match(developer,/Control Lease held/);
+  assert.match(developer,/physical motion state unknown/);
+  const status=read("screens/system_status/StatusPanels.tsx");
+  assert.doesNotMatch(status,/Development preview/);
+  assert.match(status,/NOT QUALIFIED/);
+  assert.match(status,/Wheel Profile · TEST/);
+  assert.match(read("screens/main_hud/MainHUD.tsx"),/CAM05 · TEST IMAGE · NO LIVE VIDEO/);
+  assert.match(read("screens/inspection_archive/InspectionArchive.tsx"),/Storage catalogue · TEST/);
+  assert.match(read("components/navigation/StatusTray.tsx"),/TEST volume/);
 });

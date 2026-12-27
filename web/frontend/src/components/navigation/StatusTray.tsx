@@ -58,7 +58,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
     <div className="tray-group tray-operator-group">{onMenu&&<><span className="tray-role">OBSERVER</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/><span>Menu</span></button></>}</div>
   </div>;
   return <>
-    <div className="status-tray compact-tray" aria-label="Development status tray">
+    <div className="status-tray compact-tray" aria-label="Status tray">
       <div className="tray-group tray-link-group">
         <button onClick={()=>onStatus("Network")} type="button" aria-label={rssi===null?"Wi-Fi RSSI unknown":"Wi-Fi "+formatTestNumber("network.wifi.rssi",rssi)+" TEST"}><TrayIcon kind="wifi"/><span>{rssi===null?"Wi-Fi —":formatTestNumber("network.wifi.rssi",rssi)+" · TEST"}</span></button>
       </div>

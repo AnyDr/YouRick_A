@@ -47,13 +47,13 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
     <nav className="system-tabs archive-tabs" aria-label="Developer Console tabs">{tabs.map(t=><button type="button" key={t} aria-current={tab===t?"page":undefined} onClick={()=>chooseTab(t)}>{t}</button>)}</nav>
     {running&&<div className={"archive-run"+(audioOpen?" audio-open":"")}><MissionBar mission={mission} onChange={onMission} blocked allowPause compact/><span>Physical execution unavailable.</span></div>}
     <div className="archive-scroll developer-scroll" ref={content} onScroll={e=>{positions.current[tab]=e.currentTarget.scrollTop;}}>
-      <div className="developer-banner"><span><strong>TEST PREVIEW</strong> · Developer authorized</span><span>{lease?.owned?"Control Lease held":lease?.owner_role?"Control held by "+lease.owner_role:"No Control Lease"}</span></div>
+      <div className="developer-banner"><span><strong>Developer authorized</strong></span><span>{lease?.owned?"Control Lease held":lease?.owner_role?"Control held by "+lease.owner_role:"No Control Lease"}</span></div>
       {tab==="Control"&&<div className="settings-grid">
         <Panel title="Control Authority">
           <Metric label="Access level">Developer</Metric><Metric label="Developer authorization">Confirmed</Metric>
           <Metric label="Control owner">{lease?.owner_role??"None / unavailable"}</Metric><Metric label="Control lease">{lease?.state??"Unavailable"}{lease?.link_warning?" · link warning":""}</Metric>
-          <Metric label="Actual motion state"><Unknown/></Metric><Metric label="Mission state"><span className="developer-test">{mission.program??"Unavailable"}</span></Metric>
-          <Metric label="System protection">{lease?lease.protection_active?"BLOCKED":"Not latched · Preview":<Unknown/>}</Metric>
+          <Metric label="Actual motion state"><Unknown/></Metric><Metric label="Mission state">{mission.program??"Unavailable"}</Metric>
+          <Metric label="Logical protection">{lease?lease.protection_active?"BLOCKED":"Not latched":<Unknown/>}</Metric>
         </Panel>
         <Panel title="Control Actions">
           <div className="developer-actions">
@@ -61,10 +61,10 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
             <HoldButton key={"release-"+lease?.generation} label="RELEASE CONTROL" hint="Hold 0.8 s to release control" className="developer-control-button release-control" duration={800} disabled={actionPending||!lease?.owned} onComplete={()=>releaseControl()}/>
           </div>
           <p className="control-action-result" role="status">{action?("Last request: "+(action.kind==="take"?"Take":"Release")+" control · "+action.phase):"Hold for 0.8 s"}</p>
-          <p className="settings-note">Logical Preview ownership only; physical motion state remains unknown. No motion dispatch.</p>
+          <p className="settings-note">Logical control only; physical motion state unknown.</p>
         </Panel>
         <Panel title="Connected Terminals" className="settings-span">
-          <div className="developer-terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><div><strong>Current browser</strong><small>Developer session · {lease?.owned?"Control Lease held":"no assigned Control Lease"}</small></div><span className="developer-test">TEST</span></div>
+          <div className="developer-terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><div><strong>Current browser</strong><small>Developer session · {lease?.owned?"Control Lease held":"no assigned Control Lease"}</small></div></div>
           <Metric label="Other terminals / roles">Unavailable</Metric>
         </Panel>
       </div>}
@@ -96,7 +96,6 @@ export function DeveloperConsole({tab,onTab,mission,onMission,onBack,onSetup,onM
         <Panel title="System" className="settings-span"><Metric label="Software build">0.1.15-dev</Metric><Metric label="HUD layout">Source maintained · Git</Metric><Metric label="Authorization / Lease">Developer / {lease?.state??"unavailable"}</Metric></Panel>
       </div>}
     </div>
-    <footer className="system-footer"><span>YORIK-A · Developer Console · 0.1.15-dev</span><span>Developer authorized · No physical control</span></footer>
     {menu&&<WorkingMenu current="developer" onDeveloper={()=>setMenu(false)} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>onStatus("Overview")} onArchive={onArchive} onSettings={onSettings} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;
 }

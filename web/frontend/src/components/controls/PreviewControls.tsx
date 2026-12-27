@@ -122,7 +122,7 @@ export function HoldButton({ label, duration, onComplete, disabled, tone = "", c
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) cancel();
   }
   function up(e: PointerEvent<HTMLButtonElement>) { if (owner.current === e.pointerId) cancel(); }
-  return <button ref={ref} type="button" disabled={unavailable} title={hint??("Hold "+duration+" ms · local UI test")}
+  return <button ref={ref} type="button" disabled={unavailable} title={hint??("Hold "+duration+" ms")}
     aria-label={label} className={"hold-control "+tone+(holding?" holding":"")+(className?" "+className:"")} style={{"--hold-time":duration+"ms"} as CSSProperties}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
     <span className="hold-fill" aria-hidden="true"/><span className="hold-fill-label">{children??label}</span>

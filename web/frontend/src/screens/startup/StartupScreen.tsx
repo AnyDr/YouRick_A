@@ -57,25 +57,17 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
   const cameraState=cameraCount===5?"READY":typeof cameraCount==="number"?(cameraCount>0?"PARTIAL":"UNAVAILABLE"):"UNKNOWN";
   const {cpu,radio,disk}=startupIndicators(sessionState,link,computing.records,storage.records);
   const statuses:Partial<Record<string,Indicator>>={cpu,radio,storage:disk};
-  const connectionDetail=recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":(authorized||session==="AUTH_REQUIRED")?"":"Retrying local development connection…");
+  const connectionDetail=recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":(authorized||session==="AUTH_REQUIRED")?"":"Retrying connection…");
   return <main className="startup">
     <header className="brand"><h1>YORIK</h1><p>BLADE INSPECTION SYSTEM</p></header>
     <section className="visual" aria-label="Robot overview">
       <div className="subsystems">{left.map(([label, kind]) => <Subsystem key={label} label={label} kind={kind} status={statuses[kind]}/>)}</div>
-      <div className="opening-sign">
-        <div className="opening-stripe" aria-hidden="true"/>
-        <div className="opening-copy">
-          <h2>OPENING SOON</h2>
-          <p>Some assembly required.</p>
-        </div>
-        <div className="opening-stripe" aria-hidden="true"/>
-      </div>
       <div className="subsystems">{right.map(([label, kind]) => <Subsystem key={label} label={label==="Inspection cameras"?"All cameras":label} kind={kind} status={kind==="camera"?cameraIndicator(label==="Inspection cameras"?cameraState:course):undefined} count={label==="Inspection cameras"?(cameraCount??"—")+"/5":undefined}/>)}</div>
     </section>
     <h2 className="identity">YORIK-A</h2>
     <section className="connection" aria-live="polite">
       <div className={authorized?"link available":session==="AUTH_REQUIRED"?"link awaiting":"link searching"} aria-hidden="true">{authorized?"✓":session==="AUTH_REQUIRED"?"?":"·"}</div>
-      <h3>{recovery?.heading??(logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND")}</h3>
+      <h3>{recovery?.heading??(logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND")}</h3>
       {connectionDetail&&<p>{connectionDetail}</p>}
       {authorized&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER")&&<p data-control-status={controlStatus(sessionState.role,control)}>{controlStatus(sessionState.role,control)}</p>}
       {recovery?.diagnostic&&!authorized&&session!=="AUTH_REQUIRED"&&<p className="recovery-diagnostic">{recovery.diagnostic}</p>}

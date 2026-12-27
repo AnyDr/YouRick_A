@@ -33,6 +33,8 @@ Tool references: [React](https://react.dev/), [TypeScript](https://www.typescrip
 
 Reuse React components, responsive anchors, design tokens, registered data/command bindings and supported Terminal Profile settings. Maintain layout, widget placement, properties and bindings in React/CSS/SVG and developer-maintained static configuration in the build. No runtime layout editor, arbitrary bindings, layout imports, scripts or visual builder. Retain permitted theme, font, crosshair, joystick geometry/sensitivity and other operational settings through Configuration Registry. Validate protected controls, viewport fit and source/data compatibility; a failed build inhibits control and is recovered by normal protected deployment of a known working version from Git. No automatic movement on recovery. [D02.A](../Build_Development/01_Operator_HUD/Overview.md) and [D02.B.01](../Build_Development/01_Operator_HUD/DesignSystem.md) define visual behavior.
 
+HUD text must convey an actionable state, source, permission, warning or purpose. Omit generic development/TEST/Preview reminders and decorative construction notices. Retain explicit TEST provenance for fixture measurements, sample images, diagnostic archive material and local-only test functions; never present these as LIVE. Keep genuine readiness, unavailability, authority and safety warnings.
+
 ## 20.B — View structure
 
 | ID | Name | Purpose |
