@@ -57,6 +57,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
   const cameraState=cameraCount===5?"READY":typeof cameraCount==="number"?(cameraCount>0?"PARTIAL":"UNAVAILABLE"):"UNKNOWN";
   const {cpu,radio,disk}=startupIndicators(sessionState,link,computing.records,storage.records);
   const statuses:Partial<Record<string,Indicator>>={cpu,radio,storage:disk};
+  const connectionDetail=recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…");
   return <main className="startup">
     <header className="brand"><h1>YORIK</h1><p>BLADE INSPECTION SYSTEM</p></header>
     <section className="visual" aria-label="Robot overview">
@@ -75,7 +76,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
     <section className="connection" aria-live="polite">
       <div className={authorized?"link available":session==="AUTH_REQUIRED"?"link awaiting":"link searching"} aria-hidden="true">{authorized?"✓":session==="AUTH_REQUIRED"?"?":"·"}</div>
       <h3>{recovery?.heading??(logoutRequested?"LOGOUT NOT CONFIRMED":session==="AUTH_REQUIRED"?"AUTHENTICATION REQUIRED":session==="AUTHENTICATED"?"DEVELOPMENT SESSION AUTHENTICATED":session==="LOCAL_PREVIEW"?"LOCAL DEVELOPMENT PREVIEW":session==="CHECKING"?"CHECKING CONNECTION":"WAITING FOR BACKEND")}</h3>
-      <p>{recovery?.detail??(logoutRequested?"Working screens locked · Retry logout when reachable":authorized?"Preview only · Robot state unknown":session==="AUTH_REQUIRED"?"Backend reachable · Login to continue":"Retrying local development connection…")}</p>
+      {connectionDetail&&<p>{connectionDetail}</p>}
       {authorized&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER")&&<p data-control-status={controlStatus(sessionState.role,control)}>{controlStatus(sessionState.role,control)}</p>}
       {recovery?.diagnostic&&!authorized&&session!=="AUTH_REQUIRED"&&<p className="recovery-diagnostic">{recovery.diagnostic}</p>}
     </section>

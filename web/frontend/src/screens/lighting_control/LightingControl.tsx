@@ -94,7 +94,7 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onS
   function search(key:"mid"|"far",value:Partial<Search>) { if(blocked)return;onDraft(prev=>({...prev,[key]:{...prev[key],...value}})); }
   return <main className="working-screen lighting-screen">
     <StatusTray onStatus={onStatus} onMenu={()=>setMenu(true)}/>
-    <header className="system-top lighting-top"><h1>Lighting Control</h1><button className="lighting-back" type="button" onClick={onBack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span>Back</span></button></header>
+    <header className="system-top lighting-top"><h1>Lighting Control <small className="preview-tag">TEST</small></h1><button className="lighting-back" type="button" onClick={onBack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span>Back</span></button></header>
     <div className="lighting-layout">
       <section className="system-card light-schematic">
         <h2>Inspection Zones <small>{selected.length} / 8 selected</small></h2>
@@ -119,7 +119,6 @@ export function LightingControl({draft,onDraft,mission,onSetup,onBack,onMain,onS
             <LightRange title="Stored brightness" disabled={blocked} resetKey={control.view?.generation} value={draft[key].brightness} min={0} max={100} step={5} unit="%" onChange={brightness=>search(key,{brightness})}/>
           </div>)}
       </section>
-      <p className="muted compact lighting-note">TEST values are local drafts from the reference layout. No applied or measured light output.</p>
     </div>
     {menu&&<WorkingMenu current="lighting" onDeveloper={()=>{setMenu(false);onDeveloper();}} onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onSetup={mission.program==="IDLE"?onSetup:undefined} onClose={()=>setMenu(false)} onMain={onMain} onLighting={()=>setMenu(false)} onStatus={()=>onStatus("Overview")} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;

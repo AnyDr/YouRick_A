@@ -117,3 +117,19 @@ test("confirmed role rotation shows neutral synchronization while retaining work
   assert.equal(recoveryView({...rotating,confirmedAccess:false},connected,null,true).heading,"DATA ACCESS DENIED");
   assert.equal(recoveryView({...rotating,workAllowed:true},operational,null,true).destination,"WORK");
 });
+
+test("synchronized status needs no redundant detail; recovery and authentication retain messages",()=>{
+  const ready=recoveryView(auth({workAllowed:true}),operational,null,true);
+  assert.equal(ready.heading,"SESSION SYNCHRONIZED");
+  assert.equal(ready.detail,"");
+  assert.equal(ready.destination,"WORK");
+  assert.ok(recoveryView(session({state:"AUTH_REQUIRED"}),link(),null,false).detail);
+  assert.match(recoveryView(auth(),link({status:"RECONNECTING",mode:"OPERATIONAL"}),null,true).detail,/Reconnecting/);
+  assert.match(recoveryView(auth({logoutRequested:true}),link(),null,true).detail,/Retry logout/);
+  const startup=read("screens/startup/StartupScreen.tsx");
+  assert.doesNotMatch(startup,/Preview only · Robot state unknown/);
+  assert.match(startup,/connectionDetail&&<p>\{connectionDetail\}<\/p>/);
+  const lighting=read("screens/lighting_control/LightingControl.tsx");
+  assert.doesNotMatch(lighting,/lighting-note|TEST values are local drafts/);
+  assert.match(lighting,/Lighting Control <small className="preview-tag">TEST<\/small>/);
+});
