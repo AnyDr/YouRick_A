@@ -127,7 +127,7 @@ class CaptureProfile:
     resolution: tuple[int, int]
     exposure_us: int
     analogue_gain: float
-    colour_gains: tuple[float, float]
+    colour_gains: tuple[float, float] | None  # None selects automatic white balance
     autofocus_timeout_s: float = 10.0
     capture_timeout_s: float = 5.0
 
@@ -141,9 +141,10 @@ class CaptureProfile:
             raise ValueError("invalid resolution")
         if type(self.exposure_us) is not int or self.exposure_us <= 0:
             raise ValueError("invalid exposure")
-        if not isinstance(self.colour_gains, tuple) or len(self.colour_gains) != 2:
+        if self.colour_gains is not None and (not isinstance(self.colour_gains, tuple)
+                                              or len(self.colour_gains) != 2):
             raise ValueError("invalid colour gains")
-        for v in (self.analogue_gain, *self.colour_gains,
+        for v in (self.analogue_gain, *(self.colour_gains or ()),
                   self.autofocus_timeout_s, self.capture_timeout_s):
             if type(v) not in (int, float) or not math.isfinite(v) or v <= 0:
                 raise ValueError("invalid capture parameter")

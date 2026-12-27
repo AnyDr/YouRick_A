@@ -14,7 +14,9 @@ from uuid import uuid4
 from storage.catalogue import Catalogue, Conflict, InsufficientSpace
 from storage.recovery import Recovery
 from vision.bench_capture import L09
-from vision.capture_profiles import L09B, select_bench_profile
+from vision.capture_profiles import (L09B, L05_AUTO, L09_FAST, L09B_QUALITY,
+                                     DEFAULT_OPERATIONAL_PRESET, OPERATIONAL_PRESETS,
+                                     operational_preset, select_bench_profile)
 from vision.manager import CameraManager
 from vision.provider import (CameraBinding, CameraStatus, CapturedFrame, ProviderError,
                              ProviderState)
@@ -128,6 +130,21 @@ class ProfileTests(unittest.TestCase):
         self.assertIs(select_bench_profile(True, "L09B_BENCH@1"), L09B)
         self.assertEqual(L09B, replace(L09, preset_id="L09B_BENCH", colour_gains=(2.72, 1.10)))
 
+    def test_permanent_catalogue_names_and_immutable_parameters(self):
+        self.assertEqual([entry.key for entry in OPERATIONAL_PRESETS],
+                         ["L05_AUTO@1", "L09_FAST@1", "L09B_QUALITY@1"])
+        self.assertEqual(DEFAULT_OPERATIONAL_PRESET, "L09_FAST@1")
+        self.assertEqual([entry.label.split(" · ")[0] for entry in OPERATIONAL_PRESETS],
+                         ["Auto", "Fast", "Quality"])
+        self.assertEqual(L05_AUTO, replace(L09, preset_id="L05_AUTO", colour_gains=None))
+        self.assertEqual(L09_FAST, replace(L09, preset_id="L09_FAST"))
+        self.assertEqual(L09B_QUALITY, replace(L09B, preset_id="L09B_QUALITY"))
+        for entry in OPERATIONAL_PRESETS:
+            self.assertIs(operational_preset(entry.key), entry)
+        for invalid in ("L09_BENCH@1", "L09_DIAGNOSTIC@1", "L05_AUTO@2", "L09_FAST"):
+            with self.assertRaises(ValueError):
+                operational_preset(invalid)
+
     def test_no_implicit_capture_or_profile_fallback(self):
         with self.assertRaises(ValueError):
             select_bench_profile(False, "L09B_BENCH@1")
@@ -161,6 +178,20 @@ class CaptureTests(unittest.TestCase):
 
     def capture(self, request="request", profile=L09):
         return self.manager.capture(request, "scope", profile)
+
+    def test_manual_auto_manual_uses_native_awb_not_fake_gains(self):
+        for profile in (L09_FAST, L05_AUTO, L09B_QUALITY):
+            result = self.capture(request=profile.preset_id, profile=profile)
+            self.assertEqual(result["state"], "COMPLETED")
+            self.assertFalse(self.backend.sent["AeEnable"])
+            self.assertEqual(self.backend.sent["ExposureTime"], 50000)
+            self.assertEqual(self.backend.sent["AwbEnable"], profile.colour_gains is None)
+            if profile.colour_gains is None:
+                self.assertNotIn("ColourGains", self.backend.sent)
+            else:
+                self.assertEqual(self.backend.sent["ColourGains"], profile.colour_gains)
+        self.assertEqual(self.backend.events.count("capture"), 3)
+        self.assertEqual(self.backend.events.count("af"), 3)
 
     def test_full_capture_ack_and_same_request(self):
         result = self.capture()

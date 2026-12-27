@@ -347,10 +347,11 @@ class Picamera2Provider:
                     or sensor.get("bit_depth") != depth):
                 raise ValueError("negotiated raw/sensor configuration differs from intent")
             limits = self._camera.camera_controls
-            commanded = {"AeEnable": False, "AwbEnable": False,
+            commanded = {"AeEnable": False, "AwbEnable": profile.colour_gains is None,
                          "ExposureTime": profile.exposure_us,
-                         "AnalogueGain": profile.analogue_gain,
-                         "ColourGains": profile.colour_gains}
+                         "AnalogueGain": profile.analogue_gain}
+            if profile.colour_gains is not None:
+                commanded["ColourGains"] = profile.colour_gains
             # Avoid blindly applying invalid probe defaults / long frame times.
             lo, hi, _ = limits["FrameDurationLimits"]
             duration = max(lo, profile.exposure_us + 10000)
