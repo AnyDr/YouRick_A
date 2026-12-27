@@ -1,12 +1,9 @@
-.setup-screen{height:100vh;height:100dvh;min-height:320px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden;padding:0 12px;color:#f5f7fa;background:#101820}
+.setup-screen{height:100vh;height:100dvh;min-height:320px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;padding:0 12px;color:#f5f7fa;background:#101820}
 .setup-screen .compact-tray{height:48px;min-height:48px;padding:0 6px;gap:0;align-items:center;margin:0 -12px;background:#0b121b;border-bottom:1px solid #475569;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
-.setup-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0}
-.setup-heading h1{font-size:20px;margin:0}
-.setup-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 8px;display:grid;gap:10px;grid-template-rows:auto minmax(min-content,1fr);align-content:stretch}
+.setup-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 2px 8px;display:grid;gap:10px;grid-template-rows:auto minmax(min-content,1fr);align-content:stretch}
 .setup-date{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:10px}
-.setup-unknown{color:#94a3b8;font-size:12px}
-.setup-field input,.setup-field textarea,.setup-blade-select select{font:inherit;font-size:16px;color:#f5f7fa;background:#101820;border:1px solid #475569;border-radius:6px;min-height:44px;padding:8px;max-width:100%;min-width:0}
-.setup-date input{color-scheme:dark;min-height:40px}
+.setup-field input,.setup-field textarea,.setup-blade-select{font:inherit;font-size:16px;color:#f5f7fa;background:#101820;border:1px solid #475569;border-radius:6px;min-height:44px;padding:8px;max-width:100%;min-width:0}
+.setup-date input[type=date]{color-scheme:dark}
 .setup-columns{display:grid;grid-template-columns:1fr 1.05fr;gap:10px;align-items:stretch}
 .setup-panel{background:#1e293b;border:1px solid #475569;border-radius:8px;padding:10px;display:grid;gap:8px;min-width:0}
 .setup-panel h2{font-size:16px;margin:0;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
@@ -15,6 +12,9 @@
 .setup-field{display:grid;gap:4px;min-width:0;font-size:14px;color:#e2e8f0}
 .setup-field input{width:100%;text-overflow:ellipsis}
 .setup-field input:focus{text-overflow:clip}
+.setup-date .setup-field{grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:10px}
+.setup-date .setup-field span{white-space:nowrap}
+.setup-date input{min-width:0;width:100%;max-width:100%}
 .setup-field textarea{width:100%;resize:vertical}
 .setup-identity{grid-template-rows:auto repeat(5,minmax(min-content,1fr));align-content:stretch}
 .setup-identity .setup-field{align-content:center}
@@ -22,8 +22,10 @@
 .setup-notes .setup-field{grid-template-rows:auto minmax(64px,1fr)}
 .setup-notes{grid-template-rows:1fr}
 .setup-notes textarea{resize:none;height:100%}
-.setup-blade-select{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:#e2e8f0}
-.setup-blade-select select{color-scheme:dark;min-width:115px}
+.setup-chamber-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(116px,40%);align-items:center;gap:8px}
+.setup-chamber-heading h2{justify-content:flex-start;align-content:center}
+.setup-chamber-heading h2 small{flex-basis:100%;margin-left:0}
+.setup-blade-select{color-scheme:dark;width:100%;min-height:56px;font-size:18px}
 .chamber-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:center;text-align:center;color:#cbd5e1;font-size:13px}
 .chamber-grid button{padding:4px 2px;min-width:0;min-height:48px;display:grid;justify-items:center;align-content:center;gap:2px;color:#94a3b8;background:#101820;border:1px solid #64748b;font-size:16px}
 .chamber-grid button strong{font-size:clamp(12px,1.6vw,16px)}
@@ -41,4 +43,4 @@
 .setup-omissions ul{margin:4px 0 8px;padding-left:22px}
 .setup-omissions li{margin:3px 0}
 .setup-dialog .actions{flex-wrap:wrap}
-@media(max-width:620px){.setup-content{grid-template-rows:auto auto;align-content:start}.setup-columns{grid-template-columns:1fr}.setup-identity{grid-template-rows:auto}.setup-date{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.setup-footer button{font-size:12px;padding:0 6px}}
+@media(max-width:620px){.setup-content{grid-template-rows:auto auto;align-content:start}.setup-columns{grid-template-columns:1fr}.setup-identity{grid-template-rows:auto}.setup-date{grid-template-columns:1fr}.setup-footer button{font-size:12px;padding:0 6px}}

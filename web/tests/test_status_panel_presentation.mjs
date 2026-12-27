@@ -98,6 +98,20 @@ test("Setup has one chamber row with stable IDs and maintains blade identity gua
   assert.match(setup, /draft.blade!==blade&&draft.serial.trim\(\)/);
   assert.match(setup, /select\(blade,null\)/);
   assert.doesNotMatch(setup, /label:"Turbine Name"|Pi clock not verified|className="chamber-row"/);
-  assert.match(setup, /className="setup-date"[\s\S]*?Inspection date[\s\S]*?Operator[\s\S]*?className="setup-columns"/);
+  assert.match(setup, /className="setup-date"[\s\S]*?Date[\s\S]*?Operator[\s\S]*?className="setup-columns"/);
   assert.match(css, /\.setup-columns\{[^}]*align-items:stretch/);
+});
+
+
+test("Setup removes redundant captions without disguising unknown data or changing selection",()=>{
+  const setup=read("screens/inspection_setup/InspectionSetup.tsx"),css=read("styles/inspection-setup.css");
+  assert.doesNotMatch(setup,/setup-heading|TEST · LOCAL DRAFT|catalogue not connected|storage not connected|<span>Blade position<\/span>/);
+  assert.match(setup,/className="setup-panel setup-field"><span>Date/);
+  assert.match(setup,/className="setup-panel setup-field"><span>Operator/);
+  assert.match(setup,/className="setup-blade-select" aria-label="Blade position"/);
+  assert.match(setup,/progress unknown/);
+  assert.match(setup,/<strong>—\/\{p.required\}<\/strong>/);
+  assert.match(setup,/No Mission or photos will be registered/);
+  assert.match(css,/\.setup-date \.setup-field\{grid-template-columns:max-content minmax\(0,1fr\)/);
+  assert.match(read("styles/startup.css"),/\.startup-footer \.startup-login\{[^}]*background:#0b121b/);
 });

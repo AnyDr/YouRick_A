@@ -76,8 +76,8 @@ footer button{font-size:14px}
 
 /* Login is the central action; retry remains an independent recovery action. */
 .startup-footer{display:grid;grid-template-columns:1fr minmax(120px,260px) 1fr;align-items:center;gap:12px}
-.startup-footer .startup-login{min-height:64px;background:#1e293b;border:1px solid #64748b;font-size:22px;font-weight:700;letter-spacing:.08em;border-radius:10px}
-.startup-footer .startup-login:not(:disabled):active{background:#263f5e}
+.startup-footer .startup-login{min-height:64px;background:#0b121b;border:1px solid #64748b;font-size:22px;font-weight:700;letter-spacing:.08em;border-radius:10px}
+.startup-footer .startup-login:not(:disabled):active{background:#17222e}
 .startup-footer .startup-login:disabled{opacity:.42;cursor:default}
 .startup-footer .startup-actions{justify-self:end}
 .startup-retry{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;background:#1e293b;color:#cbd5e1}
