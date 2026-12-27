@@ -28,9 +28,9 @@ Selecting AUTO never starts motion. Keep Motion Joystick and applicable Slide vi
 
 ### 2 · Program indicator — approved
 
-Read-only, two lines beside MAN/AUTO. The first line shows confirmed program state: white ○ IDLE, green ▶ RUN or yellow Ⅱ PAUSE. RUN includes stationary capture. Program state alone never confirms chassis motion or standstill.
+Read-only transparent indicator beside MAN/AUTO and program actions. The ordinary state is text only: white IDLE, green RUN or yellow PAUSE. RUN includes stationary capture. Program state alone never confirms chassis motion or standstill.
 
-Use the second line for the current operation (Moving, Stopping, Focusing, Capturing 2/4, Saving, Verifying, Returning, Waiting) or the confirmed PAUSE reason (Operator, Inspection, Obstacle, Camera, Storage, Navigation, Power, Safety, Link). Details remain in notifications and System Status.
+Show a second line only for the current operation (Moving, Stopping, Focusing, Capturing 2/4, Saving, Verifying, Returning, Waiting) or the confirmed PAUSE reason (Operator, Inspection, Obstacle, Camera, Storage, Navigation, Power, Safety, Link). Details remain in notifications and System Status.
 
 Keep confirmed state with STARTING, PAUSING, RESUMING or FINISHING. If uncertain show UNKNOWN and reason; confirm PAUSE after recovery. Link loss is not confirmed stop.
 
@@ -75,7 +75,7 @@ Bare video ignores taps, double taps, swipes, pinches and long presses. An outsi
 
 ### 2 · Crosshair and PTZ orientation — approved
 
-Crosshair ON by default. Align with the calibrated optical axis of the displayed frame. Use thin translucent white arms with a subtle contrast edge and a cyan ring with an open centre. No animation. Developer Mode controls appearance and visibility.
+Crosshair ON by default. Settings → Appearance → Crosshair applies the existing terminal-local setting to the operator Main HUD. Use thin narrow translucent converging white lines, open at the centre, without animation. The static TEST overlay is illustrative, not calibrated; live alignment requires the qualified optical axis. It does not represent a path or clearance. Observer view remains without the reticle.
 
 PTZ orientation indication is automatic in MAN and AUTO. Show measured deviations beside HOME, with direction arrows and degrees for each displaced axis, per approved §05. Hide angles at confirmed HOME. Show PTZ ? when feedback is missing or stale. Use calibrated encoder feedback only. The touch sketch illustrates an existing offset, independent of the current gesture.
 

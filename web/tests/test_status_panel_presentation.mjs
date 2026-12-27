@@ -80,3 +80,24 @@ test("main layout presents status after actions and shares Vision palette withou
   assert.match(vision,/\.vision-camera-cell \.vision-check\[aria-pressed=true\]\{border-color:var\(--selection-accent\);background:var\(--selection-active\);color:var\(--selection-text\)\}/);
   assert.match(css,/\.light-zone\.selected-zone\{border:1px solid var\(--selection-accent\);background:var\(--selection-active\)/);
 });
+
+test("Main HUD respects applied crosshair preference and keeps ordinary status transparent",()=>{
+  const main=read("screens/main_hud/MainHUD.tsx"), app=read("app/main.tsx"), css=read("styles/working-hud.css");
+  assert.match(app, /<MainHUD showReticle=\{settings.values.system.crosshair\}/);
+  assert.match(main, /<CoursePlaceholder reticle=\{showReticle\}/);
+  assert.match(main, /<CoursePlaceholder reticle=\{false\}/);
+  assert.match(main, /reticle&&<svg className="test-reticle"/);
+  assert.match(main, /!compact&&\(mission.requestStatus\|\|!mission.program\)/);
+  assert.match(css, /\.main-hud \.mission-bar\{[^}]*background:transparent/);
+  assert.match(main, /className="mode-chevron"/);
+});
+
+test("Setup has one chamber row with stable IDs and maintains blade identity guard",()=>{
+  const setup=read("screens/inspection_setup/InspectionSetup.tsx"), css=read("styles/inspection-setup.css");
+  assert.match(setup, /CH1:"LE",CH2:"BWC2",CH3:"BWC3",CH4:"TE"/);
+  assert.match(setup, /draft.blade!==blade&&draft.serial.trim\(\)/);
+  assert.match(setup, /select\(blade,null\)/);
+  assert.doesNotMatch(setup, /label:"Turbine Name"|Pi clock not verified|className="chamber-row"/);
+  assert.match(setup, /className="setup-date"[\s\S]*?Inspection date[\s\S]*?Operator[\s\S]*?className="setup-columns"/);
+  assert.match(css, /\.setup-columns\{[^}]*align-items:stretch/);
+});

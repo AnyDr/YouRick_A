@@ -26,7 +26,7 @@ Landscape orientation. Mockup reference viewport is 800 × 600 logical units (4:
 | Top status tray | Wi-Fi, DJI, A, B, TERM, SYS, Current Activity, CAM, Pi 5, Audio, Menu |
 | Upper left below tray | LIGHT, MAN/AUTO, IDLE/RUN/PAUSE, FINISH, START/PAUSE/RESUME |
 | Upper right | Brief object identification |
-| Center | Live video, thin axes and crosshair |
+| Center | Live video, thin converging reticle |
 | Left | Motion Joystick (Drive + Turn) |
 | Right | INSPECT, PTZ joystick and separate horizontal Slide at bottom right for Mecanum |
 | Bottom center | Translucent readouts for Distance, Max Speed and Actual Speed |
@@ -46,7 +46,7 @@ Status tray in the mockup is 25 of 600 units high, approximately 4.2% of screen.
 | Element | Function |
 |---|---|
 | MAN / AUTO | New Mission defaults to MAN. Continue Existing restores the saved mode. Reconnect reflects the confirmed mode without automatic motion. Selection never starts the program. |
-| IDLE / RUN / PAUSE | Read-only [two-line indicator](../Build_Development/01_Operator_HUD/MainHUD.md) beside MAN/AUTO. Show confirmed state above operation, pending transition or pause reason. Use UNKNOWN with a reason if state is unreliable. |
+| IDLE / RUN / PAUSE | Read-only [transparent indicator](../Build_Development/01_Operator_HUD/MainHUD.md) beside MAN/AUTO. Show the confirmed state alone in ordinary operation, with a second line only for an operation, pending transition or pause reason. Use UNKNOWN with a reason if state is unreliable. |
 | START (IDLE) | MAN: start inspection program with manual control and automatic photography at specified distance interval; AUTO: start full automatic cycle |
 | FINISH (OPEN Mission) | 3000 ms hold, stop program, verify completeness, confirm and durably close Mission |
 | PAUSE (RUN) | Request program pause; after confirmation — RESUME. Finish an existing series only under §21 Complete Current Station conditions. Protective STOP overrides completion |
@@ -75,13 +75,13 @@ Transitions follow confirmed state of the program owner. Pending response, the b
 | Element | Function and changes |
 |---|---|
 | Live video | CAM05 course stream outside SDH/JSON. [Contain + Adaptive HUD](../Build_Development/01_Operator_HUD/MainHUD.md) preserves the full frame and uses spare bands for overlays. Video accepts no camera gestures. INSPECT opens HUD-03 without a separate HUD-02 full-screen mode. |
-| Crosshair | Thin translucent vertical/horizontal axes and central crosshair; visibility and appearance configurable |
+| Crosshair | Thin narrow converging lines; visibility configurable via Crosshair in Settings |
 | Object ID | Wind Farm · Turbine Number above Blade Position / Chamber. [Object ID](../Build_Development/01_Operator_HUD/MainHUD.md) uses a grey border for noncritical omissions only, yellow for critical gaps and no status border when complete. Tap for full details, photo counts and permitted access to HUD-01. Show UNREGISTERED or TEST as applicable. |
 | INSPECT | Hold with animated progress to enter HUD-03. Preserve context without a snapshot per [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md). |
 
 Course and detailed functions use the same PTZ camera. A separate NAV CAM button on Main HUD is not needed. Return to course mode on exit from Detailed Inspection; HOME in Course PTZ restores initial orientation without switching physical device. On entering Detailed Inspection, permitted motion is restricted to low speed if allowed by current mode and protections; old control gesture is not carried to new screen. Transition must not silently change Control Lease ownership between operator and automation. Entering from active MAN or AUTO pauses the program with confirmed stopping of autonomous motion and transfer of permitted manual control according to 20.E. On exit, the program remains paused.
 
-Crosshair marks the calibrated camera axis. Display measured Pan/Tilt deviations beside HOME. Hide at confirmed HOME and show PTZ ? if feedback is missing or stale. HUD-02 has no motion direction indicator. Defer clearance guides to Navigation/LiDAR.
+The TEST reticle is illustrative only; on a qualified video source it must align with the verified camera axis, not indicate a calibrated trajectory or clearance. Display measured Pan/Tilt deviations beside HOME. Hide at confirmed HOME and show PTZ ? if feedback is missing or stale. HUD-02 has no motion direction indicator. Defer clearance guides to Navigation/LiDAR.
 
 Keep the camera count separate from the stream status border. Show numeric video latency on Main HUD only above the provisional 200 ms target. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for display bands and Camera popup diagnostics.
 

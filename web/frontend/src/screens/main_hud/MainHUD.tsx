@@ -32,18 +32,19 @@ export function MissionBar({mission,onChange,blocked=false,compact=false,onModeD
   const activeMission=mission.program==="RUN"||mission.program==="PAUSE";
   return <div className={"mission-bar"+(activeMission?" mission-active":"")}>
     <div className="mode-segment"><HoldButton label={mission.mode??"MODE —"} hint="Hold to select mode" duration={400}
-      disabled={modeBlocked} tone="selected" onComplete={()=>showMode(true)}>{mission.mode??"MODE —"} <span aria-hidden="true">⌄</span></HoldButton>
+      disabled={modeBlocked} tone="selected" onComplete={()=>showMode(true)}><span className="mode-trigger-content">{mission.mode??"MODE —"}<svg className="mode-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></span></HoldButton>
       {modeOpen&&!modeBlocked&&<><div className="mode-dismiss" onClick={()=>showMode(false)} aria-hidden="true"/>
         <section className="mode-options dialog" role="dialog" aria-modal="true" aria-label="Select operating mode" onKeyDown={e=>{if(e.key==="Escape")showMode(false);}}>
-          <header><h2>Mode</h2><button type="button" aria-label="Close mode selection" onClick={()=>showMode(false)}>×</button></header>
-          {(["MAN","AUTO"] as const).map(mode=><button type="button" key={mode} aria-pressed={mission.mode===mode} disabled={modeBlocked} onClick={()=>{showMode(false);if(mode!==mission.mode&&!modeBlocked)onChange({...mission,mode});}}>{mode}</button>)}
+          <header><h2>Mode</h2><button type="button" aria-label="Close mode selection" onClick={()=>showMode(false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+          {(["MAN","AUTO"] as const).map(mode=><button type="button" key={mode} aria-pressed={mission.mode===mode} disabled={modeBlocked} onClick={()=>{showMode(false);if(mode!==mission.mode&&!modeBlocked)onChange({...mission,mode});}}><span>{mode}</span>{mission.mode===mode&&<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>}</button>)}
         </section></>}
     </div>
     {activeMission&&<HoldButton label="FINISH" duration={3000} tone="finish" disabled onComplete={()=>{}}/>}
     <HoldButton label={action} duration={400} tone={action==="PAUSE"?"pause":"start"} disabled onComplete={()=>{}}/>
     <div className={"program-state program-"+(mission.program??"UNKNOWN")}>
-      <small>{mission.requestStatus??(mission.program?"LIVE":"UNAVAILABLE")}</small>
-      <strong>{compact&&mission.program?(mission.program==="IDLE"?"○ ":mission.program==="RUN"?"▶ ":"Ⅱ "):""}{mission.program??"—"}</strong>
+      {compact&&<small>{mission.requestStatus??(mission.program?"LIVE":"UNAVAILABLE")}</small>}
+      <strong>{compact&&mission.program?(mission.program==="IDLE"?"○ ":mission.program==="RUN"?"▶ ":"Ⅱ "):""}{mission.program??"UNKNOWN"}</strong>
+      {!compact&&(mission.requestStatus||!mission.program)&&<small>{mission.requestStatus??"UNAVAILABLE"}</small>}
     </div>
   </div>;
 }
@@ -97,12 +98,12 @@ export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, 
 // must never be treated as a live course stream when the device is absent.
 function CoursePlaceholder({reticle=true}:{reticle?:boolean}) {
   return <div className="test-camera-frame"><img src={backdrop} alt="Static illustrative blade interior, not live video" draggable={false}/>
-    {reticle&&<div className="test-reticle" aria-hidden="true"><span/><i/></div>}
+    {reticle&&<svg className="test-reticle" viewBox="0 0 100 100" aria-hidden="true"><path d="M27 88 47 49M73 88 53 49M40 23 47 43M60 23 53 43"/></svg>}
     <div className="camera-test-label">CAM05 · TEST IMAGE · NO LIVE VIDEO</div>
   </div>;
 }
-type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; onSetup?:()=>void; mission:ProgramView; onChange:(m:ProgramView)=>void; onParameter:(parameter:Parameter,value:number)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
-export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onParameter,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
+type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; showReticle:boolean; onSetup?:()=>void; mission:ProgramView; onChange:(m:ProgramView)=>void; onParameter:(parameter:Parameter,value:number)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
+export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onParameter,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
   const {sessionState,control}=useDataRuntime();
   const [audioOpen,setAudioOpen]=useState(false);
@@ -127,9 +128,9 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
     {menu&&<WorkingMenu current="main" onDeveloper={()=>leave(onDeveloper)} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>{}} onStatus={()=>leave(()=>onStatus("Computing"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
   </main>;
   return <main className="main-hud working-screen">
-    <CoursePlaceholder/>
+    <CoursePlaceholder reticle={showReticle}/>
     <StatusTray onAudioOpenChange={open=>{setAudioOpen(open);if(open){setObject(false);setParameter(null);setMenu(false);}}} onStatus={tab=>leave(()=>onStatus(tab))} onMenu={()=>{setObject(false);setParameter(null);setMenu(true);}}/>
-    <div className={"main-program"+(parameter||audioOpen?" parameter-open":"")+(audioOpen?" audio-open":"")+(modeOpen?" mode-open":"")}><MissionBar key={generation} compact mission={mission} blocked={barBlocked} onModeDialog={setModeOpen} allowPause={parameter!==null||audioOpen} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
+    <div className={"main-program"+(parameter||audioOpen?" parameter-open":"")+(audioOpen?" audio-open":"")+(modeOpen?" mode-open":"")}><MissionBar key={generation} mission={mission} blocked={barBlocked} onModeDialog={setModeOpen} allowPause={parameter!==null||audioOpen} onChange={m=>{onChange(m);setNotice("");setParameter(null);}}/>
     </div>
     <button className="object-id" disabled={gesturesDisabled} onClick={()=>setObject(true)} type="button"><strong>{identity?((identity.farm||"—")+" · "+(identity.number||"—")):"UNREGISTERED"}</strong><span>Blade {identity?.blade??"—"} / {identity?.chamber??"CH —"}{identity?" · TEST":""}</span></button>
     <div className="inspect-anchor">

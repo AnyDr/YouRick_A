@@ -16,7 +16,7 @@
 
 ![Critical omissions](../assets/HUD/Screenshots/IMG_2260.png)
 
-**Implementation boundary:** Local form/matrix and omission confirmation; catalogue, durable identity/Mission IDs, applicability/N/A, RTC, original identification photos, draft reconciliation, stationary PAUSE access and FINISH review pending.
+**Implementation boundary:** Local form/chamber selection and omission confirmation; catalogue, durable identity/Mission IDs, applicability/N/A, RTC, original identification photos, draft reconciliation, stationary PAUSE access and FINISH review pending.
 
 Detailed approved design and outstanding contracts: [InspectionSetup](../Build_Development/01_Operator_HUD/InspectionSetup.md).
 
@@ -28,7 +28,7 @@ The application uses the common React/TypeScript, HTML/CSS/SVG graphics platform
 
 [SVG · Current HUD-01](../Build_Development/01_Operator_HUD/HUD-01_Inspection_Setup.svg)
 
-The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen, this uses an opaque dark background and a full form: object parameters on the left, progress, identification photographs and operator information on the right, with clear and confirm controls below. Smaller screens may scroll the form without losing access to confirmation. Hide the form action bar while the on-screen keyboard is open and restore it on dismissal.
+The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen, this uses an opaque dark background and a full form: date and operator on one row above equal-height columns: object parameters on the left, chamber progress, identification photographs and notes on the right, with clear and confirm controls below. Smaller screens may scroll the form without losing access to confirmation. Hide the form action bar while the on-screen keyboard is open and restore it on dismissal.
 
 ## 20A.2. Fields and autofill
 
@@ -37,12 +37,11 @@ The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen,
 | Inspection Date * | Automatic value, confirmed by operator | Date from verified system clock; does not replace actual capture time |
 | Wind Farm * | Text and selection from history | Wind farm name |
 | Turbine Number * | Text / history | Turbine number |
-| Turbine Name * | Text / history | Turbine name |
 | Turbine Type | Text and selection from history | Turbine manufacturer and model |
 | Rotor Blade Type | Text and selection from history | Blade model |
 | Blade Serial Number * | Text | Actual blade serial number |
 | Blade Position * | A / B / C | Blade position on rotor |
-| Chamber * | CH1–CH4 | Internal blade chamber under inspection |
+| Chamber * | LE / BWC2 / BWC3 / TE | Display labels for stable CH1–CH4 IDs |
 | Operator * | Text / history | Name or initials; session authorization is verified separately |
 | Notes | Multiline text | Additional comments |
 
@@ -50,9 +49,11 @@ Asterisks mark critical fields. All three photo categories are critical. Turbine
 
 History and suggestions come from the existing local SQLite Inspection Archive. Selecting a wind farm filters turbines; selecting a turbine suggests known models and related information. New values may be entered manually. Autofill is a suggestion; the operator confirms the actual identification. No separate turbine model database is required. Changing the object must not transfer another object's serial number, chamber, photographs or progress without verification. An incomplete form is stored as a draft and is not considered a registered mission.
 
+Current TEST draft: the editable date originates from the terminal clock; no claim of Pi-clock verification or registered Mission. Operator shares the date row; legacy Turbine Name is not an entry or a validation requirement.
+
 ## 20A.3. Inspection matrix
 
-The A/B/C × CH1–CH4 matrix is the only blade and chamber selector. Blue selection is independent of progress. Retain the same blade context on chamber changes. Never transfer another blade’s serial or blade-specific images.
+Select A/B/C separately and present a single row of four chamber buttons: LE, BWC2, BWC3, TE (CH1–CH4 respectively). Blue selection is independent of progress. Retain the same blade context on chamber changes. Never transfer another blade’s serial or blade-specific images.
 
 | State | Representation | Basis |
 |---|---|---|
@@ -122,8 +123,8 @@ The last stored distance is historical information, not the current coordinate a
 | Menu | Access to auxiliary screens |
 | Inspection Date | Shows date; on clock error, INVALID/warning rather than inventing a date |
 | Dropdown fields | History selection or free entry, Empty/Filled/Invalid |
-| A/B/C × CH1–CH4 | Select with one matrix cell |
-| Matrix cells | Object selection and display of actual completeness |
+| A/B/C and CH1–CH4 | Blade selector and one row of chamber buttons |
+| Chamber buttons | Object selection and display of actual completeness |
 | Turbine ID / Blade S/N / Root Photos | Terminal camera or existing file; counter, Pending/Saving/Saved/Error |
 | Take photo | Native capture from terminal camera |
 | Choose file | Select previously taken photograph; validate and upload |
