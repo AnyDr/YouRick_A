@@ -1,5 +1,9 @@
 # Vision — development handover
 
+## 27 December 2026 · R03.B C6.2 / bounded C7 accepted
+
+Owner-reported `=== C6.2 / C7 ACCEPTANCE PASS ===` at `dc5d2a1`. The fail-fast deployment/acceptance sequence installed Registry 9 and independent supervised CAM01/Storage diagnostic services, checked actual CAM01 preview and independent service stop/restart, Core lifecycle and five-peer SDH projection. Final per-check timing/identity logs were not supplied. No capture admission, physical motion or archive material in this scope. See the [canonical sequence](../docs/Build_Development/05_Vision/DeferredWork.md#c6--configuration-deployment-and-service-identities) for exact evidence limits and outstanding C7 qualification. Next R03.C: qualified actual SCH camera executor/SSM target restrictions and existing independent Storage durable receipt; no direct Web bypass. R04 diagnostic HUD follows.
+
 ## 27 December 2026 · R03.A.3 — isolated independent Camera Manager
 
 Source staged for C4/C5 of the [canonical sequence](../docs/Build_Development/05_Vision/DeferredWork.md); operational and target acceptance OPEN. Existing BENCH composition remains explicit until replacement qualifies. No Core, HUD, registry, installed service or physical capture change.
