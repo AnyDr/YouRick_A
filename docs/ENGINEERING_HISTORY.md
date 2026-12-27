@@ -846,3 +846,30 @@ Owner approved one controlled observation-coverage loss/recovery with five autho
 ### ERR-012 — Safety acceptance client requested controller-only Program at Observers (27 December 2026)
 
 Owner target test at `f687a07` failed in `state_sync` with generic assertion; root parent reported `Five peers not ready; Monitor untouched`, so no controlled loss/recovery or Safety latency evidence. The actual error envelope was not captured. Source review confirms the new test requested Program on all five peers although the approved Observer view explicitly excludes it; reproduced `UNKNOWN_DATA_GROUP` with real registry projection and SubscriptionPlan locally. Correct only test client and acceptance rules: Program subscription/liveness for Inspector and Developer, common Safety/Computing for all five, reject any Observer Program message. Contextual synchronization errors expose requested/received group, type and code without bypass. Local 10/10 acceptance rules and 6/6 HTTPS startup/role projection PASS, including original invalid subscription reproduction. Runtime policy, registry, services and permissions unchanged. Retry only live acceptance, not deployment; target success pending.
+
+
+### TD-03 — operational Safety WSS acceptance PASS (27 December 2026)
+
+Owner supplied `TD03_INSTALLED_INVENTORY` and `TD03_SAFETY_WSS_ACCEPTANCE_PASS` after `87f9d3f` test correction. Boot ID `567025df-4251-4493-98d6-4f8ce1638340`. One controlled Monitor stop/start; coverage CURRENT 15/15 → UNKNOWN 0/15 → CURRENT 15/15, health UNKNOWN, SCH ACK true, physical execution false. Source loss seq 1084, recovery seq 1093, same SSM epoch. Five role-scoped HTTPS/WSS peers: loss delta upper bounds 4.259 / 4.597 / 4.833 / 5.088 / 5.352 ms; recovery 8.101 / 8.258 / 8.402 / 8.543 / 8.680 ms (Inspector, Developer, Observer1–3). Descriptive nearest-rank p99/max 8.680 ms, 50 genuine freshness events (five per peer per phase), max gap 1001.687 ms, max age upper bound 1005.987 ms. Within proposed 100 ms/3 s bounds; not a statistical long-run p99 or physical-safety response measure. Computing for all, Program only for controllers; no leak. Monitor recovered fresh epochs in same SDH; unrelated process/authority identities, installed inventory and confirmed Network journal unchanged as verified by the accepted harness. No hardware commands, cold boot or physical authority. TD-03 current scope and ERR-012 closed. Unknown measurement age for all 15 Monitor observations remains TD-27.
+
+**Actual D.3 release inventory captured read-only on Pi before TD-03 test:** values use `update_control_delivery.observe()/digest()` (path/type/content inventory SHA-256, not raw file SHA-256). Final acceptance compared all six digests unchanged; this is not the missing original preflight/fence exchange transcript.
+
+| Installed artifact (relative to `/usr/local/libexec/yorik-sch/`) | Inventory digest |
+|---|---|
+| `bin/yorik_sch` | `3456897e55d177ec55d3497195ea04d719abc75cfa38b011449d7fbd044af20e` |
+| `generated/sch_command_v1_pb2.py` | `c1a927c8c65b50a3292c7f22b1c881f108be58d2ce1d633cc04a0d7c316cffb2` |
+| `libraries/sch/client.py` | `93f92ba5d6a488843d1651968556487bc21ddab903651f70e23d7f439dd90a25` |
+| `runtime.py` | `702ff3c75a940a0c2130ffd7b9cc330f301608906621bb865e271fc988524713` |
+| `web/backend/app` | `be58058c3301d2c3b0cc2652da208689c2f460bd9766ef6bd0a1d64a8bef8675` |
+| `web/frontend/dist` | `ed84f10557c75b046670755473a6fef26e33c2dbdd2675a971e235d3e54bb4b2` |
+
+Retained Core binary raw SHA-256 (from `preserved.files`):
+
+| Core binary | SHA-256 |
+|---|---|
+| `yorik_sdh` | `c979171a4c277267eba3737d6da81fb69d32bc08f4e6128fe573a89a2017c2a7` |
+| `yorik_system_monitor` | `82c86be5d1e12d6e6e55528d8ec78f2ca54222279507be3ac1a656dbd3b9fd48` |
+| `yorik_ssm` | `bee7a0d902f9c217c84fc6d464da2896e5584b52844ed821bcf58dc067695030` |
+| `yorik_robot_logic` | `80019d3cb50076b2e30d53973420bc49c844ba9497c03b30d5fe7ee93d3cd57b` |
+
+Registry 8 (both installed copies, raw SHA-256): `ac3d24e1e4422463641261dad54b59a8b4a63cddb62372a7cbcddfda89e9fbd3`. Confirmed Network journal inventory digest: `accf885fc40a087e03919dd8be3142a4d956e002efaa821f80a4464869a50de2`. SDH PID 992150 and generation `683051a8-1407-4f04-b024-f32e3b40fbf8` preserved; pre-stop Monitor PID 992205, fresh Monitor epochs required and confirmed by acceptance. SCH generation `e606f5ba-d63d-4ead-847e-ef9112376139`, SSM epoch `27ae0e3e-a5a3-4fa1-aa2f-9ca2dc585280`, Logic epoch `f6409b4e-9dc6-4e4e-91a2-febba9515c9b` preserved. Full supplied inventory also includes units, runtime sources, generated bindings, retained libraries and network engine/env hashes; final harness compared the entire captured set unchanged.
