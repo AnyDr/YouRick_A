@@ -131,9 +131,12 @@ class StorageOwner:
     capacity remains logical and not a guarantee of filesystem allocation.
     """
 
-    def __init__(self, root, spool, *, reserve_bytes, max_unsettled, spool_budget_bytes, spool_access=None):
+    def __init__(self, root, spool, *, reserve_bytes, max_unsettled, spool_budget_bytes, spool_access=None, operational=False):
         self.root, self.root_identity = _private(root)
         self.spool_access = spool_access
+        self.operational = operational
+        if operational and spool_access is None:
+            raise ValueError("operational shared spool capability required")
         self.spool, self.spool_identity = _spool_path(spool, spool_access)
         if (self.root_identity[0] != self.spool_identity[0] or self.root == self.spool
                 or self.root in self.spool.parents or self.spool in self.root.parents):
@@ -253,6 +256,15 @@ class StorageOwner:
         self._ready()
         request_id, authority_scope = _identifier(request_id), _identifier(authority_scope)
         params = self._parameters(camera_id, preset_id, preset_revision)
+        if self.operational:
+            # Production write endpoint accepts only the approved diagnostic
+            # identity. Existing isolated/private BENCH-style writer unchanged.
+            parts=request_id.split(":")
+            if (len(parts)!=3 or authority_scope!="LIVE:"+parts[0] or
+                    not re.fullmatch(r"[1-9][0-9]{0,19}",parts[1]) or
+                    int(parts[1])>2**64-1 or _uuid(parts[0])!=parts[0] or _uuid(parts[2])!=parts[2] or
+                    (camera_id,preset_id,preset_revision)!=("CAM01","L09_DIAGNOSTIC",1)):
+                raise ValueError("invalid operational diagnostic identity")
         if self.catalogue.operation_by_request(request_id) is None:
             total, count = self._spool_usage()
             if total + FRAME_BYTES > self.spool_budget_bytes or count + 2 > 2 * self.max_unsettled:
@@ -265,6 +277,8 @@ class StorageOwner:
 
     def _operation(self, request_id, authority_scope, operation_id):
         _uuid(operation_id)
+        if self.operational and not authority_scope.startswith("LIVE:"):
+            raise Conflict("operational scope required")
         op = self.catalogue.operation_by_request(_identifier(request_id))
         if op is None or op["id"] != operation_id or op["authority_scope"] != _identifier(authority_scope):
             raise Conflict("operation identity/scope mismatch")
@@ -310,6 +324,7 @@ class StorageOwner:
             raise ValueError("capture binding/profile required")
         if (context.get("material_purpose") != "TEST" or "mission_id" not in context
                 or context["mission_id"] is not None
+                or (self.operational and context.get("namespace") != "LIVE")
                 or context.get("request_id") != op["request_id"] or context.get("operation_id") != op["id"]
                 or context.get("frame_id") != frame_id or context.get("original_media_id") != original.media_id
                 or context.get("metadata_media_id") != metadata.media_id

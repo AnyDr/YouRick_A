@@ -40,11 +40,15 @@ def _boot_id():
 
 class CameraManager:
     def __init__(self, provider, catalogue=None, *, storage=None, authority_check=None, checkpoint_check=None, progress=None,
-                 reservation=SINGLE_FRAME_RESERVATION, preview_priority=False, preview_resume_allowed=None):
+                 reservation=SINGLE_FRAME_RESERVATION, preview_priority=False, preview_resume_allowed=None,
+                 namespace="BENCH"):
         if type(reservation) is not int or reservation <= METADATA_BUDGET:
             raise ValueError("invalid single-frame reservation")
         if (catalogue is None) == (storage is None):
             raise ValueError("exactly one Storage backend required")
+        if namespace not in ("BENCH", "LIVE") or (namespace=="LIVE" and (storage is None or checkpoint_check is None)):
+            raise ValueError("LIVE capture requires independent Storage and checkpoints")
+        self.namespace = namespace
         self.provider = provider
         self.catalogue = catalogue  # explicit legacy BENCH only
         self.storage = storage
@@ -272,7 +276,7 @@ class CameraManager:
                 "original": {"extension": frame.extension, "bytes": len(frame.payload),
                              "sha256": _digest(frame.payload)}})
             if self.storage is not None:
-                context["namespace"] = "TEST"
+                context["namespace"] = self.namespace
                 context["material_purpose"] = "TEST"
             encoded = json.dumps(context, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
             if (not 0 < len(frame.payload) <= self.reservation - METADATA_BUDGET

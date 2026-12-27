@@ -5,3 +5,4 @@ u yorik-sch -:yorik-sch "YORIK SCH" /nonexistent /usr/sbin/nologin
 u yorik-web -:yorik-web "YORIK Web" /nonexistent /usr/sbin/nologin
 g yorik-sch-safety -
 g yorik-sch-logic -
+g yorik-sch-vision -

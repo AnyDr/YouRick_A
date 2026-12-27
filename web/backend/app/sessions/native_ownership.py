@@ -160,6 +160,25 @@ class NativeOwnership:
         finally:
             self.program_pending = False
 
+    async def capture(self, session, generation, lease, request_id):
+        from libraries.sch.client import capture_unknown
+        if not self.available or self.namespace!="LIVE":
+            return capture_unknown(request_id,"CAPTURE_UNAVAILABLE")
+        try:
+            return await self.client.capture(canonical(session.session_id),canonical(generation),
+                                             canonical(lease),request_id)
+        except Exception:
+            return capture_unknown(request_id)
+
+    async def capture_status(self, request_id):
+        from libraries.sch.client import capture_unknown
+        if not self.available or self.namespace!="LIVE":
+            return capture_unknown(request_id,"CAPTURE_UNAVAILABLE")
+        try:
+            return await self.client.capture_status(request_id)
+        except Exception:
+            return capture_unknown(request_id)
+
     async def snapshot(self):
         v = await self._call(lambda: self.client.snapshot())
         if not v.ownership_revision:

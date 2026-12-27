@@ -13,8 +13,8 @@ from uuid import uuid4
 from test_camera_preview import Backend
 from storage.service import StorageOwner, FRAME_BYTES
 from vision.capture_execution import CaptureExecution, Intent, storage_observation
-from vision.capture_authority import CaptureIdentity, Checkpoint
-from vision.capture_profiles import L09
+from vision.capture_authority import CaptureIdentity, Checkpoint, sch_request_id, capture_scope
+from vision.capture_profiles import L09, L09_DIAGNOSTIC
 from vision.manager import CameraManager
 from vision.provider import CameraBinding, ProviderState, PreviewState, ProviderError
 from vision.providers.picamera2 import Picamera2Provider
@@ -103,6 +103,40 @@ class Integration(unittest.TestCase):
         self.assertEqual(context["request_id"], self.rid)
         self.assertEqual(receipt, self.capture()["receipt"])
         self.assertEqual(self.backend.events.count("capture"), 1)
+
+    def test_live_diagnostic_exact_identity_two_checkpoints_and_durable_pair(self):
+        # Actual isolated catalogue and file commits; native camera fixture.
+        self.owner.operational=True
+        generation=str(uuid4())
+        request=f"{generation}:{time.monotonic_ns()+4_000_000_000}:{uuid4()}"
+        scope=capture_scope(request)
+        self.assertTrue(sch_request_id(request))
+        identity=CaptureIdentity(request,scope,generation,str(uuid4()),namespace="LIVE")
+        self.assertEqual(identity.request_id,request)
+        for candidate in (self.rid,request.replace(generation,str(uuid4()),1)):
+            with self.assertRaises(ValueError):
+                CaptureIdentity(candidate,scope,generation,str(uuid4()),namespace="LIVE")
+        with self.assertRaises(ValueError):
+            self.owner.admit(self.rid,"scope","CAM01","L09_DIAGNOSTIC",1)
+        with self.assertRaises(ValueError):
+            self.owner.admit(request,scope,"CAM01","L09_BENCH",1)
+        checkpoints=[]
+        manager=CameraManager(self.provider,storage=self.storage,namespace="LIVE",
+            checkpoint_check=lambda s,p,o: checkpoints.append((s,p,o)) or True,
+            preview_priority=True)
+        result=manager.capture(request,scope,L09_DIAGNOSTIC)
+        receipt=result["receipt"]
+        self.assertEqual(checkpoints,[(scope,Checkpoint.ADMISSION,None),
+                                       (scope,Checkpoint.BEFORE_EXPOSURE,receipt["operation_id"])])
+        self.assertEqual(self.owner.reader.lookup_operation(request,scope)["receipt"],receipt)
+        paths=list((self.data/"TEST").glob("*/CAM01/*"))
+        self.assertEqual(len(paths),2)
+        md=json.loads(next(p for p in paths if p.suffix==".json").read_bytes())
+        self.assertEqual((md["namespace"],md["material_purpose"],md["request_id"]),("LIVE","TEST",request))
+        self.assertEqual(md["requested_profile"]["preset_id"],"L09_DIAGNOSTIC")
+        self.assertEqual(manager.capture(request,scope,L09_DIAGNOSTIC)["receipt"],receipt)
+        self.assertEqual(self.backend.events.count("capture"),1)
+        self.assertEqual(list(self.spool.iterdir()),[])
 
     def test_storage_offline_never_pauses_or_exposes(self):
         self.client.online = False

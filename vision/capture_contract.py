@@ -13,7 +13,7 @@ import ycl_transport_v1_pb2 as ycl
 from libraries.ycl.protocol import (ProtocolError, make_request_header, parse_message,
                                    validate_reply_header, validate_request_header)
 from vision.capture_authority import (CHALLENGE_TIMEOUT_NS, PERMIT_MAX_NS, CaptureIdentity,
-                                      Checkpoint, identifier, uuid4_id)
+                                      Checkpoint, identifier, uuid4_id, sch_request_id)
 
 _CAPTURE_FIELDS = {
     "capture_start": wire.CaptureStart,
@@ -169,6 +169,7 @@ def validate_capture_activity(status):
         raise ProtocolError("INVALID_CAPTURE_ACTIVITY")
     # UNSETTLED may have no single known request after startup/recovery.
     # It always blocks conflicting commands regardless of ID presence.
-    if status.HasField("capture_request_id") and not uuid4_id(status.capture_request_id):
+    if status.HasField("capture_request_id") and not (uuid4_id(status.capture_request_id) or
+                                                        sch_request_id(status.capture_request_id)):
         raise ProtocolError("INVALID_CAPTURE_ACTIVITY")
     return value

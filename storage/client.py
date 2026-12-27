@@ -11,9 +11,13 @@ from storage.protocol import READ, make_request, validate_reply
 
 
 class StorageClient:
-    def __init__(self, ipc, *, read_access=None, read_only=False):
+    def __init__(self, ipc, *, read_access=None, read_only=False, write_path=None, write_access=None):
         self.ipc = Path(ipc)
         self.read_access, self.read_only = read_access, read_only
+        if (write_path is None) != (write_access is None) or (read_only and write_path is not None):
+            raise ValueError("explicit shared write capability required")
+        self.write_path = Path(write_path) if write_path is not None else self.ipc / "write.sock"
+        self.write_access = write_access
         self.instance = str(uuid4())
         self._sockets = {}
 
@@ -23,8 +27,8 @@ class StorageClient:
         if name == "write" and self.read_only:
             raise ProtocolError("STORAGE_MUTATION_DISABLED")
         if name not in self._sockets:
-            self._sockets[name] = LocalDealer(self.ipc / (name + ".sock"), hwm=1,
-                                              access=self.read_access if name == "read" else None)
+            self._sockets[name] = LocalDealer(self.ipc / "read.sock" if name == "read" else self.write_path,
+                                              hwm=1, access=self.read_access if name == "read" else self.write_access)
         socket = self._sockets[name]
         try:
             return validate_reply(socket.exchange(request.SerializeToString(), timeout_ms), request)

@@ -39,7 +39,8 @@ class CameraWorker:
 
     def __init__(self, root, binding, stop, *, provider_factory,
                  catalogue_factory=Catalogue, recovery_factory=Recovery, capture_profile=None,
-                 preview_enabled=False, storage_factory=None, storage_lookup=None, retry_missing=False):
+                 preview_enabled=False, storage_factory=None, storage_lookup=None, retry_missing=False,
+                 operational_capture=False):
         self.root, self.binding, self.stop = root, binding, stop
         if (storage_factory is None) != (storage_lookup is None):
             raise ValueError("independent Storage requires both writer client and reader")
@@ -54,7 +55,10 @@ class CameraWorker:
         if type(preview_enabled) is not bool:
             raise ValueError("preview opt-in must be boolean")
         self.preview_enabled = preview_enabled
-        if type(retry_missing) is not bool or (retry_missing and capture_profile is not None):
+        if operational_capture and (storage_factory is None or capture_profile is None or not preview_enabled):
+            raise ValueError("trusted LIVE composition requires a profile and independent Storage with preview")
+        self.operational_capture = operational_capture
+        if type(retry_missing) is not bool or (retry_missing and capture_profile is not None and not operational_capture):
             raise ValueError("rediscovery is restricted to diagnostic preview")
         self.retry_missing = retry_missing
         self._preview_reader = None
@@ -116,7 +120,7 @@ class CameraWorker:
                     # Preview is independent of Storage, including a missing
                     # spool/mount. Any capture executor still needs its backend.
                     self._publish(storage_state="STORAGE_ERROR", storage_observed_ns=time.monotonic_ns())
-                    if storage is None and self.capture_execution is not None:
+                    if storage is None and self.capture_execution is not None and not self.operational_capture:
                         raise
             else:
                 catalogue = self.catalogue_factory(self.root)
@@ -172,7 +176,7 @@ class CameraWorker:
                     return True
 
                 phase = "MANAGER_SETUP_FAILED"
-                executor = self.capture_execution
+                executor = self.capture_execution if storage is not None or not self.operational_capture else None
                 if executor is None:
                     if catalogue is not None or storage is not None:
                         manager = CameraManager(provider, catalogue, storage=storage, authority_check=lambda _: False)
@@ -189,6 +193,7 @@ class CameraWorker:
 
                     manager = CameraManager(provider, catalogue, storage=storage, checkpoint_check=checkpoint,
                                             progress=progress, preview_priority=self.preview_enabled,
+                                            namespace="LIVE" if self.operational_capture else "BENCH",
                                             preview_resume_allowed=lambda: not self.stop.is_set())
                 if not self.stop.is_set():
                     self._publish(state="READY")
@@ -294,8 +299,11 @@ def camera_observation(snapshot, preview):
             camera.observed_ns, camera.observed_monotonic_ns)
 
 
-def serve(path, worker, *, status_producer=None, preview_path=None, preview_access=None, supervised=False, watchdog=None):
+def serve(path, worker, *, status_producer=None, preview_path=None, preview_access=None, supervised=False,
+          watchdog=None, capture_adapter=None):
     """Existing IPC thread owns both sockets; one nonblocking preview per control turn."""
+    if worker.operational_capture != (capture_adapter is not None):
+        raise ValueError("LIVE worker must use its SCH adapter exclusively")
     generation = str(uuid4())
     worker.generation = generation
     thread = Thread(target=worker.run, name="vision-owner", daemon=False)
@@ -312,6 +320,8 @@ def serve(path, worker, *, status_producer=None, preview_path=None, preview_acce
             preview = stack.enter_context(LocalRouter(preview_path or Path(path).with_name("preview.sock"),
                                                        max_message_bytes=PREVIEW_WIRE_BYTES, hwm=PREVIEW_HWM,
                                                        access=preview_access))
+        if capture_adapter is not None:
+            stack.callback(capture_adapter.close)
         thread.start()
         try:
             stop_deadline = None
@@ -340,9 +350,11 @@ def serve(path, worker, *, status_producer=None, preview_path=None, preview_acce
                                 worker.stop.set()
                 if supervised and not thread.is_alive():
                     break
+                if capture_adapter is not None and not worker.stop.is_set():
+                    capture_adapter.step(worker)
                 _serve_one(router, PREVIEW_CONTROL_POLL_MS if preview is not None else IPC_POLL_MS,
                            lambda data: respond_vision(data, generation, worker.snapshot(),
-                                                       capture=worker.capture_execution))
+                                                       capture=None if worker.operational_capture else worker.capture_execution))
                 if preview is not None:
                     try:
                         _serve_one(preview, 0, lambda data: respond_preview(

@@ -1,14 +1,14 @@
 """Bounded logical Control transport; direct capture dispatch retired."""
 import asyncio
 from dataclasses import dataclass, field
-from time import monotonic
+from time import monotonic, monotonic_ns
 from uuid import uuid4
 
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.protocol import CONTROL_CLIENT_TYPES, ProtocolError, decode_message, encode_message, valid_id
 from app.gateways.capture_gateway import CaptureView
-from vision.capture_authority import uuid4_id
+from vision.capture_authority import uuid4_id, sch_request_id
 from app.sessions.native_ownership import NativeUnavailable, canonical
 from app.sessions.preview import COOKIE, PreviewAccess, Session
 from app.sessions.state import StateConnections, StateRequestWindow, IO_TIMEOUT_SECONDS
@@ -167,6 +167,10 @@ class ControlConnections:
             nonlocal seq
             if not current():
                 raise WebSocketDisconnect(1008)
+            if (kind in ("control.hello","control.snapshot","control.update") and
+                    getattr(access.native,"namespace",None)=="LIVE"):
+                payload={**payload,"capture_clock":{"sch_generation":access.native.grant.generation,
+                                                   "monotonic_ns":str(monotonic_ns())}}
             seq += 1
             await asyncio.wait_for(socket.send_text(encode_message(kind, payload, stream_id=stream, seq=seq)),
                                    IO_TIMEOUT_SECONDS)
@@ -226,10 +230,23 @@ class ControlConnections:
                 kind, p = raw["type"], raw["payload"]
                 if kind == "control.request" and self.ready(session):
                     rid = p.get("request_id")
-                    if not uuid4_id(rid):
+                    if uuid4_id(rid):
+                        # Retired isolated protocol cannot invoke LIVE capture.
+                        await send("control.receipt", CaptureView(
+                            rid,"REJECTED",error_code="CAPTURE_UNAVAILABLE").public())
+                    elif sch_request_id(rid):
+                        if (set(p)!={"command_id","request_id","generation","lease_id","camera_id","preset_id","preset_revision"}
+                                or (p["command_id"],p["camera_id"],p["preset_id"],p["preset_revision"])
+                                    !=("camera.capture","CAM01","L09_DIAGNOSTIC",1)
+                                or type(p["preset_revision"]) is not int):
+                            break
+                        receipt=await access.native.capture(session,canonical(p["generation"]),
+                                                            canonical(p["lease_id"]),rid)
+                        if not current() or not self.ready(session):
+                            break
+                        await send("control.receipt",receipt)
+                    else:
                         break
-                    await send("control.receipt", CaptureView(
-                        rid, "REJECTED", error_code="CAPTURE_UNAVAILABLE").public())
                     continue
                 result = await self._native_message(access, peer, kind, p, stream)
                 if result is None or not self.ready(session) or not current():

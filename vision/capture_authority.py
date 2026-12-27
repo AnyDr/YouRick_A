@@ -30,6 +30,25 @@ def identifier(value):
     return type(value) is str and re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value) is not None
 
 
+def sch_request_id(value):
+    """Same canonical business identity as SCH, never a transport UUID."""
+    if not identifier(value):
+        return False
+    parts = value.split(":")
+    if len(parts) != 3:
+        return False
+    generation, deadline, nonce = parts
+    return (uuid4_id(generation) and uuid4_id(nonce)
+            and re.fullmatch(r"[1-9][0-9]{0,19}", deadline) is not None
+            and int(deadline) <= 2**64-1)
+
+
+def capture_scope(request_id):
+    if not sch_request_id(request_id):
+        raise ValueError("invalid SCH capture identity")
+    return "LIVE:" + request_id.split(":")[0]
+
+
 class Checkpoint(StrEnum):
     ADMISSION = "ADMISSION"
     BEFORE_EXPOSURE = "BEFORE_EXPOSURE"
@@ -41,10 +60,16 @@ class CaptureIdentity:
     authority_scope: str
     source_instance_id: str
     worker_generation: str
+    namespace: str = "TEST"
 
     def __post_init__(self):
-        if (not all(uuid4_id(x) for x in (self.request_id, self.source_instance_id, self.worker_generation))
-                or not identifier(self.authority_scope)):
+        if (not all(uuid4_id(x) for x in (self.source_instance_id, self.worker_generation))
+                or not identifier(self.authority_scope)
+                or self.namespace not in ("TEST", "LIVE")
+                or (self.namespace == "TEST" and not uuid4_id(self.request_id))
+                or (self.namespace == "LIVE" and (not sch_request_id(self.request_id)
+                    or self.authority_scope != capture_scope(self.request_id)
+                    or self.source_instance_id != self.request_id.split(":")[0]))):
             raise ValueError("invalid capture identity")
 
 

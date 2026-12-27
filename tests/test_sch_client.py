@@ -301,5 +301,70 @@ class ProgramClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls.count("submit"),2)
 
 
+class DiagnosticCaptureTests(unittest.IsolatedAsyncioTestCase):
+    async def test_one_admission_lost_reply_and_status_only(self):
+        grant=AdapterGrant(uid(),uid(),True,False)
+        client=AsyncOwnershipClient("/unused",grant,SharedAccess(1,2),namespace="LIVE")
+        session,generation,lease=(uid() for _ in range(3))
+        deadline=monotonic_ns()+4_000_000_000
+        request=f"{grant.generation}:{deadline}:{uid()}"
+        calls=[]
+        op=wire.Operation(request_id=request,operation_id=uid(),command_id="camera.capture",
+            lane=wire.NORMAL,operational_capture=True,start_by_monotonic_ns=deadline,
+            capture=wire.Capture(camera_id="CAM01",preset_id="L09_DIAGNOSTIC",preset_revision=1),
+            state=wire.QUEUED)
+        def exchange(field,payload,reply,g):
+            calls.append(field)
+            self.assertEqual(g,grant.generation)
+            if field=="ownership_query":
+                return wire.Reply(ownership=wire.OwnershipSnapshot(
+                    code="OK",state=wire.HELD,subject_session_id=session,subject_role=wire.INSPECTOR,
+                    generation=generation,lease_id=lease,deadline_monotonic_ns=deadline,
+                    logical_authority=True))
+            if field=="submit":
+                self.assertEqual(payload.request_id,request)
+                self.assertEqual(payload.start_by_monotonic_ns,deadline)
+                raise TimeoutError("lost admission")
+            self.assertEqual(field,"lookup")
+            self.assertEqual(payload.request_id,request)
+            return wire.Reply(result=wire.Result(code="OK",operation=op))
+        client._peer.exchange=exchange
+        self.assertEqual((await client.capture(session,generation,lease,request))["state"],"OUTCOME_UNKNOWN")
+        self.assertEqual((await client.capture_status(request))["state"],"QUEUED")
+        self.assertEqual(calls,["ownership_query","submit","lookup"])
+
+    def test_retired_owner_lookup_uses_existing_storage_reader_only(self):
+        from types import SimpleNamespace
+        from vision.sch_capture import CaptureAdapter
+        from vision.capture_authority import capture_scope
+        request=f"{uid()}:{monotonic_ns()+4_000_000_000}:{uid()}"
+        calls=[]
+        operation=uid()
+        def lookup(rid,scope):
+            calls.append((rid,scope))
+            return {"request_id":rid,"state":"CANCELLED","operation_id":operation}
+        worker=SimpleNamespace(capture_execution=SimpleNamespace(storage_lookup=lookup))
+        adapter=CaptureAdapter.__new__(CaptureAdapter)
+        observed=adapter._lookup_storage(worker,SimpleNamespace(request_id=request))
+        self.assertEqual((observed.request_id,observed.state,observed.operation_id),(request,"CANCELLED",operation))
+        self.assertEqual(calls,[(request,capture_scope(request))])
+
+    def test_completed_requires_exact_durable_receipt_and_no_permit(self):
+        from libraries.sch.client import capture_public
+        generation=uid(); deadline=monotonic_ns()+4_000_000_000
+        request=f"{generation}:{deadline}:{uid()}"
+        op=wire.Operation(request_id=request,operation_id=uid(),command_id="camera.capture",
+            lane=wire.NORMAL,operational_capture=True,start_by_monotonic_ns=deadline,
+            capture=wire.Capture(camera_id="CAM01",preset_id="L09_DIAGNOSTIC",preset_revision=1),
+            state=wire.COMPLETED,storage_operation_id=uid())
+        result=wire.Result(code="OK",operation=op)
+        with self.assertRaises(ProtocolError):capture_public(result,generation,request)
+        result.operation.storage_receipt.CopyFrom(wire.StorageReceipt(operation_id=op.storage_operation_id,
+            frame_id=uid(),original_media_id=uid(),metadata_media_id=uid(),
+            original_metadata_revision=1,sidecar_metadata_revision=1,committed_realtime_ns=1))
+        self.assertEqual(capture_public(result,generation,request)["receipt"]["operation_id"],op.storage_operation_id)
+        result.capture_exposure_until_monotonic_ns=deadline
+        with self.assertRaises(ProtocolError):capture_public(result,generation,request)
+
 if __name__ == '__main__':
     unittest.main()

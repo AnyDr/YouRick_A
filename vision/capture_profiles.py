@@ -9,6 +9,11 @@ L09 = CaptureProfile("L09_BENCH", 1, (4608, 2592), 50000,
 L09B = CaptureProfile("L09B_BENCH", 1, (4608, 2592), 50000,
                       1.1228070259094238, (2.72, 1.10))
 
+# Separate identity: actual diagnostic exposure uses the already measured
+# L09 settings, without qualifying a production lighting/camera preset.
+L09_DIAGNOSTIC = CaptureProfile("L09_DIAGNOSTIC", 1, (4608, 2592), 50000,
+                                1.1228070259094238, (2.30, 1.35))
+
 _BENCH_PROFILES = (L09, L09B)
 
 

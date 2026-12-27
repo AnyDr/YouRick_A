@@ -1,5 +1,5 @@
 [Unit]
-Description=YORIK-A Storage (diagnostic readiness)
+Description=YORIK-A Storage (diagnostic capture writer)
 Wants=yorik-sdh.service
 After=yorik-sdh.service
 PartOf=yorik-sdh.service
@@ -10,7 +10,7 @@ StartLimitBurst=6
 Type=exec
 User=yorik-storage
 Group=yorik-sdh-storage
-SupplementaryGroups=yorik-storage-read yorik-storage-spool
+SupplementaryGroups=yorik-storage-read yorik-storage-spool yorik-storage-write
 ExecStartPre=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/peripheral_runtime.py storage prepare
 ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/peripheral_runtime.py storage launch
 ExecStartPost=+/usr/bin/python3 -I -B /usr/local/libexec/yorik-core/peripheral_runtime.py storage ready

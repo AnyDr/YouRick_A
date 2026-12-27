@@ -24,7 +24,7 @@ from app.gateways.media_gateway import MEDIA_PREFIX, MediaGateway
 from app.gateways.capture_gateway import CAPTURE_STATUS_PREFIX, CaptureGateway
 from app.gateways.preview_gateway import PreviewGateway
 from app.gateways.preview_video import PreviewVideoMiddleware
-from vision.capture_authority import uuid4_id
+from vision.capture_authority import uuid4_id, sch_request_id
 
 @asynccontextmanager
 async def lifespan(_app):
@@ -374,6 +374,14 @@ async def capture_status(request_id: str, request: Request):
     session = access.session(request)
     if not access.origin or session is None or session.role not in (Role.INSPECTOR, Role.DEVELOPER):
         return versioned_error(ErrorCode.FORBIDDEN, 403)
+    if sch_request_id(request_id):
+        if access.native is None:
+            return versioned_error(ErrorCode.FORBIDDEN,403)
+        result=await access.native.capture_status(request_id)
+        if access.session(request) is not session:
+            return versioned_error(ErrorCode.AUTH_REQUIRED,401)
+        code=404 if result["state"]=="NOT_FOUND" else 503 if result["state"]=="OUTCOME_UNKNOWN" else 200
+        return JSONResponse(result,status_code=code)
     if not uuid4_id(request_id):
         return versioned_error(ErrorCode.INVALID_REQUEST, 400)
     result = await capture_gateway.query(request_id)

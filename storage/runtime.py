@@ -101,9 +101,22 @@ def serve_diagnostic(data, spool, read_socket, *, reserve_bytes, max_unsettled, 
                   status_producers_factory=status_producers_factory, volume_check=volume_check, watchdog=watchdog)
 
 
+def serve_capture(data, spool, read_socket, write_socket, *, reserve_bytes, max_unsettled,
+                  spool_budget_bytes, stop, spool_access, read_access, write_access,
+                  status_producers_factory, volume_check, watchdog=None):
+    """Supervised composition only: same writer and read endpoint, private Vision write capability."""
+    if write_access is None or write_socket == read_socket or not callable(volume_check):
+        raise ValueError("explicit operational write capability and volume check required")
+    volume_check()
+    return _serve(data, spool, read_socket, write_socket, reserve_bytes=reserve_bytes,
+                  max_unsettled=max_unsettled, spool_budget_bytes=spool_budget_bytes, stop=stop,
+                  spool_access=spool_access, read_access=read_access, write_access=write_access,
+                  status_producers_factory=status_producers_factory, volume_check=volume_check, watchdog=watchdog)
+
+
 def _serve(data, spool, read_socket, write_socket, *, reserve_bytes, max_unsettled,
            spool_budget_bytes, stop, status_producers_factory, spool_access=None,
-           read_access=None, volume_check=None, watchdog=None):
+           read_access=None, write_access=None, volume_check=None, watchdog=None):
     generation = str(uuid4())
     phase = Phase()
     query_started = Event()
@@ -184,18 +197,19 @@ def _serve(data, spool, read_socket, write_socket, *, reserve_bytes, max_unsettl
     try:
         # Bind writer first. Generic YCL refuses stale or active endpoints.
         # Explicit reconciliation is a separate CLI action, not implicit on bind.
-        with (LocalRouter(write_socket, hwm=1) if write_socket is not None else nullcontext()) as router:
+        with (LocalRouter(write_socket, hwm=1, access=write_access) if write_socket is not None else nullcontext()) as router:
             thread = Thread(target=read_worker, name="storage-read", daemon=True)
             thread.start()
             if not query_started.wait(5) or query_failed.is_set():
                 raise RuntimeError("Storage reader did not start")
             owner = StorageOwner(data, spool, reserve_bytes=reserve_bytes,
                                  max_unsettled=max_unsettled, spool_budget_bytes=spool_budget_bytes,
-                                 spool_access=spool_access)
+                                 spool_access=spool_access, operational=write_access is not None)
             phase.update(wire.RECOVERING)
             if owner.recover(stop, phase.update):
                 phase.update(wire.READY)
-                print("STORAGE_READY TEST" if router is not None else "STORAGE_READY DIAGNOSTIC", flush=True)
+                print("STORAGE_READY LIVE" if write_access is not None else
+                      "STORAGE_READY TEST" if router is not None else "STORAGE_READY DIAGNOSTIC", flush=True)
                 while not stop.is_set():
                     if router is None:
                         # Keep actual writer progress distinct from read
@@ -209,6 +223,8 @@ def _serve(data, spool, read_socket, write_socket, *, reserve_bytes, max_unsettl
                         continue
                     phase.update(wire.WRITING)
                     try:
+                        if volume_check is not None:
+                            volume_check()  # never mutate a fallback or unverified volume
                         result = respond(routed.payload, generation, owner=owner)
                     except ProtocolError:
                         continue

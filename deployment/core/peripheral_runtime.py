@@ -1,6 +1,6 @@
 """Finite trusted hooks for the optional Registry 9 diagnostic services.
 
-No SCH capability, physical capture admission, disk formatting, fallback-root
+No disk formatting, fallback-root
 or new transport. Root configuration stays on the Pi, outside Git.
 """
 from dataclasses import dataclass
@@ -20,6 +20,7 @@ from threading import Event
 import time
 
 INSTALL = Path("/usr/local/libexec/yorik-core")
+SCH = Path("/usr/local/libexec/yorik-sch")
 CONFIG = Path("/etc/yorik")
 STORAGE_RUN = Path("/run/yorik-storage")
 VISION_RUN = Path("/run/yorik-vision")
@@ -35,7 +36,7 @@ SPEC = {
                 ("storage.service.capacity", "storage.service.capacity")),
     "vision": (("vision.camera.cam01", "camera.cam01.status"),),
 }
-SHARED_GROUPS = ("yorik-storage-read", "yorik-storage-spool", "yorik-vision-preview")
+SHARED_GROUPS = ("yorik-storage-read", "yorik-storage-spool", "yorik-vision-preview", "yorik-storage-write")
 
 
 def require(ok, label):
@@ -144,8 +145,8 @@ class StorageConfig:
                 node = path.lstat()
             require(stat.S_ISDIR(node.st_mode) and path.resolve(strict=True) == path
                     and node.st_dev == expected, "Wrong backing filesystem: " + str(path))
-            # Storage reads the spool and Vision has no spool-write capability
-            # in C6. Their systemd mount namespaces intentionally make it RO.
+            # Storage reads the spool in its read-only mount namespace;
+            # Vision separately verifies its own writable spool mount.
             if configured == self.data:
                 require(not os.statvfs(path).f_flag & os.ST_RDONLY, "Storage filesystem read-only")
 
@@ -184,12 +185,14 @@ def write_once(path, body):
 
 class Watchdog:
     """systemd watchdog fed only by recent owner progress, not IPC activity."""
-    def __init__(self):
+    def __init__(self, *, interval_cap_ns=None):
         address = os.environ.get("NOTIFY_SOCKET", "")
         usec = os.environ.get("WATCHDOG_USEC", "")
         require(address and usec.isdecimal() and int(usec) > 0, "systemd watchdog required")
         self.address = "\0" + address[1:] if address.startswith("@") else address
         self.interval_ns = int(usec) * 500
+        if interval_cap_ns is not None:
+            self.interval_ns=min(self.interval_ns,interval_cap_ns)
         self.last = 0
 
     def progress(self, observed_ns, freshness_ns):
@@ -204,8 +207,8 @@ class Watchdog:
 
 
 class Runtime:
-    def __init__(self, core, ops):
-        self.core, self.ops = core, ops
+    def __init__(self, core, ops, sch):
+        self.core, self.ops, self.sch = core, ops, sch
         c = core.ids
         self.groups = {name: grp.getgrnam(name) for name in SHARED_GROUPS}
         gids = {g.gr_gid for g in self.groups.values()}
@@ -218,9 +221,12 @@ class Runtime:
         other_users = (pwd.getpwnam("yorik-sch"), pwd.getpwnam("yorik-web"))
         require(not {c.vision_uid, c.storage_uid} & {p.pw_uid for p in other_users},
                 "Peripheral UID capability overlap")
-        for name in ("yorik-sch", "yorik-web", "yorik-sch-admin", "yorik-sch-safety", "yorik-sch-logic"):
+        for name in ("yorik-sch", "yorik-web", "yorik-sch-admin", "yorik-sch-safety", "yorik-sch-logic", "yorik-sch-vision"):
             group = grp.getgrnam(name).gr_gid
-            require(group not in gids | {c.vision_gid, c.storage_gid}, "Peripheral GID capability overlap")
+            require(group not in gids | {c.sdh_gid,c.reader_gid,c.admin_gid,c.writer_gid,c.safety_gid,c.logic_gid,
+                                          c.vision_gid,c.storage_gid}, "Peripheral GID capability overlap")
+        require(self.sch.ids.capture_gid==grp.getgrnam("yorik-sch-vision").gr_gid,
+                "Distinct SCH Vision capability required")
 
     def gid(self, name):
         return self.groups[name].gr_gid
@@ -229,9 +235,10 @@ class Runtime:
         c = self.core.ids
         if principal == "storage":
             return c.storage_uid, c.storage_gid, {c.storage_gid, self.gid("yorik-storage-read"),
-                                                 self.gid("yorik-storage-spool")}
+                                                 self.gid("yorik-storage-spool"),self.gid("yorik-storage-write")}
         return c.vision_uid, c.vision_gid, {c.vision_gid, self.gid("yorik-storage-read"),
                     self.gid("yorik-storage-spool"), self.gid("yorik-vision-preview"),
+                    self.gid("yorik-storage-write"), self.sch.ids.capture_gid,
                     grp.getgrnam("video").gr_gid, grp.getgrnam("render").gr_gid}
 
     def layout(self):
@@ -239,6 +246,7 @@ class Runtime:
         for parent in (STORAGE_RUN, VISION_RUN):
             self.ops.directory(parent, 0, 0, 0o755)
         self.ops.directory(STORAGE_RUN/"read", c.storage_uid, self.gid("yorik-storage-read"), 0o2750)
+        self.ops.directory(STORAGE_RUN/"write", c.storage_uid, self.gid("yorik-storage-write"), 0o2750)
         self.ops.directory(VISION_RUN/"control", c.vision_uid, c.vision_gid, 0o700)
         self.ops.directory(VISION_RUN/"preview", c.vision_uid, self.gid("yorik-vision-preview"), 0o2750)
 
@@ -302,12 +310,47 @@ class Runtime:
         body = self.ops.read_grant(self.path(principal), gid, optional=optional)
         return None if body is None else self.ops.Grant.parse(body, principal)
 
+    def capture_path(self):
+        return self.core.run/"vision-sch.json"
+
+    def capture_grant(self, optional=False):
+        from libraries.sch.client import CaptureGrant
+        from uuid import UUID
+        record=self.ops.read_grant(self.capture_path(),self.core.ids.vision_gid,optional=optional)
+        if record is None:
+            return None
+        require(isinstance(record,dict) and set(record)=={"generation","instance"}, "Invalid Vision SCH grant")
+        for value in record.values():
+            require(type(value) is str and UUID(value).version==4 and str(UUID(value))==value,
+                    "Invalid Vision SCH grant UUID")
+        return CaptureGrant(record["generation"],record["instance"],True)
+
+    def capture_state(self, seconds=4):
+        end=time.monotonic()+seconds
+        last=None
+        while time.monotonic()<end:
+            try:
+                return self.sch.capture_admin().status()
+            except Exception as error:
+                last=error
+                time.sleep(.15)
+        raise RuntimeError("SCH Vision lifecycle unavailable") from last
+
     def prepare(self, principal):
         self.core.root()
         self.layout()
         uid, gid, _ = self.actor_ids(principal)
         self.ops.no_process(uid)
         self.load(principal, optional=True)
+        if principal=="vision":
+            self.sch.root()
+            self.capture_grant(optional=True)
+            from ssm_runtime import sch_transition
+            capture=self.capture_state()
+            if capture.active:
+                capture=sch_transition(self.sch.capture_admin(),capture,"retire")
+            capture=sch_transition(self.sch.capture_admin(),capture,"activate")
+            self.ops.write_grant(self.capture_path(),gid,{"generation":capture.generation,"instance":capture.instance})
         state = self.core.status(principal=principal)
         if state.active:
             state = self.ops.retire(self.core.admin(), state, principal)
@@ -345,7 +388,7 @@ class Runtime:
         self.core.actor(uid, gid, groups)
         self.layout()
         grant = self.load(principal)
-        watchdog = Watchdog()
+        watchdog = Watchdog(interval_cap_ns=2_000_000_000 if principal=="vision" else None)
         stop = Event()
         for sig in (signal.SIGINT, signal.SIGTERM):
             signal.signal(sig, lambda *_: stop.set())
@@ -353,16 +396,19 @@ class Runtime:
         from storage.service import SpoolAccess
         spool_access = SpoolAccess(c.vision_uid, self.gid("yorik-storage-spool"))
         read_access = SharedAccess(c.storage_uid, self.gid("yorik-storage-read"))
+        write_access = SharedAccess(c.storage_uid, self.gid("yorik-storage-write"))
+        write_endpoint = STORAGE_RUN/"write/write.sock"
         if principal == "storage":
-            from storage.runtime import serve_diagnostic
+            from storage.runtime import serve_capture
             config = self.storage_config()
             self.data_layout(config)
             endpoint = STORAGE_RUN/"read/read.sock"
             reconcile_stale_endpoint(endpoint, access=read_access)
-            serve_diagnostic(config.data, config.spool, endpoint,
+            reconcile_stale_endpoint(write_endpoint, access=write_access)
+            serve_capture(config.data, config.spool, endpoint, write_endpoint,
                 reserve_bytes=config.reserve_bytes, max_unsettled=config.max_unsettled,
                 spool_budget_bytes=config.spool_budget_bytes, stop=stop,
-                spool_access=spool_access, read_access=read_access,
+                spool_access=spool_access, read_access=read_access, write_access=write_access,
                 status_producers_factory=lambda: self.producers(principal, grant),
                 volume_check=lambda: self.data_layout(config), watchdog=watchdog.progress)
             return
@@ -371,6 +417,8 @@ class Runtime:
         from vision.worker import CameraWorker, serve
         from storage.client import StorageClient
         from vision.storage_capture import CaptureStorage
+        from vision.capture_profiles import L09_DIAGNOSTIC
+        from vision.sch_capture import CaptureAdapter
         cfg = vision_config(read_config(CONFIG/"vision.json"))
         require(cfg["provider_id"] == PROVIDER_ID, "Unexpected provider ID")
         binding = CameraBinding(cfg["camera_id"], cfg["provider_id"], cfg["device_id"])
@@ -383,7 +431,9 @@ class Runtime:
         def create_storage(generation, observe):
             config = self.storage_config()
             config.verify_volume(spool_only=True)
-            client = StorageClient(STORAGE_RUN/"read", read_access=read_access, read_only=True)
+            require(not os.statvfs(config.spool).f_flag & os.ST_RDONLY,"Vision spool read-only")
+            client = StorageClient(STORAGE_RUN/"read", read_access=read_access,
+                                   write_path=write_endpoint, write_access=write_access)
             return CaptureStorage(client, config.spool, generation, on_status=observe, spool_access=spool_access)
 
         def lookup(request_id, scope):
@@ -392,12 +442,17 @@ class Runtime:
                 return client.lookup(request_id, scope, generation=seen["generation"])
 
         worker = CameraWorker(None, binding, stop, provider_factory=Picamera2Provider,
-                              preview_enabled=True, capture_profile=None,
-                              storage_factory=create_storage, storage_lookup=lookup, retry_missing=True)
+                              preview_enabled=True, capture_profile=L09_DIAGNOSTIC,
+                              storage_factory=create_storage, storage_lookup=lookup, retry_missing=True,
+                              operational_capture=True)
         (producer,) = self.producers(principal, grant)
         try:
+            self.sch.layout()
+            adapter=CaptureAdapter(self.sch.capture,self.capture_grant(),
+                SharedAccess(self.sch.ids.sch_uid,self.sch.ids.capture_gid))
             result = serve(control, worker, status_producer=producer, preview_path=preview,
-                           preview_access=preview_access, supervised=True, watchdog=watchdog.progress)
+                           preview_access=preview_access, supervised=True, watchdog=watchdog.progress,
+                           capture_adapter=adapter)
         finally:
             producer.close()
         require(result.state == "STOPPED", "Vision owner failed: " + str(result.error_code))
@@ -406,6 +461,8 @@ class Runtime:
         import sdh_state_v1_pb2 as wire
         self.core.root()
         grant = self.load(principal)
+        if principal=="vision":
+            require(self.capture_state()==self.capture_grant(),"Vision SCH grant changed")
         name, data_id = SPEC[principal][0]
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
@@ -475,6 +532,19 @@ class Runtime:
         self.core.root()
         uid = self.core.ids.storage_uid if principal == "storage" else self.core.ids.vision_uid
         self.ops.no_process(uid)
+        if principal=="vision":
+            from ssm_runtime import sch_transition
+            capture=self.capture_grant(optional=True)
+            if capture is not None:
+                try:
+                    state=self.capture_state(seconds=2)
+                except RuntimeError:
+                    print("VISION_SCH_RETIRE_DEFERRED",flush=True)
+                else:
+                    if state.active:
+                        require(state==capture,"Replacement Vision SCH grant not retired")
+                        sch_transition(self.sch.capture_admin(),state,"retire")
+                self.capture_path().unlink(missing_ok=True)
         grant = self.load(principal, optional=True)
         if grant is None:
             return
@@ -491,9 +561,11 @@ class Runtime:
 
 def main():
     require(Path(__file__).resolve().parent == INSTALL, "Installed runtime required")
-    sys.path[:0] = [str(INSTALL), str(INSTALL/"generated")]
+    sys.path[:0] = [str(INSTALL), str(INSTALL/"generated"), str(SCH), str(SCH/"generated")]
     import core_runtime
-    runtime = Runtime(core_runtime.Runtime(core_runtime.Identities.load()), core_runtime)
+    import runtime as sch_runtime
+    runtime = Runtime(core_runtime.Runtime(core_runtime.Identities.load()), core_runtime,
+                      sch_runtime.Runtime(sch_runtime.Identities.load()))
     if len(sys.argv) == 5 and sys.argv[1] == "configure":
         runtime.configure(*sys.argv[2:])
         return
