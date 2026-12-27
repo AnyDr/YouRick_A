@@ -6,12 +6,16 @@ No automatic rollback. Reuse the existing coordinated release helpers.
 import argparse
 from contextlib import ExitStack
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import pwd
+import select
+import stat
 import subprocess
 import tempfile
+import time
 
 from update_vision_hud import (CORE,CMD,SDH,SCH,MON,SSM,LOGIC,WEB,ALL,UNITS,JOURNAL,
     AFFECTED,ACCOUNTS,PRIOR,CAPTURE_MARK,MARK as R04_MARK,REGISTRY,CONFIG,ROOT,DIST,
@@ -89,11 +93,12 @@ def preserved():
     return {"files":{str(p):digest(p,0) for p in paths},"units":units}
 
 
-def baseline(inventory):
+def baseline(inventory, *, exchanged=False):
     check(not any(os.path.lexists(p) for p in (MARK,R04_MARK,CAPTURE_MARK,*PRIOR,FENCE)),
           "Incomplete maintenance or boot-scoped Power fence")
     for path,name in SOURCE.items():
-        if path not in NEW: match(path,OLD[name])
+        if exchanged: match(path,blob((ROOT/name).read_bytes()))
+        elif path not in NEW: match(path,OLD[name])
     for unit in (*ALL,STORAGE,VISION):
         p=properties(unit,"FragmentPath","DropInPaths","ActiveState","MainPID","UnitFileState")
         check(p["FragmentPath"]==str(UNITS/unit) and not p["DropInPaths"] and p["ActiveState"]=="active"
@@ -110,7 +115,7 @@ def baseline(inventory):
     check(storage_ready(state) and camera_ready(state) and
           state["records"]["storage.service.status"]["value"]["unresolved_count"]==0,
           "Finish existing capture/storage operations before release")
-    return {"installed":observe(inventory,True),"preserved":preserved(),
+    return {"installed":observe(inventory,not exchanged),"preserved":preserved(),
             "identities":operational(),"peripheral_generation":state["generation"]}
 
 
@@ -121,7 +126,7 @@ def build_checks(build):
     check(blob((ROOT/"contracts/data_registry.json").read_bytes())==DATA_SHA,"Data Registry changed")
     check(blob((ROOT/"contracts/command_registry.json").read_bytes())=="bc81735d25d5f316ffc222821a1cfe4ab7908927",
           "Command Registry differs from approved revision 5")
-    for path in ("/usr/bin/busctl","/usr/bin/pkcheck","/usr/bin/dcraw_emu","/usr/bin/magick-im7.q16"):
+    for path in ("/usr/bin/busctl","/usr/bin/pkcheck","/usr/bin/setpriv","/usr/bin/dcraw_emu","/usr/bin/magick-im7.q16"):
         check(os.access(path,os.X_OK),"Existing dependency unavailable: "+path)
     check((build/"dist/index.html").is_file(),"Frontend not built")
     with tempfile.TemporaryDirectory(prefix="yorik-r04-followup-wire-") as work:
@@ -156,18 +161,98 @@ def unblock(created):
 
 
 def polkit_check():
+    # Polkit 126 exposes system_unit / no_new_privileges only for a trusted
+    # D-Bus PIDFD. --process cannot validate a system-unit-based rule.
+    # A bounded, unprivileged probe joins the running unit's cgroup solely
+    # for the acceptance check; no service, policy or power action is changed.
+    probe_code = """import os, sys
+print("READY", flush=True)
+if sys.stdin.read(1) != "1":
+    sys.exit(1)
+os.execv("/usr/bin/busctl", [
+    "busctl", "--system", "--timeout=45s", "wait",
+    "org.freedesktop.login1", "/org/freedesktop/login1",
+    "org.freedesktop.login1.Manager", "PrepareForShutdown"])
+"""
+    failures=[]
+    env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C"}
     for unit,account,allow in ((SCH,"yorik-sch",True),(WEB,"yorik-web",False)):
-        pid=properties(unit,"MainPID")["MainPID"]
-        tick=Path("/proc",pid,"stat").read_text().rsplit(")",1)[1].split()[19]
-        subject=f"{pid},{tick},{pwd.getpwnam(account).pw_uid}"
-        for action in ("reboot","power-off","reboot-multiple-sessions","power-off-multiple-sessions",
-                       "reboot-ignore-inhibit","power-off-ignore-inhibit"):
-            result=subprocess.run(["/usr/bin/pkcheck","--process",subject,"--action-id",
-                                  "org.freedesktop.login1."+action],timeout=5,capture_output=True)
-            permitted=allow and not action.endswith("ignore-inhibit")
-            check(result.returncode==0 if permitted else result.returncode in (1,2),
-                  "Unexpected Polkit decision: "+account+"/"+action)
+        props=properties(unit,"ActiveState","User","ControlGroup","NoNewPrivileges")
+        group=props["ControlGroup"]
+        check(props["ActiveState"]=="active" and props["User"]==account and
+              props["NoNewPrivileges"]=="yes" and group=="/system.slice/"+unit,
+              "Unexpected Polkit probe unit: "+unit)
+        pw=pwd.getpwnam(account)
+        with subprocess.Popen(["/usr/bin/setpriv","--no-new-privs",
+                               "/usr/bin/python3","-I","-B","-c",probe_code],
+                              user=pw.pw_uid,group=pw.pw_gid,extra_groups=[],env=env,
+                              stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as probe:
+            try:
+                check(select.select([probe.stdout],[],[],5)[0] and
+                      probe.stdout.readline().strip()=="READY","Polkit probe not ready")
+                path=Path("/proc",str(probe.pid))
+                status=dict(line.split(":",1) for line in (path/"status").read_text().splitlines() if ":" in line)
+                check(all(int(v)==pw.pw_uid for v in status["Uid"].split()) and
+                      status["NoNewPrivs"].strip()=="1","Polkit probe identity differs")
+                # Only this disposable child is moved, never an existing service PID.
+                cgroup=Path("/sys/fs/cgroup")/group.lstrip("/")
+                (cgroup/"cgroup.procs").write_text(str(probe.pid))
+                check("0::"+group in (path/"cgroup").read_text().splitlines(),
+                      "Polkit probe cgroup differs")
+                probe.stdin.write("1");probe.stdin.flush()
+                name=None
+                for _ in range(25):
+                    check(probe.poll() is None,"Polkit probe exited")
+                    rows=command("/usr/bin/busctl","--system","--unique","--no-legend",
+                                 "--no-pager","list",timeout=5).splitlines()
+                    for row in rows:
+                        fields=row.split()
+                        if len(fields)>1 and fields[0].startswith(":") and fields[1]==str(probe.pid):
+                            name=fields[0];break
+                    if name: break
+                    time.sleep(.2)
+                check(name is not None,"Polkit probe D-Bus connection not found")
+                for action in ("reboot","power-off","reboot-multiple-sessions","power-off-multiple-sessions",
+                               "reboot-ignore-inhibit","power-off-ignore-inhibit"):
+                    check(probe.poll() is None,"Polkit probe exited")
+                    result=subprocess.run(["/usr/bin/pkcheck","--system-bus-name",name,"--action-id",
+                                           "org.freedesktop.login1."+action],timeout=5,capture_output=True,env=env)
+                    permitted=allow and not action.endswith("ignore-inhibit")
+                    ok=result.returncode==0 if permitted else result.returncode in (1,2)
+                    print(account,action,"RC=",result.returncode,"PASS" if ok else "FAIL",flush=True)
+                    if not ok: failures.append(account+"/"+action)
+            finally:
+                if probe.poll() is None:
+                    probe.terminate()
+                    try: probe.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        probe.kill();probe.wait()
+    check(not failures,"Unexpected Polkit decisions: "+", ".join(failures))
     print("SCH_POWER_POLKIT_SCOPE_PASS (no power request)",flush=True)
+
+
+def verify_installed(inventory):
+    # Resume only the post-exchange checks. No staging, fencing, restart or
+    # inference of a lost pre-exchange snapshot.
+    trusted(JOURNAL);root_file(JOURNAL/"lock")
+    with (JOURNAL/"lock").open("r") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        current=baseline(inventory,exchanged=True)
+        for dest,(source,mode) in inventory.items():
+            if mode is None:
+                candidate=digest(source)
+            else:
+                check(stat.S_ISREG(source.lstat().st_mode),"Not a regular candidate: "+str(source))
+                with source.open("rb") as stream:
+                    candidate=hashlib.file_digest(stream,"sha256").hexdigest()
+            check(current["installed"][dest]==candidate,"Installed candidate differs: "+str(dest))
+        print("R04_FOLLOWUP_INSTALLED_INVENTORY_PASS",flush=True)
+        polkit_check()
+        check(baseline(inventory,exchanged=True)==current,"Installed state changed during verification")
+        print(json.dumps({"result":"R04_FOLLOWUP_RELEASE_READY","command_registry_revision":5,
+                          "verification_scope":"post_exchange","hardware_capture_commands":False,
+                          "power_commands":False,
+                          "preserved_during_verification":current["preserved"]["units"]}),flush=True)
 
 
 def apply(inventory,expected,staged):
@@ -206,10 +291,14 @@ def apply(inventory,expected,staged):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("build",type=Path)
+    parser.add_argument("--verify-installed",action="store_true",help="Verify the already exchanged release without installation")
     args=parser.parse_args()
     check(os.getresuid()==(0,0,0),"Run with sudo");os.umask(0o022)
     build=args.build.resolve(strict=True);inventory=entries(build)
-    build_checks(build);expected=baseline(inventory)
+    build_checks(build)
+    if args.verify_installed:
+        verify_installed(inventory);return
+    expected=baseline(inventory)
     with ExitStack() as stack:
         staged=stage(inventory,stack)
         with (JOURNAL/"lock").open("a") as lock:
