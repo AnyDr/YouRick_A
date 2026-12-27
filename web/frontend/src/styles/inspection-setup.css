@@ -16,8 +16,9 @@
 .setup-date .setup-field{grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:10px}
 .setup-date .setup-field span{white-space:nowrap}
 .setup-date input{display:block;min-width:0;max-width:100%;justify-self:end}
-.setup-date input[type=date]{color-scheme:dark;appearance:none;-webkit-appearance:none;width:min(100%,170px);overflow:hidden}
-.setup-date input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;margin:0}
+.setup-date input[type=date]{color-scheme:dark;appearance:none;-webkit-appearance:none;width:min(100%,170px);justify-self:center;text-align:center;padding:8px 10px;overflow:hidden}
+.setup-date input[type=date]::-webkit-date-and-time-value{text-align:center;min-width:0;margin:0}
+.setup-date input[type=date]::-webkit-datetime-edit{text-align:center}
 .setup-date input:not([type=date]){width:90%}
 .setup-field textarea{width:100%;resize:vertical}
 .setup-identity{grid-template-rows:auto repeat(5,minmax(min-content,1fr));align-content:stretch}

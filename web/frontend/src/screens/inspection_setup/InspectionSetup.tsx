@@ -36,7 +36,6 @@ export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDra
   const [menu,setMenu]=useState(false);
   const [destination,setDestination]=useState<Destination>(initialDestination??"main");
   const [pendingBlade,setPendingBlade]=useState<{blade:Blade;chamber:Chamber|null}|null>(null);
-  const [focused,setFocused]=useState(false);
   const missing=missingFields(draft);
   useEffect(()=>{if(initialDestination)onIntentConsumed?.();},[initialDestination,onIntentConsumed]);
   function setField(key:TextField|"date",value:string) {
@@ -54,11 +53,9 @@ export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDra
     else onContinue({...draft},target);
   }
   function close(){setDialog(null);setPendingBlade(null);}
-  const editing=focused;
   return <main className="setup-screen working-screen" aria-label="Inspection setup (local test draft)">
     <StatusTray onStatus={t=>{setMenu(false);close();onStatus(t);}} onMenu={()=>{close();setMenu(true);}}/>
-    <div className="setup-content" onPointerDown={e=>{if(e.target instanceof Element&&!e.target.closest("input,textarea,label,button,select")&&(document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement))document.activeElement.blur();}} onFocus={e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)setFocused(true);}}
-      onBlur={e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)setFocused(false);}}>
+    <div className="setup-content" onPointerDown={e=>{if(e.target instanceof Element&&!e.target.closest("input,textarea,label,button,select")&&(document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement))document.activeElement.blur();}}>
       <div className="setup-date">
         <label className="setup-panel setup-field"><span>Date <b className="critical-mark">*</b></span><input type="date" value={draft.date} onChange={e=>setField("date",e.target.value)}/></label>
         <label className="setup-panel setup-field"><span>Operator <b className="critical-mark">*</b></span><input value={draft.operator} onChange={e=>setField("operator",e.target.value)} placeholder="Name or initials" maxLength={200}/></label>
@@ -88,8 +85,8 @@ export function InspectionSetup({initialDestination,onIntentConsumed,draft,onDra
         </div>
       </div>
     </div>
-    {!editing&&<footer className="setup-footer"><button type="button" onClick={()=>setDialog("clear")}>Clear Fields</button>
-      <span>{missing.critical.length} critical · {missing.noncritical.length} noncritical gaps</span><button type="button" className="setup-continue" onClick={()=>requestContinue("main")}>Confirm &amp; Continue</button></footer>}
+    <footer className="setup-footer"><button type="button" onClick={()=>setDialog("clear")}>Clear Fields</button>
+      <span>{missing.critical.length} critical · {missing.noncritical.length} noncritical gaps</span><button type="button" className="setup-continue" onClick={()=>requestContinue("main")}>Confirm &amp; Continue</button></footer>
     {menu&&<WorkingMenu current="setup" onDeveloper={()=>{setMenu(false);onDeveloper();}} onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={()=>requestContinue("main")} onSetup={()=>setMenu(false)} onLighting={()=>requestContinue("lighting")} onStatus={()=>{setMenu(false);onStatus("Overview");}} onStartup={onStartup} onLogout={onLogout}/>}
     {dialog&&<div className="overlay" onClick={close}><section className="dialog setup-dialog" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
       {dialog==="clear"?<><h2>Clear fields?</h2><p>Clear only this local TEST draft. No records or photographs are deleted.</p><div className="actions"><button type="button" onClick={close}>Cancel</button><button type="button" onClick={()=>{onDraft(blankSetup());close();}}>Clear Fields</button></div></>:

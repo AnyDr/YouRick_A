@@ -28,7 +28,7 @@ The application uses the common React/TypeScript, HTML/CSS/SVG graphics platform
 
 [SVG · Current HUD-01](../Build_Development/01_Operator_HUD/HUD-01_Inspection_Setup.svg)
 
-The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen, this uses an opaque dark background and a full form: date and operator on one row above equal-height columns: object parameters on the left, chamber progress, identification photographs and notes on the right, with clear and confirm controls below. Smaller screens may scroll the form without losing access to confirmation. Hide the form action bar while the on-screen keyboard is open and restore it on dismissal.
+The top Status Tray and menu are inherited from Main HUD. Unlike the FPV screen, this uses an opaque dark background and a full form: date and operator on one row above equal-height columns: object parameters on the left, chamber progress, identification photographs and notes on the right, with clear and confirm controls below. Smaller screens may scroll the form without losing access to confirmation. Keep the form action bar mounted while editing, including the native date picker; field focus alone must not change the layout. Scroll the form within the available viewport.
 
 ## 20A.2. Fields and autofill
 

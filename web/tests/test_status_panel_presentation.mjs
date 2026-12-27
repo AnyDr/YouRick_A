@@ -125,3 +125,13 @@ test("Setup date and operator fields fit their cards with consistent headings",(
   assert.match(css,/\.setup-date input\{[^}]*min-width:0;max-width:100%;justify-self:end/);
   assert.match(css,/\.setup-date input:not\(\[type=date\]\)\{width:90%/);
 });
+
+test("Setup footer remains mounted on field focus, and date is centered without changing native picker",()=>{
+  const setup=read("screens/inspection_setup/InspectionSetup.tsx"),css=read("styles/inspection-setup.css");
+  assert.doesNotMatch(setup,/setFocused|const editing=|!editing&&|onFocus=|onBlur=/);
+  assert.match(setup,/<footer className="setup-footer">[\s\S]*?Clear Fields[\s\S]*?Confirm &amp; Continue<\/button><\/footer>/);
+  assert.match(setup,/<input type="date" value=\{draft.date\}/);
+  assert.match(css,/\.setup-screen\{[^}]*grid-template-rows:auto minmax\(0,1fr\) auto/);
+  assert.match(css,/\.setup-date input\[type=date\]\{[^}]*justify-self:center;text-align:center/);
+  assert.match(css,/::-webkit-date-and-time-value\{text-align:center/);
+});
