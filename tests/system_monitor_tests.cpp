@@ -75,7 +75,7 @@ void complete(const std::vector<Sample>& samples, const sm::GroupSpec& spec) {
 void registry_groups() {
     const sdh::Registry reg;
     auto specs=sm::groups(reg);
-    check(reg.revision()==9 && reg.entries().size()==49,"registry revision");
+    check(reg.revision()==10 && reg.entries().size()==50,"registry revision");
     check(specs[0].ids.size()==11 && specs[1].ids.size()==3 && specs[2].ids.size()==1 && specs[3].ids.size()==1,"group sizes");
     check(specs[0].interval_ms==1000 && specs[1].interval_ms==5000 && specs[2].interval_ms==1000 && specs[3].interval_ms==1000,"group cadence");
     std::set<std::string> ids;
