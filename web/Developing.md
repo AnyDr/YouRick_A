@@ -980,3 +980,7 @@ Actual independent 300 s rollback worker PASS and owner reports HUD working; see
 ### R03.C.3 — coordinated diagnostic capture source and target gate (27 December 2026)
 
 Use the existing authenticated Control WSS control.request for exactly the approved diagnostic CAM01 command, with the current SCH-backed Inspector/Developer Ownership context. The canonical immutable Request ID, fixed profile and deadline pass unmodified to native SCH. Control hello/snapshot/update add the current generation and server monotonic clock, not a new polling loop. Legacy UUID BENCH request remains rejected in LIVE runtime. Receipt is admission versus actual durable completion; the existing authenticated capture status GET can reconcile one exact request, never retry exposure, never export permits. No new Web camera or Storage writer access, new route, role expansion or UI change. R04 will connect the actual Photo UI and event-driven operation delivery; no application-level status polling added. Real target HTTPS/WSS and one verified shot pending.
+
+### R03.C — actual target acceptance (27 December 2026)
+
+Actual authenticated Inspector Control WSS capture and stable exact GET receipt PASS; Observer read denial verified, not a mutation test. No production polling added. R03.C real diagnostic slice PASS; next R04.A read-only selected Vision preview, then R04.B/C actual Photo UI and event-driven completion, role matrix and MediaViewer. [Central evidence](../docs/ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).

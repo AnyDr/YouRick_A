@@ -352,3 +352,7 @@ Owner-reported Pi 5 target at `8940e27` (25 Dec 2026): 32 processing tests OK in
 ### R03.C.3 — coordinated diagnostic capture source and target gate (27 December 2026)
 
 Extend the existing service writer, now with separate shared write endpoint restricted to the Storage/Vision service capabilities. Existing read endpoint remains separate; Vision gains writable spool only, does not own archive or Catalogue. Actual NVMe identity/volume checked; existing bounded reservation and durable receipt protocol reused. Operational admission validates original SCH Request ID, LIVE generation scope, CAM01 and L09_DIAGNOSTIC@1; sidecar LIVE authority, TEST material purpose and null Mission. Existing schema/layout TEST/YYYY-MM-DD/CAM01 unchanged. No dual writer or migration, no duplicate image; exact lookup/reconciliation, unknown never proves cancellation. Local Storage service tests 7/7 and real isolated catalogue/file Camera–Storage tests 12/12 (camera fixture) PASS. Target writer, DAC, file durability and physical DNG/JSON acceptance pending; no claim of real Pi results.
+
+### R03.C — actual target acceptance (27 December 2026)
+
+Actual Storage writer committed one CAM01 DNG/JSON pair with LIVE authority and TEST material. Independent actual Storage-owner read verified hashed originals, sidecar and exact receipt, no Mission. R03.C real diagnostic slice PASS; R04.B/C media delivery/derivative and R06 archive remain open. [Central evidence](../docs/ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).

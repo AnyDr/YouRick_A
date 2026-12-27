@@ -134,6 +134,7 @@ Priority is relative to the relevant gate, not evidence that a future subsystem 
 - **Scope / corrective direction:** Bound live/unresolved operations; terminal retention/replay window and stale-request fence; explicit reconcile, never evict ambiguous operation as success or re-execute expired ID. Keep durable capture evidence in Storage, not a second SCH DB. R03/R04.B qualify receipts.
 - **Acceptance:** Stress well beyond 1024 (external proposal 100,000 logical requests), exact replay/conflict, expired request after eviction/restart cannot execute; loss of reply returns durable receipt or explicit unknown (AT06).
 - **Disposition (R02.G.1 accepted slice):** Resource quotas, bounded terminal retention and generation/deadline-fenced normal Request ID implemented; 100,000 mixed TEST requests and local replay/expiry/regression PASS; Pi SCH IPC, ownership and Robot Logic acceptance PASS in both runtimes. Coordinated installation and operational acceptance PASS at ef4f113. G1 ledger/identity scope CLOSED; durable physical capture receipt/reconciliation remains OPEN in R03/R04.
+- **R03.C acceptance update (27 Dec):** R03.C real receipt slice PASS: confirmed unstarted first request and separate successful LIVE operation with independently verified DNG/JSON and stable exact status lookup. Actual lost-ACK/restart reconciliation and R04.B delivery remain open. [Evidence](../ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
 
 ### TD-03 — Safety State update policy (P0; G2)
 
@@ -166,6 +167,7 @@ Priority is relative to the relevant gate, not evidence that a future subsystem 
 - **Evidence / risk:** SCH service.cpp:360–366 operational only logical program; old CaptureGateway disabled; Core has separate identities but Vision BENCH trust not equivalent to operational capability.
 - **Scope / corrective direction:** Use actual Vision target bound to authenticated SCH Claim→Begin→execution→Storage receipt→Report; SSM relevant restrictions, fresh Control Ownership with Inspector/Developer and no Observer writes. No direct Web authority or fake hardware confirmation; remove bypass after verified replacement. Unknown unrelated peripherals do not alone block diagnostic action if relevant constraints established.
 - **Acceptance:** AT01/06/13: both authorized roles, non-owner/Observer/expired/unauthenticated deny; scope receipt vs physical outcome; lost ACK no duplicate shot, exact namespace/UID/capability. Preserve no motion dispatch.
+- **R03.C acceptance update (27 Dec):** R03.C bounded real diagnostic CAM01 PASS: actual Inspector Control WSS → SCH → Vision → Storage → completed receipt; preview restored. Observer capture-status read denied; full write-role/expiry/lost-ACK and R04.B operator Photo acceptance remain open. [Evidence](../ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
 
 ### TD-15 — Mission / Capture Point coordinator (P0; R06 (minimal identity R03/R04))
 
@@ -279,6 +281,7 @@ Priority is relative to the relevant gate, not evidence that a future subsystem 
 - **Evidence / risk:** Storage contract §03 V05.A; current WORKING TIFF/JSON and ArchiveFixture; no final archive/manifest/retention. R04 diagnostic not production Mission.
 - **Scope / corrective direction:** Actual native DNG + contemporaneous metadata, immutable committed receipt; real segregated diagnostic root in one catalogue, no fabricated Mission. Existing MediaViewer by actual Media ID, qualified JPEG/AVIF derivative full 4608×2592, 1:1 zoom/pan, original retained. R06 final immutable archive/manifest, sync, verification and retention; no blanket RAW+derivative permanent policy.
 - **Acceptance:** AT13 on actual tablet: Photo→real native capture→durable receipt→viewable original-dimension result, reload/restart, hash/provenance, failure truthful; derivative failure preserves DNG. AT18 final server verify before authorized cleanup.
+- **R03.C acceptance update (27 Dec):** R03.C verified actual durable diagnostic DNG+JSON, native format signature and independent hashes, TEST material, no Mission; R04.B/C native-size decoded derivative and actual tablet viewer, R06 archive remain open. [Evidence](../ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
 
 ### TD-17 — HUD LIVE validity and fixtures (P1; Before corresponding LIVE source; R04 for Vision)
 
@@ -300,6 +303,7 @@ Priority is relative to the relevant gate, not evidence that a future subsystem 
 - **Evidence / risk:** Fixed BENCH exposure/gain/WB, AF flag ≠ useful detail, metadata not necessarily exposure-synchronous. Old estimates not qualification.
 - **Scope / corrective direction:** Preserve first R04 native size/exposure/focus evidence; R05 qualified adaptive/manual profiles, distance/light/colour/defect detail and retake limits; acquisition/sensor/host mapping and time uncertainty; requested vs observed telemetry explicit. No fake pose or undocumented AE/AWB.
 - **Acceptance:** AT09/10/13: actual source timestamp and validity, native-size decode and representative detail, controlled distances/light and measured failure/retake criteria; real scene test by owner.
+- **R03.C acceptance update (27 Dec):** R03.C sidecar L09_DIAGNOSTIC@1 and actual AF-focused evidence verified; native dimension decode and representative scene detail/quality not yet qualified. R04/R05 remain open. [Evidence](../ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
 
 ### TD-21 — Processing scheduler lifecycle and throughput (P1; R03 status/scratch; R06 processing)
 
@@ -356,6 +360,7 @@ Priority is relative to the relevant gate, not evidence that a future subsystem 
 - **Evidence / risk:** MAN/AUTO currently through authenticated REST 202+actual SDH; docs require Control WSS. Missing commands catalogue endpoint and repeated pinned revisions; disabled CaptureGateway, unused DataTransport/developmentStatus, development names.
 - **Scope / corrective direction:** Before first new camera command align approved Control WSS route/lookup; generate canonical registry representation where useful, preserve revision/fencing checks. Remove old REST/capture paths only after successor verified, tests/types migrated, no duplicate command registry. Do not rename incidental names unless reduces confusion; distinguish physical traction vs actual diagnostic camera execution.
 - **Acceptance:** One authoritative admission path; role/lease/unknown outcomes preserved; Command Registry/compatibility mismatch fail closed; source/type/build/dependency checks before removal.
+- **R03.C acceptance update (27 Dec):** R03.C actual authenticated Control WSS admission and stable exact status-only lookup PASS. Event-driven operator completion and R07 obsolete-path cleanup remain open. [Evidence](../ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
 
 ### TD-26 — Demand-aware preview and scheduling (P2; R04/R05 measured optimization)
 
@@ -385,6 +390,7 @@ Priority is relative to the relevant gate, not evidence that a future subsystem 
 - **Scope / corrective direction:** Explicit canonical role/action scope at authorization boundary, reuse policy with necessary endpoint and stream revalidation, no role permission inferred from periodic policy, Observer sees approved current inspection media only; no historical archive/control writes.
 - **Acceptance:** AT01/12: role matrix, revoke/logout mid-stream, namespace/identity mismatch, future media scope, no duplicate authority or privilege expansion.
 - **Disposition:** G2 existing Core policy slice PASS (17-LIVE-ID Observer read-only scope, Program/Control denial and five-session operational role/restart fences at `f73d968`); Vision/media authorization remains OPEN in R04.
+- **R03.C acceptance update (27 Dec):** R03.C Inspector ownership and Observer capture-status read denial PASS; this is not full mutation authorization, revocation or media-role qualification. [Evidence](../ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
 
 ### TD-30 — Repository hygiene and duplicated assets (P3; R07 scoped housekeeping)
 

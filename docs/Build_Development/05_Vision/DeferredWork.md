@@ -130,6 +130,8 @@ Wants/ordering rather than mandatory dependency for optional peripherals; readin
 
 Existing SCH's optional camera capability and root lifecycle, target-only work notices, bounded Prepare/Begin/Report and stopped-owner reconciliation are staged. SSM uses actual CAM01/Storage Registry 9 source freshness and Robot Logic uses confirmed MAN/IDLE; global policy and unrelated command targets remain unchanged. See [SCH handover](../../../core/sch/Developing.md) and [SSM handover](../../../core/ssm/Developing.md). Local pure tests pass; no native IPC/operational installation or physical capture yet. Remaining C.2 is the real Vision owner checkpoint adapter, canonical SCH Request ID, diagnostic L09 profile, Storage writer access and durable receipt, supervised grant composition and authenticated Web admission. Bundle the isolated/operational verification and deployment; no intermediate Pi run or status closure.
 
+**R03.C bounded actual acceptance (27 Dec):** Owner returned R03.C REAL DIAGNOSTIC CAPTURE PASS. Real inspector/SCH/Vision/Storage, durable DNG and JSON independently hashed, preview restored, first attempt confirmed unstarted before new explicit request. See [central evidence](../../ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026). No repeat exposure for R03.C; R04.A and R04.B/C are next, each gated by exact contract approval. Remaining role/reconciliation/quality and actual tablet evidence remain open.
+
 ## Later milestones, after R03.A/B (ideas only)
 
 | Stage | Implementation direction |
