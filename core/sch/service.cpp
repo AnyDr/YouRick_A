@@ -247,7 +247,7 @@ void Service::publish_ownership_if_due() {
     const auto now = ycl::monotonic_ns();
     const auto observed = observe_ownership(now);
     if (!ownership_notice_ ||
-        (published_ownership_revision_ == observed.revision && now < next_ownership_announcement_))
+        (published_ownership_revision_ == observed.revision && published_capture_revision_ == core_.capture_revision() && now < next_ownership_announcement_))
         return;
     if (ownership_notice_sequence_ == std::numeric_limits<std::uint64_t>::max())
         throw std::overflow_error("Ownership notice sequence exhausted");
@@ -258,6 +258,7 @@ void Service::publish_ownership_if_due() {
     notice.set_adapter_active(notice_active());
     notice.set_namespace_id(logic_config_ ? "LIVE" : "TEST");
     notice.set_ownership_revision(observed.revision);
+    notice.set_capture_revision(core_.capture_revision());
     notice.set_publication_sequence(++ownership_notice_sequence_);
     notice.set_published_monotonic_ns(now);
     std::string bytes;
@@ -273,6 +274,7 @@ void Service::publish_ownership_if_due() {
         return;
     }
     published_ownership_revision_ = observed.revision;
+    published_capture_revision_ = core_.capture_revision();
     next_ownership_announcement_ = now + ownership_announcement_ns;
 }
 

@@ -141,3 +141,23 @@ test("late buffered anchor or action ACK cannot revive a local deadline",()=>{
   f.msg("control.snapshot",3,f.view(true,{owner_role:"DEVELOPER"}));
   assert.equal(f.channel.snapshot.action.phase,"unconfirmed");assert.equal(f.channel.snapshot.view,null);f.channel.stop();
 });
+
+test("LIVE capture sends one immutable request, accepts durable receipt independent of heartbeat",()=>{
+  const f=fixture(),clock={sch_generation:"8ad21a9c-8260-4b89-8fba-4cfd4dad39c2",monotonic_ns:"1234567890000"};
+  f.msg("control.snapshot",2,f.view(true,{capture_clock:clock}));
+  assert.equal(f.channel.capture(),true);
+  assert.equal(f.channel.capture(),false);
+  const request=f.sockets[0].sent.at(-1);
+  assert.equal(request.type,"control.request");
+  assert.equal(request.payload.request_id.split(":")[0],clock.sch_generation);
+  assert.equal(request.payload.command_id,"camera.capture");
+  f.msg("control.receipt",3,{namespace:"LIVE",request_id:request.payload.request_id,state:"PREPARING"});
+  assert.equal(f.channel.snapshot.capture.state,"PREPARING");
+  f.fire();assert.equal(f.sockets[0].sent.at(-1).type,"control.heartbeat");
+  f.msg("control.receipt",4,{namespace:"LIVE",request_id:request.payload.request_id,state:"COMPLETED",receipt:{
+    original_media_id:"b85328f5-ea1f-4fea-80a1-192f62b8a029",metadata_media_id:"d7b1eb1f-d5e2-4d88-a2e2-e93a960aee20"}});
+  assert.equal(f.channel.snapshot.capture.original_media_id,"b85328f5-ea1f-4fea-80a1-192f62b8a029");
+  assert.equal(f.channel.snapshot.busy,true);
+  f.msg("control.snapshot",5,f.view(true,{capture_clock:clock}));
+  f.channel.stop();
+});

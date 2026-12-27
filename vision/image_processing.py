@@ -49,9 +49,10 @@ def _read_file(path, limit, destination=None):
         return digest.hexdigest(), total
 
 
-def _context(data):
-    if data["schema"] != 1 or data["namespace"] != "BENCH" or data["mission_id"] is not None:
-        raise ValueError("only existing schema-1 BENCH originals are supported")
+def _context(data, *, namespace="BENCH"):
+    if (namespace not in ("BENCH", "LIVE") or data["schema"] != 1 or data["namespace"] != namespace
+            or data["mission_id"] is not None or (namespace=="LIVE" and data.get("material_purpose")!="TEST")):
+        raise ValueError("only qualified schema-1 originals in the selected namespace are supported")
     for key in ("original_media_id", "metadata_media_id", "frame_id", "operation_id"):
         if str(UUID(data[key])) != data[key]:
             raise ValueError("invalid source identity")
@@ -74,16 +75,32 @@ def _context(data):
     return tuple(size), (wb[0], wb[1])
 
 
-def _run(args, work):
+def _run(args, work, *, stop=None):
     # Native children are isolated from the camera process, with bounded output,
     # address space, CPU, wall time and OpenMP concurrency. No shell expansion.
     env = {**os.environ, "OMP_NUM_THREADS": "2", "MAGICK_THREAD_LIMIT": "2",
            "MAGICK_TEMPORARY_PATH": str(work)}
     log = work / "tool.log"
     with log.open("wb") as out:
-        result = subprocess.run([PRLIMIT, "--as=1610612736", "--fsize=134217728",
-                                 "--cpu=90", "--", *args], cwd=work, env=env,
-                                stdout=out, stderr=subprocess.STDOUT, timeout=120)
+        argv = [PRLIMIT, "--as=1610612736", "--fsize=134217728", "--cpu=90", "--", *args]
+        if stop is None:
+            result = subprocess.run(argv, cwd=work, env=env, stdout=out, stderr=subprocess.STDOUT, timeout=120)
+        else:
+            with subprocess.Popen(argv, cwd=work, env=env, stdout=out, stderr=subprocess.STDOUT) as result:
+                deadline = time.monotonic() + 30
+                try:
+                    while True:
+                        if stop.is_set() or time.monotonic() >= deadline:
+                            raise RuntimeError("diagnostic render stopped or expired")
+                        try:
+                            result.wait(timeout=.25)
+                            break
+                        except subprocess.TimeoutExpired:
+                            continue
+                finally:
+                    if result.poll() is None:
+                        result.kill()
+                        result.wait()
     with log.open("rb") as out:
         if log.stat().st_size > 8192:
             out.seek(-8192, os.SEEK_END)

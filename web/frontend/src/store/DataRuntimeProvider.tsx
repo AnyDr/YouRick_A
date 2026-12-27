@@ -10,7 +10,7 @@ import type { DataRecord } from "./webStateStore";
 type SyncFailure = Readonly<{stage:string;kind:string}>;
 type Runtime = { transport: WssStateRuntime; status: TransportStatus; revision: number;
   demandAvailable: boolean; syncFailure: SyncFailure | null; session: PreviewSession;
-  sessionState: SessionSnapshot; link: LinkSnapshot; control: ControlSnapshot; takeControl:()=>boolean; releaseControl:()=>boolean };
+  sessionState: SessionSnapshot; link: LinkSnapshot; control: ControlSnapshot; takeControl:()=>boolean; releaseControl:()=>boolean;capturePhoto:()=>boolean };
 export function presentationStatus(status: RuntimeStatus): TransportStatus {
   switch(status) {
     case "CONNECTING": return "SYNCING";
@@ -41,10 +41,15 @@ export function WssDataRuntimeProvider({ children }: { children: ReactNode }) {
   const returning=sessionState.confirmedAccess&&sessionState.pending&&sessionState.state==="CHECKING"&&transport.status==="READY";
   const controlStream=(sessionState.workAllowed||returning)&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER")?link.streamId:null;
   useEffect(()=>{if(controlStream)control.start(controlStream);else control.stop();return ()=>control.stop();},[control,controlStream]);
+  useEffect(()=>{
+    if(!sessionState.confirmedAccess)control.clearCapture();
+    return ()=>{control.clearCapture();};
+  },[control,sessionState.role,sessionState.confirmedAccess]);
   const controlState=control.snapshot;
   const failure=transport.failure;
   const value:Runtime={transport,session,sessionState,link,control:controlStream&&controlState.stream===controlStream?controlState:{view:null,busy:false,connected:false,stream:null,action:null,lost:sessionState.confirmedAccess&&!sessionState.workAllowed,failure:null},
     takeControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.take(),releaseControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.release(),
+    capturePhoto:()=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream&&control.capture(),
     status:presentationStatus(transport.status),revision:transport.revision,
     demandAvailable:transport.demandAvailable,
     syncFailure:failure===null?null:{stage:"WSS_SYNC",kind:failure}};

@@ -256,7 +256,9 @@ class Runtime:
         print("SCH_WEB_GRANT_READY", state.generation, flush=True)
 
     def web(self):
-        self.actor(self.ids.web_uid, self.ids.web_gid, {self.ids.web_gid, self.ids.reader_gid})
+        preview_gid=grp.getgrnam("yorik-vision-preview").gr_gid
+        media_gid=grp.getgrnam("yorik-storage-media").gr_gid
+        self.actor(self.ids.web_uid, self.ids.web_gid, {self.ids.web_gid, self.ids.reader_gid, preview_gid, media_gid})
         grant = self.grant()
         endpoint = Endpoint.parse(os.environ)
         require(os.environ.get("CREDENTIALS_DIRECTORY") == str(SERVICE_CREDENTIALS),
@@ -275,6 +277,12 @@ class Runtime:
             "YORIK_SCH_ADAPTER_INSTANCE": grant["instance"],
             "YORIK_SCH_OWNER_UID": str(self.ids.sch_uid), "YORIK_SCH_WEB_GID": str(self.ids.web_gid),
             "YORIK_DATA_SOURCE": "SDH", "YORIK_SDH_ROOT": "/run/yorik-core/ipc",
+            "YORIK_PREVIEW_SOCKET": "/run/yorik-vision/preview/preview.sock",
+            "YORIK_VISION_PREVIEW_UID": str(pwd.getpwnam("yorik-vision").pw_uid),
+            "YORIK_VISION_PREVIEW_GID": str(preview_gid),
+            "YORIK_MEDIA_SOCKET": "/run/yorik-storage/media/media.sock",
+            "YORIK_MEDIA_UID": str(pwd.getpwnam("yorik-storage").pw_uid),
+            "YORIK_MEDIA_GID": str(media_gid),
             "YORIK_SDH_UID": str(self.ids.sdh_uid), "YORIK_SDH_READ_GID": str(self.ids.reader_gid),
         })
         os.environ.update({"YORIK_SCH_REQUIRED": "1", "YORIK_SCH_NAMESPACE": "LIVE", "CREDENTIALS_DIRECTORY": str(credential_dir)})

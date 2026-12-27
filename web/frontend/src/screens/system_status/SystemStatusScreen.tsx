@@ -16,7 +16,7 @@ export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,sev
   const [menu,setMenu]=useState(false);
   const {sessionState}=useDataRuntime();
   const observer=sessionState.role==="OBSERVER";
-  const allowedTabs:readonly StatusTab[]=observer?["Computing","Network"]:tabs;
+  const allowedTabs:readonly StatusTab[]=observer?["Computing","Vision","Network"]:tabs;
   useEffect(()=>{if(wheelPickerRequested)onWheelPickerConsumed();},[wheelPickerRequested,onWheelPickerConsumed]);
   const content=useRef<HTMLDivElement>(null);
   function choose(next:StatusTab, fromTray=false) {
@@ -35,7 +35,7 @@ export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,sev
       {!observer&&tab==="Power" && <PowerPanel/>}
       {tab==="Computing" && <ComputingScreen/>}
       {!observer&&tab==="Motion" && <MotionPanel initialPicker={wheelPickerRequested}/>}
-      {!observer&&tab==="Vision" && <VisionPanel/>}
+      {tab==="Vision" && <VisionPanel/>}
       {!observer&&tab==="Navigation" && <NavigationPanel/>}
       {!observer&&tab==="Peripherals" && <PeripheralsPanel/>}
       {tab==="Network" && <NetworkPanel/>}

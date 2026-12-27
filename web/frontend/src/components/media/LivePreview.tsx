@@ -21,7 +21,7 @@ function loadImage(url:string,signal:AbortSignal):Promise<HTMLImageElement>{
   });
 }
 
-function CameraFeed({camera,enabled}:{camera:CameraId;enabled:boolean}){
+export function CameraFeed({camera,enabled,live=false,sourceLabel}:{camera:CameraId;enabled:boolean;live?:boolean;sourceLabel?:string}){
   const canvas=useRef<HTMLCanvasElement>(null);
   const [state,setState]=useState<VideoState>("UNAVAILABLE");
   useLayoutEffect(()=>{
@@ -50,6 +50,7 @@ function CameraFeed({camera,enabled}:{camera:CameraId;enabled:boolean}){
       let next:VideoState="UNAVAILABLE", retryAllowed=true;
       try{
         arm(3000);
+        if(!live){
         const status=await fetch(STATUS_PATH,{signal:own.signal,cache:"no-store",credentials:"same-origin"});
         if(status.status===401||status.status===403){next="AUTH_REQUIRED";retryAllowed=false;return;}
         if(!status.ok)throw new Error("Status unavailable");
@@ -58,6 +59,7 @@ function CameraFeed({camera,enabled}:{camera:CameraId;enabled:boolean}){
         if(observation.camera_id!=="CAM01"||observation.namespace!=="BENCH")throw new Error("Wrong source");
         next=previewState(observation.state);
         if(observation.state!=="STREAMING")return;
+        }
         show("CONNECTING");
         const response=await fetch(VIDEO_PATH,{signal:own.signal,cache:"no-store",credentials:"same-origin"});
         if(response.status===401||response.status===403){next="AUTH_REQUIRED";retryAllowed=false;return;}
@@ -107,11 +109,11 @@ function CameraFeed({camera,enabled}:{camera:CameraId;enabled:boolean}){
     if(enabled&&camera==="CAM01"&&!document.hidden){show("CONNECTING");void run();}else show("UNAVAILABLE");
     document.addEventListener("visibilitychange",visibility);
     return ()=>{disposed=true;document.removeEventListener("visibilitychange",visibility);cancel();};
-  },[camera,enabled]);
+  },[camera,enabled,live]);
   return <div className="live-camera-frame">
     <canvas ref={canvas} width={640} height={360} aria-label={camera+" diagnostic video"}/>
-    {state!=="STREAMING"&&<div className="live-camera-empty" role="status">{LABELS[state]}</div>}
-    <div className="live-camera-label">{camera} · BENCH · {LABELS[state]}</div>
+    {state!=="STREAMING"&&<div className="live-camera-empty" role="status">{!enabled&&sourceLabel?sourceLabel:LABELS[state]}</div>}
+    <div className="live-camera-label">{camera} · {live?"LIVE SOURCE":"BENCH"} · {!enabled&&sourceLabel?sourceLabel:LABELS[state]}</div>
   </div>;
 }
 

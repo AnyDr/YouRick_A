@@ -405,9 +405,13 @@ void operational_capture_test() {
     check(offer(no_ssm).code=="SSM_RESTRICTED","SSM restriction");
     check(offer(observer).code=="AUTHORITY_DENIED","Observer denied");
     check(offer(auto_mode).code=="MODE_DENIED","nonmanual denied");
+    const auto prior_revision=core.capture_revision();
     auto admitted=offer(live);
+    check(core.capture_revision()>prior_revision,"LIVE admission publishes capture revision");
+    const auto admission_revision=core.capture_revision();
     check(admitted.operation&&admitted.operation->operational_capture,"actual capture admission");
     check(offer(live).replay,"idempotent admission");
+    check(core.capture_revision()==admission_revision,"no capture change on replay");
     check(core.claim(Lane::Normal,other,live,base,camera_targets).code=="NO_WORK","wrong camera epoch");
     check(core.claim(Lane::Normal,vision,live,base,logic_targets).code=="NO_WORK","wrong target");
     auto dispatch=core.claim(Lane::Normal,vision,live,base,camera_targets);
@@ -448,7 +452,9 @@ void operational_capture_test() {
             focused+ms,camera_targets,"STORAGE_COMMITTED",r.operation,r);
     };
     check(settle(receipt,other).code=="EXECUTOR_FENCE","wrong Vision epoch cannot settle");
+    const auto pending_revision=core.capture_revision();
     auto completed=settle(receipt);
+    check(core.capture_revision()>pending_revision,"durable settlement publishes capture revision");
     check(completed.operation&&completed.operation->state==State::Completed&&
           completed.operation->storage_receipt==receipt&&!completed.operation->test_confirmation,
           "exact actual Storage receipt settles even after authority loss");

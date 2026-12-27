@@ -169,6 +169,7 @@ message PreviewRequest {
   string camera_id = 2;
   optional string known_generation = 3;
   optional uint64 known_sequence = 4;
+  bool discover = 5; // header-only generation discovery on the read-only capability
 }
 message PreviewReply {
   yorik.ycl.v1.ReplyHeader header = 1;

@@ -77,8 +77,14 @@ network_management = NetworkManagement()
 # Direct BENCH command/query handoff is retired. R03/R04 define the
 # authorized execution and durable read path; stale environment cannot enable it.
 capture_gateway = CaptureGateway(None, media_root=None)
+def live_preview_access():
+    if os.environ.get("YORIK_SCH_NAMESPACE") != "LIVE":
+        return None
+    from libraries.ycl.transport import SharedAccess
+    return SharedAccess(int(os.environ["YORIK_VISION_PREVIEW_UID"]), int(os.environ["YORIK_VISION_PREVIEW_GID"])) if os.environ.get("YORIK_VISION_PREVIEW_UID") else None
+
 preview_gateway = PreviewGateway(os.environ.get("YORIK_PREVIEW_SOCKET"),
-                                 capture_socket=os.environ.get("YORIK_VISION_SOCKET"))
+                                 capture_socket=os.environ.get("YORIK_VISION_SOCKET"), live_access=live_preview_access())
 control_connections = ControlConnections(state_connections)
 access = PreviewAccess(native=native_ownership)
 SESSION_PATH = "/api/v1/development/session"
@@ -87,7 +93,13 @@ NETWORK_MANAGEMENT_PATH = "/api/v1/development/network-management"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
 BACKEND_VERSION = "0.1.17-dev"
-media_gateway = MediaGateway(os.environ.get("YORIK_MEDIA_ROOT"))
+media_socket = os.environ.get("YORIK_MEDIA_SOCKET") if os.environ.get("YORIK_SCH_NAMESPACE")=="LIVE" else None
+if media_socket:
+    from libraries.ycl.transport import SharedAccess
+    media_access = SharedAccess(int(os.environ["YORIK_MEDIA_UID"]), int(os.environ["YORIK_MEDIA_GID"]))
+else:
+    media_access = None
+media_gateway = MediaGateway(os.environ.get("YORIK_MEDIA_ROOT"),media_socket=media_socket,media_access=media_access)
 
 
 def versioned_error(code: ErrorCode, status: int) -> JSONResponse:

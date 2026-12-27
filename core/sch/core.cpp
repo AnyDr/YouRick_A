@@ -105,7 +105,13 @@ std::string Core::authority_error(const Operation& op, const Authority& a, Ns no
     if (!a.safety_allows_capture) return "SSM_RESTRICTED";
     return {};
 }
+void Core::capture_changed(const Operation& op) {
+    if (!op.operational_capture) return;
+    if (capture_revision_ == std::numeric_limits<Ns>::max()) throw std::overflow_error("Capture revision exhausted");
+    ++capture_revision_;
+}
 void Core::change(Operation& op, State state, const char* reason, Ns now) {
+    capture_changed(op);
     op.state = state;
     op.reason = reason;
     op.updated = now;
@@ -143,6 +149,7 @@ void Core::prune(Ns now) {
         const auto& op = it->second;
         if (now < op.start_by || now < after(op.updated, terminal_retention_ns)) break;
         --resources_.at(op.target).retained;
+        capture_changed(op);
         ledger_.erase(it);
         terminal_.pop_front();
     }
@@ -248,6 +255,7 @@ Result Core::admit(Operation op,const Authority& a,Ns now) {
     const auto request=op.request_id;
     auto it=ledger_.emplace(request,std::move(op)).first;
     resource.queue.push_back(request); ++resource.retained; ++diag_.admitted;
+    capture_changed(it->second);
     return okay(it->second);
 }
 Result Core::protect(const std::string& request, const std::string& command, Trigger trigger, Ns now) {

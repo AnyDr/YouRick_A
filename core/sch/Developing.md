@@ -264,3 +264,8 @@ Complete the approved R03.C binding in source: existing native SCH ledger, dedic
 ### R03.C — actual target acceptance (27 December 2026)
 
 Actual Inspector Control WSS admission and exact LIVE COMPLETED / STORAGE_COMMITTED result verified on Pi 5. First request confirmed unstarted; new explicit request succeeded, stable status-only receipt. R03.C real diagnostic slice PASS; actual lost-ACK/restart recovery and event-driven R04.B operator outcome remain open. [Central evidence](../../docs/ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
+
+
+### R04 — combined diagnostic Vision HUD source gate (27 December 2026)
+
+Capture operation revision added to the existing OwnershipNotice, independent of Ownership revision and heartbeat; actual admission/transition/settlement changes only, no command policy or Registry change. Existing exact status lookup after events. Native core groups PASS locally; actual generated IPC and operational WSS pending.

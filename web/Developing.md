@@ -984,3 +984,8 @@ Use the existing authenticated Control WSS control.request for exactly the appro
 ### R03.C — actual target acceptance (27 December 2026)
 
 Actual authenticated Inspector Control WSS capture and stable exact GET receipt PASS; Observer read denial verified, not a mutation test. No production polling added. R03.C real diagnostic slice PASS; next R04.A read-only selected Vision preview, then R04.B/C actual Photo UI and event-driven completion, role matrix and MediaViewer. [Central evidence](../docs/ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
+
+
+### R04 — combined diagnostic Vision HUD source gate (27 December 2026)
+
+Vision diagnostic UI uses SDH LIVE status, compact CAM05 vs CAM01–04 selector, existing MJPEG and Photo/Close. Photo is native SCH command; result arrives through existing Control WSS notice-driven exact lookup; native JPEG viewer via existing authorized HTTPS playback and Storage read-only data plane. Observer preview only, no diagnostic capture or historical photo. No routine REST polling. Actual Pi/iPad build and acceptance pending.

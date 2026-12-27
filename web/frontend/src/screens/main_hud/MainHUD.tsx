@@ -11,6 +11,8 @@ import type { SetupDraft } from "../inspection_setup/InspectionSetup";
 import { ParameterPopup, type Parameter } from "./ParameterPopup";
 import backdrop from "../../assets/test-camera.svg";
 
+export function PhotoIcon(){return <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h5l2-3h8l2 3h5a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z"/><circle cx="16" cy="18" r="7"/><path d="M24 12h2"/></svg>;}
+
 export type ProgramView = {
   mode: "MAN"|"AUTO"|null; program:"IDLE"|"RUN"|"PAUSE"|null;
   maxSpeed:number|null; startOffset:number|null; requestStatus:string|null; requestPending:boolean;
@@ -119,7 +121,7 @@ export function MainHUD({ identity,onSetup,onArchive,onSettings,onDeveloper,miss
     </div>
     <div className="capture-anchor">
       <button className="hud-outline-action capture-action" disabled title="Camera service unavailable" type="button" aria-label="Panorama capture">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h5l2-3h8l2 3h5a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z"/><circle cx="16" cy="18" r="7"/><path d="M24 12h2"/></svg>
+        <PhotoIcon/>
       </button>
     </div>
     <div className="light-anchor">

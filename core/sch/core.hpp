@@ -143,6 +143,7 @@ public:
     void retire_logic(const std::string& instance, Ns now);
     void retire_capture(const std::string& instance, Ns now);
     bool capture_work_pending() const;
+    Ns capture_revision() const { return capture_revision_; }
     void advance_protection(Ns now);
     Diagnostics diagnostics() const;
 private:
@@ -164,6 +165,8 @@ private:
     // service restart (TEST only; production latch recovery belongs to SSM).
     std::array<std::optional<Operation>, 2> stops_;
     Diagnostics diag_;
+    Ns capture_revision_ = 0;
+    void capture_changed(const Operation&);
     bool inhibited() const { return stops_[0].has_value() || stops_[1].has_value(); }
     Operation* find(Lane, const std::string&);
     const Operation* find(Lane, const std::string&) const;

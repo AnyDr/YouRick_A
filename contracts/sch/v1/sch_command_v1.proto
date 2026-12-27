@@ -212,6 +212,7 @@ message OwnershipNotice {
   uint64 ownership_revision = 6;
   uint64 publication_sequence = 7;
   uint64 published_monotonic_ns = 8;
+  uint64 capture_revision = 9; // advisory ledger wake; confirm exact request by Lookup
 }
 // Global deny-only SSM heartbeat plus scoped diagnostic evidence deadline.
 // No global allow or clear-latch operation.

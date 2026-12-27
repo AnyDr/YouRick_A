@@ -48,6 +48,15 @@ class ProtocolTests(unittest.TestCase):
     def streaming(self, frame):
         return PreviewSnapshot(PreviewState.STREAMING, self.stream, frame, 1)
 
+    def test_discovery_is_header_only_and_never_reads_camera(self):
+        req=make_preview_request(self.source,None,"CAM01",discover=True)
+        def forbidden():
+            self.fail("discovery cannot read frame source")
+        result=validate_preview_reply(respond_preview(req.SerializeToString(),self.gen,"CAM01",forbidden),req)
+        self.assertEqual(result.header.result,ycl.OK)
+        self.assertEqual(result.header.worker_generation,self.gen)
+        self.assertFalse(result.HasField("observation"))
+
     def test_large_frame_and_unchanged(self):
         frame = self.frame()
         snap = self.streaming(frame)

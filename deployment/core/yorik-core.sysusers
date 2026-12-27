@@ -18,3 +18,4 @@ g yorik-storage-read -
 g yorik-storage-spool -
 g yorik-vision-preview -
 g yorik-storage-write -
+g yorik-storage-media -

@@ -39,6 +39,7 @@ class OwnershipNotice:
     sequence: int
     published_ns: int
     gap: bool
+    capture_revision: int = 0
 
 
 class OwnershipNoticeCursor:
@@ -65,11 +66,13 @@ class OwnershipNoticeCursor:
         if not 0 <= now - notice.published_monotonic_ns < NOTICE_FRESHNESS_NS:
             raise ProtocolError("OWNERSHIP_NOTICE_STALE")
         if previous is not None and (notice.ownership_revision < previous.revision
+                                    or notice.capture_revision < previous.capture_revision
                                     or notice.published_monotonic_ns < previous.published_ns):
             raise ProtocolError("INVALID_OWNERSHIP_NOTICE_ORDER")
         value = OwnershipNotice(
             notice.ownership_revision, notice.publication_sequence, notice.published_monotonic_ns,
-            previous is not None and notice.publication_sequence != previous.sequence + 1)
+            previous is not None and notice.publication_sequence != previous.sequence + 1,
+            notice.capture_revision)
         self.last = value
         return value
 

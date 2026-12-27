@@ -45,6 +45,7 @@ class NativeOwnership:
         self.client = None
         self.retired = False
         self.program_pending = False
+        self.capture_revision = 0
 
     @classmethod
     def from_environment(cls, env=os.environ):
@@ -120,6 +121,7 @@ class NativeOwnership:
                         raise NativeUnavailable("Ownership notice expired")
                     # Projection only, not a local authority cache. The consumer
                     # may reconcile a newly vacant lease via one native event.
+                    self.capture_revision = notice.capture_revision
                     await publish(confirmed)
         except Exception as error:
             if self.available:

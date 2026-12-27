@@ -95,7 +95,7 @@ private:
         std::uint64_t revision;
     };
     std::uint64_t published_ownership_revision_ = 0, ownership_notice_sequence_ = 0;
-    Ns next_ownership_announcement_ = 0;
+    Ns next_ownership_announcement_ = 0, published_capture_revision_ = 0;
     bool notice_active() const { return !supervisor_ || adapter_active_; }
     const std::string& notice_instance() const {
         return supervisor_ ? adapter_instance_ : bindings_.operator_instance;

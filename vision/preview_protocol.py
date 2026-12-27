@@ -29,10 +29,10 @@ def _cursor(request):
     return None
 
 
-def make_preview_request(source, generation, camera_id, timeout_ms=1000, *, known=None):
-    if not uuid4_id(generation) or not camera_id:
+def make_preview_request(source, generation, camera_id, timeout_ms=1000, *, known=None, discover=False):
+    if not camera_id or (discover and (generation is not None or known is not None)) or (not discover and not uuid4_id(generation)):
         raise ValueError("exact worker generation and camera ID required")
-    request = wire.PreviewRequest(camera_id=camera_id)
+    request = wire.PreviewRequest(camera_id=camera_id, discover=discover)
     request.header.CopyFrom(make_request_header(source, timeout_ms, expected_generation=generation))
     if known is not None:
         request.known_generation, request.known_sequence = known
@@ -93,16 +93,21 @@ def respond_preview(data, generation, camera_id, read_snapshot):
     observation = None
     if result == ycl.OK:
         try:
-            if not request.header.HasField("expected_worker_generation") or request.camera_id != camera_id:
+            if request.camera_id != camera_id:
                 raise ProtocolError("INVALID_PREVIEW_TARGET")
             known = _cursor(request)
-            snapshot = read_snapshot()
-            observation = _observation(snapshot, known, time.monotonic_ns())
+            if request.discover:
+                if known is not None or request.header.HasField("expected_worker_generation"):
+                    raise ProtocolError("INVALID_DISCOVERY")
+            else:
+                if not request.header.HasField("expected_worker_generation"):
+                    raise ProtocolError("INVALID_PREVIEW_TARGET")
+                observation = _observation(read_snapshot(), known, time.monotonic_ns())
         except ProtocolError:
             result = ycl.INVALID_REQUEST
     reply = wire.PreviewReply()
     reply.header.CopyFrom(make_reply_header(request.header, generation, result))
-    if result == ycl.OK:
+    if result == ycl.OK and observation is not None:
         reply.observation.CopyFrom(observation)
     return reply.SerializeToString()
 
@@ -112,9 +117,9 @@ def validate_preview_reply(data, request):
     if not reply.HasField("header"):
         raise ProtocolError("MISSING_HEADER")
     validate_reply_header(reply.header, request.header)
-    if reply.HasField("observation") != (reply.header.result == ycl.OK):
+    if reply.HasField("observation") != (reply.header.result == ycl.OK and not request.discover):
         raise ProtocolError("INVALID_PAYLOAD")
-    if reply.header.result != ycl.OK:
+    if reply.header.result != ycl.OK or request.discover:
         return reply
     o = reply.observation
     if o.availability in (wire.PREVIEW_FRAME, wire.PREVIEW_UNCHANGED):
@@ -146,9 +151,13 @@ def validate_preview_reply(data, request):
 class PreviewClient:
     """One outstanding request, explicit generation fence and no automatic retry."""
 
-    def __init__(self, path):
-        self.transport = LocalDealer(path, max_message_bytes=PREVIEW_WIRE_BYTES, hwm=PREVIEW_HWM)
+    def __init__(self, path, *, access=None):
+        self.transport = LocalDealer(path, max_message_bytes=PREVIEW_WIRE_BYTES, hwm=PREVIEW_HWM, access=access)
         self.source = str(uuid4())
+
+    def discover(self, *, camera_id="CAM01", timeout_ms=1000):
+        request = make_preview_request(self.source, None, camera_id, timeout_ms, discover=True)
+        return validate_preview_reply(self.transport.exchange(request.SerializeToString(), timeout_ms), request)
 
     def latest(self, *, expected_generation, camera_id="CAM01", known=None, timeout_ms=1000):
         request = make_preview_request(self.source, expected_generation, camera_id, timeout_ms, known=known)

@@ -63,7 +63,7 @@ class PreviewConnectionError(RuntimeError):
 class PreviewBridge:
     """Only invoked by the gateway owner thread; lazy native imports."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, access=None):
         import vision_worker_v1_pb2 as wire
         import ycl_transport_v1_pb2 as ycl
         from vision.preview_protocol import PreviewClient
@@ -71,7 +71,8 @@ class PreviewBridge:
         self.wire, self.ycl = wire, ycl
         self.control_factory = VisionClient
         self.control_path = path.with_name("worker.sock")
-        self.client = PreviewClient(path)
+        self.client = PreviewClient(path, access=access)
+        self.access = access
 
     def _checked(self, reply):
         if reply.header.result != self.ycl.OK:
@@ -81,6 +82,8 @@ class PreviewBridge:
     def discover(self):
         # A separate, short-lived status client; never shares CaptureGateway's
         # transport, executor, or authority identity.
+        if self.access is not None:
+            return self._checked(self.client.discover(timeout_ms=IPC_TIMEOUT_MS)).header.worker_generation
         control = self.control_factory(self.control_path)
         try:
             r = self._checked(control.status(IPC_TIMEOUT_MS))
@@ -111,7 +114,7 @@ class PreviewGateway:
     """One owner thread, one outstanding read, one immutable current frame."""
 
     def __init__(self, socket_path=None, *, capture_socket=None, bridge_factory=PreviewBridge,
-                 clock=time.monotonic_ns):
+                 clock=time.monotonic_ns, live_access=None):
         self.enabled = bool(socket_path)
         self.path = Path(socket_path) if socket_path else None
         self.configured = bool(self.path and self.path.is_absolute()
@@ -119,7 +122,13 @@ class PreviewGateway:
                                and self.path.parent.parent == Path.home().resolve()
                                and self.path.parent.name.startswith("yorik-vision-")
                                and (not capture_socket or Path(capture_socket) == self.path.with_name("worker.sock")))
-        self._factory, self._clock = bridge_factory, clock
+        self.namespace = "LIVE" if live_access is not None else "BENCH"
+        if live_access is not None:
+            self.configured = self.path == Path("/run/yorik-vision/preview/preview.sock") and not capture_socket
+            self._factory = lambda path: bridge_factory(path, access=live_access)
+        else:
+            self._factory = bridge_factory
+        self._clock = clock
         self._lock = Lock()
         self._stop = Event()
         self._thread = None

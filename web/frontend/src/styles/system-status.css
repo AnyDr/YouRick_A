@@ -107,3 +107,14 @@
 [data-capacity="used"]{background:#60a5fa}
 [data-capacity="unavailable"]{background:#64748b}
 [data-capacity="available"]{background:#334155}
+/* One selected diagnostic stream, all five source slots on the same row. */
+.vision-row,.vision-detail-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.vision-camera{display:grid;justify-items:center;gap:3px;padding:7px 2px;background:#17222e;min-width:0;color:#94a3b8}
+.vision-camera:first-child,.vision-detail:first-child{margin-right:5px;border-right:2px solid #64748b}
+.vision-camera .diagnostic-icon{width:24px;height:24px}.vision-camera small{font-size:clamp(8px,1.3vw,12px);overflow-wrap:anywhere;max-width:100%}.vision-camera strong{font-size:14px}
+.vision-camera.ready{color:#4ade80;border-color:#4ade80}.vision-camera.error{color:#f87171;border-color:#f87171}.vision-camera.observed{color:#60a5fa;border-color:#60a5fa}
+.vision-detail{display:grid;gap:4px;padding:8px 2px;text-align:center;min-width:0;font-size:clamp(10px,1.4vw,14px);overflow-wrap:anywhere}.vision-detail small{color:#94a3b8}
+.vision-dialog{width:min(94vw,850px);max-width:94vw;max-height:92dvh;overflow:auto}.vision-dialog h2{margin:0 0 8px}
+.vision-dialog-feed{position:relative;width:100%;aspect-ratio:16/9;max-height:65dvh;overflow:hidden;background:#101820;border-radius:6px}
+.vision-dialog-feed .live-camera-label{top:auto;bottom:6px}.vision-photo{display:inline-flex;align-items:center;justify-content:center;gap:8px}.vision-photo svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.6}
+.vision-viewer{position:fixed;inset:0;z-index:200;background:#101820}.vision-last{justify-self:start}

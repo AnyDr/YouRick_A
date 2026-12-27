@@ -8,7 +8,7 @@ type View={zoom:number;x:number;y:number};
 type Tool="Marker"|"Rectangle"|"Note";
 type Mark={id:number;kind:Tool;start:Point;end:Point;text:string;time?:number};
 type Media={id:string;kind:"photo"|"video";src:string;width:number;height:number;label:string};
-type Props={onClose:()=>void;media?:Media;onPrevious?:()=>void;onNext?:()=>void;onRetake?:()=>void};
+type Props={onClose:()=>void;media?:Media;onPrevious?:()=>void;onNext?:()=>void;onRetake?:()=>void;readOnly?:boolean};
 const testMedia:Media={id:"test-viewer-art",kind:"photo",src:sample,width:2400,height:1800,label:"TEST · Illustrative blade surface"};
 const initialView:View={zoom:1,x:0,y:0};
 const bound=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
@@ -18,7 +18,7 @@ const midpoint=(a:Point,b:Point)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 export function MediaViewer({media=testMedia,...props}:Props) {
   return <Viewer key={media.id} media={media} {...props}/>;
 }
-function Viewer({media,onClose,onPrevious,onNext,onRetake}:Omit<Props,"media">&{media:Media}) {
+function Viewer({media,onClose,onPrevious,onNext,onRetake,readOnly=false}:Omit<Props,"media">&{media:Media}) {
   const blocked=useContext(WorkInputBlocked);
   const stage=useRef<HTMLDivElement>(null);
   const video=useRef<HTMLVideoElement>(null);
@@ -29,6 +29,7 @@ function Viewer({media,onClose,onPrevious,onNext,onRetake}:Omit<Props,"media">&{
   const [view,setView]=useState<View>(initialView);
   const latestView=useRef(view);
   const [error,setError]=useState(false);
+  const [loaded,setLoaded]=useState(false);
   const [panel,setPanel]=useState(false);
   const [chrome,setChrome]=useState(true);
   const [tool,setTool]=useState<Tool|null>(null);
@@ -153,17 +154,18 @@ function Viewer({media,onClose,onPrevious,onNext,onRetake}:Omit<Props,"media">&{
   return <main className="media-viewer">
     <div className="viewer-stage" ref={stage} onPointerDown={down} onPointerMove={move} onPointerUp={e=>up(e)} onPointerCancel={e=>up(e,true)} onLostPointerCapture={e=>up(e,true)}>
       {!error&&<div className="viewer-image" style={{width:imageWidth,height:imageHeight,left:size.w/2+view.x-imageWidth/2,top:size.h/2+view.y-imageHeight/2}}>
-        {media.kind==="photo"?<img src={media.src} alt={media.label} draggable={false} onError={()=>setError(true)} onLoad={e=>{const el=e.currentTarget;if(el.naturalWidth&&el.naturalHeight)setNatural({w:el.naturalWidth,h:el.naturalHeight});}}/>:
+        {media.kind==="photo"?<img src={media.src} alt={media.label} draggable={false} onError={()=>setError(true)} onLoad={e=>{const el=e.currentTarget;if(el.naturalWidth&&el.naturalHeight){if(readOnly&&(el.naturalWidth!==media.width||el.naturalHeight!==media.height)){setError(true);return;}setNatural({w:el.naturalWidth,h:el.naturalHeight});setLoaded(true);}}}/>:
           <video ref={video} src={media.src} playsInline preload="metadata" onError={()=>setError(true)} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)}
             onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onLoadedMetadata={e=>{const el=e.currentTarget;setDuration(Number.isFinite(el.duration)?el.duration:0);if(el.videoWidth&&el.videoHeight)setNatural({w:el.videoWidth,h:el.videoHeight});}}/>}
         <svg className="viewer-marks" viewBox={`0 0 ${natural.w} ${natural.h}`} aria-hidden="true">{displayed.map(renderMark)}</svg>
       </div>}
+      {readOnly&&!error&&!loaded&&<div className="viewer-error">Preparing full-resolution diagnostic image…</div>}
       {error&&<div className="viewer-error">MEDIA UNAVAILABLE · Missing or unsupported source</div>}
     </div>
     <div className="viewer-status">{media.label} · {view.zoom===1?"FIT":"ZOOM"}</div>
     <div className="viewer-top">
       {chrome&&<><button type="button" onClick={()=>updateView(initialView)}>Fit</button><button type="button" onClick={()=>updateView({zoom:maxZoom,x:0,y:0})}>1:1</button>
-      <button type="button" aria-pressed={panel} disabled={error} onClick={()=>{if(!draft){setPanel(p=>!p);setTool(null);}}}>Annotation</button></>}
+      {!readOnly&&<button type="button" aria-pressed={panel} disabled={error} onClick={()=>{if(!draft){setPanel(p=>!p);setTool(null);}}}>Annotation</button>}</>}
       <button type="button" className="viewer-close" onClick={()=>navigate(onClose)} aria-label="Close viewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
     </div>
     {chrome&&(onPrevious||onNext||onRetake)&&<div className="viewer-context">{onPrevious&&<button type="button" onClick={()=>navigate(onPrevious)}>Previous</button>}{onRetake&&<button type="button" onClick={()=>navigate(onRetake)}>Retake</button>}{onNext&&<button type="button" onClick={()=>navigate(onNext)}>Next</button>}</div>}

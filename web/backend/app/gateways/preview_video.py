@@ -77,7 +77,7 @@ class PreviewVideoMiddleware:
             if access.session(request) is not session:
                 await reject(ErrorCode.AUTH_REQUIRED, 401)
                 return
-            await JSONResponse({"camera_id": "CAM01", "namespace": "BENCH", "state": state},
+            await JSONResponse({"camera_id": "CAM01", "namespace": getattr(gateway, "namespace", "BENCH"), "state": state},
                                headers=_HEADERS)(scope, receive, bounded_send)
             return
         key = session.session_id
@@ -129,7 +129,7 @@ class PreviewVideoMiddleware:
             return
         epoch = view.worker_generation, frame.metadata.generation
         headers = {**_HEADERS, "Content-Type": f"multipart/x-mixed-replace; boundary={BOUNDARY}",
-                   "X-Preview-Profile": "BENCH_CAM01_JPEG_640x360_10FPS"}
+                   "X-Preview-Profile": getattr(gateway, "namespace", "BENCH") + "_CAM01_JPEG_640x360_10FPS"}
         await send({"type": "http.response.start", "status": 200,
                     "headers": [(k.lower().encode("ascii"), v.encode("ascii")) for k, v in headers.items()]})
         sequence = 0

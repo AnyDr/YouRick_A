@@ -14,3 +14,4 @@ d /run/yorik-vision 0755 root root -
 d /run/yorik-vision/control 0700 yorik-vision yorik-sdh-vision -
 d /run/yorik-vision/preview 2750 yorik-vision yorik-vision-preview -
 d /run/yorik-storage/write 2750 yorik-storage yorik-storage-write -
+d /run/yorik-storage/media 2750 yorik-storage yorik-storage-media -

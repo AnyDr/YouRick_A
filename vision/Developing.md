@@ -1292,3 +1292,8 @@ Bind the existing CAM01 owner-thread CameraManager and CaptureExecution to super
 ### R03.C — actual target acceptance (27 December 2026)
 
 Actual CAM01 L09_DIAGNOSTIC@1 shot and restored STREAMING preview verified on Pi 5; AF-focused evidence and original hash verified. R03.C real diagnostic slice PASS; first confirmed-unstarted attempt was followed by explicit new request after owner added light. Next R04.A authorized selected preview; real tablet rendering/quality remains open. [Central evidence](../docs/ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
+
+
+### R04 — combined diagnostic Vision HUD source gate (27 December 2026)
+
+Existing preview read endpoint now supports header-only worker generation discovery; Web receives no Vision control/spool capability. Actual camera provider stays the owner. Native diagnostic photo JPEG reuses observed WB and existing LibRaw processing in Storage. Actual selected CAM01 preview, browser render and quality pending.

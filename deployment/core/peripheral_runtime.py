@@ -36,7 +36,7 @@ SPEC = {
                 ("storage.service.capacity", "storage.service.capacity")),
     "vision": (("vision.camera.cam01", "camera.cam01.status"),),
 }
-SHARED_GROUPS = ("yorik-storage-read", "yorik-storage-spool", "yorik-vision-preview", "yorik-storage-write")
+SHARED_GROUPS = ("yorik-storage-read", "yorik-storage-spool", "yorik-vision-preview", "yorik-storage-write", "yorik-storage-media")
 
 
 def require(ok, label):
@@ -235,7 +235,7 @@ class Runtime:
         c = self.core.ids
         if principal == "storage":
             return c.storage_uid, c.storage_gid, {c.storage_gid, self.gid("yorik-storage-read"),
-                                                 self.gid("yorik-storage-spool"),self.gid("yorik-storage-write")}
+                                                 self.gid("yorik-storage-spool"),self.gid("yorik-storage-write"),self.gid("yorik-storage-media")}
         return c.vision_uid, c.vision_gid, {c.vision_gid, self.gid("yorik-storage-read"),
                     self.gid("yorik-storage-spool"), self.gid("yorik-vision-preview"),
                     self.gid("yorik-storage-write"), self.sch.ids.capture_gid,
@@ -247,6 +247,7 @@ class Runtime:
             self.ops.directory(parent, 0, 0, 0o755)
         self.ops.directory(STORAGE_RUN/"read", c.storage_uid, self.gid("yorik-storage-read"), 0o2750)
         self.ops.directory(STORAGE_RUN/"write", c.storage_uid, self.gid("yorik-storage-write"), 0o2750)
+        self.ops.directory(STORAGE_RUN/"media", c.storage_uid, self.gid("yorik-storage-media"), 0o2750)
         self.ops.directory(VISION_RUN/"control", c.vision_uid, c.vision_gid, 0o700)
         self.ops.directory(VISION_RUN/"preview", c.vision_uid, self.gid("yorik-vision-preview"), 0o2750)
 
@@ -405,12 +406,16 @@ class Runtime:
             endpoint = STORAGE_RUN/"read/read.sock"
             reconcile_stale_endpoint(endpoint, access=read_access)
             reconcile_stale_endpoint(write_endpoint, access=write_access)
-            serve_capture(config.data, config.spool, endpoint, write_endpoint,
-                reserve_bytes=config.reserve_bytes, max_unsettled=config.max_unsettled,
-                spool_budget_bytes=config.spool_budget_bytes, stop=stop,
-                spool_access=spool_access, read_access=read_access, write_access=write_access,
-                status_producers_factory=lambda: self.producers(principal, grant),
-                volume_check=lambda: self.data_layout(config), watchdog=watchdog.progress)
+            from storage.media_delivery import MediaPlane
+            with MediaPlane(STORAGE_RUN/"media/media.sock", SharedAccess(c.storage_uid,self.gid("yorik-storage-media")),
+                            pwd.getpwnam("yorik-web").pw_uid, config.data, stop,
+                            lambda: self.data_layout(config)):
+                serve_capture(config.data, config.spool, endpoint, write_endpoint,
+                    reserve_bytes=config.reserve_bytes, max_unsettled=config.max_unsettled,
+                    spool_budget_bytes=config.spool_budget_bytes, stop=stop,
+                    spool_access=spool_access, read_access=read_access, write_access=write_access,
+                    status_producers_factory=lambda: self.producers(principal, grant),
+                    volume_check=lambda: self.data_layout(config), watchdog=watchdog.progress)
             return
         from vision.provider import CameraBinding
         from vision.providers.picamera2 import PROVIDER_ID, Picamera2Provider

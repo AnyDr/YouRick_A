@@ -1,4 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CameraFeed } from "../../components/media/LivePreview";
+import { MediaViewer } from "../media_viewer/MediaViewer";
+import { PhotoIcon } from "../main_hud/MainHUD";
+import { type CameraId } from "../../services/previewVideo";
+import { captureSettled } from "../../services/controlChannel";
+import { PROGRAM_IDS,readProgram } from "../../services/programState";
 import { LightingSchematic } from "../lighting_control/LightingControl";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { TestReadout } from "../../components/indicators/TestReadout";
@@ -120,24 +126,74 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
     </section></div>}
   </>;
 }
+const VISION_CAMERAS:readonly CameraId[]=["CAM05","CAM01","CAM02","CAM03","CAM04"];
+const CAMERA_IDS=VISION_CAMERAS.map(id=>"camera."+id.toLowerCase()+".status");
+const CAMERA_LINKS:Record<CameraId,string>={CAM05:"UVC · Course / PTZ",CAM01:"Pi 5 / CSI",CAM02:"Pi 5 / CSI",CAM03:"Pi Zero / USB Ethernet",CAM04:"Pi Zero / USB Ethernet"};
+const VIEW_KEY="yorik.diagnostic.last-cam01";
+const MEDIA_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+function lastPhoto():string|null{
+  try{const id=sessionStorage.getItem(VIEW_KEY);return id&&MEDIA_ID.test(id)?id:null;}catch{return null;}
+}
 export function VisionPanel() {
-  const cameras = [
-    ["CAM01 · Inspection","Pi 5 / CSI"],["CAM02 · Inspection","Pi 5 / CSI"],
-    ["CAM03 · Inspection","Pi Zero 1 / USB Ethernet"],["CAM04 · Inspection","Pi Zero 2 / USB Ethernet"],
-  ];
-  return <><Card title="Camera topology"><div className="vision-topology">
-    <div className="vision-course"><DiagnosticIcon name="Vision"/><strong>CAM05</strong><small>Course / PTZ · UNKNOWN</small></div>
-    <div className="vision-inspection">{cameras.map(([name])=><div key={name}><DiagnosticIcon name="Vision"/><strong>{name.split(" · ")[0]}</strong><small>UNKNOWN</small></div>)}</div>
-  </div></Card><div className="system-grid">
-    {cameras.map(([name,host]) => <Card title={name} key={name}>
-      <Metrics rows={[["Design link",host],["Availability",<Unknown/>],"AF / capture","Last frame / save"]}/>
-    </Card>)}
-    <Card title="CAM05 · Course / PTZ">
-      <div className="video-placeholder">NO VIDEO SOURCE</div>
-      <Metrics rows={[["Design link","USB UVC"],"Live resolution","FPS / optical zoom","Focus","Capture / storage","Stream age (ms)"]}/>
-    </Card>
-    <Card title="Capture statistics"><Metrics rows={["Expected / accepted","Missing / failed","Remote spool","Last capture duration (ms)","Transfer / write",["Inspection state",<Unknown/>]]}/></Card>
-  </div></>;
+  const {sessionState,control,capturePhoto}=useDataRuntime();
+  const observer=sessionState.role==="OBSERVER",developer=sessionState.role==="DEVELOPER";
+  const allowed=!observer&&sessionState.workAllowed;
+  const cameras=useLiveGroup(CAMERA_IDS);
+  const programGroup=useLiveGroup(PROGRAM_IDS,allowed);
+  const program=readProgram(programGroup.records[PROGRAM_IDS[0]]);
+  const [selected,setSelected]=useState<CameraId|null>(null);
+  const [viewer,setViewer]=useState<string|null>(null);
+  const [last,setLast]=useState(lastPhoto);
+  const autoOpen=useRef(false);
+  const result=control.capture;
+  const receiptId=result?.state==="COMPLETED"?result.original_media_id:undefined;
+  useEffect(()=>{
+    if(!receiptId||!MEDIA_ID.test(receiptId)||!allowed)return;
+    setLast(receiptId);
+    try{sessionStorage.setItem(VIEW_KEY,receiptId);}catch{}
+    if(autoOpen.current){autoOpen.current=false;setSelected(null);setViewer(receiptId);}
+  },[receiptId,allowed]);
+  useEffect(()=>{if(!allowed){setViewer(null);autoOpen.current=false;}},[allowed]);
+  function observation(id:CameraId){
+    const row=cameras.records["camera."+id.toLowerCase()+".status"];
+    const value=row?.source==="LIVE"&&row.validity==="VALID"&&cameras.status==="READY"&&row.value&&typeof row.value==="object"&&!Array.isArray(row.value)?row.value as Record<string,unknown>:null;
+    const label=value?String(value.state??"UNKNOWN"):(row?.validity??"UNINITIALIZED");
+    return {value,label,ready:value?.owns_device===true&&value?.state==="READY"&&value?.preview_state==="STREAMING",stream:value?.preview_state==="STREAMING"};
+  }
+  const active=selected?observation(selected):null;
+  const enabled=selected==="CAM01"&&active?.stream===true&&sessionState.workAllowed;
+  const canPhoto=allowed&&selected==="CAM01"&&active?.ready===true&&program?.mode==="MAN"&&program.program==="IDLE"&&
+      !!control.view?.owned&&!control.view.link_warning&&!control.view.protection_active&&(!result||captureSettled(result));
+  return <>
+    <Card title="Cameras"><div className="vision-row">
+      {VISION_CAMERAS.map(id=>{
+        const item=observation(id);
+        const tone=item.ready?"ready":item.value?.error_code?"error":item.value?"observed":"unknown";
+        return <button key={id} type="button" className={"vision-camera "+tone} onClick={()=>setSelected(id)}
+          aria-label={"Open "+id}><DiagnosticIcon name="Vision"/><strong>{id}</strong><small>{item.label}</small></button>;
+      })}
+    </div><div className="vision-detail-grid">{VISION_CAMERAS.map(id=>{
+      const item=observation(id);return <div key={id} className="vision-detail">
+        <strong>{id}</strong><small>{CAMERA_LINKS[id]}</small>
+        <span>{item.value?.model?String(item.value.model):"—"}</span>
+        <span>Preview: {item.value?.preview_state?String(item.value.preview_state):"—"}</span>
+        {developer&&<small>Capture ready: {item.value?.capture_ready===true?"YES":item.value?.capture_ready===false?"NO":"—"}</small>}
+      </div>;
+    })}</div></Card>
+    {!observer&&result&&<div role="status" className="status-banner"><strong>CAM01 · {result.state}</strong><span>{result.error_code??result.reason??""}</span></div>}
+    {allowed&&last&&<button type="button" className="vision-last" onClick={()=>setViewer(last)}>Last saved CAM01 photo</button>}
+    {selected&&<div className="overlay vision-overlay"><section className="dialog vision-dialog" role="dialog" aria-modal="true" aria-label={selected+" camera"}>
+      <h2>{selected} · {CAMERA_LINKS[selected]}</h2>
+      <div className="vision-dialog-feed"><CameraFeed key={selected} camera={selected} live enabled={enabled}
+        sourceLabel={active?.value?.preview_state?String(active.value.preview_state):active?.label}/></div>
+      {!observer&&result&&selected==="CAM01"&&<p role="status">{result.state}{result.error_code?" · "+result.error_code:""}</p>}
+      <div className="actions">{!observer&&<button className="vision-photo" type="button" disabled={!canPhoto}
+        onClick={()=>{autoOpen.current=true;if(!capturePhoto())autoOpen.current=false;}} aria-label="Photo"><PhotoIcon/>Photo</button>}
+        <button type="button" onClick={()=>{autoOpen.current=false;setSelected(null);}}>Close</button></div>
+    </section></div>}
+    {viewer&&allowed&&<div className="vision-viewer"><MediaViewer onClose={()=>setViewer(null)} readOnly
+      media={{id:viewer,kind:"photo",src:"/api/v1/media/"+viewer+"/playback",width:4608,height:2592,label:"CAM01 · Diagnostic photo"}}/></div>}
+  </>;
 }
 export function NavigationPanel() {
   return <div className="system-grid">

@@ -208,7 +208,7 @@ function App() {
   }
   function hasAuxAncestor(caller:WorkScreen,target:WorkScreen) {return auxLink(caller,target)!==null;}
   function openStatus(tab: StatusTab) {
-    if(observer){setStatusReturn("main");setStatusTab(tab==="Network"?"Network":"Computing");setScreen("status");return;}
+    if(observer){setStatusReturn("main");setStatusTab(tab==="Network"||tab==="Vision"?tab:"Computing");setScreen("status");return;}
     // Back now returns to the immediate opener. If Status was an ancestor,
     // detach its old incoming caller link before moving it to the front.
     const child=auxLink(screen,"status");

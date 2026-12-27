@@ -24,8 +24,15 @@ class ControlPeer:
     bound: bool = False
     delivered_revision: int = 0
     sync_revision: int = 0
+    capture_request: str | None = None
+    capture_revision: int = -1
+    capture_last: dict | None = None
     wake: asyncio.Event = field(default_factory=asyncio.Event)
 
+
+# Unknown and UNCERTAIN are not successful or confirmed-unstarted outcomes.
+# They remain visible; only a changed source revision or explicit resync queries.
+CAPTURE_TERMINAL = frozenset({"COMPLETED","REJECTED","EXPIRED","FAILED","CANCELLED"})
 
 class ControlConnections:
     def __init__(self, state: StateConnections) -> None:
@@ -201,6 +208,17 @@ class ControlConnections:
                         if peer.wake.is_set():
                             peer.wake.clear()
                             view = self._view
+                            revision = getattr(access.native,"capture_revision",0)
+                            if peer.capture_request and revision != peer.capture_revision:
+                                peer.capture_revision = revision
+                                receipt = await access.native.capture_status(peer.capture_request)
+                                if not current() or not self.ready(session):
+                                    break
+                                if receipt != peer.capture_last:
+                                    await send("control.receipt", receipt)
+                                    peer.capture_last = receipt
+                                if receipt["state"] in CAPTURE_TERMINAL:
+                                    peer.capture_request = None
                             if view is None:
                                 if not access.native.available:
                                     break
@@ -228,6 +246,18 @@ class ControlConnections:
                 if raw["stream_id"] != stream:
                     break
                 kind, p = raw["type"], raw["payload"]
+                if kind == "control.capture.status" and self.ready(session):
+                    rid = p.get("request_id")
+                    if session.role not in ("INSPECTOR","DEVELOPER") or set(p)!={"request_id"} or not sch_request_id(rid):
+                        break
+                    peer.capture_revision=getattr(access.native,"capture_revision",0)
+                    receipt=await access.native.capture_status(rid)
+                    if not current() or not self.ready(session):
+                        break
+                    peer.capture_last=receipt
+                    peer.capture_request=None if receipt["state"] in CAPTURE_TERMINAL else rid
+                    await send("control.receipt",receipt)
+                    continue
                 if kind == "control.request" and self.ready(session):
                     rid = p.get("request_id")
                     if uuid4_id(rid):
@@ -235,15 +265,23 @@ class ControlConnections:
                         await send("control.receipt", CaptureView(
                             rid,"REJECTED",error_code="CAPTURE_UNAVAILABLE").public())
                     elif sch_request_id(rid):
+                        if session.role not in ("INSPECTOR","DEVELOPER"):
+                            break
+                        if peer.capture_request and peer.capture_request != rid:
+                            await send("control.receipt", {"request_id":rid,"namespace":"LIVE","state":"REJECTED","error_code":"CAPTURE_BUSY"})
+                            continue
                         if (set(p)!={"command_id","request_id","generation","lease_id","camera_id","preset_id","preset_revision"}
                                 or (p["command_id"],p["camera_id"],p["preset_id"],p["preset_revision"])
                                     !=("camera.capture","CAM01","L09_DIAGNOSTIC",1)
                                 or type(p["preset_revision"]) is not int):
                             break
+                        peer.capture_revision=getattr(access.native,"capture_revision",0)
                         receipt=await access.native.capture(session,canonical(p["generation"]),
                                                             canonical(p["lease_id"]),rid)
                         if not current() or not self.ready(session):
                             break
+                        peer.capture_last=receipt
+                        peer.capture_request=None if receipt["state"] in CAPTURE_TERMINAL else rid
                         await send("control.receipt",receipt)
                     else:
                         break

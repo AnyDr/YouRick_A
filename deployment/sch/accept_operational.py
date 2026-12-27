@@ -159,7 +159,9 @@ def main():
     verify_identity(lp,logic_uid,logic_gid,{logic_gid,ids.logic_gid})
     sp, wp = state(SCH)[1], state(WEB)[1]
     verify_identity(sp,ids.sch_uid,ids.sch_gid,{ids.sch_gid})
-    verify_identity(wp,ids.web_uid,ids.web_gid,{ids.web_gid,ids.reader_gid})
+    preview_gid=grp.getgrnam("yorik-vision-preview").gr_gid
+    media_gid=grp.getgrnam("yorik-storage-media").gr_gid
+    verify_identity(wp,ids.web_uid,ids.web_gid,{ids.web_gid,ids.reader_gid,preview_gid,media_gid})
     with opener.open(origin+"/",timeout=2) as response:
         require(response.read(1024*1024)==(INSTALL/"web/frontend/dist/index.html").read_bytes(),
                 "Wrong HUD build")
@@ -186,7 +188,7 @@ assert not os.access('/run/yorik-sch/web.json',os.W_OK)
 assert not os.access('/usr/local/libexec/yorik-sch/runtime.py',os.W_OK)
 """
     command("/usr/bin/python3","-I","-B","-c",code,user=ids.web_uid,group=ids.web_gid,
-            extra_groups=[ids.reader_gid])
+            extra_groups=[ids.reader_gid,preview_gid,media_gid])
     print("OPERATIONAL_HTTPS_IDENTITY_DAC PASS",flush=True)
     ticks = Path(f"/proc/{wp}/stat").read_text().rsplit(")",1)[1].split()[19]
     subject = f"{wp},{ticks},{ids.web_uid}"

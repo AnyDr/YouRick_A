@@ -356,3 +356,8 @@ Extend the existing service writer, now with separate shared write endpoint rest
 ### R03.C — actual target acceptance (27 December 2026)
 
 Actual Storage writer committed one CAM01 DNG/JSON pair with LIVE authority and TEST material. Independent actual Storage-owner read verified hashed originals, sidecar and exact receipt, no Mission. R03.C real diagnostic slice PASS; R04.B/C media delivery/derivative and R06 archive remain open. [Central evidence](../docs/ENGINEERING_HISTORY.md#r03c--real-diagnostic-cam01-acceptance-27-december-2026).
+
+
+### R04 — combined diagnostic Vision HUD source gate (27 December 2026)
+
+A single bounded read-only media lane in existing Storage returns a full-size diagnostic JPEG descriptor by committed original Media ID only; verifies both original and sidecar, exact receipt and TEST/no-Mission scope. One bounded ephemeral cached descriptor, no catalogue mutation or archive migration. Native target decode and browser opening pending.

@@ -3,6 +3,7 @@
 from contextlib import ExitStack
 from dataclasses import asdict
 import logging
+import os
 from pathlib import Path
 import re
 from threading import Lock
@@ -69,7 +70,7 @@ class MediaTransferAborted(RuntimeError):
 
 
 class MediaGateway:
-    def __init__(self, root=None):
+    def __init__(self, root=None, *, media_socket=None, media_access=None):
         # VISION-DEBT-02: explicit local Preview configuration only. No
         # auto-discovery of bench roots; replace with shared Storage config
         # at deployment integration, preserving MediaReader's root pin.
@@ -77,6 +78,7 @@ class MediaGateway:
         self._reader = None
         self._reader_lock = Lock()
         self._active = 0
+        self._media_socket, self._media_access = media_socket, media_access
 
     def _get_reader(self):
         with self._reader_lock:
@@ -122,6 +124,42 @@ class MediaGateway:
         stack = ExitStack()
         started = False
         try:
+            if self._media_socket is not None:
+                # The only LIVE media delivery in R04 is a read-only diagnostic
+                # JPEG derived from the exact committed original Media ID.
+                if action != "playback" or self._media_access is None:
+                    await reject(ErrorCode.DATA_UNAVAILABLE,404)
+                    return
+                from storage.media_delivery import open_view
+                try:
+                    fd,view = await anyio.to_thread.run_sync(
+                        lambda: stack.enter_context(open_view(self._media_socket,self._media_access,media_id)))
+                except (OSError,ValueError,RuntimeError,KeyError,TypeError):
+                    await reject(ErrorCode.DATA_UNAVAILABLE,503)
+                    return
+                if not current():
+                    await reject(ErrorCode.AUTH_REQUIRED,401)
+                    return
+                size=view["bytes"]
+                headers={**_HEADERS,"Content-Type":"image/jpeg","Content-Length":str(size),
+                         "X-Original-Media-ID":media_id,"X-Original-SHA256":view["source_sha256"],
+                         "X-Diagnostic-Recipe":view["recipe"],"X-View-SHA256":view["sha256"]}
+                for position in range(0,size,CHUNK_BYTES):
+                    if not current() or not media_record_allowed(session.role,action):
+                        if started: raise MediaTransferAborted("media authority revoked")
+                        await reject(ErrorCode.AUTH_REQUIRED,401)
+                        return
+                    count=min(CHUNK_BYTES,size-position)
+                    data=await anyio.to_thread.run_sync(os.pread,fd,count,position)
+                    if len(data)!=count: raise MediaTransferAborted("short diagnostic JPEG")
+                    if not current(): raise MediaTransferAborted("media authority revoked")
+                    if not started:
+                        await bounded_send({"type":"http.response.start","status":200,
+                            "headers":[(k.lower().encode("ascii"),v.encode("ascii")) for k,v in headers.items()]})
+                        started=True
+                        if not current(): raise MediaTransferAborted("media authority revoked")
+                    await bounded_send({"type":"http.response.body","body":data,"more_body":position+count<size})
+                return
             reader = await anyio.to_thread.run_sync(self._get_reader)
             record = await anyio.to_thread.run_sync(reader.get_media, media_id)
             if not current():
