@@ -336,3 +336,37 @@ class ReaderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class DiagnosticPageTests(unittest.TestCase):
+    def test_committed_pairs_only_and_keyset_pages(self):
+        with tempfile.TemporaryDirectory() as work, Catalogue(work,reserve_bytes=0,service_layout=True) as cat:
+            with Recovery(cat) as recovery:
+                while not recovery.done: recovery.step()
+            def capture(namespace="LIVE", committed=True, camera="CAM01"):
+                raw,meta,frame=[str(uuid4()) for _ in range(3)]
+                data=b"test dng"; sidecar=b"test metadata"
+                context={"namespace":namespace,"material_purpose":"TEST","mission_id":None,
+                         "acquired_host_realtime_ns":1798345282361629329,
+                         "original_media_id":raw,"metadata_media_id":meta}
+                op=cat.admit(str(uuid4()),"bench",{},len(data)+len(sidecar))
+                cat.register_frame(op["id"],camera,context,frame_id=frame)
+                for media_id,extension,payload in ((raw,"dng",data),(meta,"json",sidecar)):
+                    cat.register_media(op["id"],kind="WORKING",extension=extension,
+                        expected_bytes=len(payload),sha256=hashlib.sha256(payload).hexdigest(),
+                        frame_id=frame,media_id=media_id)
+                    cat.append_metadata(media_id,context,expected_revision=0)
+                    Publication(cat).publish(media_id,io.BytesIO(payload))
+                if committed: Publication(cat).commit_set(op["id"],[raw,meta])
+                return raw
+            expected={capture(),capture(camera="CAM05"),capture()}
+            capture(namespace="BENCH");capture(committed=False)
+            reader=MediaReader(work)
+            first=reader.diagnostic_page(limit=2)
+            self.assertEqual(len(first["items"]),2)
+            stamp,media_id=first["next_cursor"].split(":")
+            last=reader.diagnostic_page((int(stamp),media_id),limit=2)
+            self.assertEqual(len(last["items"]),1)
+            self.assertIsNone(last["next_cursor"])
+            self.assertEqual({x["media_id"] for x in first["items"]+last["items"]},expected)
+            self.assertTrue(all(x["availability"]=="VERIFIED" for x in first["items"]+last["items"]))
+            with self.assertRaises(ValueError):reader.diagnostic_page(limit=17)

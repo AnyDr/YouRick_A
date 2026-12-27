@@ -12,13 +12,20 @@ const defaultTimers: TimerDriver = {schedule:(cb,ms)=>setTimeout(cb,ms),cancel:t
 export type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" | "CHECKING" | "UNAVAILABLE";
 export type SessionRole = "INSPECTOR" | "OBSERVER" | "DEVELOPER";
 const validRole=(role:unknown):role is SessionRole=>role==="INSPECTOR"||role==="OBSERVER"||role==="DEVELOPER";
-type Result = {ok:boolean;state?:string;role?:unknown;retryAfter?:number;storageAvailable?:unknown};
+type CameraAvailability = "UNKNOWN"|"PARTIAL"|"READY"|"UNAVAILABLE";
+type PublicCameras = Readonly<{inspection:CameraAvailability;course:CameraAvailability}>;
+function publicCameras(raw:unknown):PublicCameras|null {
+  if(!raw||typeof raw!=="object")return null;
+  const v=raw as Record<string,unknown>,valid=["UNKNOWN","PARTIAL","READY","UNAVAILABLE"];
+  return valid.includes(String(v.inspection))&&valid.includes(String(v.course))?{inspection:v.inspection as CameraAvailability,course:v.course as CameraAvailability}:null;
+}
+type Result = {ok:boolean;state?:string;role?:unknown;retryAfter?:number;storageAvailable?:unknown;cameraAvailability?:unknown};
 type Runtime = Pick<WssStateRuntime,"status"|"retryAvailable"|"start"|"stop"|"retry">;
 type Operation = "check" | "/login" | "/observe" | "/developer" | "/logout";
 export type SessionSnapshot = Readonly<{
   state:SessionState; role:SessionRole|null; roleSynchronizing:boolean; pending:boolean; logoutRequested:boolean; confirmedAccess:boolean; canLogout:boolean;
   workAllowed:boolean; retryAvailable:boolean; initialExhausted:boolean;
-  outageMs:number; message:string; storageAvailable:boolean|null;
+  outageMs:number; message:string; storageAvailable:boolean|null; cameraAvailability?:PublicCameras|null;
 }>;
 type Options = {fetch?:typeof fetch;now?:()=>number;timers?:TimerDriver;onState?:(state:SessionSnapshot)=>void};
 const authorized = (state:unknown): state is "AUTHENTICATED"|"LOCAL_PREVIEW" =>
@@ -44,6 +51,7 @@ export class PreviewSession {
   #outageSince:number|null=null;
   #message="";
   #storageAvailable:boolean|null=null;
+  #cameraAvailability:PublicCameras|null=null;
   #request:{token:symbol;controller:AbortController;operation:Operation;deadline:number;started:number}|null=null;
   #timer:Timer|null=null;
   #timerToken:symbol|null=null;
@@ -62,7 +70,7 @@ export class PreviewSession {
       retryAvailable:this.#running&&!pending&&!this.#logoutRequested&&
         (this.#initialExhausted||(confirmedAccess&&this.#runtime.retryAvailable)||
           (this.#accessRejected&&!this.#allowReconfirm&&authorized(this.#state))),
-      initialExhausted:this.#initialExhausted,storageAvailable:this.#storageAvailable,
+      initialExhausted:this.#initialExhausted,storageAvailable:this.#storageAvailable,cameraAvailability:this.#state==="AUTH_REQUIRED"?this.#cameraAvailability:null,
       outageMs:this.#outageSince===null?0:Math.max(0,this.#now()-this.#outageSince),message:this.#message});
   }
   #emit():void {
@@ -83,11 +91,11 @@ export class PreviewSession {
   }
   start():void {
     if(this.#running)return;
-    this.#running=true;this.#storageAvailable=null;this.#state="CHECKING";this.#outageSince=this.#now();
+    this.#running=true;this.#storageAvailable=null;this.#cameraAvailability=null;this.#state="CHECKING";this.#outageSince=this.#now();
     this.#initialExhausted=false;this.#message="";this.#emit();this.#check();
   }
   stop():void {
-    this.#running=false;this.#role=null;this.#roleSynchronizing=false;this.#storageAvailable=null;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
+    this.#running=false;this.#role=null;this.#roleSynchronizing=false;this.#storageAvailable=null;this.#cameraAvailability=null;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
     this.#returnCheck=false;this.#lastAuth=null;this.#accessRejected=false;this.#allowReconfirm=false;this.#initialExhausted=false;
     this.#outageSince=null;this.#message="";this.#state="CHECKING";this.#runtime.stop();this.#emit();
   }
@@ -116,11 +124,11 @@ export class PreviewSession {
   }
   login(pin:string):boolean {
     if(!this.#running||this.snapshot.pending||this.#logoutRequested||this.#state!=="AUTH_REQUIRED")return false;
-    this.#cancelRequest();this.#storageAvailable=null;this.#message="";this.#requestOperation("/login",pin);return true;
+    this.#cancelRequest();this.#storageAvailable=null;this.#cameraAvailability=null;this.#message="";this.#requestOperation("/login",pin);return true;
   }
   observe():boolean {
     if(!this.#running||this.snapshot.pending||this.#logoutRequested||this.#state!=="AUTH_REQUIRED")return false;
-    this.#cancelRequest();this.#storageAvailable=null;this.#message="";this.#requestOperation("/observe");return true;
+    this.#cancelRequest();this.#storageAvailable=null;this.#cameraAvailability=null;this.#message="";this.#requestOperation("/observe");return true;
   }
   elevateDeveloper(pin:string):boolean {
     if(!this.#running||this.snapshot.pending||!this.snapshot.workAllowed||this.#role===null||this.#role==="DEVELOPER")return false;
@@ -129,7 +137,7 @@ export class PreviewSession {
   logout():boolean {
     if(!this.#running||this.snapshot.pending||
         (!this.#logoutRequested&&this.#lastAuth!=="AUTHENTICATED"&&this.#state!=="AUTHENTICATED"))return false;
-    this.#cancelRequest();this.#storageAvailable=null;this.#logoutRequested=true;this.#confirmedAccess=false;this.#roleSynchronizing=false;
+    this.#cancelRequest();this.#storageAvailable=null;this.#cameraAvailability=null;this.#logoutRequested=true;this.#confirmedAccess=false;this.#roleSynchronizing=false;
     this.#allowReconfirm=false;this.#initialExhausted=false;this.#message="";
     this.#state="CHECKING";this.#runtime.stop();this.#requestOperation("/logout");return true;
   }
@@ -145,7 +153,7 @@ export class PreviewSession {
       ? INITIAL_WINDOW_MS-(this.#now()-this.#outageSince):Infinity;
   }
   #exhausted():void {
-    this.#cancelTimer();this.#storageAvailable=null;this.#initialExhausted=true;this.#state="UNAVAILABLE";
+    this.#cancelTimer();this.#storageAvailable=null;this.#cameraAvailability=null;this.#initialExhausted=true;this.#state="UNAVAILABLE";
     this.#message="Check robot power and Wi-Fi";this.#emit();
   }
   #check():void {
@@ -169,10 +177,10 @@ export class PreviewSession {
       try{
         const res=await this.#fetch(SESSION_PATH+(operation==="check"?"":operation),init);
         if(this.#request?.token!==token)return;
-        const raw=await res.json() as {state?:string;role?:unknown;hardware_dispatch?:boolean;retry_after?:number;storage_available?:unknown};
+        const raw=await res.json() as {state?:string;role?:unknown;hardware_dispatch?:boolean;retry_after?:number;storage_available?:unknown;camera_availability?:unknown};
         if(this.#request?.token!==token)return;
         if(raw.hardware_dispatch!==false)throw Error("Unexpected preview response");
-        this.#complete(token,{ok:res.ok,state:raw.state,role:raw.role,retryAfter:raw.retry_after,storageAvailable:raw.storage_available});
+        this.#complete(token,{ok:res.ok,state:raw.state,role:raw.role,retryAfter:raw.retry_after,storageAvailable:raw.storage_available,cameraAvailability:raw.camera_availability});
       }catch{this.#failed(token);}
     })();
   }
@@ -199,6 +207,7 @@ export class PreviewSession {
       }
       this.#storageAvailable=result.state==="AUTH_REQUIRED"&&typeof result.storageAvailable==="boolean"
         ?result.storageAvailable:null;
+      this.#cameraAvailability=result.state==="AUTH_REQUIRED"?publicCameras(result.cameraAvailability):null;
       this.#applyConfirmed(result.state,role);
     }else if(result.ok&&result.state===(op==="/logout"?"AUTH_REQUIRED":"AUTHENTICATED")&&
       (op==="/logout"||(op==="/login"&&role==="INSPECTOR")||(op==="/observe"&&role==="OBSERVER")||(op==="/developer"&&role==="DEVELOPER"))){
@@ -245,7 +254,7 @@ export class PreviewSession {
     request.controller.abort();this.#failedResult(request.operation,request.started);
   }
   #failedResult(operation:Operation,started:number):void {
-    this.#storageAvailable=null;
+    this.#storageAvailable=null;this.#cameraAvailability=null;
     if(operation==="check"){
       this.#roleSynchronizing=false;this.#state="UNAVAILABLE";
       if(this.#outageSince===null)this.#outageSince=started;

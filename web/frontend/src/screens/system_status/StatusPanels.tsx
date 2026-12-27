@@ -8,7 +8,7 @@ import { PROGRAM_IDS,readProgram } from "../../services/programState";
 import { LightingSchematic } from "../lighting_control/LightingControl";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { TestReadout } from "../../components/indicators/TestReadout";
-import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation } from "./livePresentation";
+import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "./livePresentation";
 import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
 
 const diagnosticIcons:Record<string,string>={
@@ -127,13 +127,9 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
   </>;
 }
 const VISION_CAMERAS:readonly CameraId[]=["CAM05","CAM01","CAM02","CAM03","CAM04"];
-const CAMERA_IDS=VISION_CAMERAS.map(id=>"camera."+id.toLowerCase()+".status");
+const CAMERA_IDS=CAMERA_STATUS_IDS;
 const CAMERA_LINKS:Record<CameraId,string>={CAM05:"UVC · Course / PTZ",CAM01:"Pi 5 / CSI",CAM02:"Pi 5 / CSI",CAM03:"Pi Zero / USB Ethernet",CAM04:"Pi Zero / USB Ethernet"};
-const VIEW_KEY="yorik.diagnostic.last-cam01";
 const MEDIA_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-function lastPhoto():string|null{
-  try{const id=sessionStorage.getItem(VIEW_KEY);return id&&MEDIA_ID.test(id)?id:null;}catch{return null;}
-}
 export function VisionPanel() {
   const {sessionState,control,capturePhoto}=useDataRuntime();
   const observer=sessionState.role==="OBSERVER",developer=sessionState.role==="DEVELOPER";
@@ -143,14 +139,20 @@ export function VisionPanel() {
   const program=readProgram(programGroup.records[PROGRAM_IDS[0]]);
   const [selected,setSelected]=useState<CameraId|null>(null);
   const [viewer,setViewer]=useState<string|null>(null);
-  const [last,setLast]=useState(lastPhoto);
   const autoOpen=useRef(false);
   const result=control.capture;
+  const [elapsedMs,setElapsedMs]=useState(0);
+  const started=result?.started_at_ms;
+  const timing=allowed&&started!==undefined&&!!result&&!captureSettled(result);
+  useEffect(()=>{
+    if(!timing||started===undefined)return;
+    const update=()=>setElapsedMs(Math.max(0,performance.now()-started));
+    update();const tick=setInterval(update,100);
+    return ()=>clearInterval(tick);
+  },[timing,started]);
   const receiptId=result?.state==="COMPLETED"?result.original_media_id:undefined;
   useEffect(()=>{
     if(!receiptId||!MEDIA_ID.test(receiptId)||!allowed)return;
-    setLast(receiptId);
-    try{sessionStorage.setItem(VIEW_KEY,receiptId);}catch{}
     if(autoOpen.current){autoOpen.current=false;setSelected(null);setViewer(receiptId);}
   },[receiptId,allowed]);
   useEffect(()=>{if(!allowed){setViewer(null);autoOpen.current=false;}},[allowed]);
@@ -158,11 +160,11 @@ export function VisionPanel() {
     const row=cameras.records["camera."+id.toLowerCase()+".status"];
     const value=row?.source==="LIVE"&&row.validity==="VALID"&&cameras.status==="READY"&&row.value&&typeof row.value==="object"&&!Array.isArray(row.value)?row.value as Record<string,unknown>:null;
     const label=value?String(value.state??"UNKNOWN"):(row?.validity??"UNINITIALIZED");
-    return {value,label,ready:value?.owns_device===true&&value?.state==="READY"&&value?.preview_state==="STREAMING",stream:value?.preview_state==="STREAMING"};
+    return {value,label,ready:cameraAvailability(cameras.records,["camera."+id.toLowerCase()+".status"],cameras.status==="READY").ready===1,stream:value?.preview_state==="STREAMING"};
   }
   const active=selected?observation(selected):null;
   const enabled=selected==="CAM01"&&active?.stream===true&&sessionState.workAllowed;
-  const canPhoto=allowed&&selected==="CAM01"&&active?.ready===true&&program?.mode==="MAN"&&program.program==="IDLE"&&
+  const canPhoto=allowed&&selected==="CAM01"&&active?.ready===true&&active?.stream===true&&program?.mode==="MAN"&&program.program==="IDLE"&&
       !!control.view?.owned&&!control.view.link_warning&&!control.view.protection_active&&(!result||captureSettled(result));
   return <>
     <Card title="Cameras"><div className="vision-row">
@@ -180,8 +182,8 @@ export function VisionPanel() {
         {developer&&<small>Capture ready: {item.value?.capture_ready===true?"YES":item.value?.capture_ready===false?"NO":"—"}</small>}
       </div>;
     })}</div></Card>
-    {!observer&&result&&<div role="status" className="status-banner"><strong>CAM01 · {result.state}</strong><span>{result.error_code??result.reason??""}</span></div>}
-    {allowed&&last&&<button type="button" className="vision-last" onClick={()=>setViewer(last)}>Last saved CAM01 photo</button>}
+    {!observer&&result&&<div role="status" className="status-banner"><strong>CAM01 · {result.state}</strong><span>{result.error_code??result.reason??""}{result.confirmation_ms!==undefined?" · "+result.confirmation_ms.toFixed(1)+" ms (request → confirmed save)":timing?" · "+Math.round(elapsedMs)+" ms (awaiting result)":""}</span></div>}
+    {allowed&&receiptId&&<button type="button" className="vision-last" onClick={()=>setViewer(receiptId)}>View current CAM01 capture</button>}
     {selected&&<div className="overlay vision-overlay"><section className="dialog vision-dialog" role="dialog" aria-modal="true" aria-label={selected+" camera"}>
       <h2>{selected} · {CAMERA_LINKS[selected]}</h2>
       <div className="vision-dialog-feed"><CameraFeed key={selected} camera={selected} live enabled={enabled}

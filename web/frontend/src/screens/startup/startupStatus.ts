@@ -3,7 +3,7 @@ import type { SessionSnapshot } from "../../services/previewSession";
 import type { LinkSnapshot } from "../../services/stateConnection";
 import type { DataRecord } from "../../store/webStateStore";
 
-export type IndicatorState = "unknown"|"checking"|"confirmed"|"stale"|"unavailable"|"invalid";
+export type IndicatorState = "unknown"|"checking"|"confirmed"|"stale"|"unavailable"|"invalid"|"partial";
 export type Indicator = Readonly<{state:IndicatorState;detail:string}>;
 type Records = Readonly<Record<string,DataRecord|null>>;
 export const UNKNOWN_INDICATOR:Indicator={state:"unknown",detail:"UNKNOWN · subsystem readiness not confirmed"};
@@ -68,4 +68,13 @@ export function startupIndicators(session:SessionSnapshot,link:LinkSnapshot,comp
     }
   }
   return {cpu,radio,disk};
+}
+
+export function cameraIndicator(state:string|undefined):Indicator {
+  switch(state){
+    case "READY":return indicator("confirmed","Camera readiness observed");
+    case "PARTIAL":return indicator("partial","Partial camera readiness");
+    case "UNAVAILABLE":return indicator("unavailable","Camera readiness not confirmed");
+    default:return UNKNOWN_INDICATOR;
+  }
 }

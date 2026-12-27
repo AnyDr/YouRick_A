@@ -111,10 +111,17 @@ class MediaGateway:
             return
         # Observer cannot probe catalogue existence until authoritative Mission
         # scoping exists. Do not query disk before the existing role gate.
-        if not media_record_allowed(session.role, action):
+        if not media_record_allowed(session.role, "playback" if action=="diagnostic" else action):
             await reject(ErrorCode.FORBIDDEN, 403)
             return
-        if not _canonical_id(media_id):
+        if action=="diagnostic":
+            from storage.media_delivery import _list_cursor
+            try:
+                _list_cursor(media_id)
+            except (ValueError,TypeError):
+                await reject(ErrorCode.INVALID_REQUEST,400)
+                return
+        elif not _canonical_id(media_id):
             await reject(ErrorCode.INVALID_REQUEST, 400)
             return
         if self._active >= MAX_ACTIVE_READS:
@@ -124,6 +131,25 @@ class MediaGateway:
         stack = ExitStack()
         started = False
         try:
+            if action=="diagnostic":
+                if self._media_socket is None or self._media_access is None:
+                    await reject(ErrorCode.DATA_UNAVAILABLE,503)
+                    return
+                from storage.media_delivery import list_diagnostic
+                try:
+                    page=await anyio.to_thread.run_sync(list_diagnostic,self._media_socket,self._media_access,media_id)
+                except (OSError,ValueError,RuntimeError,KeyError,TypeError):
+                    await reject(ErrorCode.DATA_UNAVAILABLE,503)
+                    return
+                if not current():
+                    await reject(ErrorCode.AUTH_REQUIRED,401)
+                    return
+                async def authorized_page_send(message):
+                    if not current() or not media_record_allowed(session.role,"playback"):
+                        raise MediaTransferAborted("media authority revoked")
+                    await bounded_send(message)
+                await JSONResponse(page,headers=_HEADERS)(scope,receive,authorized_page_send)
+                return
             if self._media_socket is not None:
                 # The only LIVE media delivery in R04 is a read-only diagnostic
                 # JPEG derived from the exact committed original Media ID.

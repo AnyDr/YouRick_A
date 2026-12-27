@@ -32,3 +32,16 @@ test("restart success still needs a distinct boot and synchronized authorized se
   assert.equal(powerPhase("reboot","old","ACCEPTED",false,{...observation,bootId:"new"}),"RESTORED");
   assert.equal(powerPhase("shutdown","old","ACCEPTED",false,{...observation,connected:false,workAllowed:false,bootId:null}),"SHUTDOWN_OFFLINE");
 });
+
+test("camera count requires current admitted LIVE evidence, not preview transport or fixtures",async()=>{
+  const {CAMERA_STATUS_IDS,cameraAvailability}=await import("../frontend/src/screens/system_status/livePresentation.ts");
+  const ready={source:"LIVE",validity:"VALID",provenance:"REPORTED",value:{state:"READY",owns_device:true,preview_state:"SIGNAL_LOST"}};
+  const ids=CAMERA_STATUS_IDS,records={[ids[0]]:ready};
+  assert.equal(cameraAvailability(records,ids,true).ready,1);
+  assert.equal(cameraAvailability(records,ids,true).state,"PARTIAL");
+  assert.equal(cameraAvailability(records,ids,false).ready,null);
+  for(const quality of [{validity:"STALE"},{validity:"SIGNAL_LOST"},{source:"TEST"},{provenance:"FIXTURE"}]){
+    assert.equal(cameraAvailability({[ids[0]]:{...ready,...quality}},ids,true).state,"UNKNOWN");
+  }
+  assert.equal(cameraAvailability(Object.fromEntries(ids.map(i=>[i,ready])),ids,true).state,"READY");
+});

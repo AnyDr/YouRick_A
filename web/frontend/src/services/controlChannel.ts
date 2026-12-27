@@ -9,7 +9,7 @@ export type ControlAction=Readonly<{kind:"take"|"release";phase:"pending"|"confi
 export type ControlFailure="TRANSPORT"|"TIMEOUT"|"PROTOCOL"|"UNSUPPORTED_VERSION"|"SESSION_OR_STREAM_FENCE"|"AUTHORITY_UNAVAILABLE";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const captureStates=["QUEUED","DISPATCHED","PREPARING","EXECUTING","COMPLETED","REJECTED","EXPIRED","FAILED","CANCELLED","UNCERTAIN","OUTCOME_UNKNOWN","NOT_FOUND","SENDING"] as const;
-export type CaptureResult=Readonly<{request_id:string;state:typeof captureStates[number];error_code?:string|null;reason?:string;original_media_id?:string}>;
+export type CaptureResult=Readonly<{request_id:string;state:typeof captureStates[number];error_code?:string|null;reason?:string;original_media_id?:string;confirmation_ms?:number;started_at_ms?:number}>;
 export const captureSettled=(v:CaptureResult|null|undefined)=>!!v&&["COMPLETED","REJECTED","EXPIRED","FAILED","CANCELLED"].includes(v.state);
 function parseCapture(p:Record<string,unknown>,rid:string):CaptureResult{
   if(p.namespace!=="LIVE"||p.request_id!==rid||!captureStates.includes(p.state as CaptureResult["state"])||p.state==="SENDING")throw Error("Invalid capture receipt");
@@ -34,7 +34,7 @@ function parseView(p:Record<string,unknown>):ControlView {
 type Options={origin:string;onChange:()=>void;createSocket?:(url:string)=>Socket;
   schedule?:(cb:()=>void,ms:number)=>ReturnType<typeof setTimeout>;cancel?:(id:ReturnType<typeof setTimeout>)=>void;now?:()=>number};
 export class ControlChannel{
-  #capture:CaptureResult|null=null;#captureSync=false;#clock:{generation:string;ns:bigint;at:number}|null=null;
+  #capture:CaptureResult|null=null;#captureStarted:number|null=null;#captureSync=false;#clock:{generation:string;ns:bigint;at:number}|null=null;
   #options:Options;#stateStream:string|null=null;#socket:Socket|null=null;#stream:string|null=null;#seq=0;#heartbeat=0;
   #queued:{type:"control.take"|"control.release";payload:Record<string,unknown>;generation:string}|null=null;#actionPending=false;#result:ControlAction|null=null;#lost=false;#failure:ControlFailure|null=null;
   #timer:ReturnType<typeof setTimeout>|null=null;#timerTag:object|null=null;#view:ControlView|null=null;#busy=false;
@@ -66,12 +66,12 @@ export class ControlChannel{
         this.#now()>=this.#livenessDeadline||(this.#capture&&!captureSettled(this.#capture)))return false;
     const deadline=c.ns+BigInt(Math.floor((this.#now()-c.at+3000)*1e6));
     const request_id=c.generation+":"+deadline+":"+crypto.randomUUID();
-    this.#capture={request_id,state:"SENDING"};this.#emit();
+    this.#captureStarted=this.#now();this.#capture={request_id,state:"SENDING",started_at_ms:this.#captureStarted};this.#emit();
     if(this.#captureSend("control.request",{command_id:"camera.capture",request_id,generation:v.generation,
        lease_id:v.lease_id,camera_id:"CAM01",preset_id:"L09_DIAGNOSTIC",preset_revision:1}))return true;
-    this.#capture={request_id,state:"OUTCOME_UNKNOWN"};this.#captureSync=true;this.#emit();return false;
+    this.#capture={request_id,state:"OUTCOME_UNKNOWN",started_at_ms:this.#captureStarted};this.#captureSync=true;this.#emit();return false;
   }
-  clearCapture(){this.#capture=null;this.#captureSync=false;this.#emit();}
+  clearCapture(){this.#captureStarted=null;this.#capture=null;this.#captureSync=false;this.#emit();}
 
   #cancel(){this.#timerTag=null;if(this.#timer!==null){(this.#options.cancel??clearTimeout)(this.#timer);this.#timer=null;}}
   #arm(ms:number,cb:()=>void){this.#cancel();const tag={};this.#timerTag=tag;
@@ -132,7 +132,10 @@ export class ControlChannel{
           }
           if(m.type==="control.receipt"){
             if(!this.#capture||m.payload.request_id!==this.#capture.request_id)throw Error("Unexpected capture receipt");
-            this.#capture=parseCapture(m.payload,this.#capture.request_id);
+            const previous=this.#capture;
+            const parsed=parseCapture(m.payload,previous.request_id);
+            const confirmation=previous.confirmation_ms??(parsed.state==="COMPLETED"&&this.#captureStarted!==null?this.#now()-this.#captureStarted:undefined);
+            this.#capture={...parsed,...(this.#captureStarted!==null?{started_at_ms:this.#captureStarted}:{}),...(confirmation!==undefined?{confirmation_ms:confirmation}:{})};
             this.#seq=m.seq;this.#fresh();this.#emit();return;
           }
           if(m.type==="control.update"){

@@ -152,6 +152,26 @@ class DataGateway:
         except (ValueError, KeyError) as error:
             raise DataUnavailable("Invalid storage projection") from error
 
+    def camera_availability(self):
+        """Public coarse observation, not camera data or execution authority."""
+        frame, available, now = self._sdh.view()
+        if frame is None:
+            return {"inspection":"UNKNOWN","course":"UNKNOWN"}
+        records = [frame.record(i,self.registry,now,available) for i in LIVE_GROUPS["vision"]]
+        def aggregate(rows):
+            known=ready=0
+            for row in rows:
+                if (row["source"]!="LIVE" or row["validity"]!="VALID" or row["provenance"]!="REPORTED"
+                        or not isinstance(row["value"],dict)):
+                    continue
+                value=row["value"]
+                if type(value.get("owns_device")) is not bool or not isinstance(value.get("state"),str):
+                    continue
+                known+=1
+                ready+=value["owns_device"] and value["state"]=="READY"
+            return "READY" if ready==len(rows) else "PARTIAL" if ready else "UNAVAILABLE" if known else "UNKNOWN"
+        return {"inspection":aggregate(records[:4]),"course":aggregate(records[4:])}
+
     def snapshot(self, group):
         if group in self._groups:
             sequence, records = self._sdh_snapshot(group)

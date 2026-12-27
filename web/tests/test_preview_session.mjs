@@ -223,3 +223,16 @@ test("role-aware shell wires Observe and real Developer PIN; Observer menu has n
   assert.match(main,/eligible&&\(powerProgress.canStart\|\|powerProgress.tracking\)&&<button className="menu-link menu-power"/);
   assert.doesNotMatch(main,/DeveloperAccessPreview/);
 });
+
+test("pre-auth camera projection is coarse, clears at loss and authorization",async()=>{
+  const flags={inspection:"PARTIAL",course:"UNKNOWN"};
+  const s=setup(()=>reply("AUTH_REQUIRED",true,{camera_availability:flags}));
+  await s.start();assert.deepEqual(s.session.snapshot.cameraAvailability,flags);
+  s.state.handler=()=>reply("AUTH_REQUIRED",true,{camera_availability:{inspection:"READY",course:"raw model"}});
+  await s.time.advance(2000);assert.equal(s.session.snapshot.cameraAvailability,null);
+  s.state.handler=()=>reply("AUTH_REQUIRED",true,{camera_availability:flags});
+  await s.time.advance(2000);assert.deepEqual(s.session.snapshot.cameraAvailability,flags);
+  s.state.handler=()=>{throw Error("offline");};
+  await s.time.advance(2000);assert.equal(s.session.snapshot.cameraAvailability,null);
+  s.stop();
+});

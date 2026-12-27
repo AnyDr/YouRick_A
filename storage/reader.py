@@ -16,7 +16,7 @@ import stat
 
 from storage.catalogue import (APPLICATION_ID, DIAGNOSTIC_VERSIONS, SERVICE_SCHEMA_VERSION,
                                MAX_JSON_BYTES, CatalogueError, _READABLE_SCHEMAS,
-                               _capacity_values, _identifier, _json, _size, _uuid)
+                               _capacity_values, _diagnostic_date, _identifier, _json, _size, _uuid)
 from storage.publication import CHUNK_BYTES, IntegrityError, _managed_directory, _identity, _names
 
 
@@ -247,6 +247,68 @@ class MediaReader:
         """
         with self._open_root() as root_fd:
             return self._record(root_fd, media_id)[0]
+
+    def diagnostic_page(self, after=None, *, limit=16):
+        """Bounded keyset page of settled diagnostic originals, newest commit first.
+
+        Catalogue evidence only: neither a fresh checksum nor a path/read grant.
+        The media plane independently validates the exact DNG/sidecar receipt
+        when a frame is opened. No new table, scan of files, or writer access.
+        """
+        if type(limit) is not int or not 1 <= limit <= 16:
+            raise ValueError("invalid page limit")
+        if after is None:
+            timestamp, media_id = (1 << 63) - 1, "ffffffff-ffff-ffff-ffff-ffffffffffff"
+        else:
+            timestamp, media_id = after
+            _size(timestamp)
+            _uuid(media_id)
+        with self._open_root() as root_fd, self._snapshot(root_fd) as (db, version):
+            if version != SERVICE_SCHEMA_VERSION:
+                raise MediaReadError("SERVICE_CATALOGUE_REQUIRED")
+            rows = db.execute("""
+                SELECT m.id, m.expected_bytes, f.camera_id, f.id AS frame_id,
+                       s.committed_ns, a.status, b.id AS sidecar_id, ba.status AS sidecar_status, f.capture_context
+                FROM media m JOIN frames f ON m.frame_id=f.id AND f.operation_id=m.operation_id
+                JOIN operations o ON o.id=m.operation_id
+                JOIN publication_sets s ON s.operation_id=o.id
+                JOIN media b ON b.operation_id=o.id AND b.frame_id=f.id
+                    AND b.id=json_extract(f.capture_context,'$.metadata_media_id')
+                    AND b.state='COMMITTED' AND b.kind='WORKING' AND b.relative_path GLOB '*.json'
+                LEFT JOIN media_availability ba ON ba.media_id=b.id
+                LEFT JOIN media_availability a ON a.media_id=m.id
+                LEFT JOIN reservations r ON r.operation_id=o.id
+                LEFT JOIN unsettled_commits u ON u.operation_id=o.id
+                WHERE m.state='COMMITTED' AND o.state='COMMITTED' AND m.kind='WORKING'
+                  AND r.operation_id IS NULL AND u.operation_id IS NULL
+                  AND m.relative_path GLOB 'TEST/*/CAM??/*.dng'
+                  AND length(CAST(f.capture_context AS BLOB)) <= ?
+                  AND json_extract(f.capture_context,'$.namespace')='LIVE'
+                  AND json_extract(f.capture_context,'$.material_purpose')='TEST'
+                  AND json_type(f.capture_context,'$.mission_id')='null'
+                  AND json_extract(f.capture_context,'$.original_media_id')=m.id
+                  AND (s.committed_ns<? OR (s.committed_ns=? AND m.id<?))
+                ORDER BY s.committed_ns DESC,m.id DESC LIMIT ?
+                """, (MAX_JSON_BYTES, timestamp, timestamp, media_id, limit+1)).fetchall()
+            items = []
+            for row in rows[:limit]:
+                context = _object(row["capture_context"])
+                day = _diagnostic_date(row["camera_id"], context)
+                media_id = _uuid(row["id"])
+                _uuid(row["sidecar_id"])
+                availability = row["status"] or "UNVERIFIED"
+                sidecar_availability=row["sidecar_status"] or "UNVERIFIED"
+                if sidecar_availability!="VERIFIED" and availability=="VERIFIED":
+                    availability=sidecar_availability
+                if availability not in ("VERIFIED", "MISSING", "CORRUPT", "IO_ERROR", "UNVERIFIED"):
+                    raise ValueError("invalid availability")
+                items.append({"media_id":media_id, "frame_id":_uuid(row["frame_id"]),
+                              "camera_id":row["camera_id"], "date":day,
+                              "committed_ns":str(_size(row["committed_ns"])),
+                              "bytes":_size(row["expected_bytes"]), "availability":availability})
+            cursor = (items[-1]["committed_ns"]+":"+items[-1]["media_id"]
+                      if len(rows)>limit else None)
+            return {"items":items, "next_cursor":cursor}
 
     def lookup_operation(self, request_id, authority_scope):
         """Bounded durable observation, never reserve, reconcile or re-expose.

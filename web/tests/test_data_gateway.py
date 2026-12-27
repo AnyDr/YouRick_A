@@ -271,7 +271,7 @@ class GatewayHTTPTests(unittest.TestCase):
             self.assertEqual(self.get("/registry", prefix="/api/v1", headers=headers)[0], 401)
             self.assertEqual(self.get("/data/registry")[1]["state"], "AUTH_REQUIRED")
 
-    def test_public_session_storage_flag_only_and_shared_cache(self):
+    def test_public_session_coarse_flags_only_and_shared_cache(self):
         access = self.main.access
         clock = Clock()
         source = FixtureSdh(clock=clock.now, wall_clock=clock.utc)
@@ -283,10 +283,13 @@ class GatewayHTTPTests(unittest.TestCase):
             status, body, headers = self.get("/session")
             self.assertEqual(status, 200)
             self.assertEqual(body, {"state": "AUTH_REQUIRED", "hardware_dispatch": False,
-                                    "storage_available": True})
+                                    "storage_available": True, "camera_availability":{"inspection":"UNKNOWN","course":"UNKNOWN"}})
             self.assertEqual(headers["Cache-Control"], "no-store")
             self.assertEqual(self.get("/session")[1], body)
             self.assertEqual(gateway.snapshot("storage")["sample_sequence"], 1)
+            source.publish("camera.cam01.status",{"state":"READY","owns_device":True,"model":"private-sensor"})
+            self.assertEqual(self.get("/session")[1]["camera_availability"],{"inspection":"PARTIAL","course":"UNKNOWN"})
+            self.assertNotIn("private-sensor",str(self.get("/session")[1]))
             self.assertEqual(self.get("/registry", prefix="/api/v1")[0], 401)
             self.assertEqual(self.get("/data/snapshot/storage")[0], 401)
             for raw in ({"total_bytes": 0, "free_bytes": 0, "used_bytes": 0},

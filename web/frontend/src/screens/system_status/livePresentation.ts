@@ -11,6 +11,25 @@ export const COMPUTING_IDS = [
 export const STORAGE_IDS = ["system.storage.total","system.storage.free","system.storage.used"] as const;
 export const NETWORK_IDS = ["network.interfaces","network.profile"] as const;
 
+export const CAMERA_STATUS_IDS = ["camera.cam01.status","camera.cam02.status","camera.cam03.status","camera.cam04.status","camera.cam05.status"] as const;
+export type CameraAvailability = "UNKNOWN"|"PARTIAL"|"READY"|"UNAVAILABLE";
+export function cameraAvailability(records:Readonly<Record<string,DataRecord|null>>,ids:readonly string[],synchronized:boolean){
+  let ready=0,known=0,fault=0;
+  if(synchronized)for(const id of ids){
+    const row=records[id];
+    if(row?.source!=="LIVE"||row.validity!=="VALID"||row.provenance!=="REPORTED")continue;
+    const value=row.value;
+    if(!value||typeof value!=="object"||Array.isArray(value))continue;
+    const v=value as Record<string,unknown>;
+    if(typeof v.owns_device!=="boolean"||typeof v.state!=="string")continue;
+    known++;
+    if(v.owns_device&&v.state==="READY")ready++;
+    else if(v.error_code||v.state==="FAILED")fault++;
+  }
+  const state:CameraAvailability=ready===ids.length?"READY":ready>0?"PARTIAL":known>0?"UNAVAILABLE":"UNKNOWN";
+  return {state,ready:known?ready:null,known,fault,detail:ready+" of "+ids.length+" cameras READY; "+known+" confirmed observations"};
+}
+
 export type FieldQuality = Validity;
 export function quality(r: DataRecord|null|undefined): FieldQuality {
   return r?.source==="LIVE" ? r.validity : "UNINITIALIZED";

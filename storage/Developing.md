@@ -361,3 +361,8 @@ Actual Storage writer committed one CAM01 DNG/JSON pair with LIVE authority and 
 ### R04 — combined diagnostic Vision HUD source gate (27 December 2026)
 
 A single bounded read-only media lane in existing Storage returns a full-size diagnostic JPEG descriptor by committed original Media ID only; verifies both original and sidecar, exact receipt and TEST/no-Mission scope. One bounded ephemeral cached descriptor, no catalogue mutation or archive migration. Native target decode and browser opening pending.
+
+
+### R04 follow-up A — read-only TEST catalogue (27 December 2026)
+
+Existing MediaReader queries settled LIVE TEST DNG/sidecar pairs only, current service schema, bounded 16 rows per keyset page (commit time/Media ID), no migrations, write capability, filesystem enumeration or new owner. Availability is recorded evidence of both files; opening still requires the existing exact receipt and source verification. Existing local Storage media plane returns bounded metadata-only response (8 KiB) with peer UID checks and no file paths; Web HTTPS role/session scope unchanged (Inspector/Developer, Observer denied). Existing TEST layout and originals remain untouched. Local reader tests 31/31 and catalogue tests 20/20 PASS; media socket/ASGI integrated and Pi acceptance pending; no deployment.

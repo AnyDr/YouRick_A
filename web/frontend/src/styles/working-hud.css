@@ -323,3 +323,5 @@
   .main-hud .program-state small{font-size:22px}
   .main-hud .program-state strong{font-size:30px}
 }
+
+.compact-tray button[data-camera-state="READY"]{color:#4ade80}.compact-tray button[data-camera-state="PARTIAL"]{color:#facc15}.compact-tray button[data-camera-state="UNAVAILABLE"]{color:#f87171}

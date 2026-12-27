@@ -28,6 +28,16 @@ NATIVE_SIZE = (4608, 2592)
 RECIPE_ID = "L09_DIAGNOSTIC_VIEW_AHD_JPEG95@1"
 PACKET_LIMIT = 1024
 READ_TIMEOUT = 100
+LIST_PACKET_LIMIT = 8192
+_LIST_CURSOR = re.compile(r"([1-9][0-9]{0,18}):([0-9a-f-]{36})")
+
+def _list_cursor(value):
+    if value == "": return None
+    match = _LIST_CURSOR.fullmatch(value)
+    if not match or not uuid4_id(match[2]) or int(match[1]) >= 1 << 63:
+        raise ValueError("invalid archive cursor")
+    return int(match[1]), match[2]
+
 
 
 def _peer_uid(sock):
@@ -148,9 +158,15 @@ class MediaPlane:
                     try:
                         if _peer_uid(conn)!=self.web_uid: continue
                         request=conn.recv(PACKET_LIMIT+1).decode("ascii")
-                        if not uuid4_id(request): raise ValueError("invalid Media ID")
                         self.volume_check()
                         reader=MediaReader(self.root)
+                        if request.startswith("list:"):
+                            page=reader.diagnostic_page(_list_cursor(request[5:]))
+                            reply=json.dumps(page,separators=(",",":")).encode()
+                            if len(reply)>LIST_PACKET_LIMIT: raise ValueError("archive page exceeds bound")
+                            conn.sendall(reply)
+                            continue
+                        if not uuid4_id(request): raise ValueError("invalid Media ID")
                         a,b=_sources(reader,request)
                         new_key=(a.media_id,a.expected_sha256,b.expected_sha256,RECIPE_ID)
                         if key!=new_key:
@@ -225,3 +241,35 @@ def open_view(path, access, media_id):
             yield fd,result
     finally:
         for fd in fds: os.close(fd)
+
+def list_diagnostic(path, access, cursor=""):
+    """Same Storage-owned, peer-authenticated plane; no file descriptor or path."""
+    _list_cursor(cursor)
+    _shared_path(Path(path),access)
+    with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as sock:
+        sock.settimeout(READ_TIMEOUT)
+        sock.connect(str(path))
+        if _peer_uid(sock)!=access.owner: raise ValueError("Storage peer UID mismatch")
+        sock.sendall(("list:"+cursor).encode("ascii"))
+        data,anc,flags,_=sock.recvmsg(LIST_PACKET_LIMIT,0)
+        if anc or flags & (socket.MSG_TRUNC|socket.MSG_CTRUNC):
+            raise ValueError("invalid archive page")
+        result=json.loads(data)
+        if not isinstance(result,dict) or set(result)!={"items","next_cursor"}:
+            raise ValueError("invalid archive page")
+        items=result["items"]
+        if not isinstance(items,list) or len(items)>16:
+            raise ValueError("invalid archive page")
+        for item in items:
+            if (not isinstance(item,dict) or set(item)!={"media_id","frame_id","camera_id","date","committed_ns","bytes","availability"}
+                    or not uuid4_id(item["media_id"]) or not uuid4_id(item["frame_id"])
+                    or item["camera_id"] not in ("CAM01","CAM02","CAM03","CAM04","CAM05")
+                    or not isinstance(item["date"],str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",item["date"])
+                    or not isinstance(item["committed_ns"],str) or _list_cursor(item["committed_ns"]+":"+item["media_id"]) is None
+                    or type(item["bytes"]) is not int or item["bytes"]<=0
+                    or item["availability"] not in ("VERIFIED","MISSING","CORRUPT","IO_ERROR","UNVERIFIED")):
+                raise ValueError("invalid archive item")
+        if result["next_cursor"] is not None:
+            if not items or result["next_cursor"]!=items[-1]["committed_ns"]+":"+items[-1]["media_id"]:
+                raise ValueError("invalid archive cursor")
+        return result

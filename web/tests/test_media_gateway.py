@@ -70,15 +70,15 @@ class MediaGatewayTests(unittest.IsolatedAsyncioTestCase):
     async def request(self, action="original", *, media_id=None, role=Role.INSPECTOR,
                       headers=(), method="GET", scheme="https", host=HOST,
                       client="192.168.10.3", on_send=None, disconnected=None,
-                      events=None):
-        path = f"/api/v1/media/{media_id if media_id is not None else self.id}/{action}"
+                      events=None, diagnostic=False, query=b""):
+        path = "/api/v1/media/diagnostic" if diagnostic else f"/api/v1/media/{media_id if media_id is not None else self.id}/{action}"
         raw = [(b"host", host.encode())] + list(headers)
         if role is not None:
             raw.append((b"cookie", f"{COOKIE}={self.tokens[role]}".encode()))
         scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
                  "http_version": "1.1", "method": method, "scheme": scheme,
                  "path": path, "raw_path": path.encode(), "root_path": "",
-                 "query_string": b"", "headers": raw,
+                 "query_string": query, "headers": raw,
                  "client": (client, 23100), "server": ("192.168.10.2", 8000)}
         events = [] if events is None else events
         disconnected = disconnected or asyncio.Event()
@@ -107,6 +107,22 @@ class MediaGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(body)["error"]["code"], code)
         self.assertEqual(headers[b"cache-control"], b"no-store")
         self.assertNotIn(str(self.root).encode(), body)
+
+    async def test_diagnostic_page_roles_and_cursor(self):
+        page={"items":[],"next_cursor":None}
+        self.gateway._media_socket="/unused/test-only"
+        self.gateway._media_access=object()
+        with patch("storage.media_delivery.list_diagnostic",return_value=page) as read:
+            self.assert_error(await self.request(diagnostic=True,role=None),401,"AUTH_REQUIRED")
+            self.assert_error(await self.request(diagnostic=True,role=Role.OBSERVER),403,"FORBIDDEN")
+            self.assert_error(await self.request(diagnostic=True,query=b"cursor=not-a-cursor"),400,"INVALID_REQUEST")
+            read.assert_not_called()
+            for role in (Role.INSPECTOR,Role.DEVELOPER):
+                status,headers,data=await self.request(diagnostic=True,role=role)
+                self.assertEqual(status,200)
+                self.assertEqual(json.loads(data),page)
+                self.assertEqual(headers[b"cache-control"],b"no-store")
+            self.assertEqual(read.call_count,2)
 
     async def test_full_original_both_roles(self):
         for role in (Role.INSPECTOR, Role.DEVELOPER):

@@ -67,3 +67,13 @@ class DiagnosticMediaTests(unittest.TestCase):
                         with self.assertRaises(OSError): os.fstat(fd)
                     self.assertEqual(calls,[1])
             self.assertFalse(path.exists())
+
+    def test_list_same_peer_transport_without_descriptor(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder=Path(work);path=folder/"media.sock";access=SharedAccess(os.getuid(),os.getgid())
+            page={"items":[],"next_cursor":None}
+            reader=SimpleNamespace(diagnostic_page=lambda cursor:page)
+            with patch.object(media,"_shared_path"),patch("storage.reader.MediaReader",return_value=reader):
+                with media.MediaPlane(path,access,os.getuid(),folder,Event(),lambda:None):
+                    self.assertEqual(media.list_diagnostic(path,access),page)
+                    with self.assertRaises(ValueError):media.list_diagnostic(path,access,"bogus")

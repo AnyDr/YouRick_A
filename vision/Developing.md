@@ -1297,3 +1297,8 @@ Actual CAM01 L09_DIAGNOSTIC@1 shot and restored STREAMING preview verified on Pi
 ### R04 — combined diagnostic Vision HUD source gate (27 December 2026)
 
 Existing preview read endpoint now supports header-only worker generation discovery; Web receives no Vision control/spool capability. Actual camera provider stays the owner. Native diagnostic photo JPEG reuses observed WB and existing LibRaw processing in Storage. Actual selected CAM01 preview, browser render and quality pending.
+
+
+### R04 follow-up — owner clarification (27 December 2026)
+
+Actual R03.C durable evidence retained; owner confirms quality of actual UI photo and Android live preview. iPad-specific symptom remains unqualified; owner investigates, no preview modifications in this block. Diagnostic group must support all five targets including CAM05, independent of Mission panorama; individual shots only, report per-target and group terminal request-to-durable-confirmation latency without exposure replay. Separate confirmed hardware details and selected versioned preset; only L09_DIAGNOSTIC@1 currently has real operational evidence, BENCH variants not automatically promoted. Current single CAM01 authority remains unchanged until targeted SCH/worker contract and approval/acceptance. Archive/indicators/latency staged first; group and preset realization remain OPEN.

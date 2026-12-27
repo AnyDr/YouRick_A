@@ -5,11 +5,11 @@ import type { SessionState } from "../../services/previewSession";
 import { InitialConnectionNotice } from "../../components/dialogs/ConnectionRecovery";
 import type { RecoveryView } from "../../components/dialogs/recoveryPresentation";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
-import { STORAGE_IDS } from "../system_status/livePresentation";
-import { startupIndicators, UNKNOWN_INDICATOR, type Indicator } from "./startupStatus";
+import { STORAGE_IDS, CAMERA_STATUS_IDS, cameraAvailability } from "../system_status/livePresentation";
+import { startupIndicators, cameraIndicator, UNKNOWN_INDICATOR, type Indicator } from "./startupStatus";
 
 const STARTUP_COMPUTING_IDS = ["system.uptime","system.memory.total"] as const;
-const BADGE:Record<Indicator["state"],string>={unknown:"?",checking:"",confirmed:"✓",stale:"◷",unavailable:"—",invalid:"!"};
+const BADGE:Record<Indicator["state"],string>={unknown:"?",checking:"",confirmed:"✓",stale:"◷",unavailable:"—",invalid:"!",partial:"!"};
 
 const left = [
   ["Power", "battery"], ["Computing", "cpu"], ["Storage", "storage"],
@@ -52,6 +52,9 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
     (session==="AUTHENTICATED"||session==="LOCAL_PREVIEW")&&link.status==="CONNECTED";
   const computing=useLiveGroup(STARTUP_COMPUTING_IDS,visibleData);
   const storage=useLiveGroup(STORAGE_IDS,visibleData);
+  const cameras=useLiveGroup(CAMERA_STATUS_IDS,visibleData);
+  const inspection=session==="AUTH_REQUIRED"?sessionState.cameraAvailability?.inspection:cameraAvailability(cameras.records,CAMERA_STATUS_IDS.slice(0,4),cameras.status==="READY"&&visibleData).state;
+  const course=session==="AUTH_REQUIRED"?sessionState.cameraAvailability?.course:cameraAvailability(cameras.records,CAMERA_STATUS_IDS.slice(4),cameras.status==="READY"&&visibleData).state;
   const {cpu,radio,disk}=startupIndicators(sessionState,link,computing.records,storage.records);
   const statuses:Partial<Record<string,Indicator>>={cpu,radio,storage:disk};
   return <main className="startup">
@@ -66,7 +69,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
         </div>
         <div className="opening-stripe" aria-hidden="true"/>
       </div>
-      <div className="subsystems">{right.map(([label, kind]) => <Subsystem key={label} label={label} kind={kind}/>)}</div>
+      <div className="subsystems">{right.map(([label, kind]) => <Subsystem key={label} label={label} kind={kind} status={kind==="camera"?cameraIndicator(label==="Inspection cameras"?inspection:course):undefined}/>)}</div>
     </section>
     <h2 className="identity">YORIK-A</h2>
     <section className="connection" aria-live="polite">

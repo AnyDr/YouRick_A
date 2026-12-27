@@ -5,7 +5,7 @@ import type { StatusTab } from "../../screens/system_status/StatusWidgets";
 import { useTestNumber } from "../indicators/TestReadout";
 import { formatTestNumber } from "../indicators/testPresentation";
 
-import { STORAGE_IDS, SAFETY_IDS, safetyPresentation } from "../../screens/system_status/livePresentation";
+import { STORAGE_IDS, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "../../screens/system_status/livePresentation";
 import { startupIndicators } from "../../screens/startup/startupStatus";
 
 type Icon = "wifi" | "battery" | "sys" | "camera" | "memory" | "audio" | "menu";
@@ -40,6 +40,9 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
   const {sessionState,link,control}=useDataRuntime();
   const storage=useLiveGroup(STORAGE_IDS,sessionState.workAllowed&&sessionState.role!=="OBSERVER");
   const safety=useLiveGroup(SAFETY_IDS,sessionState.workAllowed);
+  const cameras=useLiveGroup(CAMERA_STATUS_IDS,sessionState.workAllowed);
+  const camera=cameraAvailability(cameras.records,CAMERA_STATUS_IDS,cameras.status==="READY"&&sessionState.workAllowed);
+  const cameraButton=<button onClick={()=>onStatus("Vision")} type="button" aria-label={camera.detail} title={camera.detail} data-camera-state={camera.state}><TrayIcon kind="camera"/><span>CAM {camera.ready??"—"}/5</span></button>;
   const sys=safetyPresentation(safety.records[SAFETY_IDS[0]],safety.status==="READY");
   const disk=startupIndicators(sessionState,link,{},storage.records).disk;
   const role=sessionState.role;
@@ -49,7 +52,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
   function toggleAudio(open:boolean) {setAudioOpen(open);onAudioOpenChange?.(open);}
   if(role==="OBSERVER")return <div className="status-tray compact-tray" aria-label="Observer status tray">
     <div className="tray-group tray-link-group"><button type="button" onClick={()=>onStatus("Network")}><TrayIcon kind="wifi"/><span>Network</span></button></div>
-    <div className="tray-group tray-health-group"><button className="tray-sys" type="button" onClick={()=>onStatus("Computing")} aria-label={"System "+sys.label+" · "+sys.detail}><TrayIcon kind="sys"/><span>SYS</span></button><button type="button" onClick={()=>onStatus("Computing")}><TrayIcon kind="memory"/><span>Computing</span></button></div>
+    <div className="tray-group tray-health-group"><button className="tray-sys" type="button" onClick={()=>onStatus("Computing")} aria-label={"System "+sys.label+" · "+sys.detail}><TrayIcon kind="sys"/><span>SYS</span></button><button type="button" onClick={()=>onStatus("Computing")}><TrayIcon kind="memory"/><span>Computing</span></button>{cameraButton}</div>
     <div className="tray-group tray-operator-group">{onMenu&&<><span className="tray-role">OBSERVER</span><button type="button" aria-label="Menu" onClick={onMenu}><TrayIcon kind="menu"/><span>Menu</span></button></>}</div>
   </div>;
   return <>
@@ -65,7 +68,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
       </div>
       <div className="tray-group tray-health-group">
         <button className="tray-sys" onClick={()=>onStatus("Overview")} type="button" aria-label={"System "+sys.label+" · "+sys.detail} title={sys.detail} data-safety-tone={sys.tone}><TrayIcon kind="sys"/><span>SYS</span></button>
-        <button onClick={()=>onStatus("Vision")} type="button" aria-label="Camera availability unknown"><TrayIcon kind="camera"/><span>CAM —/5</span></button>
+        {cameraButton}
         <button onClick={()=>onStatus("Computing")} type="button" data-filesystem={disk.state} aria-label={disk.detail} title={disk.detail}><TrayIcon kind="memory"/><span>{disk.state==="confirmed"?"MEM · FS":"MEM"}</span></button>
       </div>
       <div className="tray-group tray-operator-group">

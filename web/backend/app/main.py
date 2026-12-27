@@ -157,10 +157,14 @@ async def session_state(request: Request):
     state = access.state(request)
     if state == "AUTH_REQUIRED":
         available = await public_storage_available()
+        try:
+            cameras = get_data_gateway().camera_availability()
+        except Exception:
+            cameras = {"inspection":"UNKNOWN","course":"UNKNOWN"}
         state = access.state(request)
         if state == "AUTH_REQUIRED":
             return JSONResponse({"state": state, "hardware_dispatch": False,
-                                 "storage_available": available},
+                                 "storage_available": available, "camera_availability":cameras},
                                 headers={"Cache-Control": "no-store"})
     return access.response(state, role=access.role(request))
 
@@ -402,6 +406,11 @@ async def capture_status(request_id: str, request: Request):
     code = (409 if result.state == "BUSY" else 404 if result.state == "NOT_FOUND" else
             503 if result.state == "OUTCOME_UNKNOWN" or result.error_code == "CAPTURE_UNAVAILABLE" else 200)
     return JSONResponse(result.public(), status_code=code)
+
+
+@app.get(MEDIA_PREFIX + "/diagnostic")
+async def diagnostic_media(request: Request, cursor: str = ""):
+    return media_gateway.response(request, access, cursor, "diagnostic")
 
 
 # Fixed actions only; no generic path or file-name lookup.

@@ -153,10 +153,12 @@ test("LIVE capture sends one immutable request, accepts durable receipt independ
   assert.equal(request.payload.command_id,"camera.capture");
   f.msg("control.receipt",3,{namespace:"LIVE",request_id:request.payload.request_id,state:"PREPARING"});
   assert.equal(f.channel.snapshot.capture.state,"PREPARING");
+  assert.equal(f.channel.snapshot.capture.confirmation_ms,undefined);
   f.fire();assert.equal(f.sockets[0].sent.at(-1).type,"control.heartbeat");
   f.msg("control.receipt",4,{namespace:"LIVE",request_id:request.payload.request_id,state:"COMPLETED",receipt:{
     original_media_id:"b85328f5-ea1f-4fea-80a1-192f62b8a029",metadata_media_id:"d7b1eb1f-d5e2-4d88-a2e2-e93a960aee20"}});
   assert.equal(f.channel.snapshot.capture.original_media_id,"b85328f5-ea1f-4fea-80a1-192f62b8a029");
+  assert.equal(f.channel.snapshot.capture.confirmation_ms,500);
   assert.equal(f.channel.snapshot.busy,true);
   f.msg("control.snapshot",5,f.view(true,{capture_clock:clock}));
   f.channel.stop();
