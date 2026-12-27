@@ -24,12 +24,6 @@ MARK=UNITS/".yorik-vision-followup-maintenance"
 GATE="90-yorik-vision-followup-maintenance.conf"
 RULE=Path("/etc/polkit-1/rules.d/50-yorik-sch-power.rules")
 NEW={RULE}
-# R04 may already have installed these unchanged profile dependencies in CMD.
-# Accept only their known R04 blobs, not an arbitrary pre-existing file.
-OPTIONAL_PREEXISTING={
-    CMD/"vision/capture_profiles.py":"f67db459c65382689da5e9b49b1e48e946b8d251",
-    CMD/"vision/provider.py":"e49a07587a5a3dbe940f5abb88afbba2339c5c0a",
-}
 FENCE=Path("/run/yorik-sch/private/power.fence")
 SOURCE={
     CMD/"runtime.py":"deployment/sch/runtime.py",
@@ -44,6 +38,10 @@ SOURCE={
     RULE:"deployment/polkit/50-yorik-sch-power.rules",
 }
 OLD={
+    # CMD retained these two modules from the accepted c5e8a9f qualification bundle;
+    # R03.C updated capture_profiles.py in CORE, not CMD.
+    "vision/capture_profiles.py":"91a28c98011187e7630fba4d5af05dd9b880e0bb",
+    "vision/provider.py":"c8c0603590d213a459ca7d8ce6c0be9cd4d19b3e",
     "deployment/sch/runtime.py":"d2f66ffe4ca06bc7a1510bf82ad68f2bc76b9341",
     "libraries/sch/client.py":"8e159e7b8bcd5c37d13ddf2dc0dc038c1e4767ed",
     "storage/media_delivery.py":"bfc2901eef7cd970842c47769116406142feef86",
@@ -74,11 +72,7 @@ def observe(inventory,initial=False):
         if initial and p in NEW:
             check(not os.path.lexists(p),"Unexpected new installation entry: "+str(p))
             observed[p]=None
-        elif initial and p in OPTIONAL_PREEXISTING and not os.path.lexists(p):
-            observed[p]=None
         else:
-            if initial and p in OPTIONAL_PREEXISTING:
-                match(p,OPTIONAL_PREEXISTING[p])
             observed[p]=digest(p,0) if mode is None else installed_sha(p,mode)
     return observed
 
@@ -99,7 +93,7 @@ def baseline(inventory):
     check(not any(os.path.lexists(p) for p in (MARK,R04_MARK,CAPTURE_MARK,*PRIOR,FENCE)),
           "Incomplete maintenance or boot-scoped Power fence")
     for path,name in SOURCE.items():
-        if path not in NEW and path not in OPTIONAL_PREEXISTING: match(path,OLD[name])
+        if path not in NEW: match(path,OLD[name])
     for unit in (*ALL,STORAGE,VISION):
         p=properties(unit,"FragmentPath","DropInPaths","ActiveState","MainPID","UnitFileState")
         check(p["FragmentPath"]==str(UNITS/unit) and not p["DropInPaths"] and p["ActiveState"]=="active"
