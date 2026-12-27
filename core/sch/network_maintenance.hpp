@@ -1,6 +1,5 @@
 #pragma once
 #include "core.hpp"
-#include "network_profile.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <filesystem>
@@ -17,13 +16,7 @@ class NetworkMaintenance {
 public:
     explicit NetworkMaintenance(std::filesystem::path marker):marker_(std::move(marker)) {}
     struct View { std::string phase, revision; };
-    static View view() {
-        const auto s=system_monitor::read_network_profile();
-        if(s.validity!=sdh::Validity::Valid) return {};
-        const auto& obj=std::get<sdh::Value::Object>(s.value.data);
-        return {std::get<std::string>(obj.at("phase").data),
-                std::get<std::string>(obj.at("status_revision").data)};
-    }
+    static View view();
     static bool uuid(const std::string& id) {
         if(id.size()!=36) return false;
         for(std::size_t i=0;i<id.size();++i) {

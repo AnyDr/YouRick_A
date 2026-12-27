@@ -1,4 +1,5 @@
 #include "service.hpp"
+#include "network_profile.hpp"
 #include "../../libraries/sch/request_id.hpp"
 #include "registry_generated.hpp"
 
@@ -12,6 +13,16 @@
 #include <vector>
 
 namespace yorik::sch {
+// The SDH read-only projection is an implementation dependency of SCH, not
+// part of its public headers or the include namespace of its IPC probes.
+NetworkMaintenance::View NetworkMaintenance::view() {
+    const auto s=system_monitor::read_network_profile();
+    if(s.validity!=sdh::Validity::Valid) return {};
+    const auto& obj=std::get<sdh::Value::Object>(s.value.data);
+    return {std::get<std::string>(obj.at("phase").data),
+            std::get<std::string>(obj.at("status_revision").data)};
+}
+
 namespace {
 constexpr std::size_t command_wire_limit = 8192;
 constexpr std::size_t ownership_notice_limit = 512;

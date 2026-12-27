@@ -7,9 +7,20 @@ BASE=35296bc4a595cd7bdd0cb059dfe88ff4c3482bf2
 [[ -z $(git status --porcelain --untracked-files=no) ]]
 git merge-base --is-ancestor "$BASE" HEAD
 WEBPY="$HOME/.local/venvs/yorik-web/bin/python"
-B=$(mktemp -d "$HOME/yorik-network-admission.XXXXXX")
+if (( $# > 1 )); then
+    echo "Usage: $0 [existing owner-owned network admission build]" >&2
+    exit 2
+fi
+if (( $# == 1 )); then
+    B=$(realpath -e -- "$1")
+    [[ "$B" == "$(realpath -e -- "$HOME")"/yorik-network-admission.* &&
+       -d "$B/sch" && -O "$B" && -f "$B/sch/CMakeCache.txt" ]]
+    grep -Fxq "CMAKE_HOME_DIRECTORY:INTERNAL=$ROOT/core/sch" "$B/sch/CMakeCache.txt"
+else
+    B=$(mktemp -d "$HOME/yorik-network-admission.XXXXXX")
+fi
 echo "Build: $B"
-mkdir "$B/py" "$B/old-py" "$B/old-proto"
+mkdir -p "$B/py" "$B/old-py" "$B/old-proto"
 trap 'echo "Build retained at $B for inspection"' EXIT
 echo '=== NATIVE BUILD AND CTEST ==='
 cmake -S core/sch -B "$B/sch" -DCMAKE_BUILD_TYPE=Release
