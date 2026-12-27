@@ -72,3 +72,5 @@ footer button{font-size:14px}
 @media(prefers-reduced-motion:reduce){.authorization-spinner{animation:none}}
 
 .subsystem.partial,.subsystem.partial .subsystem-badge{color:#facc15;border-color:currentColor}
+
+.subsystem-count{position:absolute;bottom:0;right:-5px;padding:1px 5px;border:1px solid currentColor;background:#101820;border-radius:6px;font-size:12px;line-height:15px;font-weight:600;white-space:nowrap}

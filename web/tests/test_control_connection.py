@@ -154,6 +154,10 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await peer.event())["type"],"websocket.accept")
         hello=await self.message(peer)
         self.assertEqual(hello["payload"]["capture_presets"],capture_catalog())
+        profiles=hello["payload"]["capture_presets"]
+        self.assertEqual(len(profiles),3)
+        self.assertEqual([p["camera_ids"] for p in profiles],[["CAM01"],[],[]])
+        self.assertEqual({p["preset_id"] for p in profiles},{"L09_DIAGNOSTIC","L09_BENCH","L09B_BENCH"})
         peer.stream=hello["stream_id"]
         await peer.incoming.put({"type":"websocket.receive","text":encode_message("control.bind",{"state_stream":"state"},stream_id=peer.stream)})
         await self.message(peer)

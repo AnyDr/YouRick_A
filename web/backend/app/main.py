@@ -160,7 +160,7 @@ async def session_state(request: Request):
         try:
             cameras = get_data_gateway().camera_availability()
         except Exception:
-            cameras = {"inspection":"UNKNOWN","course":"UNKNOWN"}
+            cameras = {"inspection":"UNKNOWN","course":"UNKNOWN","ready":None}
         state = access.state(request)
         if state == "AUTH_REQUIRED":
             return JSONResponse({"state": state, "hardware_dispatch": False,

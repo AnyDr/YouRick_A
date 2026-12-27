@@ -10,7 +10,7 @@ export type ControlFailure="TRANSPORT"|"TIMEOUT"|"PROTOCOL"|"UNSUPPORTED_VERSION
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const captureStates=["QUEUED","DISPATCHED","PREPARING","EXECUTING","COMPLETED","REJECTED","EXPIRED","FAILED","CANCELLED","UNCERTAIN","OUTCOME_UNKNOWN","NOT_FOUND","SENDING"] as const;
 export type CaptureCamera="CAM01"|"CAM02"|"CAM03"|"CAM04"|"CAM05";
-export type CapturePreset=Readonly<{preset_id:string;preset_revision:number;camera_ids:readonly CaptureCamera[];resolution:readonly number[];exposure_us:number;analogue_gain:number;colour_gains:readonly number[]}>;
+export type CapturePreset=Readonly<{preset_id:string;preset_revision:number;label?:string;camera_ids:readonly CaptureCamera[];resolution:readonly number[];exposure_us:number;analogue_gain:number;colour_gains:readonly number[]}>;
 export type CaptureResult=Readonly<{request_id:string;camera_id?:CaptureCamera;state:typeof captureStates[number];error_code?:string|null;reason?:string;original_media_id?:string;confirmation_ms?:number;started_at_ms?:number}>;
 export const captureSettled=(v:CaptureResult|null|undefined)=>!!v&&["COMPLETED","REJECTED","EXPIRED","FAILED","CANCELLED"].includes(v.state);
 function parseCapture(p:Record<string,unknown>,rid:string):CaptureResult{
@@ -42,13 +42,14 @@ function parsePresets(raw:unknown):CapturePreset[]{
   const keys=new Set<string>();
   for(const p of raw){
     if(!p||typeof p.preset_id!=="string"||!p.preset_id||!Number.isInteger(p.preset_revision)||p.preset_revision<1||
-      !Array.isArray(p.camera_ids)||!p.camera_ids.length||p.camera_ids.length>5||!p.camera_ids.every(isCamera)||new Set(p.camera_ids).size!==p.camera_ids.length||
+      (p.label!==undefined&&(typeof p.label!=="string"||!p.label.length||p.label.length>96))||
+      !Array.isArray(p.camera_ids)||p.camera_ids.length>5||!p.camera_ids.every(isCamera)||new Set(p.camera_ids).size!==p.camera_ids.length||
       !pair(p.resolution)||!p.resolution.every(Number.isInteger)||!Number.isInteger(p.exposure_us)||!valid(p.exposure_us)||!valid(p.analogue_gain)||!pair(p.colour_gains))throw Error("Invalid capture preset");
     const key=p.preset_id+"@"+p.preset_revision;if(keys.has(key))throw Error("Duplicate capture preset");keys.add(key);
   }
   return raw as CapturePreset[];
 }
-export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];power?:PowerResult|null}>;
+export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];captureError?:string|null;power?:PowerResult|null}>;
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{32}$/.test(x);
 function parseView(p:Record<string,unknown>):ControlView {
   if(!["FREE","HELD","INHIBITED","TRANSFER_PENDING","RESERVED"].includes(String(p.state))||!validId(p.generation)||
@@ -66,8 +67,17 @@ function parseView(p:Record<string,unknown>):ControlView {
 }
 type Options={origin:string;onChange:()=>void;createSocket?:(url:string)=>Socket;
   schedule?:(cb:()=>void,ms:number)=>ReturnType<typeof setTimeout>;cancel?:(id:ReturnType<typeof setTimeout>)=>void;now?:()=>number};
+function captureNonce():string{
+  const c=globalThis.crypto;
+  if(typeof c?.randomUUID==="function")return c.randomUUID();
+  const b=c.getRandomValues(new Uint8Array(16));
+  b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+  const h=Array.from(b,v=>v.toString(16).padStart(2,"0")).join("");
+  return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
+}
 export class ControlChannel{
   #power:PowerResult|null=null;
+  #captureError:string|null=null;
   #capture:CaptureResult|null=null;#group:CaptureGroup|null=null;#presets:CapturePreset[]=[];#captureStarted:number|null=null;#captureSync=false;#clock:{generation:string;ns:bigint;at:number}|null=null;
   #options:Options;#stateStream:string|null=null;#socket:Socket|null=null;#stream:string|null=null;#seq=0;#heartbeat=0;
   #queued:{type:"control.take"|"control.release";payload:Record<string,unknown>;generation:string}|null=null;#actionPending=false;#result:ControlAction|null=null;#lost=false;#failure:ControlFailure|null=null;
@@ -78,10 +88,10 @@ export class ControlChannel{
   #now(){return (this.#options.now??(()=>performance.now()))();}
   get snapshot():ControlSnapshot{
     if(this.#view&&this.#now()>=this.#livenessDeadline)
-      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,power:this.#power};
+      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power};
     const view=this.#view&&this.#reservationDeadline!==null?
     {...this.#view,reservation_seconds:Math.max(0,Math.ceil((this.#reservationDeadline-this.#now())/1000))}:this.#view;
-    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,power:this.#power};}
+    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power};}
   #emit(){this.#options.onChange();}
   #captureClock(p:Record<string,unknown>){
     const c=p.capture_clock as Record<string,unknown>|undefined;
@@ -121,31 +131,46 @@ export class ControlChannel{
     if(this.#power.state==="EXECUTING"&&p.state==="PREPARING")return;
     this.#power=p;
   }
+  #captureRefused(reason:string):false{this.#captureError=reason;this.#emit();return false;}
+  #captureContextError():string{
+    const v=this.#view,c=this.#clock;
+    if(!v?.owned||!v.lease_id)return "Control Ownership unavailable";
+    if(v.link_warning||v.protection_active)return "Control restricted";
+    if(this.#now()>=this.#livenessDeadline)return "Control connection expired";
+    if(!c||this.#now()-c.at>2000)return "SCH clock unavailable or stale";
+    return "Previous capture outcome unconfirmed";
+  }
   capture(camera_id:CaptureCamera="CAM01",preset?:CapturePreset):boolean{
     const c=this.#captureContext();
-    if(!c||!isCamera(camera_id)||(preset&&!this.#presets.some(p=>p.preset_id===preset.preset_id&&p.preset_revision===preset.preset_revision&&p.camera_ids.includes(camera_id))))return false;
-    const request_id=c.sch+":"+c.deadline+":"+crypto.randomUUID();
-    this.#group=null;this.#captureStarted=this.#now();this.#capture={request_id,camera_id,state:"SENDING",started_at_ms:this.#captureStarted};this.#emit();
+    if(!c)return this.#captureRefused(this.#captureContextError());
+    if(!isCamera(camera_id)||(preset&&!this.#presets.some(p=>p.preset_id===preset.preset_id&&p.preset_revision===preset.preset_revision&&p.camera_ids.includes(camera_id))))return this.#captureRefused("Preset not qualified for camera");
+    let nonce:string;
+    try{nonce=captureNonce();}catch{return this.#captureRefused("Secure request identity unavailable");}
+    const request_id=c.sch+":"+c.deadline+":"+nonce;
+    this.#captureError=null;this.#group=null;this.#captureStarted=this.#now();this.#capture={request_id,camera_id,state:"SENDING",started_at_ms:this.#captureStarted};this.#emit();
     if(this.#captureSend("control.request",{command_id:"camera.capture",request_id,generation:c.generation,
        lease_id:c.lease_id,camera_id,preset_id:preset?.preset_id??"L09_DIAGNOSTIC",preset_revision:preset?.preset_revision??1}))return true;
     this.#capture={...this.#capture,state:"OUTCOME_UNKNOWN"};this.#captureSync=true;this.#emit();return false;
   }
   captureGroup(cameras:readonly CaptureCamera[],preset:CapturePreset):boolean{
     const c=this.#captureContext();
-    if(!c||cameras.length<1||cameras.length>5||!cameras.every(isCamera)||new Set(cameras).size!==cameras.length||
-       !this.#presets.some(p=>p.preset_id===preset.preset_id&&p.preset_revision===preset.preset_revision))return false;
-    // A group nonce ends in 00; per-camera nonces reserve the last byte for
-    // the camera slot. All remain valid UUIDv4 and retain one deadline.
-    const id=crypto.randomUUID().slice(0,-2)+"00", started=this.#now();
+    if(!c)return this.#captureRefused(this.#captureContextError());
+    if(cameras.length<1||cameras.length>5||!cameras.every(isCamera)||new Set(cameras).size!==cameras.length||
+       !this.#presets.some(p=>p.preset_id===preset.preset_id&&p.preset_revision===preset.preset_revision&&p.camera_ids.length>0))return this.#captureRefused("Invalid targets or unqualified preset");
+    // All five targets keep their own immutable Request ID and one deadline.
+    // SCH independently accepts or rejects each target.
+    let id:string;
+    try{id=captureNonce().slice(0,-2)+"00";}catch{return this.#captureRefused("Secure request identity unavailable");}
+    const started=this.#now();
     const targets=cameras.map(camera_id=>({camera_id,request_id:c.sch+":"+c.deadline+":"+id.slice(0,-2)+camera_id.slice(-2),
       preset_id:preset.preset_id,preset_revision:preset.preset_revision}));
-    this.#capture=null;this.#captureStarted=started;
+    this.#captureError=null;this.#capture=null;this.#captureStarted=started;
     this.#group={id,started_at_ms:started,results:targets.map(t=>({request_id:t.request_id,camera_id:t.camera_id,state:"SENDING",started_at_ms:started}))};
     this.#emit();
     if(this.#captureSend("control.capture.group",{generation:c.generation,lease_id:c.lease_id,group_id:id,targets}))return true;
     this.#group={...this.#group,results:this.#group.results.map(r=>({...r,state:"OUTCOME_UNKNOWN"}))};this.#captureSync=true;this.#emit();return false;
   }
-  clearCapture(){this.#captureStarted=null;this.#capture=null;this.#group=null;this.#captureSync=false;this.#emit();}
+  clearCapture(){this.#captureError=null;this.#captureStarted=null;this.#capture=null;this.#group=null;this.#captureSync=false;this.#emit();}
 
   #cancel(){this.#timerTag=null;if(this.#timer!==null){(this.#options.cancel??clearTimeout)(this.#timer);this.#timer=null;}}
   #arm(ms:number,cb:()=>void){this.#cancel();const tag={};this.#timerTag=tag;

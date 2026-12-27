@@ -141,11 +141,12 @@ export function VisionPanel() {
   const [selected,setSelected]=useState<CameraId|null>(null);
   const [viewer,setViewer]=useState<{id:string;camera:CameraId}|null>(null);
   const [targets,setTargets]=useState<CameraId[]>(["CAM01"]);
+  const [localError,setLocalError]=useState("");
   const [draftPreset,setDraftPreset]=useState("");
   const [confirmedPreset,setConfirmedPreset]=useState("");
   const presetKey=(p:{preset_id:string;preset_revision:number})=>p.preset_id+"@"+p.preset_revision;
   const presets=control.capturePresets??[];
-  const preset=presets.find(p=>presetKey(p)===confirmedPreset);
+  const preset=presets.find(p=>presetKey(p)===confirmedPreset&&p.camera_ids.length>0);
   const draft=presets.find(p=>presetKey(p)===draftPreset);
   const group=control.captureGroup;
   const pendingGroup=!!group?.results.some(r=>!captureSettled(r));
@@ -176,61 +177,90 @@ export function VisionPanel() {
   const enabled=selected==="CAM01"&&active?.stream===true&&sessionState.workAllowed;
   const canCapture=allowed&&program?.mode==="MAN"&&program.program==="IDLE"&&
       !!control.view?.owned&&!control.view.link_warning&&!control.view.protection_active&&(!result||captureSettled(result))&&!pendingGroup;
-  const canPhoto=canCapture&&!!selected&&!!preset?.camera_ids.includes(selected)&&active?.ready===true&&active?.stream===true;
+  const captureHint=!preset?"Confirm a LIVE diagnostic preset":!allowed?"Session unavailable":
+    !control.view?.owned?"Control Ownership required":control.view.link_warning||control.view.protection_active?"Control restricted":
+    program?.mode!=="MAN"||program.program!=="IDLE"?"MAN / IDLE required":
+    pendingGroup||result&&!captureSettled(result)?"Previous capture awaiting confirmed outcome":"";
+  const canPhoto=canCapture&&!!selected&&!!preset?.camera_ids.includes(selected)&&active?.ready===true;
+  const presetLabel=(p:NonNullable<typeof draft>)=>p.label??presetKey(p);
+  function shoot(groupRequest:boolean){
+    setLocalError("");autoOpen.current=!groupRequest;
+    if(!preset||!(groupRequest?captureGroup(targets,preset):selected&&capturePhoto(selected,preset))){
+      autoOpen.current=false;setLocalError("Capture not confirmed. Check Control status below; no automatic retry.");
+    }
+  }
   const toggleTarget=(id:CameraId)=>setTargets(previous=>previous.includes(id)?previous.filter(c=>c!==id):VISION_CAMERAS.filter(c=>c===id||previous.includes(c)));
 
   return <>
-    <Card title="Cameras"><div className="vision-row">
+    <Card title="Cameras">
+      <div className="vision-row">
       {VISION_CAMERAS.map(id=>{
         const item=observation(id);
         const tone=item.ready?"ready":item.value?.error_code?"error":item.value?"observed":"unknown";
-        return <button key={id} type="button" className={"vision-camera "+tone} onClick={()=>setSelected(id)}
-          aria-label={"Open "+id}><DiagnosticIcon name="Vision"/><strong>{id}</strong><small>{item.label}</small></button>;
+        return <div key={id} className={"vision-camera-cell "+tone}>
+          <button type="button" className="vision-camera" onClick={()=>{setLocalError("");setSelected(id);}} aria-label={"Open "+id}>
+            <DiagnosticIcon name="Vision"/><strong>{id}</strong><small>{item.label}</small>
+          </button>
+          {!observer&&<button type="button" className="vision-check" aria-label={"Select "+id} aria-pressed={targets.includes(id)}
+            disabled={!allowed||timing} onClick={()=>toggleTarget(id)}>{targets.includes(id)?"✓":""}</button>}
+        </div>;
       })}
-    </div></Card>
-    <Card title="Hardware Information"><div className="vision-detail-grid">{VISION_CAMERAS.map(id=>{
-      const item=observation(id);return <div key={id} className="vision-detail">
-        <strong>{id}</strong><small>{CAMERA_LINKS[id]}</small>
-        <span>Design: {CAMERA_DESIGN[id]}</span><span>Detected: {item.value?.model?String(item.value.model):"—"}</span>
-      </div>;
-    })}</div></Card>
-    <Card title="Diagnostics"><div className="vision-detail-grid">{VISION_CAMERAS.map(id=>{
-      const item=observation(id);return <div key={id} className="vision-detail">
-        <strong>{id}</strong><span>{item.label}</span>
-        <span>Preview: {item.value?.preview_state?String(item.value.preview_state):"—"}</span>
-        {developer&&<><small>Device owned: {item.value?.owns_device===true?"YES":item.value?.owns_device===false?"NO":"—"}</small>
-        <small>Capture ready: {item.value?.capture_ready===true?"YES":item.value?.capture_ready===false?"NO":"—"}</small></>}
-        {item.value?.error_code!=null&&<small>{String(item.value.error_code)}</small>}
-      </div>;
-    })}</div>{developer&&<p className="muted compact">AF / lens, actual exposure / gain / WB, stream FPS / age, running counts and remote-node telemetry: not available in the current LIVE contract. Capture results below are this terminal's diagnostic requests.</p>}</Card>
+      </div>
+      {!observer&&<div className="vision-capture-toolbar">
+        <span className="muted">{captureHint||targets.length+" camera"+(targets.length===1?"":"s")+" selected"}</span>
+        <div className="actions"><button type="button" disabled={!allowed||timing} onClick={()=>setTargets([...VISION_CAMERAS])}>Select all</button>
+          <button type="button" disabled={!allowed||timing||!targets.length} onClick={()=>setTargets([])}>Clear</button>
+          <button className="vision-photo" type="button" disabled={!canCapture||!preset||!targets.length} onClick={()=>shoot(true)}><PhotoIcon/>Photo ({targets.length})</button></div>
+      </div>}
+      {!observer&&(localError||control.captureError)&&<p className="vision-notice" role="status">{control.captureError??localError}</p>}
+    </Card>
+    <Card title="Camera information">
+      <div className="vision-facts">
+        <h3>Hardware Information</h3>
+        <div className="vision-detail-grid">{VISION_CAMERAS.map(id=>{
+          const item=observation(id);return <div key={id} className="vision-detail">
+            <strong>{id}</strong><small>{CAMERA_LINKS[id]}</small>
+            <dl><dt>Design</dt><dd>{CAMERA_DESIGN[id]}</dd><dt>Detected</dt><dd>{item.value?.model?String(item.value.model):"—"}</dd></dl>
+          </div>;
+        })}</div>
+        <h3>Diagnostics</h3>
+        <div className="vision-detail-grid">{VISION_CAMERAS.map(id=>{
+          const item=observation(id);return <div key={id} className="vision-detail">
+            <strong>{id}</strong><dl><dt>State</dt><dd>{item.label}</dd><dt>Preview</dt><dd>{item.value?.preview_state?String(item.value.preview_state):"—"}</dd>
+            {developer&&<><dt>Device owned</dt><dd>{item.value?.owns_device===true?"YES":item.value?.owns_device===false?"NO":"—"}</dd>
+            <dt>Capture ready</dt><dd>{item.value?.capture_ready===true?"YES":item.value?.capture_ready===false?"NO":"—"}</dd></>}
+            {item.value?.error_code!=null&&<><dt>Error</dt><dd>{String(item.value.error_code)}</dd></>}</dl>
+          </div>;
+        })}</div>
+      </div>
+      {developer&&<p className="muted compact">AF / lens, actual exposure / gain / WB, stream FPS / age, running counts and remote-node telemetry: not available in the current LIVE contract.</p>}
+    </Card>
     {!observer&&<Card title="Capture Presets">
-      <div className="vision-preset-actions"><select aria-label="Capture preset" value={draftPreset} disabled={!allowed||timing}
-        onChange={event=>setDraftPreset(event.target.value)}><option value="">Select preset</option>{presets.map(p=><option key={presetKey(p)} value={presetKey(p)}>{presetKey(p)}</option>)}</select>
-        <button type="button" disabled={!allowed||!draft||timing||draftPreset===confirmedPreset} onClick={()=>setConfirmedPreset(draftPreset)}>Confirm preset</button>
-        <span>Confirmed: {preset?confirmedPreset:"—"}</span></div>
-      {draft&&<div className="vision-preset-values"><span>Resolution: {draft.resolution.join(" × ")}</span><span>Exposure: {(draft.exposure_us/1000).toFixed(1)} ms</span><span>Analogue gain: {draft.analogue_gain.toFixed(3)}</span><span>WB gains: {draft.colour_gains.join(" / ")}</span><span>Qualified: {draft.camera_ids.join(", ")}</span></div>}
+      <div className="vision-preset-actions"><label>Preset<select aria-label="Capture preset" value={draftPreset} disabled={!allowed||timing}
+        onChange={event=>setDraftPreset(event.target.value)}><option value="">Select preset</option>{presets.map(p=><option key={presetKey(p)} value={presetKey(p)}>{presetLabel(p)}</option>)}</select></label>
+        <button type="button" disabled={!allowed||!draft?.camera_ids.length||timing||draftPreset===confirmedPreset} onClick={()=>{setLocalError("");setConfirmedPreset(draftPreset);}}>Confirm preset</button>
+        <div className="vision-confirmed"><small>Confirmed</small><strong>{preset?presetLabel(preset):"—"}</strong></div></div>
+      {draft&&<><dl className="vision-preset-values"><div><dt>Resolution</dt><dd>{draft.resolution.join(" × ")}</dd></div><div><dt>Exposure</dt><dd>{(draft.exposure_us/1000).toFixed(1)} ms</dd></div><div><dt>Analogue gain</dt><dd>{draft.analogue_gain.toFixed(3)}</dd></div><div><dt>WB gains (R / B)</dt><dd>{draft.colour_gains.join(" / ")}</dd></div><div><dt>LIVE qualification</dt><dd>{draft.camera_ids.length?draft.camera_ids.join(", "):"Bench only"}</dd></div></dl>
+        <p className="muted compact">{draft.camera_ids.length?"Nominal lighting reference; not measured colour temperature.":"Measured bench reference · not enabled for LIVE capture."}</p></>}
       {!presets.length&&<p className="muted compact">No operational preset catalogue available</p>}
     </Card>}
-    {!observer&&<Card title="Diagnostic group capture">
-      <div className="vision-detail-grid">{VISION_CAMERAS.map(id=><button type="button" key={id} aria-pressed={targets.includes(id)} disabled={!allowed||timing}
-        className={"vision-select "+(targets.includes(id)?"chosen":"")} onClick={()=>toggleTarget(id)}>{id}<small>{preset?.camera_ids.includes(id)?"Qualified preset":"No qualified preset"}</small></button>)}</div>
-      <div className="actions"><button type="button" disabled={!allowed||timing} onClick={()=>setTargets([...VISION_CAMERAS])}>Select all</button>
-        <button type="button" disabled={!allowed||timing||!targets.length} onClick={()=>setTargets([])}>Clear</button>
-        <button type="button" disabled={!canCapture||!preset||!targets.length}
-          onClick={()=>{autoOpen.current=false;if(preset)captureGroup(targets,preset);}}><PhotoIcon/>Photo ({targets.length})</button></div>
-      {group&&<div role="status"><p>{group.results.filter(r=>r.state==="COMPLETED").length}/{group.results.length} saved · {group.settled_ms!==undefined?group.settled_ms.toFixed(1)+(group.results.every(r=>r.state==="COMPLETED")?" ms (all saves confirmed)":" ms (all outcomes received)"):timing?Math.round(elapsedMs)+" ms (awaiting outcomes)":"Outcome unconfirmed"}</p>
+    {!observer&&group&&<Card title="Capture results">
+      <div role="status"><p>{group.results.filter(r=>r.state==="COMPLETED").length}/{group.results.length} saved · {group.settled_ms!==undefined?group.settled_ms.toFixed(1)+(group.results.every(r=>r.state==="COMPLETED")?" ms (all saves confirmed)":" ms (all outcomes received)"):timing?Math.round(elapsedMs)+" ms (awaiting outcomes)":"Outcome unconfirmed"}</p>
         {group.results.map(r=><div key={r.request_id} className="vision-result"><strong>{r.camera_id} · {r.state}</strong><span>{r.error_code??r.reason??""}{r.confirmation_ms!==undefined?" · "+r.confirmation_ms.toFixed(1)+" ms (confirmed save)":!captureSettled(r)&&timing?" · "+Math.round(elapsedMs)+" ms (awaiting result)":""}</span>
-          {r.original_media_id&&r.camera_id&&<button type="button" onClick={()=>setViewer({id:r.original_media_id!,camera:r.camera_id!})}>View</button>}</div>)}</div>}
+          {r.original_media_id&&r.camera_id&&<button type="button" onClick={()=>setViewer({id:r.original_media_id!,camera:r.camera_id!})}>View</button>}</div>)}</div>
     </Card>}
     {!observer&&result&&<div role="status" className="status-banner"><strong>{result.camera_id??"CAM01"} · {result.state}</strong><span>{result.error_code??result.reason??""}{result.confirmation_ms!==undefined?" · "+result.confirmation_ms.toFixed(1)+" ms (request → confirmed save)":timing?" · "+Math.round(elapsedMs)+" ms (awaiting result)":""}</span></div>}
     {allowed&&receiptId&&<button type="button" className="vision-last" onClick={()=>setViewer({id:receiptId,camera:result?.camera_id??"CAM01"})}>View current {result?.camera_id??"CAM01"} capture</button>}
     {selected&&<div className="overlay vision-overlay"><section className="dialog vision-dialog" role="dialog" aria-modal="true" aria-label={selected+" camera"}>
-      <h2>{selected} · {CAMERA_LINKS[selected]}</h2>
+      <header className="vision-dialog-heading"><div><h2>{selected}</h2><span>{CAMERA_LINKS[selected]} · {CAMERA_DESIGN[selected]}</span></div><strong className={active?.ready?"source-live":"muted"}>{active?.label}</strong></header>
       <div className="vision-dialog-feed"><CameraFeed key={selected} camera={selected} live enabled={enabled}
         sourceLabel={active?.value?.preview_state?String(active.value.preview_state):active?.label}/></div>
       {!observer&&result&&selected===(result.camera_id??"CAM01")&&<p role="status">{result.state}{result.error_code?" · "+result.error_code:""}</p>}
+      {!observer&&<div className="vision-dialog-status"><span>{preset?presetLabel(preset):"No confirmed preset"}</span>
+        <span>{captureHint||(!canPhoto?"Camera or preset unavailable":"Ready for diagnostic photo")}</span></div>}
+      {!observer&&(localError||control.captureError)&&<p className="vision-notice" role="status">{control.captureError??localError}</p>}
       <div className="actions">{!observer&&<button className="vision-photo" type="button" disabled={!canPhoto}
-        onClick={()=>{autoOpen.current=true;if(!preset||!selected||!capturePhoto(selected,preset))autoOpen.current=false;}} aria-label="Photo"><PhotoIcon/>Photo</button>}
+        onClick={()=>shoot(false)} aria-label="Photo"><PhotoIcon/>Photo</button>}
         <button type="button" onClick={()=>{autoOpen.current=false;setSelected(null);}}>Close</button></div>
     </section></div>}
     {viewer&&allowed&&<div className="vision-viewer"><MediaViewer onClose={()=>setViewer(null)} readOnly

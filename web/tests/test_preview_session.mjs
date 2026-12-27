@@ -220,12 +220,12 @@ test("role-aware shell wires Observe and real Developer PIN; Observer menu has n
   assert.match(shell,/inputBlocked=\{developerDialog\}/);
   assert.match(shell,/role==="DEVELOPER"&&screen==="developer"/);
   assert.match(main,/role==="OBSERVER"\?\["startup","main","status","developer"\]/);
-  assert.match(main,/eligible&&\(powerProgress.canStart\|\|powerProgress.tracking\)&&<button className="menu-link menu-power"/);
+  assert.match(main,/eligible&&\(powerProgress.available\|\|powerProgress.tracking\)&&<button className="menu-link menu-power"/);
   assert.doesNotMatch(main,/DeveloperAccessPreview/);
 });
 
 test("pre-auth camera projection is coarse, clears at loss and authorization",async()=>{
-  const flags={inspection:"PARTIAL",course:"UNKNOWN"};
+  const flags={inspection:"PARTIAL",course:"UNKNOWN",ready:1};
   const s=setup(()=>reply("AUTH_REQUIRED",true,{camera_availability:flags}));
   await s.start();assert.deepEqual(s.session.snapshot.cameraAvailability,flags);
   s.state.handler=()=>reply("AUTH_REQUIRED",true,{camera_availability:{inspection:"READY",course:"raw model"}});

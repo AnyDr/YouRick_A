@@ -225,3 +225,33 @@ test("Power uses one SCH request; stale admission and lost transport never repla
   assert.deepEqual(f.sockets.at(-1).sent.map(x=>x.type),["control.bind"]);
   f.channel.stop();
 });
+
+test("older WebKit secure random fallback keeps capture identity valid",()=>{
+  const f=fixture(),original=globalThis.crypto;
+  Object.defineProperty(globalThis,"crypto",{configurable:true,value:{getRandomValues:b=>original.getRandomValues(b)}});
+  try{
+    f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
+    assert.equal(f.channel.capture(),true);
+    assert.match(f.sockets[0].sent.at(-1).payload.request_id,/:([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/);
+    assert.equal(f.channel.capture(),false);
+    assert.match(f.channel.snapshot.captureError,/Previous capture/);
+  }finally{Object.defineProperty(globalThis,"crypto",{configurable:true,value:original});f.channel.stop();}
+});
+test("bench references are visible but never become live capture targets",()=>{
+  const f=fixture(),bench={...groupPreset,preset_id:"L09B_BENCH",label:"6500 K · Bench RAW reference",camera_ids:[]};
+  f.sockets[0].onclose();f.fire();f.msg("control.hello",1,{hardware_dispatch:false,capture_presets:[groupPreset,bench]});
+  f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
+  assert.deepEqual(f.channel.snapshot.capturePresets,[groupPreset,bench]);
+  assert.equal(f.channel.capture("CAM01",bench),false);
+  assert.equal(f.channel.captureGroup(["CAM01"],bench),false);
+  assert.match(f.channel.snapshot.captureError,/unqualified preset/);
+  assert.equal(f.sockets.at(-1).sent.length,1);
+  f.channel.stop();
+});
+test("capture with a stale SCH clock reports why nothing was sent",()=>{
+  const f=fixture();f.msg("control.snapshot",2,f.view(true,{capture_clock:groupClock}));
+  f.jump(2100);
+  assert.equal(f.channel.capture(),false);
+  assert.match(f.channel.snapshot.captureError,/clock unavailable or stale/);
+  assert.equal(f.sockets[0].sent.length,1);f.channel.stop();
+});

@@ -156,7 +156,7 @@ class DataGateway:
         """Public coarse observation, not camera data or execution authority."""
         frame, available, now = self._sdh.view()
         if frame is None:
-            return {"inspection":"UNKNOWN","course":"UNKNOWN"}
+            return {"inspection":"UNKNOWN","course":"UNKNOWN","ready":None}
         records = [frame.record(i,self.registry,now,available) for i in LIVE_GROUPS["vision"]]
         def aggregate(rows):
             known=ready=0
@@ -169,8 +169,11 @@ class DataGateway:
                     continue
                 known+=1
                 ready+=value["owns_device"] and value["state"]=="READY"
-            return "READY" if ready==len(rows) else "PARTIAL" if ready else "UNAVAILABLE" if known else "UNKNOWN"
-        return {"inspection":aggregate(records[:4]),"course":aggregate(records[4:])}
+            return ("READY" if ready==len(rows) else "PARTIAL" if ready else "UNAVAILABLE" if known else "UNKNOWN",
+                    ready if known else None)
+        inspection, i = aggregate(records[:4])
+        course, c = aggregate(records[4:])
+        return {"inspection":inspection,"course":course,"ready":(i or 0)+(c or 0) if i is not None or c is not None else None}
 
     def snapshot(self, group):
         if group in self._groups:

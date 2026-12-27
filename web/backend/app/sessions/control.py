@@ -1,7 +1,7 @@
 """Bounded logical Control transport; direct capture dispatch retired."""
 import asyncio
 from dataclasses import dataclass, field
-from vision.capture_profiles import L09_DIAGNOSTIC
+from vision.capture_profiles import L09, L09B, L09_DIAGNOSTIC
 from time import monotonic, monotonic_ns
 from uuid import uuid4
 
@@ -37,12 +37,17 @@ CAPTURE_TERMINAL = frozenset({"COMPLETED","REJECTED","EXPIRED","FAILED","CANCELL
 CAMERAS = frozenset({"CAM01","CAM02","CAM03","CAM04","CAM05"})
 
 def capture_catalog():
-    # The same immutable recipe used by the operational Vision worker.
-    p = L09_DIAGNOSTIC
+    # Display all measured recipes; only the separately qualified diagnostic
+    # identity is executable. Bench references cannot acquire LIVE authority.
     return [{"preset_id":p.preset_id,"preset_revision":p.revision,
-             "camera_ids":["CAM01"],"resolution":list(p.resolution),
+             "label":label,"camera_ids":cameras,"resolution":list(p.resolution),
              "exposure_us":p.exposure_us,"analogue_gain":p.analogue_gain,
-             "colour_gains":list(p.colour_gains)}]
+             "colour_gains":list(p.colour_gains)}
+            for p,label,cameras in (
+                (L09_DIAGNOSTIC,"4500 K · Diagnostic single shot",["CAM01"]),
+                (L09,"4500 K · Bench JPEG reference",[]),
+                (L09B,"6500 K · Bench RAW reference",[]))]
+
 
 def capture_target(p):
     return (type(p) is dict and set(p)=={"request_id","camera_id","preset_id","preset_revision"}

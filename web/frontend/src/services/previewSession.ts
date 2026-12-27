@@ -13,11 +13,13 @@ export type SessionState = "LOCAL_PREVIEW" | "AUTHENTICATED" | "AUTH_REQUIRED" |
 export type SessionRole = "INSPECTOR" | "OBSERVER" | "DEVELOPER";
 const validRole=(role:unknown):role is SessionRole=>role==="INSPECTOR"||role==="OBSERVER"||role==="DEVELOPER";
 type CameraAvailability = "UNKNOWN"|"PARTIAL"|"READY"|"UNAVAILABLE";
-type PublicCameras = Readonly<{inspection:CameraAvailability;course:CameraAvailability}>;
+type PublicCameras = Readonly<{inspection:CameraAvailability;course:CameraAvailability;ready:number|null}>;
 function publicCameras(raw:unknown):PublicCameras|null {
   if(!raw||typeof raw!=="object")return null;
   const v=raw as Record<string,unknown>,valid=["UNKNOWN","PARTIAL","READY","UNAVAILABLE"];
-  return valid.includes(String(v.inspection))&&valid.includes(String(v.course))?{inspection:v.inspection as CameraAvailability,course:v.course as CameraAvailability}:null;
+  return valid.includes(String(v.inspection))&&valid.includes(String(v.course))&&
+    (v.ready===null||typeof v.ready==="number"&&Number.isInteger(v.ready)&&v.ready>=0&&v.ready<=5)?
+    {inspection:v.inspection as CameraAvailability,course:v.course as CameraAvailability,ready:v.ready as number|null}:null;
 }
 type Result = {ok:boolean;state?:string;role?:unknown;retryAfter?:number;storageAvailable?:unknown;cameraAvailability?:unknown};
 type Runtime = Pick<WssStateRuntime,"status"|"retryAvailable"|"start"|"stop"|"retry">;

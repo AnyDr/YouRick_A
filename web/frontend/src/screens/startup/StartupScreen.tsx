@@ -32,11 +32,11 @@ const symbols: Record<string, ReactNode> = {
   nav: <><circle cx="18" cy="18" r="14"/><path d="m23 10-3 10-8 6 3-10z"/></>,
 };
 
-function Subsystem({ label, kind, status=UNKNOWN_INDICATOR }: { label: string; kind: string; status?:Indicator }) {
-  const description=label+": "+status.detail;
+function Subsystem({ label, kind, status=UNKNOWN_INDICATOR, count }: { label: string; kind: string; status?:Indicator; count?:string }) {
+  const description=label+": "+status.detail+(count?" · "+count+" cameras ready":"");
   return <div className={"subsystem "+status.state} title={description} aria-label={description} role="img">
     <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{symbols[kind]}</svg>
-    <span className="subsystem-badge" aria-hidden="true">{BADGE[status.state]}</span>
+    <span className={count?"subsystem-count":"subsystem-badge"} aria-hidden="true">{count??BADGE[status.state]}</span>
   </div>;
 }
 
@@ -53,8 +53,9 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
   const computing=useLiveGroup(STARTUP_COMPUTING_IDS,visibleData);
   const storage=useLiveGroup(STORAGE_IDS,visibleData);
   const cameras=useLiveGroup(CAMERA_STATUS_IDS,visibleData);
-  const inspection=session==="AUTH_REQUIRED"?sessionState.cameraAvailability?.inspection:cameraAvailability(cameras.records,CAMERA_STATUS_IDS.slice(0,4),cameras.status==="READY"&&visibleData).state;
   const course=session==="AUTH_REQUIRED"?sessionState.cameraAvailability?.course:cameraAvailability(cameras.records,CAMERA_STATUS_IDS.slice(4),cameras.status==="READY"&&visibleData).state;
+  const cameraCount=session==="AUTH_REQUIRED"?sessionState.cameraAvailability?.ready:cameraAvailability(cameras.records,CAMERA_STATUS_IDS,cameras.status==="READY"&&visibleData).ready;
+  const cameraState=cameraCount===5?"READY":typeof cameraCount==="number"?(cameraCount>0?"PARTIAL":"UNAVAILABLE"):"UNKNOWN";
   const {cpu,radio,disk}=startupIndicators(sessionState,link,computing.records,storage.records);
   const statuses:Partial<Record<string,Indicator>>={cpu,radio,storage:disk};
   return <main className="startup">
@@ -69,7 +70,7 @@ export function StartupScreen({ session,pending,workAllowed,logoutRequested,mess
         </div>
         <div className="opening-stripe" aria-hidden="true"/>
       </div>
-      <div className="subsystems">{right.map(([label, kind]) => <Subsystem key={label} label={label} kind={kind} status={kind==="camera"?cameraIndicator(label==="Inspection cameras"?inspection:course):undefined}/>)}</div>
+      <div className="subsystems">{right.map(([label, kind]) => <Subsystem key={label} label={label==="Inspection cameras"?"All cameras":label} kind={kind} status={kind==="camera"?cameraIndicator(label==="Inspection cameras"?cameraState:course):undefined} count={label==="Inspection cameras"?(cameraCount??"—")+"/5":undefined}/>)}</div>
     </section>
     <h2 className="identity">YORIK-A</h2>
     <section className="connection" aria-live="polite">
