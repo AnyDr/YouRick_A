@@ -74,6 +74,42 @@ class DeploymentTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,"Events exchange incomplete"):
                     d.load_manifest()
 
+    def test_utc_manifest_layers_and_fences_incomplete_exchange(self):
+        import json
+        d=self.d
+        with tempfile.TemporaryDirectory() as work:
+            root=Path(work)
+            cmd,core=root/"sch",root/"core"
+            events,utc=root/"events",root/"utc"
+            (events/"candidate").mkdir(parents=True)
+            (utc/"candidate").mkdir(parents=True)
+            runtime=cmd/"runtime.py"
+            binaries=(cmd/"bin/yorik_sch",core/"bin/yorik_ssm",core/"bin/yorik_robot_logic")
+            paths=(runtime,*binaries)
+            artifacts={p:(p.name,None,0o644 if p==runtime else 0o755,"original-"+p.name) for p in paths}
+            base={"old":{str(p):"original-"+p.name for p in paths},"new":{str(p):"base-"+p.name for p in paths},"phase":"APPLIED"}
+            ef={str(p):{"old":"base-"+p.name,"new":"events-"+p.name} for p in paths[:2]}
+            uf={str(p):{"old":ef[str(p)]["new"] if str(p) in ef else "base-"+p.name,"new":"utc-"+p.name} for p in binaries}
+            (events/"manifest.json").write_text(json.dumps({"phase":"APPLIED","files":ef}))
+            side=utc/"manifest.json"
+            side.write_text(json.dumps({"phase":"APPLIED","files":uf}))
+            artifacts[runtime]=( "sch-runtime.py",None,0o644,"original-"+runtime.name)
+            values={runtime:ef[str(runtime)]["new"],**{p:uf[str(p)]["new"] for p in binaries}}
+            values.update({events/"candidate"/artifacts[p][0]:ef[str(p)]["new"] for p in paths[:2]})
+            values.update({utc/"candidate"/artifacts[p][0]:uf[str(p)]["new"] for p in binaries})
+            with patch.multiple(d,CMD=cmd,CORE=core,EVENTS_BUNDLE=events,UTC_BUNDLE=utc,ARTIFACTS=artifacts,
+                                load_base_manifest=Mock(side_effect=lambda:json.loads(json.dumps(base))),
+                                root_file=Mock(),sha=lambda p,m:values[p]):
+                self.assertEqual(d.load_manifest()["new"],{str(p):values[p] for p in paths})
+                self.assertFalse(d.utc_rolled_back())
+                side.write_text(json.dumps({"phase":"EXCHANGED","files":uf}))
+                with self.assertRaisesRegex(RuntimeError,"UTC exchange incomplete"):
+                    d.load_manifest()
+                side.write_text(json.dumps({"phase":"ROLLED_BACK","files":uf}))
+                self.assertTrue(d.utc_rolled_back())
+                for p in binaries:values[p]=uf[str(p)]["old"]
+                self.assertEqual(d.load_manifest()["new"],{str(p):values[p] for p in paths})
+
     def test_independent_readiness_failure_never_fences_sources(self):
         d = self.d
         tracker = Mock()

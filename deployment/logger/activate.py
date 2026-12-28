@@ -46,6 +46,7 @@ DROPINS = {u: UNITS / (u + ".d") / ("60-yorik-logger-" + name + ".conf")
            for u, name in ((SCH, "sch"), (SSM, "ssm"), (LOGIC, "logic"))}
 WEB_READ = UNITS / (WEB + ".d") / "60-yorik-logger-web.conf"
 EVENTS_BUNDLE = BUNDLE / "events"
+UTC_BUNDLE = BUNDLE / "utc"
 UNITS_SOURCE = {u: ROOT / "deployment" / ("sch" if u == SCH else "systemd") / u for u in STOP}
 # Exact preflight SHA256 from owner target, 28 Dec 2026; wrapper hashes also
 # match prior accepted source b529474. Binary hashes identify installed bytes.
@@ -445,6 +446,12 @@ def load_base_manifest():
     return value
 
 
+def utc_rolled_back():
+    path = UTC_BUNDLE / "manifest.json"
+    root_file(path)
+    return json.loads(path.read_text())["phase"] == "ROLLED_BACK"
+
+
 def load_manifest():
     value = load_base_manifest()
     # Keep the original C.2.3 archive intact. The combined Events release
@@ -461,6 +468,18 @@ def load_manifest():
                 check(item["old"] == value["new"][str(dest)] and
                       sha(EVENTS_BUNDLE / "candidate" / name, mode) == item["new"],
                       "Events candidate mismatch")
+                value["new"][str(dest)] = item["new"]
+    sidecar = UTC_BUNDLE / "manifest.json"
+    if exists(sidecar):
+        root_file(sidecar)
+        repair = json.loads(sidecar.read_text())
+        check(repair["phase"] in ("APPLIED", "ROLLED_BACK"), "UTC exchange incomplete; inspect")
+        if repair["phase"] == "APPLIED":
+            for dest in (CMD / "bin/yorik_sch", CORE / "bin/yorik_ssm", CORE / "bin/yorik_robot_logic"):
+                name, _, mode, _ = ARTIFACTS[dest]
+                item = repair["files"][str(dest)]
+                check(item["old"] == value["new"][str(dest)] and
+                      sha(UTC_BUNDLE / "candidate" / name, mode) == item["new"], "UTC candidate mismatch")
                 value["new"][str(dest)] = item["new"]
     for dest, (_, _, mode, expected) in ARTIFACTS.items():
         check(sha(dest, mode) in (expected, value["new"][str(dest)]), "Unknown installed revision")

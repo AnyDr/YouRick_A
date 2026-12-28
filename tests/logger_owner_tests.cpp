@@ -1,4 +1,5 @@
 #include "../logger/cpp/outbox.hpp"
+#include "../logger/cpp/utc.hpp"
 #include "../core/sch/core.hpp"
 #include "../core/sch/ownership.hpp"
 #include "../core/robot_logic/logic.hpp"
@@ -61,7 +62,29 @@ void ssm_events(logger::Sink& sink) {
     l.observe(ssm::RestrictionCause::HardwareUnqualified,false,t+3);
     l.observe(ssm::RestrictionCause::HardwareUnqualified,false,t+4);
 }
+void utc_checks() {
+    constexpr std::uint64_t real=1798476000ULL*logger::ns_per_second,mono=60000000000ULL;
+    check(!logger::rtc_evidence(false,real/logger::ns_per_second,real,real/logger::ns_per_second),"RTC must initialize clock");
+    check(!logger::rtc_evidence(true,0,real,real/logger::ns_per_second),"reset RTC");
+    check(!logger::rtc_evidence(true,real/logger::ns_per_second,real,0),"missing saved clock");
+    check(logger::rtc_evidence(true,real/logger::ns_per_second,real,real/logger::ns_per_second-10),"offline RTC");
+    check(!logger::qualify_offset(0,mono,real,false),"plausible date without evidence");
+    const auto offset=logger::qualify_offset(0,mono,real,true);
+    check(offset==real-mono,"qualified UTC offset");
+    check(logger::qualify_offset(offset,mono+100,real+100,false)==offset,"holdover without network");
+    check(!logger::qualify_offset(offset,mono,real+logger::ns_per_second,false),"unqualified step");
+    check(logger::event_utc(offset,mono-100,mono,real,mono)==real-100,"observation instant");
+    check(!logger::event_utc(offset,mono,mono,real+logger::ns_per_second,mono),"step during owner offer");
+    check(!logger::event_utc(offset,mono-2*logger::ns_per_second,mono,real,mono),"stale observation");
+    logger::Outbox box;logger::Event e;
+    box.offer({mono,logger::Severity::Notice,logger::Phase::Observed,logger::Role::System,"TEST_UTC",{},{},{},{},real});
+    check(box.take(false,e)&&e.utc==real&&e.observed==mono,"immutable outbox clock pair");
+    box.offer({mono,logger::Severity::Notice,logger::Phase::Observed,logger::Role::System,"TEST_NO_UTC"});
+    check(box.take(false,e)&&e.utc==0,"optional UTC stays absent");
+    std::cout<<"LOGGER_UTC_CLOCK_PASS\n";
+}
 void pure() {
+    utc_checks();
     logger::Outbox sch,ssm,logic;
     sch_events(sch);ssm_events(ssm);logic_events(logic);
     check(sch.counts(false).accepted==6&&sch.counts(true).accepted==2,"SCH exact transitions not replay");
@@ -103,6 +126,8 @@ void native(const std::filesystem::path& root) {
     logger::Client sch(root,logger::Source::Sch,ycl::uuid4());
     logger::Client ssm(root,logger::Source::Ssm,ycl::uuid4());
     logger::Client logic(root,logger::Source::RobotLogic,ycl::uuid4());
+    sch.offer({logger::observed_now(),logger::Severity::Critical,logger::Phase::Observed,logger::Role::System,
+        "TEST_UTC",{},{},{},{},1798476000000000000ULL});
     sch_events(sch);ssm_events(ssm);logic_events(logic);
     using namespace std::chrono;
     const auto deadline=steady_clock::now()+seconds(30);

@@ -57,7 +57,8 @@ def main():
                                 parsed = wire.LoggerReply.FromString(reply)
                                 if parsed.HasField("append") and parsed.append.state == wire.COMMITTED:
                                     a = parsed.append
-                                    if found["id"] is None:
+                                    event = wire.LoggerRequest.FromString(request.payload).append.event
+                                    if found["id"] is None and event.code == "TEST_UTC":
                                         check(a.created, "first receipt not new")
                                         found["id"] = a.receipt.event_id
                                         restart = True
@@ -98,14 +99,15 @@ def main():
         check(found["duplicate"], "same-ID receipt reconciliation after restart absent")
         with EventStore(root / "data", normal_limit=32, critical_limit=16) as store:
             records, cursor = store.page(16, None)
-            check(cursor is None and len(records) == 15, "missing or duplicate owner records")
-            check(len({r.event.event_id for r in records}) == 15, "duplicate IDs")
+            check(cursor is None and len(records) == 16, "missing or duplicate owner records")
+            check(len({r.event.event_id for r in records}) == 16, "duplicate IDs")
             counts = {source: sum(r.event.source == source for r in records)
                       for source in ("SCH", "SSM", "ROBOT_LOGIC")}
-            check(counts == {"SCH": 8, "SSM": 4, "ROBOT_LOGIC": 3}, "source counts")
-            check(sum(r.event.critical for r in records) == 4, "critical lane")
-            check(all(r.event.namespace == "TEST" and r.event.observed_utc_ns is None
-                      for r in records), "namespace and clock provenance")
+            check(counts == {"SCH": 9, "SSM": 4, "ROBOT_LOGIC": 3}, "source counts")
+            check(sum(r.event.critical for r in records) == 5, "critical lane")
+            check(all(r.event.namespace == "TEST" and r.event.observed_utc_ns ==
+                      (1798476000000000000 if r.event.code == "TEST_UTC" else None)
+                      for r in records), "namespace and immutable UTC/null receipt provenance")
             check(any(r.event.role == "INSPECTOR" and r.event.phase == "ADMITTED"
                       for r in records), "authenticated admission role")
         print("LOGGER_C2_NATIVE_IPC_PASS", flush=True)

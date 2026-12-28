@@ -43,7 +43,7 @@ Approved detailed design: [HUD-05](../Build_Development/01_Operator_HUD/SystemSt
 
 ![Events](../assets/HUD/Screenshots/IMG_2277.png)
 
-**Implementation boundary:** Nine tabs; OS computing/network only. Actual SDH/SSM, operation permissions, wheel transaction, camera preview, RTC/SMART, detailed diagnostics/Data Explorer and Logger/ACK/export pending. Remote battery data unavailable.
+**Implementation boundary:** Nine tabs; see current Web handover for qualified Core, Computing/Network and CAM01 diagnostic scope. Inspector Events History reads LIVE Logger; Active Only uses current SSM, UTC release qualification pending. Observer denied. Extended RTC/SMART, detailed diagnostics/Data Explorer, wheel transaction, ACK/export and remote battery data remain pending.
 
 Detailed approved design and outstanding contracts: [SystemStatus](../Build_Development/01_Operator_HUD/SystemStatus.md).
 
@@ -220,6 +220,8 @@ Network Profile is a read-only LIVE row in External · Wi-Fi for Observer, Inspe
 ### 20B.11. Events
 
 [SVG · Events](../assets/20B_HUD_assets/20B_09_Events.svg)
+
+Recorded timestamps are optional UTC at the source observation; show calendar time in the terminal local zone and explicitly label boot-relative records if UTC was unavailable. Never recover missing UTC by assigning a later delivery time. Sequence orders stored history; time-period filters exclude unknown UTC. Source monotonic time remains separate from calendar time.
 
 Application event log, not all Linux stdout. Filters: source/subsystem, severity, time interval, active/history/acknowledged, text/ID search. The event card expands; Copy/Export generates a filtered diagnostic file without secrets. Auto-refresh retains viewing position; active critical events are accessible from Overview.
 

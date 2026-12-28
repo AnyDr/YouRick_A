@@ -26,6 +26,7 @@ struct EventView {
     Phase phase;
     Role role;
     std::string_view code, reason{}, request{}, operation{}, condition{};
+    std::uint64_t utc=0; // 0 = unavailable; immutable after offer
 };
 class Sink {
 public:
@@ -51,19 +52,19 @@ template<std::size_t N> struct Token {
 };
 
 struct Event {
-    std::uint64_t observed=0;
+    std::uint64_t observed=0,utc=0;
     Severity severity=Severity::Notice;
     Phase phase=Phase::Observed;
     Role role=Role::System;
     Token<64> code,reason;
     Token<128> request,operation,condition;
     bool assign(const EventView& v) noexcept {
-        if (!v.observed || v.observed>INT64_MAX ||
+        if (!v.observed || v.observed>INT64_MAX || v.utc>INT64_MAX ||
             static_cast<unsigned>(v.severity)>static_cast<unsigned>(Severity::Critical) ||
             static_cast<unsigned>(v.phase)>static_cast<unsigned>(Phase::Resolved) ||
             static_cast<unsigned>(v.role)>static_cast<unsigned>(Role::Observer) ||
             ((v.phase==Phase::Raised||v.phase==Phase::Resolved)&&v.condition.empty())) return false;
-        observed=v.observed; severity=v.severity; phase=v.phase; role=v.role;
+        observed=v.observed; utc=v.utc; severity=v.severity; phase=v.phase; role=v.role;
         return code.set(v.code,true,true)&&reason.set(v.reason,true)&&
             request.set(v.request,false)&&operation.set(v.operation,false)&&condition.set(v.condition,false);
     }

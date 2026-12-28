@@ -61,46 +61,47 @@ def archive(source, destination, mode):
     return fingerprint(destination, mode)
 
 
-def phase(manifest, value):
+def phase(manifest, value, *, bundle=BUNDLE, label="LOGGER_EVENTS_PHASE"):
+    path = bundle / "manifest.json"
     manifest["phase"] = value
-    with tempfile.NamedTemporaryFile(mode="w", dir=BUNDLE, prefix=".manifest-", delete=False) as f:
+    with tempfile.NamedTemporaryFile(mode="w", dir=bundle, prefix=".manifest-", delete=False) as f:
         json.dump(manifest, f, sort_keys=True, indent=2)
         f.flush()
         os.fsync(f.fileno())
         temp = Path(f.name)
-    os.replace(temp, MANIFEST)
-    a.sync_parent(MANIFEST)
-    print("LOGGER_EVENTS_PHASE", value, flush=True)
+    os.replace(temp, path)
+    a.sync_parent(path)
+    print(label, value, flush=True)
 
 
-def prepare(items, old):
-    a.root_dir(BUNDLE, 0o700)
-    a.root_dir(BUNDLE / "previous", 0o700)
-    a.root_dir(BUNDLE / "candidate", 0o700)
+def prepare(items, old, *, bundle=BUNDLE, label="LOGGER_EVENTS_PHASE"):
+    a.root_dir(bundle, 0o700)
+    a.root_dir(bundle / "previous", 0o700)
+    a.root_dir(bundle / "candidate", 0o700)
     files = {}
     for dest, (name, source, mode) in items.items():
         prior = old[str(dest)]
         if prior is not None:
-            a.check(archive(dest, BUNDLE / "previous" / name, mode) == prior, "Backup mismatch")
-        candidate = archive(source, BUNDLE / "candidate" / name, mode)
+            a.check(archive(dest, bundle / "previous" / name, mode) == prior, "Backup mismatch")
+        candidate = archive(source, bundle / "candidate" / name, mode)
         files[str(dest)] = {"old": prior, "new": candidate}
     manifest = {"files": files}
-    phase(manifest, "PREPARED")
+    phase(manifest, "PREPARED", bundle=bundle, label=label)
     return manifest
 
 
-def validate(manifest, items):
+def validate(manifest, items, *, bundle=BUNDLE):
     a.check(set(manifest["files"]) == {str(p) for p in items}, "Unexpected release inventory")
     for dest, (name, _, mode) in items.items():
         f = manifest["files"][str(dest)]
         for folder, key in (("previous", "old"), ("candidate", "new")):
-            a.check(fingerprint(BUNDLE / folder / name, mode) == f[key], "Release archive mismatch")
+            a.check(fingerprint(bundle / folder / name, mode) == f[key], "Release archive mismatch")
         a.check(fingerprint(dest, mode) in (f["old"], f["new"]), "Unknown installed artifact")
 
 
-def replace(items, manifest, *, rollback=False):
+def replace(items, manifest, *, rollback=False, bundle=BUNDLE):
     key, folder = ("old", "previous") if rollback else ("new", "candidate")
-    validate(manifest, items)
+    validate(manifest, items, bundle=bundle)
     for dest, (name, _, mode) in items.items():
         current = fingerprint(dest, mode)
         wanted = manifest["files"][str(dest)][key]
@@ -114,13 +115,13 @@ def replace(items, manifest, *, rollback=False):
             a.check(current is not None, "Missing installed static tree")
             with tempfile.TemporaryDirectory(prefix=".events-", dir=dest.parent) as tmp:
                 stage = Path(tmp) / "dist"
-                tree(BUNDLE / folder / name, stage)
+                tree(bundle / folder / name, stage)
                 sync_tree(stage)
                 a.check(fingerprint(stage, mode) == wanted, "Static stage mismatch")
                 exchange(dest, stage)
                 a.sync_parent(dest)
         else:
-            a.atomic_copy(BUNDLE / folder / name, dest, mode, previous=current)
+            a.atomic_copy(bundle / folder / name, dest, mode, previous=current)
     a.check(inventory(items) == {p: f[key] for p, f in manifest["files"].items()}, "Incomplete exchange")
 
 
@@ -134,7 +135,7 @@ def same_receipts(before):
     a.check(all(read_receipt(r["event_id"]) == r for r in before["records"]), "Previously committed receipt changed")
 
 
-def verify_web_read():
+def verify_web_read(high=0):
     # Disposable exact read capability, no Web session/credential or writer
     # access. Actual HTTP authorization is covered separately.
     import grp
@@ -142,15 +143,17 @@ def verify_web_read():
     web = pwd.getpwnam("yorik-web")
     owner = pwd.getpwnam("yorik-logger").pw_uid
     group = grp.getgrnam("yorik-logger-read").gr_gid
-    code = ("import sys,asyncio,json; sys.path[:0]=sys.argv[1:6]; "
+    code = ("import sys,asyncio,json,time; sys.path[:0]=sys.argv[1:6]; "
             "from app.gateways.logger_gateway import LoggerGateway; "
             "p=asyncio.run(LoggerGateway(int(sys.argv[6]),int(sys.argv[7])).page(None,False)); "
             "assert p['records'] and all('producer_instance' not in r and 'sha256' not in r for r in p['records']); "
-            "print(json.dumps({'generation':p['generation'],'rows':len(p['records'])}))")
+            "print(json.dumps({'generation':p['generation'],'rows':len(p['records']), "
+            "'utc_sources':sorted({r['source'] for r in p['records'] if int(r['sequence'])>int(sys.argv[8]) "
+            "and r['observed_utc_ns'] is not None and abs(time.time_ns()-int(r['observed_utc_ns']))<120000000000})}))")
     return json.loads(a.command("/usr/bin/setpriv", "--reuid", str(web.pw_uid), "--regid", str(web.pw_gid),
                   "--groups", str(group), "/usr/bin/python3", "-I", "-B", "-c", code,
                   str(a.CMD / "deps"), str(a.CMD / "web/backend"), str(a.CMD / "generated"),
-                  str(a.INSTALL), str(a.INSTALL / "generated"), str(owner), str(group), timeout=5))
+                  str(a.INSTALL), str(a.INSTALL / "generated"), str(owner), str(group), str(high), timeout=5))
 
 
 def apply(build):
@@ -211,6 +214,8 @@ def apply(build):
 
 
 def rollback():
+    a.check(not a.exists(a.UTC_BUNDLE / "manifest.json") or
+            a.utc_rolled_back(), "Roll back UTC release first")
     a.root_file(MANIFEST)
     manifest = json.loads(MANIFEST.read_text())
     items = entries()

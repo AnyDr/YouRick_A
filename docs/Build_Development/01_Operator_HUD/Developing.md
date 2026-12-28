@@ -1,6 +1,6 @@
 # Operator HUD — development index
 
-**Current handover — 27 December 2026:** [Web operational checkpoint](../../../web/Developing.md). Logical Core, Vision diagnostics/CAM01 real receipt, bench power, network admission and hostname release accepted in documented scope. Mission, current-Mission Observer media, actual export and further device integration remain open; Safari preview owner-deferred. [Single active audit](../EngineeringAudit.md).
+**Current handover — 28 December 2026:** [Web operational checkpoint](../../../web/Developing.md). Logical Core, Vision diagnostics/CAM01 real receipt, bench power, network admission and hostname release accepted in documented scope. Inspector Events History connected to LIVE Logger; UTC correction target pending, Active Only limited to actual SSM. Mission, current-Mission Observer media, actual export and further device integration remain open; Safari preview owner-deferred. [Single active audit](../EngineeringAudit.md).
 
 - [Chapter 20 — screen specifications](../../en/20_Operator_HUD.md) · [RU](../../ru/20_Operator_HUD.md)
 - [Data Model](DataModel.md), [Communication](Communication.md), [Command Control](CommandControl.md), [Mission Lifecycle](MissionLifecycle.md)

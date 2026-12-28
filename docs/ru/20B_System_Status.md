@@ -43,7 +43,7 @@
 
 ![Events](../assets/HUD/Screenshots/IMG_2277.png)
 
-**Граница реализации:** Девять вкладок; реальные данные только OS computing/network. Не интегрированы SDH/SSM, operation permissions, wheel transaction, camera preview, RTC/SMART, расширенная диагностика/Data Explorer и Logger/ACK/export. Remote battery недоступна.
+**Граница реализации:** Девять вкладок; принятые границы Core, Computing/Network и диагностики CAM01 см. в актуальном Web handover. Events History у Inspector читает LIVE Logger; Active Only использует текущее состояние SSM, приёмка UTC предстоит. Observer не имеет доступа. Расширенные RTC/SMART, диагностика/Data Explorer, wheel transaction, ACK/export и данные Remote battery ещё не реализованы.
 
 Детальные согласованные требования и открытые контракты: [SystemStatus](../Build_Development/01_Operator_HUD/SystemStatus.ru.md).
 
@@ -224,6 +224,8 @@ Network Profile — read-only LIVE строка в External · Wi-Fi для Obse
 ### 20B.11. Events
 
 [SVG · Events](../assets/20B_HUD_assets/20B_09_Events.svg)
+
+Метка UTC необязательна, фиксируется источником в момент наблюдения; отображать календарное время в локальной зоне терминала, а записи без UTC явно обозначать временем от загрузки. Не подставлять время последующей доставки вместо отсутствующей UTC. Порядок истории — ledger sequence; фильтры по периоду исключают записи без UTC. Monotonic time источника отделено от календарного.
 
 Журнал прикладных событий, а не весь stdout Linux. Фильтры: source/subsystem, severity, time interval, active/history/acknowledged, поиск по тексту/ID. Карточка события раскрывается; Copy/Export формирует отфильтрованный диагностический файл, без секретов. Автообновление сохраняет позицию просмотра; активные критические события доступны с Overview.
 

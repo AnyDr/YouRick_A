@@ -99,13 +99,13 @@ Pi 5 power delivery, DC/DC selection, protection and shutdown sequence are descr
 
 ## 5. RTC — Real-Time Clock
 
-For §20A use RTC backup offline. Compare Pi and terminal clocks on a common time basis. Warn for a difference greater than 5 minutes. Do not automatically set Pi time from the terminal. B010 received, installation and power-loss retention checks pending.
+For §20A use RTC backup offline. Compare Pi and terminal clocks on a common time basis. Warn for a difference greater than 5 minutes. Do not automatically set Pi time from the terminal. Original B010 Raspberry Pi RTC Battery confirmed by owner; temporarily disconnected during bench assembly. 28 Dec 2026: RTC detected, UTC/local clocks agreed, NTP active/synchronized, Europe/Berlin, charging disabled. Installation and power-loss retention checks pending.
 
 Backup power for the integrated clock is necessary to retain absolute time when the main batteries are disconnected and during autonomous operation without Internet access.
 
-RTC is used for timestamps of photographs, video recordings, inspection sessions, system logs and emergency events.
+RTC is used for timestamps of photographs, video recordings, inspection sessions, system logs and emergency events. Linux initializes from RTC when valid; the existing enabled OS NTP service (systemd-timesyncd) corrects the Pi clock when Wi-Fi provides reachable NTP, including reconnect. No Internet-dependent startup gate; Standalone remains offline-capable. Store UTC, render local terminal time, use monotonic clocks for control intervals/deadlines. No timestamp from an unqualified clock.
 
-The official Raspberry Pi RTC Battery or a compatible rechargeable cell is envisaged. For a compatible rechargeable battery permitting charging up to 3.0 V, the following setting is envisaged:
+After connecting the confirmed official rechargeable battery with the board unpowered, set the following under `[pi5]` in `/boot/firmware/config.txt`, reboot and verify `charging_voltage=3000000` in RTC sysfs. Verify retention across a controlled full power-off separately. Do not enable charging while battery identity is uncertain.
 
 ```ini
 dtparam=rtc_bbat_vchg=3000000

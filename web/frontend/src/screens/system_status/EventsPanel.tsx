@@ -30,7 +30,7 @@ const descriptions:Record<string,string>={
 function eventTime(row:EventRow) {
   if(row.observed_utc_ns&&isDecimal(row.observed_utc_ns)){
     const date=new Date(Number(BigInt(row.observed_utc_ns)/1000000n));
-    if(Number.isFinite(date.getTime()))return date.toLocaleString();
+    if(Number.isFinite(date.getTime()))return date.toLocaleString("en-GB",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23",timeZoneName:"short"});
   }
   const seconds=Number(BigInt(row.observed_monotonic_ns)/1000000000n);
   return "Boot + "+Math.floor(seconds/3600)+"h "+Math.floor(seconds%3600/60)+"m "+seconds%60+"s";
@@ -43,7 +43,7 @@ async function fetchPage(cursor:string|null,signal:AbortSignal):Promise<Page>{
   if(!page||typeof page.generation!=="string"||!Array.isArray(page.records)||page.records.length>16||
     page.next_before_sequence!==null&&!isDecimal(page.next_before_sequence)||!page.status||
     !page.records.every(r=>typeof r.event_id==="string"&&isDecimal(r.sequence)&&
-      isDecimal(r.observed_monotonic_ns)&&typeof r.source==="string"&&typeof r.code==="string"&&
+      isDecimal(r.observed_monotonic_ns)&&(r.observed_utc_ns===null||isDecimal(r.observed_utc_ns))&&typeof r.source==="string"&&typeof r.code==="string"&&
       typeof r.severity==="string"&&typeof r.phase==="string"&&typeof r.role==="string"))
     throw new Error("Invalid event page");
   return page;
@@ -152,7 +152,8 @@ function History({severity,onSeverity,query,onQuery,source,onSource,period,onPer
       {newCount?"New events: "+newCount+(newCount===16&&pending.next_before_sequence?"+":""):"Logger refreshed · show latest"}
     </button>}
     <div className="event-header event-columns"><span>Time</span><span>Severity</span><span>Source</span><span>Event</span></div>
-    {!utcAvailable&&rows.length>0&&<small className="muted">UTC unavailable · recorded time since source boot, ordered by ledger sequence.</small>}
+    {rows.some(r=>r.observed_utc_ns===null)&&<small className="muted">Boot-relative records have no UTC timestamp{utcAvailable?" · excluded by time-period filters":""}.</small>}
+    {utcAvailable&&<small className="muted">Local terminal time · ordered by ledger sequence.</small>}
     {selected.map(row=><details key={row.event_id} className="event-record" data-severity={row.severity}>
       <summary className="event-columns">
         <span>{eventTime(row)}</span><strong className="event-severity">{row.severity}</strong>

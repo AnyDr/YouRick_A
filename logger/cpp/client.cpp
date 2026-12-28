@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "utc.hpp"
 #include "../../libraries/ycl/cpp/protocol.hpp"
 #include "logger_event_v1.pb.h"
 #include <openssl/sha.h>
@@ -46,6 +47,7 @@ w::Event wire_event(const Event& e,Source source,const std::string& instance,con
     w::Event v;
     v.set_event_id(ycl::uuid4());v.set_namespace_(live?w::LIVE:w::TEST);v.set_source(source_wire(source));
     v.set_producer_instance(instance);v.set_boot_id(boot);v.set_observed_monotonic_ns(e.observed);
+    if(e.utc) v.set_observed_utc_ns(e.utc);
     constexpr w::Severity severities[]={w::NORMAL,w::NOTICE,w::WARNING,w::DEGRADED,w::CRITICAL};
     constexpr w::Phase phases[]={w::OBSERVED,w::ADMITTED,w::REJECTED,w::APPLIED,w::COMPLETED,
         w::FAILED,w::UNCERTAIN,w::RAISED,w::RESOLVED};
@@ -71,7 +73,7 @@ std::string hash_event(const w::Event& v) {
       ",\"event_id\":"+quote(v.event_id())+
       ",\"namespace\":"+quote(w::Namespace_Name(v.namespace_()))+
       ",\"observed_monotonic_ns\":"+std::to_string(v.observed_monotonic_ns())+
-      ",\"observed_utc_ns\":null"+
+      ",\"observed_utc_ns\":"+(v.has_observed_utc_ns()?std::to_string(v.observed_utc_ns()):std::string("null"))+
       ",\"operation_id\":"+opt(v.has_operation_id(),v.operation_id())+
       ",\"phase\":"+quote(w::Phase_Name(v.phase()))+
       ",\"producer_instance\":"+quote(v.producer_instance())+
@@ -125,6 +127,7 @@ struct Client::Impl {
     const std::string instance,boot;
     const std::optional<ycl::SharedAccess> access;
     Outbox box;
+    UtcClock utc;
     std::atomic<bool> stop{false};
     std::thread worker;
     Impl(const std::filesystem::path& root,Source s,std::string i)
@@ -138,6 +141,7 @@ struct Client::Impl {
         :ipc(std::filesystem::path("/run/yorik-logger")/source_name(s)),source(s),
          instance(std::move(i)),boot(boot_id()),access(live_access(s)) {
         if(!ycl::valid_id(instance)) throw std::invalid_argument("Logger LIVE instance");
+        utc.refresh();
         worker=std::thread([this]{run();});
     }
     Counts reported[2]{};
@@ -163,8 +167,9 @@ struct Client::Impl {
     void run() noexcept {
         Pending p[2];
         std::string generation;
-        auto next_report=Clock::now(),next_probe=Clock::now();
+        auto next_report=Clock::now(),next_probe=Clock::now(),next_clock=Clock::now();
         while(!stop.load()){
+            if(access&&Clock::now()>=next_clock){utc.refresh();next_clock=Clock::now()+std::chrono::seconds(1);}
             for(bool critical:{true,false}) {
                 auto& item=p[critical];
                 if(!item.active){
@@ -238,7 +243,12 @@ std::unique_ptr<Client> make_live_client(Source source,std::string_view instance
     }
 }
 Client::~Client(){close();}
-void Client::offer(const EventView& e) noexcept { impl_->box.offer(e); }
+void Client::offer(const EventView& e) noexcept {
+    auto observation=e;
+    // TEST may supply an explicit fixture UTC. LIVE accepts only its own host clock.
+    if(impl_->access) observation.utc=impl_->utc.capture(e.observed);
+    impl_->box.offer(observation);
+}
 Counts Client::counts(bool critical) const noexcept {return impl_->box.counts(critical);}
 void Client::close() noexcept {impl_->close();}
 } // namespace yorik::logger
