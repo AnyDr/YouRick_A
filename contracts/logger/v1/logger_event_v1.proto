@@ -2,8 +2,8 @@ syntax = "proto3";
 package yorik.logger.v1;
 import "ycl_transport_v1.proto";
 
-// S01.C.1 is isolated TEST only. IDs are correlation, not credentials.
-enum Namespace { NAMESPACE_UNSPECIFIED = 0; TEST = 1; }
+// TEST and LIVE are separate ledgers. IDs are correlation, not credentials.
+enum Namespace { NAMESPACE_UNSPECIFIED = 0; TEST = 1; LIVE = 2; }
 enum Source { SOURCE_UNSPECIFIED = 0; SCH = 1; SSM = 2; ROBOT_LOGIC = 3; }
 enum Severity { SEVERITY_UNSPECIFIED = 0; NORMAL = 1; NOTICE = 2; WARNING = 3; DEGRADED = 4; CRITICAL = 5; }
 enum Phase {

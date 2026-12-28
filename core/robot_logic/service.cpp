@@ -1,4 +1,5 @@
 #include "logic.hpp"
+#include "../../logger/cpp/client.hpp"
 #include "../../libraries/sch/request_id.hpp"
 #include "local_identity.hpp"
 #include "protocol.hpp"
@@ -208,8 +209,9 @@ int main(int argc,char** argv) {
                 throw ycl::Error("LOGIC_CAPABILITY_IDENTITY");
             for (int i:{5,6,10,11}) if (!ycl::valid_id(argv[i])) throw ycl::Error("LOGIC_IDENTITY");
             std::signal(SIGTERM,stop); std::signal(SIGINT,stop);
+            auto events=logger::make_live_client(logger::Source::RobotLogic,argv[10]);
             Worker worker(std::filesystem::path(argv[2])/"logic/receiver.sock",argv[7],
-                          argv[5],argv[6],argv[10],argv[11],{su,wg},{cu,cg});
+                          argv[5],argv[6],argv[10],argv[11],{su,wg},{cu,cg},events.get());
             worker.run(); std::cout<<"ROBOT_LOGIC_CLEAN_STOP\n"; return 0;
         }
         if (argc!=10||std::string(argv[1])!="--isolated-test"||getuid()==0||getuid()!=geteuid())

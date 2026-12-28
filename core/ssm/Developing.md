@@ -77,3 +77,6 @@ Existing SSM keeps its 15-ID OS observation coverage and global deny-only status
 ### R04 follow-up C — Storage settled evidence (27 December 2026)
 
 Owner-approved bench Power uses the existing SSM restriction heartbeat; no new producer, Data ID, global safety coverage or physical permission. READY writer, explicit integer unresolved_count=0 and absent error from current LIVE Storage status; both observation ages required. Conservative lower bound and expiry independently preserve source freshness; SCH requires an observation after power admission. Local C++ assessment PASS; native generated transport and installed observation pending. Full robot shutdown remains unqualified.
+
+
+28 December 2026 — C.2.3 source candidate: approved optional LIVE client and specific Linux capability group, enabled only by coordinated installed launcher/drop-in configuration. Source offer remains nonblocking; no Logger readiness dependency or source authority change. Prior C.2.1–2.2 acceptance above is historical. New service build and capability IPC qualification pending on Pi; no installed binary, service configuration or operational event qualification changed. [Logger current gate](../../logger/Developing.md).

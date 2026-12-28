@@ -68,7 +68,10 @@ def _assert_record(record):
     return e
 
 
-def respond(data, generation, route, store):
+def respond(data, generation, route, store, *, producer=None):
+    # The caller binds producer to the OS-specific capability, not a request field.
+    if store.namespace == "LIVE" and route != "read" and producer not in ("SCH", "SSM", "ROBOT_LOGIC"):
+        raise ValueError("LIVE writer capability required")
     req = parse_message(wire.LoggerRequest, data)
     if not req.HasField("header"):
         raise ProtocolError("MISSING_HEADER")
@@ -78,7 +81,7 @@ def respond(data, generation, route, store):
     event = None
     if result == ycl.OK:
         try:
-            if kind not in ROUTES[route]:
+            if kind not in ROUTES[route] and not (producer and kind == "status"):
                 raise ValueError("wrong endpoint")
             if kind != "status" and not h.HasField("expected_worker_generation"):
                 raise ValueError("generation required")
@@ -86,9 +89,11 @@ def respond(data, generation, route, store):
                 if not req.append.HasField("event"):
                     raise ValueError("event required")
                 event = event_from_wire(req.append.event)
-                if (event.producer_instance != h.source_instance_id
+                if (event.namespace != store.namespace
+                        or (producer is not None and event.source != producer)
+                        or event.producer_instance != h.source_instance_id
                         or event.critical != (route == "critical")):
-                    raise ValueError("isolated producer identity or priority mismatch")
+                    raise ValueError("namespace, producer identity or priority mismatch")
             elif kind == "lookup":
                 uuid_text(req.lookup.event_id)
             elif kind == "page":
@@ -186,9 +191,10 @@ def validate_reply(data, request):
                 raise ValueError("invalid page cursor")
         elif expected == "status":
             s = reply.status
-            from logger.store import MAX_CLASS_ROWS, PAGE_BYTES, _max_pages
-            positive(s.normal_limit, MAX_CLASS_ROWS)
-            positive(s.critical_limit, MAX_CLASS_ROWS)
+            from logger.store import MAX_CLASS_ROWS, LIVE_NORMAL, LIVE_CRITICAL, PAGE_BYTES, _max_pages
+            if (s.normal_limit, s.critical_limit) != (LIVE_NORMAL, LIVE_CRITICAL):
+                positive(s.normal_limit, MAX_CLASS_ROWS)
+                positive(s.critical_limit, MAX_CLASS_ROWS)
             if (s.normal_count > s.normal_limit or s.critical_count > s.critical_limit
                     or s.max_db_bytes != _max_pages(s.normal_limit, s.critical_limit) * PAGE_BYTES):
                 raise ValueError("invalid status bounds")

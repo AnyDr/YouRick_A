@@ -1,5 +1,6 @@
 #include "observe.hpp"
 #include "logger_events.hpp"
+#include "../../logger/cpp/client.hpp"
 #include "local_identity.hpp"
 #include "wire_value.hpp"
 #include "sch_command_v1.pb.h"
@@ -82,7 +83,7 @@ void publish(const std::filesystem::path& path,ycl::SharedAccess access,const st
         throw ycl::Error("SSM_PUBLICATION_UNCONFIRMED");
 }
 }
-static int run_service(int argc,char** argv,yorik::logger::Sink* sink) {
+static int run_service(int argc,char** argv) {
     using namespace yorik;
     try {
         if (argc!=13 || std::string(argv[1])!="--local" || getuid()==0 ||
@@ -111,7 +112,8 @@ static int run_service(int argc,char** argv,yorik::logger::Sink* sink) {
         std::optional<ssm::Observation> last_observation;
         std::optional<ssm::Assessment> last_published;
         auto last_cause=cw::SafetyRestriction::SDH_UNAVAILABLE;
-        ssm::LoggerEvents event_log(sink);
+        auto events=logger::make_live_client(logger::Source::Ssm,instance);
+        ssm::LoggerEvents event_log(events.get());
         std::uint64_t seq=0, last_version=0;
         auto next_heartbeat=std::chrono::steady_clock::now();
         while (running) {
@@ -178,4 +180,4 @@ static int run_service(int argc,char** argv,yorik::logger::Sink* sink) {
     }
 }
 
-int main(int argc,char** argv) {return run_service(argc,argv,nullptr);}
+int main(int argc,char** argv) {return run_service(argc,argv);}

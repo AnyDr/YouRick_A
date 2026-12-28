@@ -1,5 +1,6 @@
 """Finite systemd hooks for the sole operational Robot Logic executor."""
 import json
+import grp
 import os
 from pathlib import Path
 import sys
@@ -63,7 +64,10 @@ class Runtime:
 
     def launch(self):
         c, s = self.core.ids, self.sch.ids
-        self.core.actor(c.logic_uid,c.logic_gid,{c.logic_gid,s.logic_gid})
+        groups = {c.logic_gid,s.logic_gid}
+        if os.environ.get("YORIK_LOGGER_ENABLED") == "1":
+            groups.add(grp.getgrnam("yorik-logger-logic").gr_gid)
+        self.core.actor(c.logic_uid,c.logic_gid,groups)
         self.sch.layout()
         grant = self.load()
         binary = self.core.install/"bin/yorik_robot_logic"

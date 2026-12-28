@@ -1,6 +1,7 @@
 """Finite SSM systemd lifecycle hooks; trusted grant rotation, no new supervisor."""
 from dataclasses import dataclass
 import json
+import grp
 import os
 from pathlib import Path
 import sys
@@ -116,7 +117,10 @@ class Runtime:
 
     def launch(self):
         c, s = self.core.ids, self.sch.ids
-        self.core.actor(c.ssm_uid, c.safety_gid, {c.safety_gid, c.reader_gid, s.safety_gid})
+        groups = {c.safety_gid, c.reader_gid, s.safety_gid}
+        if os.environ.get("YORIK_LOGGER_ENABLED") == "1":
+            groups.add(grp.getgrnam("yorik-logger-ssm").gr_gid)
+        self.core.actor(c.ssm_uid, c.safety_gid, groups)
         self.sch.layout()
         grant = self.load()
         binary = self.core.install/"bin/yorik_ssm"

@@ -20,3 +20,6 @@ TD-07/09/24 S01 actual availability, full current deployment/recovery. S02 Missi
 ## Evidence and history
 
 [Full pre-cleanup handover](https://github.com/AnyDr/YouRick_A/blob/0a4ded999bfb43556d39f00191ff37e8218f31ed/core/sch/Developing.md) — exact earlier decisions, measurements, source links, test qualifications and superseded steps; not an active backlog. [Engineering history](https://github.com/AnyDr/YouRick_A/blob/0a4ded999bfb43556d39f00191ff37e8218f31ed/docs/ENGINEERING_HISTORY.md). Keep this handover current; do not copy the history back into it.
+
+
+28 December 2026 — C.2.3 source candidate: approved optional LIVE client and specific Linux capability group, enabled only by coordinated installed launcher/drop-in configuration. Source offer remains nonblocking; no Logger readiness dependency or source authority change. Prior C.2.1–2.2 acceptance above is historical. New service build and capability IPC qualification pending on Pi; no installed binary, service configuration or operational event qualification changed. [Logger current gate](../../logger/Developing.md).

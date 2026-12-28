@@ -1,6 +1,6 @@
-"""S01.C.1: immutable, single-owner TEST event store.
+"""Immutable, single-owner namespace-fenced event store.
 
-No implicit retention/deletion, no LIVE admission or production paths.
+No implicit retention/deletion or migration.
 Failure to obtain an acknowledgement never proves that an event did not commit.
 """
 from dataclasses import asdict, dataclass
@@ -19,6 +19,11 @@ MAX_INT = (1 << 63) - 1
 MAX_EVENT_BYTES = 2048
 MAX_PAGE_RECORDS = 16
 MAX_CLASS_ROWS = 4096
+LIVE_NORMAL = 20000
+LIVE_CRITICAL = 5000
+# Preserve the existing Storage free-space reserve; one extra main-DB bound
+# plus rollback headroom is a conservative admission margin, not a reservation.
+LIVE_FREE_RESERVE = 30 * 1024**3
 PAGE_BYTES = 4096
 APP_ID = 0x594C4F47  # YLOG
 SCHEMA = 1
@@ -87,7 +92,7 @@ class Event:
         uuid_text(self.event_id)
         uuid_text(self.producer_instance)
         uuid_text(self.boot_id, v4=False)
-        if (self.namespace != "TEST" or self.source not in SOURCES
+        if (self.namespace not in ("TEST", "LIVE") or self.source not in SOURCES
                 or self.severity not in SEVERITIES or self.phase not in PHASES
                 or self.role not in ROLES):
             raise ValueError("unsupported event namespace/source/severity/phase/role")
@@ -154,10 +159,16 @@ def _max_pages(normal, critical):
 
 class EventStore:
     """One writer/thread, fixed row quotas with explicit critical reservation."""
-    def __init__(self, path, *, normal_limit, critical_limit, create=False):
+    def __init__(self, path, *, normal_limit, critical_limit, create=False, namespace="TEST"):
+        if namespace not in ("TEST", "LIVE"):
+            raise ValueError("invalid store namespace")
+        self.namespace = namespace
+        schema = SCHEMA if namespace == "TEST" else 2
+        if namespace == "LIVE" and (normal_limit, critical_limit) != (LIVE_NORMAL, LIVE_CRITICAL):
+            raise ValueError("fixed LIVE quotas required")
         self.path = private_dir(path)
-        self.normal_limit = positive(normal_limit, MAX_CLASS_ROWS)
-        self.critical_limit = positive(critical_limit, MAX_CLASS_ROWS)
+        self.normal_limit = positive(normal_limit, LIVE_NORMAL if namespace == "LIVE" else MAX_CLASS_ROWS)
+        self.critical_limit = positive(critical_limit, LIVE_CRITICAL if namespace == "LIVE" else MAX_CLASS_ROWS)
         self.max_pages = _max_pages(normal_limit, critical_limit)
         self.owner = current_thread()
         self._db = None
@@ -196,7 +207,7 @@ class EventStore:
                 raise StoreError("unexpected page size")
             if not create:
                 if (self._db.execute("PRAGMA application_id").fetchone()[0] != APP_ID
-                        or self._db.execute("PRAGMA user_version").fetchone()[0] != SCHEMA):
+                        or self._db.execute("PRAGMA user_version").fetchone()[0] != schema):
                     raise StoreError("unknown event schema")
             if self._db.execute("PRAGMA page_count").fetchone()[0] > self.max_pages:
                 raise StoreError("database exceeds configured size bound")
@@ -211,10 +222,10 @@ class EventStore:
                 self._db.executescript(f"""
                     BEGIN IMMEDIATE;
                     PRAGMA application_id={APP_ID};
-                    PRAGMA user_version={SCHEMA};
+                    PRAGMA user_version={schema};
                     CREATE TABLE config (
                         id INTEGER PRIMARY KEY CHECK(id=1),
-                        namespace TEXT NOT NULL CHECK(namespace='TEST'),
+                        namespace TEXT NOT NULL CHECK(namespace='{namespace}'),
                         normal_limit INTEGER NOT NULL,
                         critical_limit INTEGER NOT NULL
                     );
@@ -225,7 +236,7 @@ class EventStore:
                         body BLOB NOT NULL CHECK(length(body) BETWEEN 1 AND {MAX_EVENT_BYTES})
                     );
                     CREATE INDEX event_class ON events(critical);
-                    INSERT INTO config VALUES(1,'TEST',{normal_limit},{critical_limit});
+                    INSERT INTO config VALUES(1,'{namespace}',{normal_limit},{critical_limit});
                     COMMIT;
                 """)
                 dfd = os.open(self.path, os.O_DIRECTORY | os.O_RDONLY)
@@ -234,7 +245,7 @@ class EventStore:
                 finally:
                     os.close(dfd)
             if self._db.execute("SELECT id,namespace,normal_limit,critical_limit FROM config").fetchall() != [
-                    (1, "TEST", normal_limit, critical_limit)]:
+                    (1, namespace, normal_limit, critical_limit)]:
                 raise StoreError("configuration mismatch; no implicit migration")
             if self._db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                 raise StoreError("database integrity check failed")
@@ -250,12 +261,12 @@ class EventStore:
         if self._db is None or current_thread() is not self.owner:
             raise StoreError("event store ownership violation")
 
-    @staticmethod
-    def _record(row):
+    def _record(self, row):
         sequence, event_id, critical, body = row
         try:
             event = Event(**json.loads(body))
-            if event.event_id != event_id or event.body() != body or int(event.critical) != critical:
+            if (event.namespace != self.namespace or event.event_id != event_id
+                    or event.body() != body or int(event.critical) != critical):
                 raise ValueError("identity mismatch")
             positive(sequence)
         except (ValueError, TypeError, KeyError) as exc:
@@ -264,7 +275,7 @@ class EventStore:
 
     def append(self, event):
         self._check()
-        if not isinstance(event, Event):
+        if not isinstance(event, Event) or event.namespace != self.namespace:
             raise ValueError("validated Event required")
         body = event.body()
         critical = int(event.critical)
@@ -284,6 +295,11 @@ class EventStore:
             if self._counts[critical] >= (self.critical_limit if critical else self.normal_limit):
                 self.rejected_capacity += 1
                 raise Capacity("event class full; no implicit deletion")
+            if self.namespace == "LIVE":
+                free = os.statvfs(self.path)
+                if free.f_bavail * free.f_frsize < LIVE_FREE_RESERVE + 2 * self.max_pages * PAGE_BYTES:
+                    self.rejected_capacity += 1
+                    raise Capacity("filesystem reserve; no implicit deletion")
             cursor = self._db.execute("INSERT INTO events(event_id,critical,body) VALUES(?,?,?)",
                                       (event.event_id, critical, body))
             seq = positive(cursor.lastrowid)

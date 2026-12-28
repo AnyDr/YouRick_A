@@ -3,10 +3,15 @@
 #include "logger_event_v1.pb.h"
 #include <openssl/sha.h>
 #include <chrono>
+#include <cstdlib>
+#include <cstdio>
+#include <grp.h>
+#include <pwd.h>
 #include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -37,9 +42,9 @@ std::string boot_id() {
     if(id=="00000000-0000-0000-0000-000000000000") throw std::runtime_error("Logger boot identity");
     return id;
 }
-w::Event wire_event(const Event& e,Source source,const std::string& instance,const std::string& boot) {
+w::Event wire_event(const Event& e,Source source,const std::string& instance,const std::string& boot,bool live) {
     w::Event v;
-    v.set_event_id(ycl::uuid4());v.set_namespace_(w::TEST);v.set_source(source_wire(source));
+    v.set_event_id(ycl::uuid4());v.set_namespace_(live?w::LIVE:w::TEST);v.set_source(source_wire(source));
     v.set_producer_instance(instance);v.set_boot_id(boot);v.set_observed_monotonic_ns(e.observed);
     constexpr w::Severity severities[]={w::NORMAL,w::NOTICE,w::WARNING,w::DEGRADED,w::CRITICAL};
     constexpr w::Phase phases[]={w::OBSERVED,w::ADMITTED,w::REJECTED,w::APPLIED,w::COMPLETED,
@@ -82,16 +87,29 @@ std::string hash_event(const w::Event& v) {
     for(auto byte:bytes){result+="0123456789abcdef"[byte>>4];result+="0123456789abcdef"[byte&15];}
     return result;
 }
-w::LoggerReply exchange(const std::filesystem::path& path,const w::LoggerRequest& req) {
+w::LoggerReply exchange(const std::filesystem::path& path,const w::LoggerRequest& req,std::optional<ycl::SharedAccess> access) {
     std::string bytes;
     if(!req.SerializeToString(&bytes)||bytes.size()>ycl::max_message_bytes) throw ycl::Error("LOGGER_ENCODING");
-    ycl::LocalDealer dealer(path);
+    ycl::LocalDealer dealer(path,access);
     auto raw=dealer.exchange(bytes,timeout);
     w::LoggerReply reply;
     if(raw.size()>ycl::max_message_bytes||!reply.ParseFromString(raw)||!reply.has_header()) throw ycl::Error("LOGGER_REPLY");
     ycl::validate_reply_header(reply.header(),req.header());
     if(reply.header().result()!=ycl::v1::OK) throw ycl::Error("LOGGER_NACK");
     return reply;
+}
+const char* source_name(Source s) {
+    switch(s){case Source::Sch:return "sch";case Source::Ssm:return "ssm";case Source::RobotLogic:return "logic";}
+    throw std::invalid_argument("Logger source");
+}
+ycl::SharedAccess live_access(Source s) {
+    const auto* user=getpwnam("yorik-logger");
+    if(!user||!user->pw_uid||user->pw_uid==getuid()) throw std::runtime_error("Logger owner identity");
+    const auto uid=user->pw_uid;
+    const auto* group=getgrnam((std::string("yorik-logger-")+source_name(s)).c_str());
+    if(!group||!group->gr_gid||getuid()!=geteuid()||getgid()!=getegid()||getuid()==0)
+        throw std::runtime_error("Logger group identity");
+    return {uid,group->gr_gid};
 }
 struct Pending {
     Event input{};
@@ -105,6 +123,7 @@ struct Client::Impl {
     const std::filesystem::path ipc;
     const Source source;
     const std::string instance,boot;
+    const std::optional<ycl::SharedAccess> access;
     Outbox box;
     std::atomic<bool> stop{false};
     std::thread worker;
@@ -115,10 +134,36 @@ struct Client::Impl {
         (void)source_wire(source);
         worker=std::thread([this]{run();});
     }
+    Impl(Source s,std::string i)
+        :ipc(std::filesystem::path("/run/yorik-logger")/source_name(s)),source(s),
+         instance(std::move(i)),boot(boot_id()),access(live_access(s)) {
+        if(!ycl::valid_id(instance)) throw std::invalid_argument("Logger LIVE instance");
+        worker=std::thread([this]{run();});
+    }
+    Counts reported[2]{};
+    bool reported_available=false, report_started=false;
+    void report(bool available,bool final=false) noexcept {
+        if(!access) return;
+        const auto fields=[](const Counts& c){return std::tie(c.accepted,c.dropped,c.invalid,c.committed,c.refused,c.uncertain,c.abandoned);};
+        const Counts now[]={box.counts(false),box.counts(true)};
+        if(report_started&&!final&&available==reported_available&&
+           fields(now[0])==fields(reported[0])&&fields(now[1])==fields(reported[1])) return;
+        report_started=true;reported_available=available;
+        for(bool critical:{true,false}) {
+            const auto c=now[critical];reported[critical]=c;
+            std::fprintf(stderr,"LOGGER_SOURCE source=%s instance=%s lane=%s last_contact=%s final=%d accepted=%llu committed=%llu dropped=%llu invalid=%llu refused=%llu uncertain_attempts=%llu abandoned=%llu\n",
+                source_wire(source)==w::SCH?"SCH":source_wire(source)==w::SSM?"SSM":"ROBOT_LOGIC",
+                instance.c_str(),critical?"critical":"normal",available?"OK":"UNAVAILABLE",int(final),
+                (unsigned long long)c.accepted,(unsigned long long)c.committed,(unsigned long long)c.dropped,
+                (unsigned long long)c.invalid,(unsigned long long)c.refused,(unsigned long long)c.uncertain,
+                (unsigned long long)c.abandoned);
+        }
+    }
     void close() noexcept { stop.store(true);if(worker.joinable())worker.join(); }
     void run() noexcept {
         Pending p[2];
         std::string generation;
+        auto next_report=Clock::now(),next_probe=Clock::now();
         while(!stop.load()){
             for(bool critical:{true,false}) {
                 auto& item=p[critical];
@@ -128,18 +173,18 @@ struct Client::Impl {
                 }
                 if(Clock::now()<item.next||stop.load())continue;
                 try {
-                    if(!item.wire) item.wire=wire_event(item.input,source,instance,boot);
+                    if(!item.wire) item.wire=wire_event(item.input,source,instance,boot,access.has_value());
                     if(item.hash.empty()) item.hash=hash_event(*item.wire);
                     if(generation.empty()){
                         w::LoggerRequest req;*req.mutable_header()=ycl::make_request_header(instance,timeout);
                         req.mutable_status();
-                        const auto response=exchange(ipc/"read.sock",req);
+                        const auto response=exchange(ipc/(access?(critical?"critical.sock":"normal.sock"):"read.sock"),req,access);
                         if(!response.has_status()||!response.status().available()) throw ycl::Error("LOGGER_UNAVAILABLE");
                         generation=response.header().worker_generation();
                     }
                     w::LoggerRequest req;*req.mutable_header()=ycl::make_request_header(instance,timeout,generation);
                     *req.mutable_append()->mutable_event()=*item.wire;
-                    const auto response=exchange(ipc/(critical?"critical.sock":"normal.sock"),req);
+                    const auto response=exchange(ipc/(critical?"critical.sock":"normal.sock"),req,access);
                     if(!response.has_append()) throw ycl::Error("LOGGER_APPEND_REPLY");
                     const auto& a=response.append();
                     if(a.state()==w::COMMITTED){
@@ -155,16 +200,43 @@ struct Client::Impl {
                     generation.clear();box.error(critical);item.next=Clock::now()+retry;
                 }
             }
+            // An idle source still detects Logger loss/recovery, asynchronously.
+            if(access && !p[0].active && !p[1].active && Clock::now()>=next_probe && !stop.load()){
+                try {
+                    w::LoggerRequest req; *req.mutable_header()=ycl::make_request_header(instance,timeout);
+                    req.mutable_status();
+                    const auto response=exchange(ipc/"normal.sock",req,access);
+                    if(!response.has_status()||!response.status().available()) throw ycl::Error("LOGGER_UNAVAILABLE");
+                    generation=response.header().worker_generation();
+                }catch(...){generation.clear();}
+                next_probe=Clock::now()+std::chrono::seconds(10);
+            }
+            if(access && Clock::now()>=next_report){
+                report(!generation.empty());next_report=Clock::now()+std::chrono::seconds(30);
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
         for(bool critical:{true,false}){
             if(p[critical].active)box.abandon(critical);
             Event e;while(box.take(critical,e))box.abandon(critical);
         }
+        report(!generation.empty(),true);
     }
 };
 Client::Client(const std::filesystem::path& root,Source source,std::string instance)
     :impl_(std::make_unique<Impl>(root,source,std::move(instance))){}
+Client::Client(Source source,std::string instance)
+    :impl_(std::make_unique<Impl>(source,std::move(instance))){}
+std::unique_ptr<Client> make_live_client(Source source,std::string_view instance) noexcept {
+    const auto* enabled=std::getenv("YORIK_LOGGER_ENABLED");
+    if(!enabled||std::string_view(enabled)!="1") return nullptr;
+    try {
+        return std::unique_ptr<Client>(new Client(source,instance.empty()?ycl::uuid4():std::string(instance)));
+    } catch(...) {
+        std::fprintf(stderr,"LOGGER_SOURCE_SETUP_FAILED; source proceeds without event sink\n");
+        return nullptr;
+    }
+}
 Client::~Client(){close();}
 void Client::offer(const EventView& e) noexcept { impl_->box.offer(e); }
 Counts Client::counts(bool critical) const noexcept {return impl_->box.counts(critical);}

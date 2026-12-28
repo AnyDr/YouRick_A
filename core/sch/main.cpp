@@ -1,4 +1,5 @@
 #include "service.hpp"
+#include "../../logger/cpp/client.hpp"
 
 #include <charconv>
 #include <csignal>
@@ -57,11 +58,12 @@ int main(int argc, char** argv) {
         }
         std::signal(SIGTERM, stop);
         std::signal(SIGINT, stop);
+        auto events=operational?logger::make_live_client(logger::Source::Sch):nullptr;
         sch::Service service(root/"private",
             {ycl::uuid4(), ycl::uuid4(), ycl::uuid4(), ycl::uuid4()}, {}, 0,
             sch::NativeOwnershipConfig{root/"web/cmd.sock", {geteuid(), web},
                 sch::AdapterSupervisor{root/"admin/lifecycle.sock", {geteuid(), admin}, argv[5]}}, safety,logic,capture,
-                    power?std::optional<std::filesystem::path>(root/"private/power.fence"):std::nullopt);
+                    power?std::optional<std::filesystem::path>(root/"private/power.fence"):std::nullopt,events.get());
         std::cout << "SCH_LOGICAL_READY " << (operational?"LIVE":"TEST") << "\n" << std::flush;
         while (running) service.step();
         service.close();

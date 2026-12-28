@@ -91,7 +91,7 @@ class StoreTests(unittest.TestCase):
 
     def test_invalid_namespace_source_phase_role_times_ids_tokens(self):
         for changes in (
-            {"namespace": "LIVE"}, {"source": "WEB"}, {"severity": "SUCCESS"},
+            {"namespace": "UNKNOWN"}, {"source": "WEB"}, {"severity": "SUCCESS"},
             {"phase": "RAISED"}, {"phase": "UNKNOWN"}, {"role": "ADMIN"},
             {"observed_monotonic_ns": 0}, {"observed_utc_ns": -1},
             {"event_id": "not-uuid"}, {"producer_instance": "invalid"},

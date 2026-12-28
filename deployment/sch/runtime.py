@@ -219,7 +219,10 @@ class Runtime:
         self.write("admin.json", str(uuid4()), self.ids.sch_gid)
 
     def sch(self):
-        self.actor(self.ids.sch_uid, self.ids.sch_gid, {self.ids.sch_gid})
+        groups = {self.ids.sch_gid}
+        if os.environ.get("YORIK_LOGGER_ENABLED") == "1":
+            groups.add(grp.getgrnam("yorik-logger-sch").gr_gid)
+        self.actor(self.ids.sch_uid, self.ids.sch_gid, groups)
         from libraries.ycl.transport import reconcile_stale_endpoint, SharedAccess
         for name in ("protect.sock", "exec.sock", "protect-exec.sock"):
             reconcile_stale_endpoint(self.run/"private"/name)

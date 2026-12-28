@@ -54,3 +54,6 @@ The minimum live logical program path and its State delivery correction are acce
 ### R04 follow-up C — logical IDLE evidence (27 December 2026)
 
 Existing acknowledged LogicPulse additionally carries logical IDLE independently of MAN/AUTO, for the owner-approved bench `system.power` only. No new Robot Logic state, transition, physical standstill inference or Mission. Existing SDH Data Registry and logical ownership remain unchanged. Actual native coordinated release and operational acceptance pending.
+
+
+28 December 2026 — C.2.3 source candidate: approved optional LIVE client and specific Linux capability group, enabled only by coordinated installed launcher/drop-in configuration. Source offer remains nonblocking; no Logger readiness dependency or source authority change. Prior C.2.1–2.2 acceptance above is historical. New service build and capability IPC qualification pending on Pi; no installed binary, service configuration or operational event qualification changed. [Logger current gate](../../logger/Developing.md).

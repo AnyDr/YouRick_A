@@ -1,0 +1,26 @@
+[Unit]
+Description=YORIK structured event ledger
+After=local-fs.target systemd-tmpfiles-setup.service
+
+[Service]
+Type=simple
+User=yorik-logger
+Group=yorik-logger
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/yorik-logger/launch.py
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=10s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/yorik-logger /run/yorik-logger
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
