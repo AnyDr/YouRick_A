@@ -31,7 +31,7 @@ The open-source [robomaster_can_controller](https://github.com/iml130/robomaster
 | `imu` | Acceleration and angular velocity from native IMU |
 | `attitude` | Native roll / pitch / yaw estimate, degrees |
 
-ESC array order: FL, FR, RL, RR. Argument order of `commandWheelRPM` differs: FR, FL, RL, RR. Explicit wheel-order conversion is required. Documented callback frequency is 50 Hz; actual update frequency of individual fields, latency, units, signs, scaling, angle rollover and timestamp must be confirmed on the chassis. In particular, verify correspondence between RPM and actual wheel speed and whether gear reduction is already accounted for. If the angle transition through 0/360° is ambiguous, do not integrate erroneous displacement.
+Bench-verified ESC array and `commandWheelRPM` argument order: FR, FL, RL, RR; physical forward signs +, −, −, +. One wheel revolution corresponds to 32768 encoder counts. Structured callback measured approximately 50 Hz on the protected bench. Per-field timing and loaded calibration remain open; the owner measured original wheelbase and track at 200 mm each, nominal wheel diameter 100 mm. If an angle wrap/sample interval is ambiguous, do not integrate displacement.
 
 Native `velocity` and `position` serve as diagnostic references; their correctness after fitting other wheels is not assumed. Individual drive data with the selected profile form the basis of custom odometry.
 

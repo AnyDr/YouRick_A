@@ -75,7 +75,7 @@ private:
     /**
      * @brief Mutex of the sender conditional variable.
      */
-    std::mutex cv_sender_mutex_;
+    mutable std::mutex cv_sender_mutex_;
     /**
      * @brief callback function for the data of the robomaster motion controller.
      */
@@ -184,7 +184,9 @@ public:
      * @param msg A RoboMaster message.
      */
     // True means admitted to transport only, never executed by DJI.
-    bool pushMessage(const Message &msg, TxKind kind = TxKind::Other);
+    bool pushMessage(const Message &msg, TxKind kind = TxKind::Other,
+                     std::optional<TxScheduler::Clock::time_point> source_deadline = {});
+    bool enableSent() const;
 
     /**
      * @brief State if the handler is running or not.

@@ -36,6 +36,7 @@ AdapterView DjiAdapter::view() const {
         v.stop_admitted=stop_admitted_;
     }
     v.running=robot_.isRunning();
+    v.enable_sent=robot_.enableSent();
     v.transport=robot_.diagnostics();
     v.ready=v.running && v.feedback.transport_feedback_ready;
     v.standstill_after_stop=v.ready && v.stop_admitted && v.stop_requested_at &&
@@ -71,13 +72,13 @@ bool DjiAdapter::requestEnable() {
 bool DjiAdapter::commandWheels(const CommandRpm& raw, Clock::time_point deadline) {
     const auto v=view();
     const auto now=Clock::now();
-    bool valid=v.ready && v.enable_requested && deadline>now && deadline-now<=100ms;
+    bool valid=v.ready && v.enable_requested && v.enable_sent && deadline>now && deadline-now<=100ms;
     for (int rpm:raw) {
         const int magnitude=std::abs(rpm);
         valid &= magnitude<=Mecanum::max_command_rpm &&
             (magnitude==0 || magnitude>=Mecanum::min_working_rpm);
     }
-    if (valid && robot_.commandWheelRPM(raw[0],raw[1],raw[2],raw[3])) return true;
+    if (valid && robot_.commandWheelRPM(raw[0],raw[1],raw[2],raw[3],deadline)) return true;
     if (v.enable_requested) requestStop();
     return false;
 }

@@ -25,7 +25,9 @@ public:
     // Provisional bench threshold: 5 nominal 20 ms command cycles.
     static constexpr auto command_ttl = std::chrono::milliseconds(100);
     static constexpr size_t normal_limit = 10;
-    TxAdmission submit(const Message& message, TxKind kind, Clock::time_point now);
+    TxAdmission submit(const Message& message, TxKind kind, Clock::time_point now,
+                       std::optional<Clock::time_point> source_deadline = {});
+    bool enableSent() const { return enable_sent_ && !faulted_; }
     TxDecision next(Clock::time_point now, bool heartbeat_due);
     void sent(const TxPacket& packet); // successful SocketCAN send, not a controller ACK
     Clock::time_point wakeBy(Clock::time_point heartbeat) const;

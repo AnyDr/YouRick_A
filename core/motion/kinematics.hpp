@@ -14,6 +14,8 @@ struct MecanumProfile {
     double track_m;
     double diameter_m = 0.100;
 };
+// Owner-measured centre distances; nominal diameter pending loaded calibration.
+inline constexpr MecanumProfile original_mecanum{0.200,0.200,0.100};
 struct MotionLimits {
     double translation_mps;
     double yaw_radps;

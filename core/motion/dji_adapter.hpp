@@ -13,7 +13,7 @@ struct AdapterView {
     FeedbackView feedback;
     robomaster_can_controller::TransportDiagnostics transport;
     std::optional<ReplyObservation> last_reply;
-    bool running=false, ready=false, enable_requested=false;
+    bool running=false, ready=false, enable_requested=false, enable_sent=false;
     bool stop_admitted=false, standstill_after_stop=false;
     std::optional<Clock::time_point> stop_requested_at;
 };

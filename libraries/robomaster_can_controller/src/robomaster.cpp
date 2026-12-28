@@ -64,7 +64,8 @@ bool RoboMaster::commandStop()
     return this->handler_.pushMessage(msg, TxKind::Stop);
 }
 
-bool RoboMaster::commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr)
+bool RoboMaster::commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr,
+                                 std::optional<TxScheduler::Clock::time_point> source_deadline)
 {
     const int16_t w1 = clip<int16_t>( fr, -1000, 1000);
     const int16_t w2 = clip<int16_t>( fl, -1000, 1000);
@@ -78,7 +79,7 @@ bool RoboMaster::commandWheelRPM(const int16_t fr, const int16_t fl, const int16
     msg.setValueInt16(7, w3);
     msg.setValueInt16(9, w4);
 
-    return this->handler_.pushMessage(msg, (w1 || w2 || w3 || w4) ? TxKind::Nonzero : TxKind::Zero);
+    return this->handler_.pushMessage(msg, (w1 || w2 || w3 || w4) ? TxKind::Nonzero : TxKind::Zero, source_deadline);
 }
 
 bool RoboMaster::commandVelocity(const float x, const float y, const float z)

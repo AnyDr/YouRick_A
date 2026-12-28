@@ -249,14 +249,14 @@ void Handler::runHandlerThread()
     }
 }
 
-bool Handler::pushMessage(const Message& msg, TxKind kind)
+bool Handler::pushMessage(const Message& msg, TxKind kind,
+                          std::optional<TxScheduler::Clock::time_point> source_deadline)
 {
-    const auto submitted = std::chrono::steady_clock::now();
     TxAdmission result;
     {
         std::lock_guard<std::mutex> lock(cv_sender_mutex_);
         if (!isRunning()) return false;
-        result = queue_sender_.submit(msg, kind, submitted);
+        result = queue_sender_.submit(msg, kind, std::chrono::steady_clock::now(), source_deadline);
         if (result == TxAdmission::Overflow) flag_stop_ = true;
         std::lock_guard<std::mutex> d(diagnostics_mutex_);
         if (result == TxAdmission::Overflow) ++diagnostics_.tx_overflows;
@@ -282,6 +282,12 @@ void Handler::bindCallbackReply(std::function<void(const Message&)> func)
 {
     callback_reply_ = std::move(func);
 }
+bool Handler::enableSent() const
+{
+    std::lock_guard<std::mutex> lock(cv_sender_mutex_);
+    return isRunning() && queue_sender_.enableSent();
+}
+
 TransportDiagnostics Handler::diagnostics() const
 {
     std::lock_guard<std::mutex> lock(diagnostics_mutex_);

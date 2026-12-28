@@ -100,7 +100,9 @@ public:
      * @param rl Rear left wheel in rpm.
      * @param rr Rear right wheel in rpm.
      */
-    bool commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr);
+    bool commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr,
+                         std::optional<TxScheduler::Clock::time_point> source_deadline = {});
+    bool enableSent() const { return handler_.enableSent(); }
 
     /**
      * @brief Stop the RoboMaster with zero velocities.

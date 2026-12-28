@@ -64,6 +64,14 @@ int main() {
         check(z.next(t+500ms,false).action==TxAction::DeadlineFault,"expired unsent drive dispatched");
         TxScheduler e; e.submit(enable(),TxKind::Enable,t);
         check(e.next(t+100ms,false).action==TxAction::DeadlineFault,"expired enable dispatched");
+        TxScheduler deadline;
+        deadline.submit(enable(),TxKind::Enable,t); dispatch(deadline,t,TxKind::Enable);
+        check(deadline.enableSent(),"enable dispatch evidence");
+        check(deadline.submit(wheel(1,15),TxKind::Nonzero,t,t)==TxAdmission::Rejected,"expired source admitted");
+        check(deadline.submit(wheel(2,15),TxKind::Nonzero,t,t+20ms)==TxAdmission::Accepted,"source deadline admission");
+        check(dispatch(deadline,t+5ms,TxKind::Nonzero).deadline==t+20ms,"source deadline extended");
+        check(deadline.next(t+20ms,true).action==TxAction::DeadlineFault,"source deadline failed");
+        check(!deadline.enableSent(),"enable gate after expired source");
         TxScheduler full;
         for (size_t i=0;i<TxScheduler::normal_limit;++i)
             check(full.submit(other(),TxKind::Other,t)==TxAdmission::Accepted,"normal capacity");

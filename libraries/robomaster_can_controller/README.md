@@ -79,3 +79,7 @@ never renews the last transmitted nonzero deadline. STOP/Disable remain protecti
 priority and can be dispatched at expiry; no automatic recovery after a fault.
 Fallback expiry suppresses heartbeat; no guarantee of physical stop or holding.
 No actual CAN/ARM64 verification, no operational authority or service changes.
+
+## Local changes — H01.4.5
+
+Optional absolute monotonic source deadline propagated through the wheel RPM API, Handler and TX scheduler; the earlier of source deadline and local 100 ms transport TTL governs pending drive and last sent nonzero. Expired source requests rejected under sender lock, never refreshed by intermediate enqueue. Expose successful local Enable dispatch gate under the sender lock, not controller ACK. Existing caller signatures remain source-compatible via optional parameter. Added virtual-clock rejection/expiry tests. Local native source build and vendor tests PASS; no CMake/Pi/CAN verification. Application readiness and service tick now implemented in isolated core, not deployed; physical STOP/ACK, timing and queue qualification remain pending.

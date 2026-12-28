@@ -8,11 +8,14 @@
 namespace yorik::motion {
 using Clock = std::chrono::steady_clock;
 using DjiState = robomaster_can_controller::DataRoboMasterState;
+struct EncoderPose { double x=0, y=0, yaw=0; };
 struct FeedbackView {
     // All validity refers to now; retained values are not automatically fresh.
     DjiState latest{};
     bool esc_fresh=false, battery_fresh=false, imu_fresh=false, attitude_fresh=false;
     bool encoder_valid=false, transport_feedback_ready=false, stationary=false;
+    std::optional<EncoderPose> encoder_pose; // retained local estimate, not fused/global pose
+    bool odometry_valid=false;
     std::optional<WheelRpm> encoder_rpm; // physical forward-normalized interval average
     std::optional<Clock::time_point> esc_measured_at, battery_measured_at, imu_measured_at, attitude_measured_at;
     std::optional<Clock::time_point> stationary_since;
@@ -34,6 +37,9 @@ private:
     std::optional<WheelRpm> rpm_;
     std::deque<Step> steps_;
     bool esc_baseline_=false;
+    Mecanum kinematics_{original_mecanum};
+    EncoderPose pose_{};
+    bool odom_started_=false, odom_continuous_=true;
     void invalidateEsc();
 };
 }

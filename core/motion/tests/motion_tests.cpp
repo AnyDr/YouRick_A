@@ -65,6 +65,8 @@ int main() {
     auto v=tracker.view(s.received_at);
     CHECK(v.encoder_valid && v.transport_feedback_ready && !v.stationary);
     for(double rpm:*v.encoder_rpm) CHECK(std::abs(rpm-15)<0.02);
+    CHECK(v.odometry_valid && v.encoder_pose && std::abs(v.encoder_pose->x-164*3.14159265358979323846*0.1/32768)<1e-10);
+    CHECK(std::abs(v.encoder_pose->y)<1e-10 && std::abs(v.encoder_pose->yaw)<1e-10);
     for(int i=0;i<14;++i) { s.esc.speed={13,-13,11,-11}; step(); }
     v=tracker.view(s.received_at);
     CHECK(v.stationary && v.stationary_since && v.esc_measured_at);
@@ -73,7 +75,7 @@ int main() {
     v=tracker.view(s.received_at);
     CHECK(!v.esc_fresh && !v.stationary && !v.encoder_rpm && *v.esc_measured_at==measured);
     step(); CHECK(!tracker.view(s.received_at).encoder_valid);
-    step(); CHECK(tracker.view(s.received_at).encoder_valid);
+    step(); CHECK(tracker.view(s.received_at).encoder_valid && !tracker.view(s.received_at).odometry_valid);
     s.received_at+=20ms; s.esc.time_stamp[0]+=12; tracker.ingest(s);
     CHECK(!tracker.view(s.received_at).encoder_valid);
     step(); CHECK(tracker.view(s.received_at).encoder_valid);
@@ -84,7 +86,27 @@ int main() {
     s.battery.percent=101; step();
     CHECK(!tracker.view(s.received_at).transport_feedback_ready);
     CHECK(!tracker.view(s.received_at+4s).battery_fresh);
-    std::cout << "Feedback wrap, stale/partial/implausible data, standstill: PASS\n";
+    for (bool yaw_motion:{false,true}) {
+        FeedbackTracker tr;
+        DjiState q=s; q.battery.percent=69; q.esc.state={0,0,0,0};
+        q.esc.angle={16000,16000,16000,16000}; q.received_at=Clock::time_point{}+1s;
+        tr.ingest(q);
+        q.received_at+=20ms;
+        auto raw=yaw_motion?CommandRpm{164,164,164,164}:CommandRpm{164,164,-164,-164};
+        for(size_t i=0;i<4;++i) { q.esc.angle[i]+=raw[i]; q.esc.time_stamp[i]+=12; }
+        tr.ingest(q); auto result=tr.view(q.received_at);
+        const double distance=164*3.14159265358979323846*0.1/32768;
+        CHECK(result.odometry_valid && result.encoder_pose);
+        CHECK(std::abs(result.encoder_pose->x)<1e-10);
+        if (yaw_motion) {
+            CHECK(std::abs(result.encoder_pose->yaw-distance/0.2)<1e-10);
+            CHECK(std::abs(result.encoder_pose->y)<1e-10);
+        } else {
+            CHECK(std::abs(result.encoder_pose->y-distance)<1e-10);
+            CHECK(std::abs(result.encoder_pose->yaw)<1e-10);
+        }
+    }
+    std::cout << "Feedback wrap, stale/partial/implausible data, standstill and encoder odometry: PASS\n";
 
     DjiAdapter adapter;
     CHECK(!adapter.view().ready && !adapter.view().enable_requested);

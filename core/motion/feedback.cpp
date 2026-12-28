@@ -17,6 +17,7 @@ bool validAttitude(const robomaster_can_controller::DataAttitude& a) {
 }
 }
 void FeedbackTracker::invalidateEsc() {
+    if (odom_started_) odom_continuous_=false;
     esc_baseline_=false; esc_at_.reset(); rpm_.reset(); steps_.clear();
 }
 void FeedbackTracker::ingest(const DjiState& s) {
@@ -35,6 +36,8 @@ void FeedbackTracker::ingest(const DjiState& s) {
         if (s.esc.angle[i]<0 || s.esc.state[i]!=0) { invalidateEsc(); return; }
     }
     auto baseline=[&] {
+        if (odom_started_) odom_continuous_=false;
+        odom_started_=true;
         angles_=s.esc.angle; stamps_=s.esc.time_stamp; esc_at_=t;
         esc_baseline_=true; rpm_.reset(); steps_.clear();
     };
@@ -62,6 +65,20 @@ void FeedbackTracker::ingest(const DjiState& s) {
         rpm[i]=delta*Mecanum::polarity[i]*60.0/(Mecanum::encoder_counts*seconds);
     }
     angles_=s.esc.angle; stamps_=s.esc.time_stamp; esc_at_=t; rpm_=rpm;
+    // Integrate each coherent interval at acquisition, not from a polled RPM.
+    // SE(2) exponential: exact constant body twist over this interval.
+    if (odom_continuous_) {
+        auto body=kinematics_.forward(rpm);
+        if (!body) odom_continuous_=false;
+        else {
+            const double half=body->yaw*seconds/2;
+            const double scale=std::abs(half)<1e-8 ? 1.0 : std::sin(half)/half;
+            const double heading=pose_.yaw+half;
+            pose_.x+=seconds*scale*(std::cos(heading)*body->vx-std::sin(heading)*body->vy);
+            pose_.y+=seconds*scale*(std::sin(heading)*body->vx+std::cos(heading)*body->vy);
+            pose_.yaw=std::remainder(pose_.yaw+2*half,2*3.14159265358979323846);
+        }
+    }
     steps_.push_back(step);
     while (steps_.size()>1 && t-steps_[1].begin>=still_interval) steps_.pop_front();
     // At minimum accepted 5 ms, 250 ms requires at most 51 intervals.
@@ -77,6 +94,8 @@ FeedbackView FeedbackTracker::view(Clock::time_point now) const {
     v.imu_fresh=fresh(imu_at_,now,esc_age);
     v.attitude_fresh=fresh(attitude_at_,now,esc_age);
     v.encoder_valid=v.esc_fresh;
+    if (odom_started_) v.encoder_pose=pose_;
+    v.odometry_valid=v.encoder_valid && odom_continuous_;
     if (v.encoder_valid) v.encoder_rpm=rpm_;
     v.transport_feedback_ready=v.esc_fresh && v.battery_fresh;
     if (v.esc_fresh && !steps_.empty() && steps_.back().end-steps_.front().begin>=still_interval) {

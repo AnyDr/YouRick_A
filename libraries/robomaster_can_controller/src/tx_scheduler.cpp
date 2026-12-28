@@ -34,7 +34,8 @@ void TxScheduler::inhibit() {
     normal_.clear();
     // active_deadline_ stays until a protective packet is actually sent.
 }
-TxAdmission TxScheduler::submit(const Message& msg, TxKind kind, Clock::time_point now) {
+TxAdmission TxScheduler::submit(const Message& msg, TxKind kind, Clock::time_point now,
+                                std::optional<Clock::time_point> source_deadline) {
     if (faulted_ || !matches(msg, kind)) return TxAdmission::Rejected;
     TxPacket packet{msg, kind, now + command_ttl};
     if (kind == TxKind::Stop || kind == TxKind::Disable) {
@@ -45,7 +46,9 @@ TxAdmission TxScheduler::submit(const Message& msg, TxKind kind, Clock::time_poi
         return replaced ? TxAdmission::Replaced : TxAdmission::Accepted;
     }
     if (kind == TxKind::Nonzero || kind == TxKind::Zero) {
-        if (!enable_sent_ || stop_ || disable_) return TxAdmission::Rejected;
+        if (!enable_sent_ || stop_ || disable_ || (source_deadline && *source_deadline <= now))
+            return TxAdmission::Rejected;
+        if (source_deadline) packet.deadline = std::min(packet.deadline, *source_deadline);
         const bool replaced = bool(drive_);
         drive_ = std::move(packet);
         return replaced ? TxAdmission::Replaced : TxAdmission::Accepted;
