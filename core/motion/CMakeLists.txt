@@ -16,3 +16,7 @@ if(BUILD_TESTING)
     target_link_libraries(yorik_service_tests PRIVATE yorik_motion_core)
     add_test(NAME yorik_service_tests COMMAND yorik_service_tests)
 endif()
+
+# Explicit manual raised-wheel qualification; excluded from normal build/CTest.
+add_executable(yorik_motion_bench EXCLUDE_FROM_ALL tests/bench_smoke.cpp)
+target_link_libraries(yorik_motion_bench PRIVATE yorik_motion_core)
