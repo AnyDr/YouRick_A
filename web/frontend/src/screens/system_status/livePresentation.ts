@@ -143,3 +143,18 @@ export function safetyPresentation(record:DataRecord|null|undefined, ready:boole
     v.reason==="OBSERVATIONS_INCOMPLETE"?"OS observations incomplete":"SDH unavailable";
   return {label:"UNKNOWN",detail:reason+" · SCH "+(v.sch_ack?"restriction ACK":"unconfirmed"),tone:"gray",denied:true} as const;
 }
+
+// The tray indicates a current restriction separately from SSM health.
+// v1 is deny-only and cannot certify green health or a critical fault.
+export type SafetyTrayTone = "gray"|"yellow"|"red"|"green";
+export type SafetyTrayMark = "question"|"alert"|"check";
+export function safetyTrayMark(tone:SafetyTrayTone):SafetyTrayMark {
+  return tone==="green"?"check":tone==="gray"?"question":"alert";
+}
+export function safetyTrayPresentation(record:DataRecord|null|undefined,ready:boolean):{label:string;detail:string;tone:SafetyTrayTone} {
+  const current=safetyPresentation(record,ready&&record?.provenance==="CALCULATED");
+  if(!current.denied)return {label:"UNKNOWN",detail:current.detail,tone:"gray"};
+  const acknowledged=liveObject(record)?.sch_ack===true;
+  return {label:acknowledged?"RESTRICTED":"RESTRICTION UNCONFIRMED",
+    detail:current.detail+" · SSM health unknown",tone:"yellow"};
+}

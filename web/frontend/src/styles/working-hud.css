@@ -327,6 +327,10 @@
 .live-camera-selector small{font-size:8px;color:#94a3b8}
 
 /* Pi 5 is confirmed OS telemetry, not a safety or storage-writer verdict. */
+.compact-tray button[data-safety-tone="gray"]{color:#94a3b8}
+.compact-tray button[data-safety-tone="yellow"]{color:#facc15}
+.compact-tray button[data-safety-tone="red"]{color:#f87171}
+.compact-tray button[data-safety-tone="green"]{color:#4ade80}
 .compact-tray button[data-pi-state="confirmed"]{color:#4ade80}
 .compact-tray button[data-pi-state="partial"]{color:#facc15}
 .compact-tray button[data-pi-state="fault"]{color:#f87171}

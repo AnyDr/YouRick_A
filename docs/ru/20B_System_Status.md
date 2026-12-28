@@ -43,7 +43,7 @@
 
 ![Events](../assets/HUD/Screenshots/IMG_2277.png)
 
-**Граница реализации:** Девять вкладок; принятые границы Core, Computing/Network и диагностики CAM01 см. в актуальном Web handover. Events History у Inspector читает LIVE Logger; Active Only использует текущее состояние SSM, приёмка UTC предстоит. Observer не имеет доступа. Расширенные RTC/SMART, диагностика/Data Explorer, wheel transaction, ACK/export и данные Remote battery ещё не реализованы.
+**Граница реализации:** Девять вкладок; принятые границы Core, Computing/Network и диагностики CAM01 см. в актуальном Web handover. Events History у Inspector читает LIVE Logger; Active Only использует текущее состояние SSM, целевой релиз UTC прошёл приёмку (см. Logger handover). Observer не имеет доступа. Расширенные RTC/SMART, диагностика/Data Explorer, wheel transaction, ACK/export и данные Remote battery ещё не реализованы.
 
 Детальные согласованные требования и открытые контракты: [SystemStatus](../Build_Development/01_Operator_HUD/SystemStatus.ru.md).
 
@@ -70,7 +70,7 @@ React SPA использует общую оболочку AppShell, StatusTray,
 | Back | Предыдущая страница/контекст; закрытие верхнего overlay прежде перехода |
 | Home | Непосредственно Main HUD |
 | Текущий пункт меню | Подсвечен; не меняет режим программы |
-| Status Tray | SYS открывает активные Events, карточки устройств ведут к их вкладкам. Пункт меню System Status открывает Overview |
+| Status Tray | Safety открывает активные Events, карточки устройств ведут к их вкладкам. Пункт меню System Status открывает Overview |
 | Вкладки | Меняют содержимое одной страницы, выделение активной вкладки |
 
 HUD-00 открывается при запуске/восстановлении, отсутствует в меню. HUD-03 открывается через INSPECT, HUD-04 через CAPTURE, просмотр фото HUD-01 или Archive Inspections/Files; закрытие возвращает в вызывающее представление. Видимость трея в Media Viewer определяется §20.F. Всплывающие окна параметров не отдельные страницы; HUD-09 — самостоятельный экран. Не использовать свайп по рабочему экрану для навигации. Сторона, ширина, прозрачность, порядок пунктов и оформление меню настраиваются в пределах допустимого; доступ к Main HUD и критическим функциям не скрывается.
@@ -231,7 +231,7 @@ Network Profile — read-only LIVE строка в External · Wi-Fi для Obse
 
 Поля: Event ID, source/device, timestamp, severity (NORMAL/NOTICE/WARNING/DEGRADED/CRITICAL где применимо), description, parameter/value/unit, threshold, functional impact, requested system reaction, confirmed result, active/resolved/acknowledged, occurrence count. Подтверждение прочтения не удаляет запись, не устраняет неисправность и не снимает latch. Отсутствие результата защитного действия отображается как unknown/pending, не successful.
 
-Новые первыми; SYS открывает Active Only, не перезаписывая обычные фильтры. Группировать повторы одной причины с первым/последним временем и количеством, не скрывать независимые критические события. Показывать количество новых без смещения прокрутки. Без Clear Log. Исключить критические и аварийные события из группового ACK. Observer не имеет доступа к Events, включая чтение, ACK, Copy и Export. Backend проверяет роль Inspector/Developer для доступа к событиям. Индикация описана в §20.
+Новые первыми; Safety открывает Active Only, не перезаписывая обычные фильтры. Группировать повторы одной причины с первым/последним временем и количеством, не скрывать независимые критические события. Показывать количество новых без смещения прокрутки. Без Clear Log. Исключить критические и аварийные события из группового ACK. Observer не имеет доступа к Events, включая чтение, ACK, Copy и Export. Backend проверяет роль Inspector/Developer для доступа к событиям. Индикация описана в §20.
 
 ## 20B.12. Общие правила отображения и реализации
 

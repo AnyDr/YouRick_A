@@ -76,13 +76,13 @@ All indicators are based on actual SDH data and communication state, not local v
 | Battery A | Percentage inside outline, A label; Makita LXT slot A | Charge, voltage, current, temperature, presence, protection and diagnostic communication via YBMS |
 | Battery B | Same as A, independent slot B | Same as A |
 | TERM | Terminal battery percentage inside outline, TERM label; — when unavailable | Terminal battery and charging status when supported; acquisition and platform compatibility to be verified |
-| SYS / Current Activity | Persistent triangle and current activity whenever tray is visible | Open HUD-05 Events with causes and affected functions |
+| Safety | Shield with current SSM safety/restriction symbol; Inspector/Developer only | Open HUD-05 Events, Active Only |
 | Camera | Recognizable camera outline with lens, availability counter, e.g. 5/5 | Camera list, active camera, AF/capture readiness, video stream state, available resolution/FPS/zoom |
-| Pi 5 | Combined fresh OS Computing and filesystem capacity, green only with coherent normal observations; yellow for incomplete/warning, red for invalid/critical, gray unknown | Computing; actual Storage writer and Safety readiness are separate |
+| Computing | Microchip icon; combined fresh OS Computing and filesystem capacity, green only with coherent normal observations; yellow for incomplete/warning, red for invalid/critical, gray unknown | Computing; actual Storage writer and Safety readiness are separate |
 | Audio | Speaker with 1–3 arcs according to volume; crossed out in Mute | Volume, Mute, YAS voice notification mode |
 | Menu | Three horizontal lines | Setup, Lighting Control, System Status, Archive, Settings, Help, locked Developer Console, Logout, normal Shutdown Robot with confirmation |
 
-SYS summarizes SSM. Green OK requires fresh valid data and no active faults. Yellow ! means warning or degradation, red ! critical, gray ? unknown. Never mask an active critical restriction. New alerts pulse gently, acknowledged alerts stay steady. Escalation restarts pulse and sound. Orange stays local to Wi-Fi/battery. Show critical restrictions and E-STOP explicitly even in full screen.
+Safety summarizes current SSM evidence, not Logger history. Gray ? means unknown/unavailable; yellow ! current restriction or degradation; red ! confirmed critical condition; green check qualified normal. Current deny-only SSM supports gray/yellow only; acknowledgment does not prove normal health. Observer has no Safety indicator or Events access. Never mask an active critical restriction. New alerts pulse gently, acknowledged alerts stay steady. Escalation restarts pulse and sound. Orange stays local to Wi-Fi/battery. Show critical restrictions and E-STOP explicitly even in full screen.
 
 Initial visual scale for Wi-Fi: green 80–100%, yellow 50–79%, orange 25–49%, red 0–24% while the link is still valid; gray for SIGNAL LOST or unavailable measurements. These are display thresholds, not motion permission thresholds. Conversion of measured RSSI/link quality to percentages and indicator availability are verified on hardware. Do not confuse link rate with actual throughput or quality percentage with delivery probability. Battery charge limits and protection thresholds come from YBMS/DJI and SSM, not HUD styling. If SOC is unavailable, show `—`, not a fictitious percentage. Battery absence differs from data loss.
 
@@ -118,7 +118,7 @@ On communication loss or stale values, do not leave a green icon and present las
 
 | Trigger | View | Closing rule |
 |---|---|---|
-| Wi-Fi / Battery / CAM / Pi 5 / Audio | Compact summary; navigate to corresponding System Status section | ×, return; do not retain stale data as current |
+| Wi-Fi / Battery / CAM / Computing / Audio | Compact summary; navigate to corresponding System Status section | ×, return; do not retain stale data as current |
 | LIGHT | HUD-09 Lighting Control screen | Back/Home; light retains confirmed state |
 | Max Speed | Numeric picker | APPLY on confirmation; ×/Cancel without applying |
 | Distance | Start Offset editor | Apply / Cancel, tap outside to collapse |

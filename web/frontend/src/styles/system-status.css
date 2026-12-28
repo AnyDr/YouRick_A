@@ -24,7 +24,7 @@
 @media(max-width:620px){.system-grid{grid-template-columns:1fr}.system-source{flex-wrap:wrap}.system-screen{padding:10px}}
 .status-tray{display:flex;gap:6px;justify-content:space-between;padding:4px 6px;background:#1e293b;border:1px solid #475569;border-radius:8px;overflow-x:auto}
 .status-tray button{display:grid;align-content:center;justify-items:center;gap:2px;flex:1;padding:2px 6px;min-width:60px;background:transparent;border-color:transparent;font-size:16px;white-space:nowrap}
-.status-tray small{font-size:12px;color:#cbd5e1}.status-tray .tray-sys{color:#94a3b8}
+.status-tray small{font-size:12px;color:#cbd5e1}
 .system-screen{gap:10px}.system-tabs button{font-size:16px;padding:0 10px}.system-top h1{flex:1;text-align:center}.system-card h2{font-size:18px}
 .status-content{display:grid;gap:12px}
 .system-card{padding:14px}.metric{font-size:16px;gap:8px}.metric strong{max-width:65%;overflow-wrap:anywhere}

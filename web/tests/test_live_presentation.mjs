@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, liveNumber, liveString, liveObject,
+import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
   quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, webSessionLabel, authorityLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
 const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
 const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
@@ -11,7 +11,7 @@ test("HUD mappings cover the 17 existing Core status IDs",()=>{
   const fixture=JSON.parse(readFileSync(new URL("./test_data.json",import.meta.url),"utf8"));
   const ids=[...COMPUTING_IDS,...STORAGE_IDS,...NETWORK_IDS,...SAFETY_IDS];
   assert.equal(new Set(ids).size,17);
-  assert.deepEqual(ids.slice().sort(),registry.parameters.filter(e=>e.id!=="robot.program.status"&&!e.id.startsWith("camera.")&&!e.id.startsWith("storage.service.")&&!Object.hasOwn(fixture.values,e.id)).map(e=>e.id).sort());
+  assert.deepEqual(ids.slice().sort(),registry.parameters.filter(e=>["system.computing","system.safety","network.os","network.management"].includes(e.owner)&&!Object.hasOwn(fixture.values,e.id)).map(e=>e.id).sort());
 });
 test("zero and null differ; never read TEST as LIVE",()=>{
   assert.equal(liveNumber(record(0)),0);
@@ -118,4 +118,28 @@ test("SSM projection cannot infer permission or green from fresh OS observations
     assert.equal(safetyPresentation(sample,true).label,"UNKNOWN");
   }
   assert.equal(safetyPresentation(r,false).denied,false);
+});
+
+
+test("Safety tray displays a restricted/unknown-health observation without claiming a critical fault",()=>{
+  const value={health:"UNKNOWN",coverage:"CURRENT",reason:"HARDWARE_UNQUALIFIED",physical_execution_allowed:false,sch_ack:true};
+  const r=record(value,"VALID","LIVE",{producer:"system.safety.monitor",provenance:"CALCULATED"});
+  assert.equal(safetyTrayPresentation(r,true).tone,"yellow");
+  assert.equal(safetyTrayPresentation(r,true).label,"RESTRICTED");
+  assert.match(safetyTrayPresentation(r,true).detail,/SSM health unknown/);
+  assert.equal(safetyPresentation(r,true).tone,"gray"); // health stays UNKNOWN
+  for(const reason of ["OBSERVATIONS_INCOMPLETE","SDH_UNAVAILABLE"]){
+    const sample={...r,value:{...value,reason,coverage:"UNKNOWN",sch_ack:false}};
+    assert.equal(safetyTrayPresentation(sample,true).tone,"yellow");
+    assert.equal(safetyTrayPresentation(sample,true).label,"RESTRICTION UNCONFIRMED");
+  }
+  for(const sample of [null,{...r,validity:"STALE"},{...r,validity:"SIGNAL_LOST"},{...r,validity:"INVALID"},
+    {...r,source:"TEST"},{...r,producer:"other"},{...r,provenance:"FIXTURE"},
+    {...r,value:{...value,health:"GREEN"}},{...r,value:{...value,health:"CRITICAL"}},
+    {...r,value:{...value,physical_execution_allowed:true}}]){
+    assert.equal(safetyTrayPresentation(sample,true).tone,"gray");
+    assert.equal(safetyTrayPresentation(sample,true).label,"UNKNOWN");
+  }
+  assert.equal(safetyTrayPresentation(r,false).tone,"gray");
+  assert.deepEqual(["gray","yellow","red","green"].map(safetyTrayMark),["question","alert","alert","check"]);
 });

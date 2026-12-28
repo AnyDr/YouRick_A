@@ -65,9 +65,26 @@ test("source wiring uses selective reads only, not polling or command paths",()=
   for(const battery of ["a","b","dji"])assert.ok(panels.includes('battery="'+battery+'"'));
   assert.match(panels,/power\.battery\.\$\{battery\}\.soc/);
   assert.match(tray,/Remote battery charge unknown/);
-  assert.match(tray,/safetyPresentation\(safety.records\[SAFETY_IDS\[0\]\]/);
-  assert.match(tray,/useLiveGroup\(SAFETY_IDS,sessionState.workAllowed\)/);
+  assert.match(tray,/safetyTrayPresentation\(safety.records\[SAFETY_IDS\[0\]\]/);
+  assert.match(tray,/useLiveGroup\(SAFETY_IDS,safetyAllowed\)/);
   assert.match(main,/mission\.maxSpeed/);
   assert.match(main,/mission\.startOffset/);
   assert.match(panels,/useLiveGroup\(NETWORK_IDS\)/);
+});
+
+
+test("Safety and Computing tray navigation and roles remain distinct",()=>{
+  const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
+  const tray=read("components/navigation/StatusTray.tsx"),app=read("app/main.tsx"),status=read("screens/system_status/SystemStatusScreen.tsx"),css=read("styles/working-hud.css");
+  assert.match(tray,/const safetyAllowed=sessionState.workAllowed&&\(role==="INSPECTOR"\|\|role==="DEVELOPER"\)/);
+  assert.match(tray,/safetyAllowed&&link.status==="CONNECTED"&&safety.status==="READY"/);
+  const observer=tray.slice(tray.indexOf('if(role==="OBSERVER")return'),tray.indexOf('  return <>',tray.indexOf('if(role==="OBSERVER")return')));
+  assert.match(observer,/\{piButton\}\{cameraButton\}/);
+  assert.doesNotMatch(observer,/Safety|Events|data-safety-tone/);
+  assert.match(tray,/onStatus\("Computing"\).*kind="compute"\/><span>Computing<\/span>/);
+  assert.match(tray,/onStatus\("Events"\).*mark=\{safetyTrayMark\(sys.tone\)\}\/><span>Safety<\/span>/);
+  assert.doesNotMatch(tray,/<span>SYS<\/span>|<span>Pi 5<\/span>/);
+  assert.match(app,/setActiveEvents\(tab==="Events"\)/);
+  assert.match(status,/if\(next==="Events"&&fromTray\)onActiveEvents\(true\)/);
+  for(const tone of ["gray","yellow","red","green"])assert.ok(css.includes(`data-safety-tone="${tone}"`));
 });

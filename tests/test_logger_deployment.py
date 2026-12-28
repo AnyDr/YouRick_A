@@ -219,5 +219,38 @@ class DeploymentTests(unittest.TestCase):
         self.assertFalse(d.startup_events({"records": records}, identity))
 
 
+    def test_tray_exchange_uses_only_static_tree_and_preserves_service_ids(self):
+        d = self.d
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            dist = root / "web/frontend/dist"
+            (dist / "assets").mkdir(parents=True)
+            (dist / "index.html").write_text("candidate")
+            event = ModuleType("update_events")
+            event.DIST = root / "installed"
+            event.inventory = Mock(return_value={str(event.DIST): "old"})
+            manifest = {"files": {str(event.DIST): {"old": "old", "new": "new"}}}
+            event.prepare = Mock(return_value=manifest)
+            event.replace = Mock()
+            event.phase = Mock()
+            utc = ModuleType("update_utc")
+            spec = importlib.util.spec_from_file_location("tray_test", Path(__file__).resolve().parents[1] / "deployment/logger/update_tray.py")
+            tray = importlib.util.module_from_spec(spec)
+            with patch.dict(sys.modules, {"activate": d, "update_events": event, "update_utc": utc}), patch.object(sys, "path", list(sys.path)):
+                spec.loader.exec_module(tray)
+            with patch.object(d, "ROOT", root), patch.object(tray, "snapshot", return_value={"web": {"MainPID": "1"}}), patch.object(tray, "utc_baseline"), patch.object(tray, "BUNDLE", root / "tray"):
+                tray.apply()
+                event.replace.assert_called_once_with(tray.entries(), manifest, bundle=tray.BUNDLE)
+                self.assertEqual(list(tray.entries()), [event.DIST])
+                self.assertEqual([call.args[1] for call in event.phase.call_args_list], ["EXCHANGED", "APPLIED"])
+                event.replace.reset_mock()
+                event.phase.reset_mock()
+                with patch.object(tray, "snapshot", side_effect=[{"web": 1}, {"web": 2}]):
+                    with self.assertRaisesRegex(RuntimeError, "Baseline changed"):
+                        tray.apply()
+                event.replace.assert_not_called()
+                event.phase.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

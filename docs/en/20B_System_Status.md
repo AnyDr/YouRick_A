@@ -43,7 +43,7 @@ Approved detailed design: [HUD-05](../Build_Development/01_Operator_HUD/SystemSt
 
 ![Events](../assets/HUD/Screenshots/IMG_2277.png)
 
-**Implementation boundary:** Nine tabs; see current Web handover for qualified Core, Computing/Network and CAM01 diagnostic scope. Inspector Events History reads LIVE Logger; Active Only uses current SSM, UTC release qualification pending. Observer denied. Extended RTC/SMART, detailed diagnostics/Data Explorer, wheel transaction, ACK/export and remote battery data remain pending.
+**Implementation boundary:** Nine tabs; see current Web handover for qualified Core, Computing/Network and CAM01 diagnostic scope. Inspector Events History reads LIVE Logger; Active Only uses current SSM, UTC release target PASS (see Logger handover). Observer denied. Extended RTC/SMART, detailed diagnostics/Data Explorer, wheel transaction, ACK/export and remote battery data remain pending.
 
 Detailed approved design and outstanding contracts: [SystemStatus](../Build_Development/01_Operator_HUD/SystemStatus.md).
 
@@ -70,7 +70,7 @@ The React SPA uses the common AppShell, StatusTray, NavigationDrawer, ScreenMana
 | Back | Previous page/context; close top overlay before navigating |
 | Home | Directly to Main HUD |
 | Current menu item | Highlighted; does not change program mode |
-| Status Tray | SYS opens active Events, device cards link to their tabs. System Status menu opens Overview |
+| Status Tray | Safety opens active Events, device cards link to their tabs. System Status menu opens Overview |
 | Tabs | Change contents of one page, highlight active tab |
 
 HUD-00 opens on startup/recovery and is absent from the menu. HUD-03 opens via INSPECT, HUD-04 via CAPTURE, HUD-01 photo review or Archive Inspections/Files; closing returns to the invoking view. Media Viewer follows §20.F for tray visibility. Parameter popups are not separate pages; HUD-09 is a dedicated screen. Do not use swipes across the working screen for navigation. Menu side, width, opacity, item order and appearance are configurable within permitted limits; access to Main HUD and critical functions is not hidden.
@@ -227,7 +227,7 @@ Application event log, not all Linux stdout. Filters: source/subsystem, severity
 
 Fields: Event ID, source/device, timestamp, severity (NORMAL/NOTICE/WARNING/DEGRADED/CRITICAL where applicable), description, parameter/value/unit, threshold, functional impact, requested system reaction, confirmed result, active/resolved/acknowledged, occurrence count. Acknowledgement does not delete the record, resolve the fault or clear a latch. Absence of a protective action result is displayed as unknown/pending, not successful.
 
-Newest first; SYS opens Active Only without overwriting ordinary filters. Group repeats of the same cause with first/last time and count; preserve unrelated critical events. Show new-event count without changing scroll position. No Clear Log. Exclude critical and emergency events from bulk ACK. Observer has no Events access (including read, ACK, copy and export). Inspector/Developer event reads are subject to Backend role authorization. See §20 for indication.
+Newest first; Safety opens Active Only without overwriting ordinary filters. Group repeats of the same cause with first/last time and count; preserve unrelated critical events. Show new-event count without changing scroll position. No Clear Log. Exclude critical and emergency events from bulk ACK. Observer has no Events access (including read, ACK, copy and export). Inspector/Developer event reads are subject to Backend role authorization. See §20 for indication.
 
 ## 20B.12. Common display and implementation rules
 
