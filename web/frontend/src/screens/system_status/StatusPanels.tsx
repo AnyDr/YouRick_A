@@ -332,13 +332,3 @@ export function NetworkPanel() {
     </div>
   </>;
 }
-export function EventsPanel({activeOnly,onActiveOnly,severity,onSeverity,query,onQuery}:{activeOnly:boolean;onActiveOnly:(v:boolean)=>void;severity:string;onSeverity:(v:string)=>void;query:string;onQuery:(v:string)=>void}) {
-  return <Card title="Application events">
-    <div className="event-filters">{["All","Critical","Warning","Notice"].map(label=><button type="button" key={label} aria-pressed={severity===label} onClick={()=>onSeverity(label)}>{label}</button>)}
-      <button type="button" aria-pressed={activeOnly} onClick={()=>onActiveOnly(!activeOnly)}>Active only</button>
-    </div>
-    <div className="event-search"><input type="search" aria-label="Filter events" placeholder="Search event ID / source / text" value={query} onChange={e=>onQuery(e.target.value)}/><button type="button" disabled title="Application Logger not integrated">Export log</button></div>
-    <div className="event-header"><span>Time / severity</span><span>Source / event</span><span>State</span></div>
-    <div className="empty-status"><Unknown>EVENT SOURCE UNAVAILABLE</Unknown><p>Application Logger not integrated. No event or fault-free status can be confirmed.</p></div>
-  </Card>;
-}

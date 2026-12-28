@@ -287,10 +287,24 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((status,body["role"]),(200,"INSPECTOR"))
             status,body,observer=await call("POST",root+"/observe")
             self.assertEqual((status,body["role"]),(200,"OBSERVER"))
+            # Events have no public or Observer route, even with a valid
+            # Observer cookie. No gateway invocation until authorized.
+            with patch.object(main.logger_gateway,"page",new_callable=AsyncMock) as page:
+                page.return_value={"records":[]}
+                self.assertEqual((await call("GET",main.EVENTS_PATH))[0],401)
+                self.assertEqual((await call("GET",main.EVENTS_PATH,token=observer))[0],403)
+                self.assertEqual((await call("POST",main.EVENTS_PATH,token=inspector))[0],403)
+                page.assert_not_awaited()
+                self.assertEqual((await call("GET",main.EVENTS_PATH,token=inspector))[0],200)
+                page.assert_awaited_once_with(None,False)
             self.assertEqual((await call("POST",root+"/developer",data={"pin":"222222"}))[0],401)
             status,body,dev=await call("POST",root+"/developer",token=observer,data={"pin":"222222"})
             self.assertEqual((status,body["role"]),(200,"DEVELOPER"))
             self.assertNotEqual(dev,observer)
+            with patch.object(main.logger_gateway,"page",new_callable=AsyncMock) as page:
+                page.return_value={"records":[]}
+                self.assertEqual((await call("GET",main.EVENTS_PATH,token=dev))[0],200)
+                page.assert_awaited_once_with(None,True)
             status,body,_=await call("GET",root,token=observer)
             self.assertEqual((status,body["state"],body["storage_available"]),(200,"AUTH_REQUIRED",True))
             self.assertEqual((await call("GET",main.MAINTENANCE_PATH,token=dev))[1]["state"],"DISABLED")

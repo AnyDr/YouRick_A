@@ -69,7 +69,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
         <button onClick={()=>onStatus("Power")} type="button" aria-label="Remote battery charge unknown"><TrayIcon kind="battery"/><span>Remote</span></button>
       </div>
       <div className="tray-group tray-health-group">
-        <button className="tray-sys" onClick={()=>onStatus("Overview")} type="button" aria-label={"System "+sys.label+" · "+sys.detail} title={sys.detail} data-safety-tone={sys.tone}><TrayIcon kind="sys"/><span>SYS</span></button>
+        <button className="tray-sys" onClick={()=>onStatus("Events")} type="button" aria-label={"System "+sys.label+" · "+sys.detail} title={sys.detail} data-safety-tone={sys.tone}><TrayIcon kind="sys"/><span>SYS</span></button>
         {cameraButton}
         {piButton}
       </div>

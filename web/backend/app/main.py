@@ -24,6 +24,7 @@ from app.gateways.media_gateway import MEDIA_PREFIX, MediaGateway
 from app.gateways.capture_gateway import CAPTURE_STATUS_PREFIX, CaptureGateway
 from app.gateways.preview_gateway import PreviewGateway
 from app.gateways.preview_video import PreviewVideoMiddleware
+from app.gateways.logger_gateway import LoggerGateway, LoggerUnavailable, parse_cursor
 from vision.capture_authority import uuid4_id, sch_request_id
 
 @asynccontextmanager
@@ -92,7 +93,12 @@ MAINTENANCE_PATH = "/api/v1/development/maintenance"
 NETWORK_MANAGEMENT_PATH = "/api/v1/development/network-management"
 INFO_PATH = "/api/v1/info"
 REGISTRY_PATH = "/api/v1/registry"
+EVENTS_PATH = "/api/v1/events"
 BACKEND_VERSION = "0.1.17-dev"
+logger_gateway = LoggerGateway(
+    int(os.environ.get("YORIK_LOGGER_OWNER_UID", "0")),
+    int(os.environ.get("YORIK_LOGGER_READ_GID", "0")),
+) if os.environ.get("YORIK_SCH_NAMESPACE") == "LIVE" else LoggerGateway()
 media_socket = os.environ.get("YORIK_MEDIA_SOCKET") if os.environ.get("YORIK_SCH_NAMESPACE")=="LIVE" else None
 if media_socket:
     from libraries.ycl.transport import SharedAccess
@@ -122,7 +128,7 @@ async def preview_guard(request: Request, call_next):
     path = request.url.path
     media_path = path == MEDIA_PREFIX or path.startswith(MEDIA_PREFIX + "/")
     capture_path = path == CAPTURE_STATUS_PREFIX or path.startswith(CAPTURE_STATUS_PREFIX + "/")
-    versioned = media_path or capture_path or path in (INFO_PATH, REGISTRY_PATH)
+    versioned = media_path or capture_path or path in (INFO_PATH, REGISTRY_PATH, EVENTS_PATH)
     if not access.allows_transport(request):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
     public = (request.method == "GET" and path in (SESSION_PATH, INFO_PATH)
@@ -130,7 +136,7 @@ async def preview_guard(request: Request, call_next):
     maintenance_post = request.method == "POST" and path in (MAINTENANCE_PATH + "/authorize", MAINTENANCE_PATH + "/power", SESSION_PATH + "/developer", NETWORK_MANAGEMENT_PATH + "/switch", NETWORK_MANAGEMENT_PATH + "/confirm", PROGRAM_MODE_PATH)
     if (versioned and request.method != "GET") or (request.method not in ("GET", "HEAD") and not public and not maintenance_post):
         return denied(versioned, ErrorCode.FORBIDDEN, 403)
-    protected = media_path or capture_path or bool(access.origin and path.startswith("/api/") and not public)
+    protected = media_path or capture_path or path == EVENTS_PATH or bool(access.origin and path.startswith("/api/") and not public)
     if protected and not access.valid_session(request):
         return denied(versioned, ErrorCode.AUTH_REQUIRED, 401)
     role = access.role(request) if protected else None
@@ -331,6 +337,23 @@ def data_registry(request: Request):
         return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
     except ProtocolError as error:
         logging.getLogger(__name__).error("Preview registry envelope rejected: %s", error.code.value)
+        return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
+
+
+@app.get(EVENTS_PATH)
+async def events_page(request: Request):
+    role = access.role(request)
+    if role not in (Role.INSPECTOR, Role.DEVELOPER):
+        return versioned_error(ErrorCode.FORBIDDEN, 403)
+    try:
+        if set(request.query_params) - {"before"} or len(request.query_params.getlist("before")) > 1:
+            raise ValueError("invalid query")
+        cursor = parse_cursor(request.query_params.get("before"))
+    except ValueError:
+        return versioned_error(ErrorCode.INVALID_REQUEST, 400)
+    try:
+        return JSONResponse(await logger_gateway.page(cursor, role == Role.DEVELOPER))
+    except LoggerUnavailable:
         return versioned_error(ErrorCode.DATA_UNAVAILABLE, 503)
 
 

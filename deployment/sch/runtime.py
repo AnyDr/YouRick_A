@@ -261,7 +261,15 @@ class Runtime:
     def web(self):
         preview_gid=grp.getgrnam("yorik-vision-preview").gr_gid
         media_gid=grp.getgrnam("yorik-storage-media").gr_gid
-        self.actor(self.ids.web_uid, self.ids.web_gid, {self.ids.web_gid, self.ids.reader_gid, preview_gid, media_gid})
+        logger_read = os.environ.get("YORIK_LOGGER_READ_ENABLED") == "1"
+        groups = {self.ids.web_gid, self.ids.reader_gid, preview_gid, media_gid}
+        if logger_read:
+            logger_gid = grp.getgrnam("yorik-logger-read").gr_gid
+            logger_uid = pwd.getpwnam("yorik-logger").pw_uid
+            require(logger_gid > 0 and logger_uid > 0 and logger_gid not in groups,
+                    "Invalid Logger read capability")
+            groups.add(logger_gid)
+        self.actor(self.ids.web_uid, self.ids.web_gid, groups)
         grant = self.grant()
         endpoint = Endpoint.parse(os.environ)
         require(os.environ.get("CREDENTIALS_DIRECTORY") == str(SERVICE_CREDENTIALS),
@@ -290,6 +298,13 @@ class Runtime:
         })
         os.environ.update({"YORIK_SCH_REQUIRED": "1", "YORIK_SCH_NAMESPACE": "LIVE", "CREDENTIALS_DIRECTORY": str(credential_dir)})
         sys.path[:0] = [str(self.install/"deps"), str(self.install/"web/backend")]
+        if logger_read:
+            os.environ.update({"YORIK_LOGGER_OWNER_UID": str(logger_uid),
+                               "YORIK_LOGGER_READ_GID": str(logger_gid)})
+            # Reuse the installed root-owned Logger contract/validator without
+            # a duplicate writer, database permission or source-specific grant.
+            sys.path.extend(["/usr/local/libexec/yorik-logger",
+                             "/usr/local/libexec/yorik-logger/generated"])
         from app.serve import main
         sys.argv = ["app.serve", "--host", endpoint.host, "--port", "8000",
                     "--ssl-certfile", str(credential_dir/"server.pem"),

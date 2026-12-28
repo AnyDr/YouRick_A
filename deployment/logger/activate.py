@@ -44,6 +44,8 @@ SYSUSERS = Path("/etc/sysusers.d/yorik-logger.conf")
 TMPFILES = Path("/etc/tmpfiles.d/yorik-logger.conf")
 DROPINS = {u: UNITS / (u + ".d") / ("60-yorik-logger-" + name + ".conf")
            for u, name in ((SCH, "sch"), (SSM, "ssm"), (LOGIC, "logic"))}
+WEB_READ = UNITS / (WEB + ".d") / "60-yorik-logger-web.conf"
+EVENTS_BUNDLE = BUNDLE / "events"
 UNITS_SOURCE = {u: ROOT / "deployment" / ("sch" if u == SCH else "systemd") / u for u in STOP}
 # Exact preflight SHA256 from owner target, 28 Dec 2026; wrapper hashes also
 # match prior accepted source b529474. Binary hashes identify installed bytes.
@@ -154,6 +156,9 @@ def verify_layout(*, new=False, gated=False):
         expected = set()
         if new and u in DROPINS:
             expected.add(str(DROPINS[u]))
+        if new and u == WEB and exists(WEB_READ):
+            source_matches(WEB_READ, HERE / WEB_READ.name, 0o644)
+            expected.add(str(WEB_READ))
         if gated:
             expected.add(str(UNITS / (u + ".d") / GATE))
         check(p["FragmentPath"] == str(UNITS / u) and set(p["DropInPaths"].split()) == expected,
@@ -352,6 +357,8 @@ def start_dependents():
 def credentials():
     grants = {u: grp.getgrnam("yorik-logger-" + name).gr_gid
               for u, name in ((SCH, "sch"), (SSM, "ssm"), (LOGIC, "logic"))}
+    if exists(WEB_READ):
+        grants[WEB] = grp.getgrnam("yorik-logger-read").gr_gid
     all_grants = {grp.getgrnam(name).gr_gid for name in GROUPS}
     for u in (SCH, SSM, LOGIC, WEB, VISION, SDH, MON, STORAGE):
         pid = properties(u, "MainPID")["MainPID"]
@@ -422,7 +429,7 @@ def activate(build):
                       "preserved": keep["units"], "sources": after}), flush=True)
 
 
-def load_manifest():
+def load_base_manifest():
     trusted(BUNDLE)
     check(stat.S_IMODE(BUNDLE.stat().st_mode) == 0o700 and BUNDLE.stat().st_gid == 0,
           "Unexpected rollback bundle permissions")
@@ -435,6 +442,27 @@ def load_manifest():
     for dest, (name, _, mode, expected) in ARTIFACTS.items():
         check(sha(BUNDLE / "previous" / name, mode) == expected, "Rollback backup mismatch")
         check(sha(BUNDLE / "candidate" / name, mode) == value["new"][str(dest)], "Candidate archive mismatch")
+    return value
+
+
+def load_manifest():
+    value = load_base_manifest()
+    # Keep the original C.2.3 archive intact. The combined Events release
+    # records its own exact replacements and is rolled back independently.
+    sidecar = EVENTS_BUNDLE / "manifest.json"
+    if exists(sidecar):
+        root_file(sidecar)
+        repair = json.loads(sidecar.read_text())
+        check(repair["phase"] in ("APPLIED", "ROLLED_BACK"), "Events exchange incomplete; inspect")
+        if repair["phase"] == "APPLIED":
+            for dest in (CMD / "runtime.py", CMD / "bin/yorik_sch"):
+                name, _, mode, _ = ARTIFACTS[dest]
+                item = repair["files"][str(dest)]
+                check(item["old"] == value["new"][str(dest)] and
+                      sha(EVENTS_BUNDLE / "candidate" / name, mode) == item["new"],
+                      "Events candidate mismatch")
+                value["new"][str(dest)] = item["new"]
+    for dest, (_, _, mode, expected) in ARTIFACTS.items():
         check(sha(dest, mode) in (expected, value["new"][str(dest)]), "Unknown installed revision")
     return value
 
@@ -450,6 +478,7 @@ def stop_logger_if_installed():
 
 
 def rollback():
+    check(not exists(WEB_READ), "Roll back the combined Events release first")
     manifest = load_manifest()
     other_fences()
     state = manifest["phase"]

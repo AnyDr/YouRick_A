@@ -4,13 +4,15 @@ import { useDataRuntime } from "../../store/DataRuntimeProvider";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { WorkingMenu } from "../main_hud/MainHUD";
 import { ComputingScreen } from "./ComputingScreen";
-import { OverviewPanel, PowerPanel, MotionPanel, VisionPanel, NavigationPanel, PeripheralsPanel, NetworkPanel, EventsPanel } from "./StatusPanels";
+import { OverviewPanel, PowerPanel, MotionPanel, VisionPanel, NavigationPanel, PeripheralsPanel, NetworkPanel } from "./StatusPanels";
+import { EventsPanel } from "./EventsPanel";
 
-export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,severity,onSeverity,query,onQuery,positions,onSetup,onMain,onLighting,onStartup,onLogout,onArchive,onSettings,wheelPickerRequested,onWheelPickerConsumed,onDeveloper,onBack }: {
+export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,severity,onSeverity,query,onQuery,eventSource,onEventSource,eventPeriod,onEventPeriod,positions,onSetup,onMain,onLighting,onStartup,onLogout,onArchive,onSettings,wheelPickerRequested,onWheelPickerConsumed,onDeveloper,onBack }: {
   onDeveloper:()=>void;onBack:()=>void;
   onSettings:()=>void;wheelPickerRequested:boolean;onWheelPickerConsumed:()=>void;
   onArchive:()=>void;
   tab: StatusTab; onTab: (tab: StatusTab) => void; activeEvents:boolean;onActiveEvents:(v:boolean)=>void;severity:string;onSeverity:(v:string)=>void;query:string;onQuery:(v:string)=>void;positions:Partial<Record<StatusTab,number>>;
+  eventSource:string;onEventSource:(v:string)=>void;eventPeriod:string;onEventPeriod:(v:string)=>void;
   onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStartup:()=>void;onLogout?:()=>void;
 }) {
   const [menu,setMenu]=useState(false);
@@ -39,7 +41,7 @@ export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,sev
       {!observer&&tab==="Navigation" && <NavigationPanel/>}
       {!observer&&tab==="Peripherals" && <PeripheralsPanel/>}
       {tab==="Network" && <NetworkPanel/>}
-      {!observer&&tab==="Events" && <EventsPanel activeOnly={activeEvents} onActiveOnly={onActiveEvents} severity={severity} onSeverity={onSeverity} query={query} onQuery={onQuery}/>}
+      {!observer&&tab==="Events" && <EventsPanel activeOnly={activeEvents} onActiveOnly={onActiveEvents} severity={severity} onSeverity={onSeverity} query={query} onQuery={onQuery} source={eventSource} onSource={onEventSource} period={eventPeriod} onPeriod={onEventPeriod}/>}
     </div></div>
     {menu&&<WorkingMenu current="status" onDeveloper={()=>{setMenu(false);onDeveloper();}} onSettings={()=>{setMenu(false);onSettings();}} onArchive={()=>{setMenu(false);onArchive();}} onClose={()=>setMenu(false)} onMain={onMain} onSetup={onSetup} onLighting={onLighting} onStatus={()=>{choose(observer?"Computing":"Overview");setMenu(false);}} onStartup={onStartup} onLogout={onLogout}/>}
   </main>;

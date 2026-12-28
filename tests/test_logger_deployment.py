@@ -45,6 +45,35 @@ class DeploymentTests(unittest.TestCase):
     def setUp(self):
         self.d = load_deployment()
 
+    def test_events_effective_manifest_preserves_original_archive(self):
+        d = self.d
+        with tempfile.TemporaryDirectory() as work:
+            root=Path(work)
+            cmd=root/"sch"
+            runtime,binary=cmd/"runtime.py",cmd/"bin/yorik_sch"
+            bundle=root/"events"
+            (bundle/"candidate").mkdir(parents=True)
+            manifest={"old":{str(runtime):"original-r",str(binary):"original-b"},
+                      "new":{str(runtime):"activated-r",str(binary):"activated-b"},"phase":"APPLIED"}
+            files={str(runtime):{"old":"activated-r","new":"fixed-r"},
+                   str(binary):{"old":"activated-b","new":"fixed-b"}}
+            side=bundle/"manifest.json"
+            import json
+            side.write_text(json.dumps({"phase":"APPLIED","files":files}))
+            artifacts={runtime:("sch-runtime.py",None,0o644,"original-r"),
+                       binary:("yorik_sch",None,0o755,"original-b")}
+            values={runtime:"fixed-r",binary:"fixed-b",
+                    bundle/"candidate/sch-runtime.py":"fixed-r",bundle/"candidate/yorik_sch":"fixed-b"}
+            with patch.multiple(d,CMD=cmd,EVENTS_BUNDLE=bundle,ARTIFACTS=artifacts,
+                                load_base_manifest=Mock(side_effect=lambda:json.loads(json.dumps(manifest))),
+                                root_file=Mock(),sha=lambda p,m:values[p]):
+                effective=d.load_manifest()
+                self.assertEqual(effective["new"],{str(runtime):"fixed-r",str(binary):"fixed-b"})
+                self.assertEqual(manifest["new"][str(runtime)],"activated-r")
+                side.write_text(json.dumps({"phase":"EXCHANGED","files":files}))
+                with self.assertRaisesRegex(RuntimeError,"Events exchange incomplete"):
+                    d.load_manifest()
+
     def test_independent_readiness_failure_never_fences_sources(self):
         d = self.d
         tracker = Mock()
