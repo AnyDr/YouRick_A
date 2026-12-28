@@ -2,7 +2,7 @@
 
 ## Current operational checkpoint — 27 December 2026
 
-28 December 2026 — C.2.1–2.2 optional Logger Sink at SCH ledger admission/rejection/outcome and ownership view, service Network admission/uncertainty/rejection; no deployment. Existing launchers pass null. Local SCH Core and Ownership regressions PASS; target service build/isolated IPC pending. See [Logger handover](../../logger/Developing.md).
+28 December 2026 — C.2.1–2.2 optional Logger Sink at SCH ledger admission/rejection/outcome and ownership view, service Network admission/uncertainty/rejection; no deployment. Existing launchers pass null. Local and target SCH Core and Ownership regressions PASS; target service build and isolated Logger IPC PASS at `cfc921f`. No operational binding. See [Logger handover](../../logger/Developing.md).
 
 R02.G.1 and G.2.D accepted. Actual CAM01 R03.C and R04.C bench Power installed and owner confirmed UI reboot. Registry 6 preset and Registry 7 Network Admission installed; PIDFD scope passed for Network. Source baseline `2cc1be7`; no qualified motion. Retain one admission authority/lifecycle; remaining uncertainty/restart reconciliation, actual protect/driver response and new command-role verification follow [canonical plan](../../docs/Build_Development/EngineeringAudit.md).
 

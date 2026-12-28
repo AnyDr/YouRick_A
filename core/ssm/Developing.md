@@ -2,7 +2,7 @@
 
 ## Current operational checkpoint — 27 December 2026
 
-28 December 2026 — C.2.1–2.2 optional Logger Sink in SSM restriction-cause and SCH receipt change adapter (no heartbeat, no physical clearance). Default launcher passes null; local owner fixture PASS, native service build/IPC pending. See [Logger handover](../../logger/Developing.md).
+28 December 2026 — C.2.1–2.2 optional Logger Sink in SSM restriction-cause and SCH receipt change adapter (no heartbeat, no physical clearance). Default launcher passes null; owner adapter fixture, native service build and isolated Logger IPC PASS at `cfc921f`; no operational binding or physical qualification. See [Logger handover](../../logger/Developing.md).
 
 Actual TD-03 coverage-loss/recovery over five WSS peers PASS; Registry 9 diagnostic camera/Storage source accepted in actual R03.C, scoped settled Storage used for accepted bench Power. Do not equate restriction status with full robot safety; actual chassis protections and target progress watchdog/measurement age remain open. [Canonical plan](../../docs/Build_Development/EngineeringAudit.md).
 
