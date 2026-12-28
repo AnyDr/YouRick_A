@@ -2,7 +2,7 @@
 
 ## Current operational checkpoint — 28 December 2026
 
-Reviewed baseline `2cc1be7`: Registry 10 / Command 7. R02.G isolated and operational Core/Control/Safety acceptance recorded; R03.C real CAM01 receipt and R04 bench Power/Configuration, SCH Network Admission, hostname migration accepted within the documented scopes. Eight operational services; no full M1 or qualified traction. Current residuals: persistent system journal and structured Logger, bounded progress watchdog/clean deployment and State cadence. Reported multi-terminal outage and Windows hostname lookup failure remain open, owner-deferred until operationally material. S01.A entry approved; target journal inventory first, then agreed configuration/verification and subsequent S01 slices before S02 Mission; H01 passive chassis track may proceed independently. [Canonical audit & next plan](../EngineeringAudit.md).
+Reviewed baseline `2cc1be7`: Registry 10 / Command 7. R02.G isolated and operational Core/Control/Safety acceptance recorded; R03.C real CAM01 receipt and R04 bench Power/Configuration, SCH Network Admission, hostname migration accepted within the documented scopes. Eight operational services; no full M1 or qualified traction. S01.A existing persistent system journal verified; structured Logger, bounded progress watchdog/clean deployment and State cadence remain. Reported multi-terminal outage and Windows hostname lookup failure remain open, owner-deferred until operationally material. S01.A PASS within scope; next S01.B supervision review and agreed subsequent S01 slices before S02 Mission; H01 passive chassis track may proceed independently. [Canonical audit & next plan](../EngineeringAudit.md).
 
 ## Source handovers and integration boundary
 
@@ -10,7 +10,7 @@ Reviewed baseline `2cc1be7`: Registry 10 / Command 7. R02.G isolated and operati
 
 ## Next action
 
-S01.A read-only inventory of effective journald configuration, actual log storage/usage, boot history and service supervision; agree bounded persistence and retention before change. No active investigation of deferred incidents. Separate §19.J structured Logger later; no blind reboot watchdog. TD-06/27 combined cadence stopped on test ERR-013 (optional UTC vs monotonic age), correction not target-qualified. H01 passive chassis work separately authorized, actual protective/feedback qualification before any physical command. No repeat of accepted R02 logical paths absent a changed dependency or evidence. Full M1 remains open; source/test evidence does not establish physical acceptance.
+S01.B review current supervision and actual progress semantics under §§19.H/L; agree justified remaining qualification separately. S01.A [target evidence](../00_Development_Environment/Developing.md#s01a--system-diagnostics-baseline--28-december-2026) confirms existing persistent journal, no config change. No active investigation of deferred incidents, no blind reboot watchdog. Separate §19.J structured Logger after scope agreement. TD-06/27 combined cadence stopped on test ERR-013 (optional UTC vs monotonic age), correction not target-qualified. H01 passive chassis work separately authorized, actual protective/feedback qualification before any physical command. No repeat of accepted R02 logical paths absent a changed dependency or evidence. Full M1 remains open; source/test evidence does not establish physical acceptance.
 
 ## Evidence and history
 

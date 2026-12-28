@@ -2,11 +2,27 @@
 
 **Progress** — Pi 5 boots from NVMe. Windows VS Code Remote SSH reconnects with a key. Headless boot verified.
 
-**Current checkpoint / next (28 Dec 2026)** — Development environment and Web toolchain in use; current reviewed source `2cc1be7`, eight operational services accepted within documented scopes. Repository status is not proof of the Pi working copy or installed inventory. S01.A: read-only target journald/storage/supervision inventory, then agree bounded persistent journal settings. No changes, restart or forced reboot for inventory. Current clean installation/repair remains TD-09. [Core handover](../04_Core_Integration/Developing.md) · [Canonical audit](../EngineeringAudit.md). Historical bench/toolchain records below.
+**Current checkpoint / next (28 Dec 2026)** — Development environment and Web toolchain in use; current reviewed source `2cc1be7`, eight operational services accepted within documented scopes. Repository status is not proof of the Pi working copy or installed inventory. S01.A existing bounded persistent journal verified; no changes, restart or forced reboot required. S01.B supervision review next. Current clean installation/repair remains TD-09. [Core handover](../04_Core_Integration/Developing.md) · [Canonical audit](../EngineeringAudit.md). Historical bench/toolchain records below.
 
 **Bench note** — 2026-12-18: fan tachometer available, 0 RPM at 46.1 °C. Rotation under load has not been measured.
 
 [§02](../../en/02_Main_Computer.md) · [§03](../../en/03_Storage.md) · [§19](../../en/19_Software_Architecture.md)
+
+## S01.A — system diagnostics baseline · 28 December 2026
+
+Owner-reported read-only target inventory: Debian/Pi existing vendor `/usr/lib/systemd/journald.conf.d/40-rpi-volatile-storage.conf` sets volatile storage; local `/etc/systemd/journald.conf.d/60-yorik.conf` overrides it with:
+
+```ini
+[Journal]
+Storage=persistent
+SystemMaxUse=256M
+SystemKeepFree=2G
+MaxRetentionSec=7day
+```
+
+Actual `/var/log/journal` on ext4 NVMe root /dev/nvme0n1p2 (917 GiB total, 16 GiB used, 865 GiB available); journalctl disk usage 16 MiB, directory du 17 MiB, runtime journal 0. Two boot IDs listed, including previous 27 Dec 20:48–23:42 CET and current 28 Dec 15:07 CET start. Previous-boot `yorik-web.service` journal accessible through sudo; `-o cat | wc -l` returned 7344 output lines (not a count of distinct events). Vendor `syslog.conf` sets ForwardToSyslog=yes, rsyslog.service inactive; no evidence requiring forwarding changes. Eight operational services running, NRestarts=0 at sampled instant; WatchdogUSec=15s for Vision/Storage, 0 for other six. Snapshot is not a hang-recovery or long-duration reliability qualification.
+
+**S01.A PASS within scope:** existing configuration and cross-boot persistence established; no modification, extra restart, new service, manual log rotation or injected failure. Full seven-day retention under load/rotation not tested; configured limits are not guaranteed retention duration. No claim that root-client access is available without sudo, or that either deferred incident is resolved. Preserve current local drop-in; reproducible provisioning/repair remains TD-09. Follow [canonical audit](../EngineeringAudit.md).
 
 ## Pi 5 bench record · 2026-12-17
 

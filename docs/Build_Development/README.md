@@ -4,7 +4,7 @@
 
 Topics can progress independently where their dependencies permit. [Chapter 18](../en/18_System_Integration.md) defines acceptance.
 
-**Current dependency (28 Dec 2026):** logical Core, diagnostic CAM01, bench power and Network Admission accepted within documented scope. [Consolidated Engineering Audit & Remediation Plan](EngineeringAudit.md): S01.A bounded system diagnostics (read-only inventory first), then S01 reliability/Logger and S02/S03 Mission/Storage; active investigation of the two reported connectivity incidents is owner-deferred; H01 independent chassis track. Each block needs separate approval. Full M1 and Mission remain unqualified.
+**Current dependency (28 Dec 2026):** logical Core, diagnostic CAM01, bench power and Network Admission accepted within documented scope. [Consolidated Engineering Audit & Remediation Plan](EngineeringAudit.md): S01.A existing bounded system diagnostics verified, next S01.B supervision review and S01 structured Logger and S02/S03 Mission/Storage; active investigation of the two reported connectivity incidents is owner-deferred; H01 independent chassis track. Each block needs separate approval. Full M1 and Mission remain unqualified.
 
 - Keep one English `Developing.md` per topic. Summarize progress, next steps, active technical debt, ideas and practical notes. Omit empty sections.
 - Leave technical chapters unchanged when implementation matches the design. Document approved, verified deviations in the original EN/RU chapters and affected [registers](../registers/). Link to them from the working note.
