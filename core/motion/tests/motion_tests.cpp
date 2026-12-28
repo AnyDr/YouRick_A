@@ -1,0 +1,96 @@
+#include "dji_adapter.hpp"
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+using namespace yorik::motion;
+using namespace std::chrono_literals;
+#define CHECK(...) do { if (!(__VA_ARGS__)) { std::cerr << "FAIL line " << __LINE__ << ": " << #__VA_ARGS__ << '\n'; std::exit(1); } } while(false)
+
+int main() {
+    // Synthetic geometry, not a physical YORIK calibration.
+    Mecanum k({0.2,0.3,0.1});
+    MotionLimits l{3,5,950};
+    auto f=k.inverse({0.1,0,0},l);
+    CHECK(f && f->raw==CommandRpm{19,-19,-19,19});
+    auto slide=k.inverse({0,0.1,0},l);
+    CHECK(slide && slide->raw==CommandRpm{19,19,-19,-19});
+    auto yaw=k.inverse({0,0,0.5},l);
+    CHECK(yaw && yaw->raw==CommandRpm{24,24,24,24});
+    CHECK(k.inverse({-0.1,0,0},l)->raw==CommandRpm{-19,19,19,-19});
+    auto diagonal=k.inverse({0.3,0.3,0},l);
+    CHECK(diagonal && diagonal->raw==CommandRpm{115,0,-115,0});
+    auto mixed=k.inverse({0.2,-0.13,0.4},l);
+    CHECK(mixed);
+    auto body=k.forward(mixed->ideal_normalized);
+    CHECK(body && std::abs(body->vx-0.2)<1e-10 && std::abs(body->vy+0.13)<1e-10 && std::abs(body->yaw-0.4)<1e-10);
+    auto scaled=k.inverse({2,2,0},{1,5,950});
+    CHECK(scaled && scaled->limited);
+    body=k.forward(scaled->ideal_normalized);
+    CHECK(body && std::abs(body->vx-0.5)<1e-10 && std::abs(body->vy-0.5)<1e-10);
+    auto capped=k.inverse({3,0,5},{3,5,50.9});
+    CHECK(capped && capped->limited);
+    for(int rpm:capped->raw) CHECK(std::abs(rpm)<=50);
+    CHECK(k.inverse({0.01,0,0},l)->below_working_minimum);
+    CHECK(!k.inverse({0,0,0},l)->below_working_minimum);
+    CHECK(!k.inverse({0,0,0},{3,5,951}));
+    CHECK(!k.inverse({NAN,0,0},l));
+    CHECK(!k.forward({0,0,NAN,0}));
+    bool bad_geometry=false;
+    try { Mecanum invalid({0,0.3,0.1}); } catch (const std::invalid_argument&) { bad_geometry=true; }
+    CHECK(bad_geometry);
+    std::cout << "Mecanum axes, round-trip, limits and minimum: PASS\n";
+
+    FeedbackTracker tracker;
+    DjiState s;
+    s.received_at=Clock::time_point{}+1s;
+    s.esc.has_data=true; s.esc.angle={32700,50,50,32700};
+    s.esc.time_stamp={0xfffffff0u,0xfffffff1u,0xfffffff2u,0xfffffff3u};
+    s.battery.has_data=true; s.battery.percent=69; s.battery.adc_value=11684;
+    s.imu.has_data=true; s.imu.acc_z=-1;
+    s.attitude.has_data=true;
+    CHECK(!tracker.view(s.received_at).transport_feedback_ready);
+    tracker.ingest(s);
+    CHECK(!tracker.view(s.received_at).encoder_valid);
+    auto step=[&](int count=0) {
+        s.received_at+=20ms;
+        for(size_t i=0;i<4;++i) {
+            s.esc.time_stamp[i]+=12;
+            s.esc.angle[i]=(int(s.esc.angle[i])+count*Mecanum::polarity[i]+32768)%32768;
+        }
+        tracker.ingest(s);
+    };
+    step(164);
+    auto v=tracker.view(s.received_at);
+    CHECK(v.encoder_valid && v.transport_feedback_ready && !v.stationary);
+    for(double rpm:*v.encoder_rpm) CHECK(std::abs(rpm-15)<0.02);
+    for(int i=0;i<14;++i) { s.esc.speed={13,-13,11,-11}; step(); }
+    v=tracker.view(s.received_at);
+    CHECK(v.stationary && v.stationary_since && v.esc_measured_at);
+    auto measured=*v.esc_measured_at;
+    for(int i=0;i<6;++i) { s.received_at+=20ms; tracker.ingest(s); }
+    v=tracker.view(s.received_at);
+    CHECK(!v.esc_fresh && !v.stationary && !v.encoder_rpm && *v.esc_measured_at==measured);
+    step(); CHECK(!tracker.view(s.received_at).encoder_valid);
+    step(); CHECK(tracker.view(s.received_at).encoder_valid);
+    s.received_at+=20ms; s.esc.time_stamp[0]+=12; tracker.ingest(s);
+    CHECK(!tracker.view(s.received_at).encoder_valid);
+    step(); CHECK(tracker.view(s.received_at).encoder_valid);
+    step(14000); CHECK(!tracker.view(s.received_at).encoder_valid);
+    step(); CHECK(tracker.view(s.received_at).encoder_valid);
+    s.esc.state[1]=1; step(); CHECK(!tracker.view(s.received_at).encoder_valid);
+    s.esc.state[1]=0; step(); step(); CHECK(tracker.view(s.received_at).encoder_valid);
+    s.battery.percent=101; step();
+    CHECK(!tracker.view(s.received_at).transport_feedback_ready);
+    CHECK(!tracker.view(s.received_at+4s).battery_fresh);
+    std::cout << "Feedback wrap, stale/partial/implausible data, standstill: PASS\n";
+
+    DjiAdapter adapter;
+    CHECK(!adapter.view().ready && !adapter.view().enable_requested);
+    CHECK(!adapter.requestEnable());
+    CHECK(!adapter.commandWheels({15,-15,-15,15},Clock::now()+50ms));
+    CHECK(!adapter.requestStop() && !adapter.view().standstill_after_stop);
+    CHECK(!adapter.requestDisable());
+    std::cout << "Offline adapter admission: PASS\n";
+}
