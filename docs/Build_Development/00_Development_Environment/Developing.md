@@ -2,7 +2,7 @@
 
 **Progress** — Pi 5 boots from NVMe. Windows VS Code Remote SSH reconnects with a key. Headless boot verified.
 
-**Next** — Pi working copy clean and synchronized at b059d4f following owner lockfile commit. Web toolchain preparation complete; next D02.C.02, see [Web handover](../../../web/Developing.md). Local Codex is optional.
+**Current checkpoint / next (28 Dec 2026)** — Development environment and Web toolchain in use; current reviewed source `2cc1be7`, eight operational services accepted within documented scopes. Repository status is not proof of the Pi working copy or installed inventory. S01.A: read-only target journald/storage/supervision inventory, then agree bounded persistent journal settings. No changes, restart or forced reboot for inventory. Current clean installation/repair remains TD-09. [Core handover](../04_Core_Integration/Developing.md) · [Canonical audit](../EngineeringAudit.md). Historical bench/toolchain records below.
 
 **Bench note** — 2026-12-18: fan tachometer available, 0 RPM at 46.1 °C. Rotation under load has not been measured.
 

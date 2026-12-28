@@ -1,6 +1,10 @@
 # System Data Hub — R02.B.1 core
 
-**Current checkpoint — 26 December 2026:** SDH is part of the installed six-service logical Core at `57401b7` (Data Registry 7, Command Registry 3), with operational HTTPS/restart acceptance passed. [Target evidence](../robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). No physical execution qualification; previous staged/isolated descriptions below are historical. Development paused at the consolidated audit; G0/R02.G hardening precedes R03/R04. [Active corrective plan](../../docs/Build_Development/EngineeringAudit.md).
+## Current operational checkpoint — 28 December 2026
+
+SDH is the deployed sole LIVE state authority at reviewed source `2cc1be7`, Registry 10 / Command 7. R02.G discrete Safety/Program/Network delivery, source freshness and five-peer role projection accepted in scope; CAM01 and Storage status and persistent preset added in later qualified slices. Preserve generation/sequence, initial snapshot and ON_CHANGE plus independent freshness. Remaining State cadence and measured SDH/context cost TD-06/08/27; next project stage S01.A journal inventory, no SDH change planned. [Canonical plan](../../docs/Build_Development/EngineeringAudit.md).
+
+Earlier notes below are historical evidence, not active instructions.
 
 26 December 2026 · Owner approved R02.B.1 under §19.F and the [remediation plan](https://github.com/AnyDr/YouRick_A/blob/a3c42ec2d50b3c9fcd66b2ed9be5b7b86ac83583/docs/Build_Development/05_Vision/RemediationPlan.md). Isolated C++17 RAM core only; no deployed service, IPC, actual producer acquisition or Web changes. R02.B.1 target acceptance confirmed by owner; R02.B.2 separately approved.
 

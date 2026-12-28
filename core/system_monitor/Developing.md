@@ -1,6 +1,10 @@
 # System Monitor — R02.B.3
 
-**Current checkpoint — 26 December 2026:** System Monitor is part of the installed six-service logical Core at `57401b7` (Data Registry 7, Command Registry 3), with operational HTTPS/restart acceptance passed. [Target evidence](../robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). No physical execution qualification; previous staged/isolated descriptions below are historical. Development paused at the consolidated audit; G0/R02.G hardening precedes R03/R04. [Active corrective plan](../../docs/Build_Development/EngineeringAudit.md).
+## Current operational checkpoint — 28 December 2026
+
+The deployed native Monitor is sole OS telemetry producer; root Network Transaction remains profile authority and Monitor is read-only projection. Registry 10 / Command 7 at reviewed source `2cc1be7`; Registry 8 operational five-peer profile projection and subsequent Network Admission accepted in scope. Computing 11, root capacity 3, interfaces 1 and profile 1; keep independent source validity and cadence. No further Monitor integration required for S01.A journal inventory. See TD-06/20/27 for remaining measurement/cadence qualification. No physical readiness inference. [Canonical plan](../../docs/Build_Development/EngineeringAudit.md).
+
+Earlier notes below are historical evidence, not active instructions.
 
 26 December 2026 · Owner approved independent C++17 System Monitor under §§19.E/H and the [remediation sequence](https://github.com/AnyDr/YouRick_A/blob/a3c42ec2d50b3c9fcd66b2ed9be5b7b86ac83583/docs/Build_Development/05_Vision/RemediationPlan.md). Isolated real Linux OS producer, separate process from C++ SDH. No installed systemd service, no hardware command, no Web cutover, no Network Management or registry change. [Collector](monitor.hpp), [producer executable](main.cpp), [standalone CMake build](CMakeLists.txt).
 

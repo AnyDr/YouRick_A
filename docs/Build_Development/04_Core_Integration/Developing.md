@@ -1,8 +1,8 @@
 # M1 · End-to-end control
 
-## Current operational checkpoint — 27 December 2026
+## Current operational checkpoint — 28 December 2026
 
-Reviewed baseline `2cc1be7`: Registry 10 / Command 7. R02.G isolated and operational Core/Control/Safety acceptance recorded; R03.C real CAM01 receipt and R04 bench Power/Configuration, SCH Network Admission, hostname migration accepted within the documented scopes. Eight operational services; no full M1 or qualified traction. Current residuals: multi-terminal outage unknown, persistent system journal and structured Logger, bounded progress watchdog/clean deployment and State cadence. Next S01.A, then approved S02 Mission; H01 passive chassis track may proceed independently. [Canonical audit & next plan](../EngineeringAudit.md).
+Reviewed baseline `2cc1be7`: Registry 10 / Command 7. R02.G isolated and operational Core/Control/Safety acceptance recorded; R03.C real CAM01 receipt and R04 bench Power/Configuration, SCH Network Admission, hostname migration accepted within the documented scopes. Eight operational services; no full M1 or qualified traction. Current residuals: persistent system journal and structured Logger, bounded progress watchdog/clean deployment and State cadence. Reported multi-terminal outage and Windows hostname lookup failure remain open, owner-deferred until operationally material. S01.A entry approved; target journal inventory first, then agreed configuration/verification and subsequent S01 slices before S02 Mission; H01 passive chassis track may proceed independently. [Canonical audit & next plan](../EngineeringAudit.md).
 
 ## Source handovers and integration boundary
 
@@ -10,7 +10,7 @@ Reviewed baseline `2cc1be7`: Registry 10 / Command 7. R02.G isolated and operati
 
 ## Next action
 
-S01 bounded persistent journald and §19.J separate structured Logger, actual outage correlation; no blind reboot watchdog. TD-06/27 combined cadence stopped on test ERR-013 (optional UTC vs monotonic age), correction not target-qualified. H01 passive chassis work separately authorized, actual protective/feedback qualification before any physical command. No repeat of accepted R02 logical paths absent a changed dependency or evidence. Full M1 remains open; source/test evidence does not establish physical acceptance.
+S01.A read-only inventory of effective journald configuration, actual log storage/usage, boot history and service supervision; agree bounded persistence and retention before change. No active investigation of deferred incidents. Separate §19.J structured Logger later; no blind reboot watchdog. TD-06/27 combined cadence stopped on test ERR-013 (optional UTC vs monotonic age), correction not target-qualified. H01 passive chassis work separately authorized, actual protective/feedback qualification before any physical command. No repeat of accepted R02 logical paths absent a changed dependency or evidence. Full M1 remains open; source/test evidence does not establish physical acceptance.
 
 ## Evidence and history
 

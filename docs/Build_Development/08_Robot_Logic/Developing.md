@@ -6,11 +6,11 @@ Real logical MAN/AUTO and authoritative Program are accepted; bench Power/Networ
 
 Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
 
-## Current checkpoint — 26 December 2026
+## Historical checkpoint — 26 December 2026
 
 R02 logical Robot Logic is deployed and accepted at `57401b7` (Registry 7 / Command Registry 3). MAN/AUTO through SCH, real SDH Program state and source freshness, explicit instance/generation fences. [Source handover and target evidence](../../../core/robot_logic/Developing.md#r02f3c--target-acceptance-and-pause-26-december-2026). Mission creation/closure, Capture Point completeness, AUTO/motion and actual camera execution are still open and must not be simulated. Follow the [consolidated corrective plan](../EngineeringAudit.md): G0/R02.G before R03/R04. Earlier dependency notes are historical.
 
-## Next development dependency — 26 December 2026
+## Historical development dependency — 26 December 2026
 
 Review Robot Logic jointly with [M1 Core Integration](../04_Core_Integration/Developing.md) under [R01 of the accepted-audit remediation plan](https://github.com/AnyDr/YouRick_A/blob/a3c42ec2d50b3c9fcd66b2ed9be5b7b86ac83583/docs/Build_Development/05_Vision/RemediationPlan.md#r01--shared-architecture-and-contract-review-p0-design-gate). Base work on the existing [D02.B Mission Lifecycle](../01_Operator_HUD/MissionLifecycle.md) and §§19/21/03: authoritative Mission/Program state, Capture Point/attempt identities, completeness, TEST separation, command admission and durable completion/recovery. Reconcile design/implementation discrepancies and agree minimum R02 core supporting a later manual CAM01 capture/archive path. Do not start AUTO, motion, multi-camera orchestration or duplicate peripheral state/command logic. Separate approval required for contract and code changes.
 

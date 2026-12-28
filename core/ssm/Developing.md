@@ -6,7 +6,7 @@ Actual TD-03 coverage-loss/recovery over five WSS peers PASS; Registry 9 diagnos
 
 Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.
 
-**Current checkpoint — 26 December 2026:** Installed six-service logical Core at `ef4f113` (Data Registry 7, Command Registry 4), operational acceptance [PASS](https://github.com/AnyDr/YouRick_A/blob/0a4ded999bfb43556d39f00191ff37e8218f31ed/core/sch/Developing.md#r02g1--installed-target-acceptance-pass-26-december-2026). R02.G.2.A native event assessment staged below; no installation yet. [Active corrective plan](../../docs/Build_Development/EngineeringAudit.md). No physical execution qualification.
+**Historical checkpoint — 26 December 2026:** Installed six-service logical Core at `ef4f113` (Data Registry 7, Command Registry 4), operational acceptance [PASS](https://github.com/AnyDr/YouRick_A/blob/0a4ded999bfb43556d39f00191ff37e8218f31ed/core/sch/Developing.md#r02g1--installed-target-acceptance-pass-26-december-2026). R02.G.2.A native event assessment staged below; no installation yet. [Active corrective plan](../../docs/Build_Development/EngineeringAudit.md). No physical execution qualification.
 
 ## R02.E.1 — observation foundation (staged)
 

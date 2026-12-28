@@ -1,5 +1,11 @@
 # YCL — YORIK Communication Library
 
+## Current operational checkpoint — 28 December 2026
+
+Native C++/Python YCL local IPC and shared Linux endpoint/reconciliation, SDH State PUB/SUB and current logical Core integration accepted in documented scope. Target YCL regression 60/60 and seven interop checks per runtime at `11d775c`; reviewed operational Core source `2cc1be7` (Registry 10 / Command 7). Preserve bounded transport, ownership, generation/correlation and no replay. TD-08 performance hypotheses and new interface contracts reviewed only when relevant; no YCL changes required for S01.A. [Canonical audit](../../docs/Build_Development/EngineeringAudit.md).
+
+Earlier sections are historical evidence, not outstanding development steps.
+
 ## 26 December 2026 · R02.A — C++17 local IPC (target acceptance PASS)
 
 **Owner target acceptance:** source baseline `49f8a77`. Native C++ build and actual bidirectional C++/Python acceptance succeeded on Raspberry Pi 5. Supplied Web venv output: six checks PASS (reverse directions, correlation fence, timeout/no retry, stale endpoint refusal, multipart limit), `YCL_CPP_PYTHON_PASS`, `hardware_used:false`; existing YCL regression **57/57 PASS** in 1.063 s; `yorik-web.service` active. Owner confirmed the full prior `set -e` build/test block ran successfully, including system Python first; raw system-Python output and compiler log were not pasted. Reported C++ toolchain preflight g++ meta package 4:14.2.0-1 and protoc package 3.21.12-11+deb13u1; apt simulation for CMake/libzmq/Protobuf development packages proposed 19 additions, zero upgrades/deletions. These are preflight/simulation versions, not independently captured post-install versions. R02.A accepted in isolated local IPC scope only. No SCH, SDH, operational identity or hardware dispatch qualification. Next R02.B, separate detailed SDH contract/implementation approval.

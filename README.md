@@ -1,6 +1,6 @@
 # InspektoCrawler “Yorik” — YORIK-A
 
-> **Implementation status (27 Dec 2026):** logical Core, single CAM01 diagnostic capture/TEST archive, shared persistent preset selection, bench Pi power and Network Admission accepted within their scopes. Reviewed source `2cc1be7` (Data Registry 10, Command Registry 7); local hostname `yorik-a.local` installed and owner-confirmed working. [Active audit and software-first development plan](docs/Build_Development/EngineeringAudit.md) · [Web handover](web/Developing.md). Mission, full M1/traction, multi-camera, production archive/export and remaining hardware are not qualified; Safari preview and intermittent connection loss remain open.
+> **Implementation status (27 Dec 2026):** logical Core, single CAM01 diagnostic capture/TEST archive, shared persistent preset selection, bench Pi power and Network Admission accepted within their scopes. Reviewed source `2cc1be7` (Data Registry 10, Command Registry 7); local hostname `yorik-a.local` installed and owner-confirmed working. [Active audit and software-first development plan](docs/Build_Development/EngineeringAudit.md) · [Web handover](web/Developing.md). Mission, full M1/traction, multi-camera, production archive/export and remaining hardware are not qualified; Safari preview, intermittent multi-terminal outage and Windows hostname lookup remain open and owner-deferred; S01.A bounded system diagnostics is the current stage.
 
 English · [Русский](README.ru.md)
 
