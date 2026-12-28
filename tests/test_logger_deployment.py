@@ -1,0 +1,158 @@
+"""Nonprivileged deployment flow tests. No systemd, filesystem or service action."""
+from contextlib import redirect_stdout
+import hashlib
+import io
+import importlib.util
+from pathlib import Path
+import sys
+import tempfile
+from types import ModuleType
+import unittest
+from unittest.mock import Mock, patch
+
+
+def load_deployment():
+    # Stub only the target-specific historical deployment imports. Exercise
+    # actual new orchestration logic with isolated root-operation doubles.
+    mod = ModuleType("update_vision_hud")
+    for name in ("CORE", "CMD", "UNITS", "JOURNAL", "ENGINE"):
+        setattr(mod, name, Path("/fictional") / name.lower())
+    for name in ("SDH", "SCH", "MON", "SSM", "LOGIC", "WEB"):
+        setattr(mod, name, name.lower() + ".service")
+    mod.BASE, mod.REGISTRY = (mod.SDH, mod.MON), ()
+    for name in ("sync_parent", "new_file", "trusted", "copy", "digest", "ctl", "properties",
+                 "idle_network", "installed_sha", "stopped", "wait_state", "storage_ready",
+                 "camera_ready", "operational", "command", "root_file"):
+        setattr(mod, name, Mock(name=name))
+
+    def check(value, message):
+        if not value:
+            raise RuntimeError(message)
+
+    mod.check = check
+    peripheral = ModuleType("update_registry9")
+    peripheral.STORAGE, peripheral.VISION = "storage.service", "vision.service"
+    path = Path(__file__).resolve().parents[1] / "deployment/logger/activate.py"
+    spec = importlib.util.spec_from_file_location("logger_deployment_test_subject", path)
+    subject = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, {"update_vision_hud": mod, "update_registry9": peripheral}), \
+         patch.object(sys, "path", list(sys.path)):
+        spec.loader.exec_module(subject)
+    return subject
+
+
+class DeploymentTests(unittest.TestCase):
+    def setUp(self):
+        self.d = load_deployment()
+
+    def test_independent_readiness_failure_never_fences_sources(self):
+        d = self.d
+        tracker = Mock()
+        with patch.multiple(d, check_build=tracker.build, check_empty_install=tracker.empty,
+                            baseline=Mock(return_value=({}, {})), prepare=Mock(return_value={}),
+                            install_logger=Mock(side_effect=RuntimeError("Logger not ready")),
+                            block=tracker.block, stop_dependents=tracker.stop, atomic_copy=tracker.exchange):
+            with self.assertRaisesRegex(RuntimeError, "Logger not ready"):
+                d.activate(Path("/fictional/build"))
+        tracker.block.assert_not_called()
+        tracker.stop.assert_not_called()
+        tracker.exchange.assert_not_called()
+
+    def test_changed_baseline_never_stops_sources(self):
+        d = self.d
+        tracker = Mock()
+        with patch.multiple(d, check_build=tracker.build, check_empty_install=tracker.empty,
+                            baseline=Mock(side_effect=[({"old": True}, {}), ({"old": False}, {})]),
+                            prepare=Mock(return_value={}),
+                            install_logger=Mock(return_value={"ActiveState": "active", "MainPID": "42"}),
+                            block=tracker.block, stop_dependents=tracker.stop):
+            with self.assertRaisesRegex(RuntimeError, "Baseline changed"):
+                d.activate(Path("/fictional/build"))
+        tracker.block.assert_not_called()
+        tracker.stop.assert_not_called()
+
+    def test_restart_failure_rearms_fence_without_retry(self):
+        d = self.d
+        tracker = Mock()
+        keep = {"units": {}}
+        old, new = {}, {}
+        logger_pid = {"ActiveState": "active", "MainPID": "42"}
+        with patch.multiple(d, ARTIFACTS={}, DROPINS={}, check_build=tracker.build,
+                            check_empty_install=tracker.empty, baseline=Mock(return_value=({}, keep)),
+                            prepare=Mock(return_value={"old": old, "new": new}),
+                            install_logger=Mock(return_value=logger_pid), phase=tracker.phase,
+                            block=tracker.block, stop_dependents=tracker.stop,
+                            tracked=Mock(return_value={}), preserved=Mock(return_value=keep),
+                            ctl=tracker.ctl, verify_layout=tracker.verify, unblock=tracker.unblock,
+                            start_dependents=Mock(side_effect=RuntimeError("restart failed"))):
+            with self.assertRaisesRegex(RuntimeError, "restart failed"):
+                d.activate(Path("/fictional/build"))
+        self.assertEqual(tracker.block.call_count, 2)
+        tracker.stop.assert_called_once()
+        tracker.unblock.assert_called_once()
+
+    def test_atomic_copy_refuses_unexpected_destination_and_retains_bytes(self):
+        d = self.d
+        with tempfile.TemporaryDirectory() as directory:
+            source, dest = (Path(directory) / n for n in ("candidate", "installed"))
+            source.write_bytes(b"new")
+            dest.write_bytes(b"old")
+            def fake_copy(a, b, mode):
+                b.write_bytes(a.read_bytes())
+                b.chmod(mode)
+            def fake_sha(path, mode):
+                return hashlib.sha256(path.read_bytes()).hexdigest()
+            with patch.multiple(d, copy=fake_copy, sha=fake_sha, trusted=Mock(), sync_parent=Mock()):
+                with self.assertRaisesRegex(RuntimeError, "Expected absent"):
+                    d.atomic_copy(source, dest, 0o644)
+                with self.assertRaisesRegex(RuntimeError, "Destination changed"):
+                    d.atomic_copy(source, dest, 0o644, previous="wrong")
+                self.assertEqual(dest.read_bytes(), b"old")
+                d.atomic_copy(source, dest, 0o644, previous=fake_sha(dest, 0o644))
+                self.assertEqual(dest.read_bytes(), b"new")
+
+    def test_prepared_rollback_leaves_sources_running(self):
+        d = self.d
+        tracker = Mock()
+        manifest = {"phase": "PREPARED"}
+        with patch.multiple(d, load_manifest=Mock(return_value=manifest), other_fences=tracker.fences,
+                            tracked=Mock(return_value={}), original=Mock(return_value={}),
+                            exists=Mock(return_value=False), stop_logger_if_installed=tracker.logger,
+                            phase=tracker.phase, block=tracker.block, stop_dependents=tracker.stop):
+            with redirect_stdout(io.StringIO()):
+                d.rollback()
+        tracker.logger.assert_called_once()
+        tracker.block.assert_not_called()
+        tracker.stop.assert_not_called()
+        tracker.phase.assert_called_once_with(manifest, "ROLLED_BACK")
+
+    def test_partial_rollback_without_fence_refuses_stop(self):
+        d = self.d
+        tracker = Mock()
+        with patch.multiple(d, load_manifest=Mock(return_value={"phase": "EXCHANGED"}),
+                            other_fences=tracker.fences, source_matches=tracker.match,
+                            exists=Mock(return_value=False),
+                            properties=Mock(return_value={"ActiveState": "inactive"}),
+                            block=tracker.block, stop_dependents=tracker.stop):
+            with self.assertRaisesRegex(RuntimeError, "without maintenance fence"):
+                d.rollback()
+        tracker.block.assert_not_called()
+        tracker.stop.assert_not_called()
+
+    def test_startup_evidence_rejects_wrong_instance_or_missing_event(self):
+        d = self.d
+        identity = {"ssm": {"instance": "s"}, "logic": {"instance": "l"}}
+        records = [{"source": source, "instance": instance, "code": code}
+                   for source, instance, code in (
+                       ("SSM", "s", "SSM_RESTRICTION_REASON"),
+                       ("SSM", "s", "SSM_RESTRICTION_DELIVERY"),
+                       ("ROBOT_LOGIC", "l", "LOGIC_PROGRAM_IDLE"),
+                       ("ROBOT_LOGIC", "l", "LOGIC_MODE_MAN"))]
+        self.assertTrue(d.startup_events({"records": records}, identity))
+        self.assertFalse(d.startup_events({"records": records[:-1]}, identity))
+        records[0]["instance"] = "stale"
+        self.assertFalse(d.startup_events({"records": records}, identity))
+
+
+if __name__ == "__main__":
+    unittest.main()
