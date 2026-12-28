@@ -69,6 +69,8 @@ flowchart TD
 
 The operator selects the installed set in the Web HMI. The profile defines permitted motion commands, effective wheel diameter, speed limits and odometry model.
 
+For the initial DJI Mecanum profile, the owner approves an absolute per-wheel command ceiling of 950 RPM and a preliminary working minimum of 15 RPM for nonzero steady motion. The measured unloaded stable threshold is 13 RPM; steady operation at 950 RPM has not been qualified. Lower operational limits and profile/combined-vector constraints remain applicable. Zero must remain available, and these limits must not distort combined kinematics by indiscriminately clamping each wheel to the minimum. See [Propulsion development](../Build_Development/03_Propulsion/Developing.md).
+
 | Physical wheel set profile | Kinematic model |
 |---|---|
 | DJI Mecanum | Mecanum: longitudinal, lateral, diagonal motion and rotation |

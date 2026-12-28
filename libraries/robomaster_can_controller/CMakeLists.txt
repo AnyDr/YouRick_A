@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.16)
+project(robomaster_can_controller LANGUAGES CXX)
+find_package(Threads REQUIRED)
+add_library(robomaster_can_controller STATIC
+    src/can_socket.cpp src/data.cpp src/handler.cpp src/message.cpp
+    src/queue_msg.cpp src/robomaster.cpp src/utils.cpp)
+target_include_directories(robomaster_can_controller PUBLIC include)
+target_compile_features(robomaster_can_controller PUBLIC cxx_std_17)
+target_link_libraries(robomaster_can_controller PUBLIC Threads::Threads)
+set_target_properties(robomaster_can_controller PROPERTIES POSITION_INDEPENDENT_CODE ON)
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(robomaster_transport_tests tests/transport_tests.cpp)
+    target_link_libraries(robomaster_transport_tests PRIVATE robomaster_can_controller)
+    add_test(NAME robomaster_transport_tests COMMAND robomaster_transport_tests)
+endif()
