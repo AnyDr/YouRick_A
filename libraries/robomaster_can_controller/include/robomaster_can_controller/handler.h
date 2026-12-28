@@ -11,6 +11,7 @@
 #include "message.h"
 #include "queue_msg.h"
 #include "stream_decoder.h"
+#include "tx_scheduler.h"
 
  
 #include <thread>
@@ -30,6 +31,7 @@ struct TransportDiagnostics {
     StreamStatistics stream{};
     uint64_t telemetry = 0, replies = 0, other = 0, rx_overflows = 0;
     uint64_t rx_read_errors = 0, tx_failures = 0, tx_overflows = 0, callback_failures = 0;
+    uint64_t tx_rejected = 0, tx_replaced = 0, tx_expired = 0, tx_packets = 0;
 };
 class Handler
 {
@@ -57,7 +59,7 @@ private:
     /**
      * @brief Senmder queue for seding messages.
      */
-    QueueMsg queue_sender_;
+    TxScheduler queue_sender_; // Protected by cv_sender_mutex_ through packet send.
     /**
      * @brief conditional variable for the handler thread, when new messages put in the receiver queue.
      */
@@ -181,7 +183,8 @@ public:
      * 
      * @param msg A RoboMaster message.
      */
-    void pushMessage(const Message &msg);
+    // True means admitted to transport only, never executed by DJI.
+    bool pushMessage(const Message &msg, TxKind kind = TxKind::Other);
 
     /**
      * @brief State if the handler is running or not.

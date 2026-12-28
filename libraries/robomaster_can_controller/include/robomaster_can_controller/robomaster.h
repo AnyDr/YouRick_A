@@ -76,12 +76,12 @@ public:
     /**
      * @brief Enable the RoboMaster to drive. Give current to the motor.
      */
-    void commandEnable();
+    bool commandEnable();
 
     /**
      * @brief Disable the RoboMaster to drive. Take the current of the motor.
      */
-    void commandDisable();
+    bool commandDisable();
 
     /**
      * @brief Drive the RoboMaster with the given velocities.
@@ -90,7 +90,7 @@ public:
      * @param y Linear y velocity in m/s.
      * @param z Angular velocity in radiant/s.
      */
-    void commandVelocity(const float x, const float y, const float z);
+    bool commandVelocity(const float x, const float y, const float z);
 
     /**
      * @brief Controll each individuell wheel of the RoboMaster in rpm.
@@ -100,12 +100,12 @@ public:
      * @param rl Rear left wheel in rpm.
      * @param rr Rear right wheel in rpm.
      */
-    void commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr);
+    bool commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr);
 
     /**
      * @brief Stop the RoboMaster with zero velocities.
      */
-    void commandStop();
+    bool commandStop();
 
     /**
      * @brief Set the Led off by the given mask.

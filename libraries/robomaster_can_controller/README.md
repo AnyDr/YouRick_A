@@ -26,6 +26,15 @@ Do not update against a floating upstream branch.
 | robomaster.h/.cpp, data.h | Raw observed-reply callback, diagnostics snapshot and host receipt time in decoded state. Callbacks are bound before init. No inferred ACK meaning, no fabricated controller measurement time. |
 | tests/stream_decoder_tests.cpp, CMakeLists.txt | Regression tests with exact owner CAN packet and generated corruption, fragmentation, bounds, expiry, reply and source-filter cases. |
 
+## Local changes — H01.4.3
+
+| Files | Change and reason |
+|---|---|
+| tx_scheduler.h/.cpp | Single externally locked TX policy: retained STOP and Disable slots before heartbeat, latest-value speed slot, bounded ordinary FIFO, motion rejected until an explicit Enable has been sent. Protective submission clears pending ordinary/drive commands and closes the local send gate; only a new Enable reopens it after successful send. Reject mislabeled traction messages on ordinary lane. |
+| handler.h/.cpp | Select and transmit under the same sender lock (one packet can already be in flight); preserve heartbeat cadence and prioritize STOP/Disable. Local monotonic 100 ms provisional transport TTL checks pending commands and the last successfully sent nonzero command, not merely the latest enqueue. Expiry stops transport/heartbeat instead of allowing an old DJI command to persist. Count rejected/replaced/expired/sent packets. |
+| robomaster.h/.cpp | Enable/Disable/STOP/velocity calls report admission only (bool); typed TX lanes. Reject non-finite body commands and request STOP. Generic library RPM range unchanged; YORIK-A 950 RPM limit belongs to the adapter/profile. |
+| tests/tx_scheduler_tests.cpp, CMakeLists.txt | Virtual-clock positive/negative policy tests; no actual CAN device. |
+
 ## Scope and qualification
 
 This is an isolated source-hardening slice, **not an operational Motion Service**.
@@ -38,8 +47,8 @@ users. Do not bind a new callback after init.
 
 Remaining before operational binding: subscription readiness (fresh required sensor
 fields, not just classified telemetry or socket open), reply correlation and
-result semantics, priority/expiry/latest-value handling and no stale motion replay;
-independent command watchdog and explicit STOP confirmation. The observed reply
+result semantics, Motion Service command watchdog and explicit STOP confirmation.
+The local transport gate is dispatch-only, not a physical enable ACK or SCH permission. The observed reply
 families are exposed un-interpreted. Packet receipt time is host monotonic RX
 completion, not device sample time.
 TX fault deliberately stops heartbeat instead of retrying a partially sent
@@ -59,3 +68,14 @@ H01.4.2: local GCC 14.2 x86_64 C++17 build/link, existing transport regression
 and new stream regression PASS. Stream test also passed AddressSanitizer and
 UndefinedBehaviorSanitizer (leak detection disabled). No Pi/actual CAN test;
 CMake execution remains unverified.
+
+H01.4.3: local GCC 14.2 x86_64 C++17 compile/link, transport, stream and TX
+virtual-clock regressions PASS. TX tests also PASS under ASan/UBSan (leak detection
+disabled). The transport TTL is provisional (5 nominal 20 ms command cycles), not
+a measured braking time, independent hardware protection or operator lease. The
+transport expires unsent drive/Enable and the last sent nonzero drive; normal zero
+commands do not expire an already confirmed transport send of zero. New enqueue
+never renews the last transmitted nonzero deadline. STOP/Disable remain protective
+priority and can be dispatched at expiry; no automatic recovery after a fault.
+Fallback expiry suppresses heartbeat; no guarantee of physical stop or holding.
+No actual CAN/ARM64 verification, no operational authority or service changes.

@@ -172,62 +172,50 @@ void Handler::runReceiverThread()
 
 void Handler::runSenderThread()
 {
-    uint16_t heartbeat_10ms_counter = 0;
-    std::chrono::steady_clock::time_point heartbeat_10ms_time_point = std::chrono::steady_clock::now();
-
-    size_t error_counter = 0;
-
-    while (error_counter <= STD_MAX_ERROR_COUNT && !this->flag_stop_)
-    {
-        // check for the 10ms heartbeat.
-        if (heartbeat_10ms_time_point < std::chrono::steady_clock::now())
+    uint16_t heartbeat_counter = 0;
+    auto heartbeat = std::chrono::steady_clock::now();
+    for (;;) {
+        bool fault = false;
         {
-            if(this->sendMessage(Message(DEVICE_ID_INTELLI_CONTROLLER, 0xc309, heartbeat_10ms_counter++, {0x00, 0x3f, 0x60, 0x00, 0x04, 0x20, 0x00, 0x01, 0x00, 0x40, 0x00, 0x02, 0x10, 0x00, 0x03, 0x00, 0x00})))
-            {
-                heartbeat_10ms_time_point = std::chrono::steady_clock::now() + STD_HEARTBEAT_TIME;
-                error_counter = 0;
+            // Serialize admission and dispatch: a protective request cannot be
+            // overtaken by a previously queued drive packet. At most one packet
+            // already in flight; SocketCAN TX is nonblocking.
+            std::unique_lock<std::mutex> lock(cv_sender_mutex_);
+            if (flag_stop_) break;
+            auto now = std::chrono::steady_clock::now();
+            auto decision = queue_sender_.next(now, now >= heartbeat);
+            if (decision.action == TxAction::Idle) {
+                cv_sender_.wait_until(lock, queue_sender_.wakeBy(heartbeat));
+                continue;
             }
-            else
-            {
-                ++error_counter;
-                { std::lock_guard<std::mutex> lock(diagnostics_mutex_); ++diagnostics_.tx_failures; }
-                break; // Partial packet / TX failure: do not keep sending heartbeat.
-            }
-        }
-        // check for message in the queue
-        else if(!this->queue_sender_.empty())
-        {
-            Message msg = queue_sender_.pop();
-
-            // check for valid message
-            if (msg.isValid())
-            {
-                //Send the valid message over can socket
-                if (this->sendMessage(msg))
-                {
-                    error_counter = 0;
+            if (decision.action == TxAction::DeadlineFault) {
+                { std::lock_guard<std::mutex> d(diagnostics_mutex_); ++diagnostics_.tx_expired; }
+                flag_stop_ = true;
+                fault = true;
+            } else {
+                bool success;
+                if (decision.action == TxAction::Heartbeat) {
+                    success = sendMessage(Message(DEVICE_ID_INTELLI_CONTROLLER, 0xc309, heartbeat_counter++,
+                        {0x00,0x3f,0x60,0x00,0x04,0x20,0x00,0x01,0x00,0x40,0x00,0x02,0x10,0x00,0x03,0x00,0x00}));
+                    heartbeat = std::chrono::steady_clock::now() + STD_HEARTBEAT_TIME;
+                } else {
+                    success = sendMessage(decision.packet->message);
+                    if (success) queue_sender_.sent(*decision.packet);
                 }
-                else
-                {
-                    ++error_counter;
-                    { std::lock_guard<std::mutex> lock(diagnostics_mutex_); ++diagnostics_.tx_failures; }
-                    break; // Never hide a failed command with the next heartbeat.
+                std::lock_guard<std::mutex> d(diagnostics_mutex_);
+                if (success) ++diagnostics_.tx_packets;
+                else {
+                    ++diagnostics_.tx_failures;
+                    flag_stop_ = true;
+                    fault = true;
                 }
             }
         }
-        // wait until the next heartbeat is required.
-        else
-        {
-            std::unique_lock<std::mutex> lock(this->cv_sender_mutex_);
-            this->cv_sender_.wait_until(lock, heartbeat_10ms_time_point, [this] { return flag_stop_ || !queue_sender_.empty(); });
+        if (fault) {
+            notifyAll(); // Outside the sender mutex.
+            std::cerr << "[Handler] TX fault or expired motion command; transport stopped" << std::endl;
+            break;
         }
-    }
-
-    if(error_counter != 0)
-    {
-        this->flag_stop_ = true;
-        notifyAll();
-        std::cerr << "[Handler][runSenderThread]: Error counter e!" << std::endl;
     }
 }
 
@@ -261,24 +249,28 @@ void Handler::runHandlerThread()
     }
 }
 
-void Handler::pushMessage(const Message &msg)
+bool Handler::pushMessage(const Message& msg, TxKind kind)
 {
-    bool overflow = false;
+    const auto submitted = std::chrono::steady_clock::now();
+    TxAdmission result;
     {
         std::lock_guard<std::mutex> lock(cv_sender_mutex_);
-        if (!isRunning()) return;
-        if (!queue_sender_.tryPush(msg)) {
-            flag_stop_ = true;
-            overflow = true;
-        }
+        if (!isRunning()) return false;
+        result = queue_sender_.submit(msg, kind, submitted);
+        if (result == TxAdmission::Overflow) flag_stop_ = true;
+        std::lock_guard<std::mutex> d(diagnostics_mutex_);
+        if (result == TxAdmission::Overflow) ++diagnostics_.tx_overflows;
+        if (result == TxAdmission::Rejected) ++diagnostics_.tx_rejected;
+        if (result == TxAdmission::Replaced) ++diagnostics_.tx_replaced;
     }
-    if (overflow) {
-        { std::lock_guard<std::mutex> lock(diagnostics_mutex_); ++diagnostics_.tx_overflows; }
-        std::cerr << "[Handler] TX queue overflow; transport stopped" << std::endl;
+    if (result == TxAdmission::Overflow) {
         notifyAll();
-    } else {
-        cv_sender_.notify_one();
+        std::cerr << "[Handler] TX queue overflow; transport stopped" << std::endl;
+        return false;
     }
+    if (result == TxAdmission::Rejected) return false;
+    cv_sender_.notify_one();
+    return true;
 }
 
 void Handler::bindCallbackDataRoboMasterState(std::function<void(const Message&)> func)

@@ -47,24 +47,24 @@ void RoboMaster::bootSequence()
     this->handler_.pushMessage(Message( DEVICE_ID_INTELLI_CONTROLLER, 0x0309,     2, { 0x40, 0x48, 0x03, 0x09, 0x01, 0x03, 0x00, 0x07, 0xa7, 0x02, 0x29, 0x88, 0x03, 0x00, 0x02, 0x00, 0x66, 0x3e, 0x3e, 0x4c, 0x03, 0x00, 0x02, 0x00, 0xfb, 0xdc, 0xf5, 0xd7, 0x03, 0x00, 0x02, 0x00, 0x09, 0xa3, 0x26, 0xe2, 0x03, 0x00, 0x02, 0x00, 0xf4, 0x1d, 0x1c, 0xdc, 0x03, 0x00, 0x02, 0x00, 0x42, 0xee, 0x13, 0x1d, 0x03, 0x00, 0x02, 0x00, 0xb3, 0xf7, 0xe6, 0x47, 0x03, 0x00, 0x02, 0x00, 0x32, 0x00 })); 
 }
 
-void RoboMaster::commandEnable()
+bool RoboMaster::commandEnable()
 {
-    this->handler_.pushMessage(Message( DEVICE_ID_INTELLI_CONTROLLER, 0xc309, 0, { 0x40, 0x3f, 0x19, 0x01 }));
+    return this->handler_.pushMessage(Message( DEVICE_ID_INTELLI_CONTROLLER, 0xc309, 0, { 0x40, 0x3f, 0x19, 0x01 }), TxKind::Enable);
 }
 
-void RoboMaster::commandDisable()
+bool RoboMaster::commandDisable()
 {
-    this->handler_.pushMessage(Message( DEVICE_ID_INTELLI_CONTROLLER, 0xc309, 0, { 0x40, 0x3f, 0x19, 0x00 }));
+    return this->handler_.pushMessage(Message( DEVICE_ID_INTELLI_CONTROLLER, 0xc309, 0, { 0x40, 0x3f, 0x19, 0x00 }), TxKind::Disable);
 }
 
-void RoboMaster::commandStop()
+bool RoboMaster::commandStop()
 {
     const Message msg(DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, {0x40, 0x3F, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
 
-    this->handler_.pushMessage(std::move(msg));
+    return this->handler_.pushMessage(msg, TxKind::Stop);
 }
 
-void RoboMaster::commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr)
+bool RoboMaster::commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr)
 {
     const int16_t w1 = clip<int16_t>( fr, -1000, 1000);
     const int16_t w2 = clip<int16_t>( fl, -1000, 1000);
@@ -78,11 +78,15 @@ void RoboMaster::commandWheelRPM(const int16_t fr, const int16_t fl, const int16
     msg.setValueInt16(7, w3);
     msg.setValueInt16(9, w4);
 
-    this->handler_.pushMessage(std::move(msg));
+    return this->handler_.pushMessage(msg, (w1 || w2 || w3 || w4) ? TxKind::Nonzero : TxKind::Zero);
 }
 
-void RoboMaster::commandVelocity(const float x, const float y, const float z)
+bool RoboMaster::commandVelocity(const float x, const float y, const float z)
 {
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) {
+        commandStop();
+        return false;
+    }
     const float cx = clip<float>(x,   -3.5f,   3.5f);
     const float cy = clip<float>(y,   -3.5f,   3.5f);
     const float cz = clip<float>(z, -600.0f, 600.0f);
@@ -93,7 +97,7 @@ void RoboMaster::commandVelocity(const float x, const float y, const float z)
     msg.setValueFloat( 7, cy);
     msg.setValueFloat(11, cz);
 
-    this->handler_.pushMessage(std::move(msg));
+    return this->handler_.pushMessage(msg, (cx != 0 || cy != 0 || cz != 0) ? TxKind::Nonzero : TxKind::Zero);
 }
 
 bool RoboMaster::init(const std::string &can_interface)
