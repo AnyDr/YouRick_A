@@ -13,9 +13,9 @@
 
 ## Verification and next action
 
-Executor Python 3.12.16/SQLite 3.55.0 and Python 3.13.5/SQLite 3.46.1: [11 store tests](../tests/test_logger_store.py) PASS per runtime, covering strict inputs, canonical receipts and duplicate/conflict, independent quotas, cursor pagination, restart/dedup, single writer/no implicit creation, symlink rejection, forced COMMIT failure, SQLITE_FULL on a disposable DB, explicit DB page cap and corrupted payload refusal. Python syntax PASS. No protoc, PyZMQ or Protobuf available locally: [isolated IPC acceptance](../tests/accept_logger_ipc.py) is **target pending**, not a local wire or power-loss PASS.
+Executor Python 3.12.16/SQLite 3.55.0 and Python 3.13.5/SQLite 3.46.1: [11 store tests](../tests/test_logger_store.py) PASS per runtime, covering strict inputs, canonical receipts and duplicate/conflict, independent quotas, cursor pagination, restart/dedup, single writer/no implicit creation, symlink rejection, forced COMMIT failure, SQLITE_FULL on a disposable DB, explicit DB page cap and corrupted payload refusal. Python syntax PASS. The executor lacked protoc, PyZMQ and Protobuf, so the wire test was run on the Pi. **Target S01.C.1 PASS (28 December 2026)**: owner synchronized exact source `a1e9415` (the qualification script asserts HEAD); protoc 3.21.12, system and Web venv Python 3.13.5. Store tests 11/11 per interpreter (0.046 s and 0.048 s); [isolated IPC acceptance](../tests/accept_logger_ipc.py) emitted `LOGGER_C1_ISOLATED_IPC_PASS` in both environments, including clean and abrupt isolated process restart. No live service or physical fault test.
 
-On Pi, synchronize approved main, then run in an isolated temporary generation directory (no sudo or live services/registry/DB modifications):
+Reproduction commands (on Pi from the approved source, in an isolated temporary generation directory; no sudo or live services/registry/DB modifications):
 
 ```bash
 GEN="$(mktemp -d)"
@@ -27,4 +27,6 @@ for PY in /usr/bin/python3 "$HOME/.local/venvs/yorik-web/bin/python"; do
 done
 ```
 
-Wire acceptance: stale generation, wrong endpoint, wrong priority/source and invalid namespace negative cases, no unintended mutation, exact receipt/dedup/conflict, quotas, page cursor, clean restart and abrupt exit after committed fixture (explicit stale endpoint reconciliation, no physical operations). Required marker `LOGGER_C1_ISOLATED_IPC_PASS` per runtime. Do not start source bindings or claim target PASS until evidence reviewed. No persistent service, hardware, process/peer load, producer crash-loss, actual disk power-loss, production quota/retention or permissions qualification.
+Wire acceptance: stale generation, wrong endpoint, wrong priority/source and invalid namespace negative cases, no unintended mutation, exact receipt/dedup/conflict, quotas, page cursor, clean restart and abrupt exit after committed fixture (explicit stale endpoint reconciliation, no physical operations). Both required markers observed. No persistent service, hardware, process/peer load, producer crash-loss, actual disk power-loss, production quota/retention or permissions qualification.
+
+Next: S01.C.2 design/conformance review and owner approval before code. Bind only authoritative SCH command decisions/outcomes, SSM restriction transitions and Robot Logic mode/mission transitions that already exist; do not invent LIVE facts. Establish nonblocking bounded producer outboxes, explicit normal/critical loss accounting, same-ID receipt reconciliation and source authentication, plus isolated failure/recovery and non-regression acceptance. Production paths, ownership, retention and deployment must be agreed before live binding. Keep Events UI and Observer scope unchanged.
