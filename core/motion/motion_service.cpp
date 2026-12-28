@@ -1,5 +1,6 @@
 #include "motion_service.hpp"
 #include <stdexcept>
+#include <algorithm>
 namespace yorik::motion {
 using namespace std::chrono_literals;
 namespace {
@@ -10,7 +11,7 @@ public:
     void close() override { adapter_.close(); }
     AdapterView view() const override { return adapter_.view(); }
     bool requestStop() override { return adapter_.requestStop(); }
-    bool requestEnable() override { return adapter_.requestEnable(); }
+    bool requestEnable(Clock::time_point deadline) override { return adapter_.requestEnable(deadline); }
     bool requestDisable() override { return adapter_.requestDisable(); }
     bool commandWheels(const CommandRpm& r,Clock::time_point d) override { return adapter_.commandWheels(r,d); }
 };
@@ -72,13 +73,16 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
         if (now>=command_until_) fail(MotionFault::Deadline,now);
     }
 }
-bool MotionService::arm(Clock::time_point now,bool permitted) {
+bool MotionService::arm(Clock::time_point now,bool permitted,
+                        std::optional<Clock::time_point> deadline) {
     tick(now,permitted);
-    if (!permitted || phase_!=MotionPhase::Idle) return false;
+    if (!permitted || phase_!=MotionPhase::Idle ||
+        (deadline && *deadline<=now)) return false;
+    const auto until=std::min(now+100ms,deadline.value_or(now+100ms));
     auto v=port_->view();
     if (!v.ready || !v.standstill_after_stop) return false;
-    if (!port_->requestEnable()) { fail(MotionFault::Admission,now); return false; }
-    command_until_=now+100ms;
+    if (!port_->requestEnable(until)) { fail(MotionFault::Admission,now); return false; }
+    command_until_=until;
     transition(MotionPhase::Enabling,now);
     return true;
 }

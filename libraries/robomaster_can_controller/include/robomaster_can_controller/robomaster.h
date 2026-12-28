@@ -76,7 +76,7 @@ public:
     /**
      * @brief Enable the RoboMaster to drive. Give current to the motor.
      */
-    bool commandEnable();
+    bool commandEnable(std::optional<TxScheduler::Clock::time_point> source_deadline = {});
 
     /**
      * @brief Disable the RoboMaster to drive. Take the current of the motor.

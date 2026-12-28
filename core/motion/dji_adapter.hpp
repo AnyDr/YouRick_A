@@ -30,7 +30,7 @@ public:
     AdapterView view() const;
     bool requestStop();
     bool requestDisable();
-    bool requestEnable();
+    bool requestEnable(std::optional<Clock::time_point> deadline = {});
     bool commandWheels(const CommandRpm& raw, Clock::time_point deadline);
 private:
     mutable std::mutex mutex_;

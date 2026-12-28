@@ -1,4 +1,5 @@
 #include "motion_service.hpp"
+#include "motion_executor.hpp"
 #include <iostream>
 #include <cstdlib>
 using namespace yorik::motion;
@@ -9,13 +10,13 @@ public:
     AdapterView v;
     bool admission=true;
     unsigned stops=0,drives=0,enables=0,closes=0;
-    Clock::time_point deadline{};
+    Clock::time_point deadline{}, enable_deadline{};
     CommandRpm raw{};
     bool start() override { v.running=true; return true; }
     void close() override { v.running=false; ++closes; }
     AdapterView view() const override { return v; }
     bool requestStop() override { ++stops; v.enable_sent=v.enable_requested=false; v.standstill_after_stop=false; return admission; }
-    bool requestEnable() override { ++enables; v.enable_requested=true; return admission; }
+    bool requestEnable(Clock::time_point d) override { enable_deadline=d; ++enables; v.enable_requested=true; return admission; }
     bool requestDisable() override { v.enable_sent=v.enable_requested=false; return admission; }
     bool commandWheels(const CommandRpm& r,Clock::time_point d) override { ++drives; raw=r; deadline=d; return admission; }
 };
@@ -66,5 +67,31 @@ int main() {
     CHECK(!s3.submit(low,t+330ms,true) && port3->drives==0 && s3.status().phase==MotionPhase::Stopping);
     port3->v.ready=false; s3.tick(t+350ms,true);
     CHECK(s3.status().fault==MotionFault::Feedback);
+    auto p4=std::make_unique<TestPort>(); auto* port4=p4.get();
+    MotionService s4(std::move(p4)); MotionExecutor executor(s4);
+    CHECK(s4.start(t)); port4->v.ready=true; executor.tick(t+20ms);
+    port4->v.standstill_after_stop=true; executor.tick(t+300ms);
+    CHECK(executor.arm(1,1,t+300ms,t+300ms)==ExecutorResult::Invalid);
+    CHECK(executor.arm(2,1,t+380ms,t+310ms)==ExecutorResult::Stale);
+    CHECK(executor.arm(3,2,t+370ms,t+310ms)==ExecutorResult::Accepted);
+    CHECK(port4->enable_deadline==t+370ms);
+    port4->v.enable_sent=true; executor.tick(t+320ms);
+    MotionRequest e{1,t+380ms,{0.2,0,0},{1,1,950}};
+    CHECK(executor.setpoint(4,1,e,t+320ms)==ExecutorResult::Denied);
+    CHECK(executor.setpoint(5,2,e,t+320ms)==ExecutorResult::Accepted);
+    CHECK(port4->deadline==t+380ms && port4->drives==1);
+    CHECK(executor.setpoint(5,2,e,t+330ms)==ExecutorResult::Stale);
+    CHECK(executor.stop(6,t+340ms)==ExecutorResult::Accepted);
+    CHECK(executor.setpoint(7,2,e,t+350ms)==ExecutorResult::Denied);
+    port4->v.standstill_after_stop=true; executor.tick(t+600ms);
+    CHECK(executor.arm(8,3,t+680ms,t+610ms)==ExecutorResult::Accepted);
+    port4->v.enable_sent=true; executor.tick(t+620ms);
+    e.sequence=2; e.deadline=t+670ms;
+    CHECK(executor.setpoint(9,3,e,t+620ms)==ExecutorResult::Accepted);
+    executor.tick(t+670ms);
+    CHECK(executor.status().phase==MotionPhase::Fault);
+    CHECK(executor.status().fault==MotionFault::Deadline);
+    CHECK(executor.arm(10,4,t+720ms,t+680ms)==ExecutorResult::Denied);
+    std::cout << "Executor sequence/gesture fences, original Enable and setpoint deadlines, STOP and latched expiry: PASS\n";
     std::cout << "Motion service boot/enable, replay, permission loss, expiry, low-speed rejection, stop timeout and latched fault: PASS\n";
 }

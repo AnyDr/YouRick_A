@@ -60,10 +60,10 @@ bool DjiAdapter::requestDisable() {
     }
     return robot_.commandDisable();
 }
-bool DjiAdapter::requestEnable() {
+bool DjiAdapter::requestEnable(std::optional<Clock::time_point> deadline) {
     const auto v=view();
     if (!v.ready || !v.standstill_after_stop || v.enable_requested) return false;
-    const bool admitted=robot_.commandEnable();
+    const bool admitted=robot_.commandEnable(deadline);
     std::lock_guard<std::mutex> lock(mutex_);
     enable_requested_=admitted;
     stop_admitted_=false; stop_at_.reset();

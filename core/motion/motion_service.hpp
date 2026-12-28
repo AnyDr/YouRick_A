@@ -27,7 +27,7 @@ public:
     virtual void close()=0;
     virtual AdapterView view() const=0;
     virtual bool requestStop()=0;
-    virtual bool requestEnable()=0;
+    virtual bool requestEnable(Clock::time_point deadline)=0;
     virtual bool requestDisable()=0;
     virtual bool commandWheels(const CommandRpm&,Clock::time_point)=0;
 };
@@ -40,7 +40,8 @@ public:
     // Must be called by owner at nominal 20 ms and on permission loss.
     // Lower-layer deadline remains effective if this owner stops ticking.
     void tick(Clock::time_point now,bool permitted);
-    bool arm(Clock::time_point now,bool permitted);
+    bool arm(Clock::time_point now,bool permitted,
+             std::optional<Clock::time_point> deadline = {});
     bool submit(const MotionRequest&,Clock::time_point now,bool permitted);
     void stop(Clock::time_point now);
     void close();

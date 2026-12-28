@@ -1,0 +1,81 @@
+syntax = "proto3";
+package yorik.motion.v1;
+import "ycl_transport_v1.proto";
+
+// Private SCH -> Motion capability, same boot CLOCK_MONOTONIC.
+// No browser role, credential, or client-selected permission fields.
+message Arm {
+  uint64 control_sequence = 1;
+  uint64 gesture_sequence = 2;
+  uint64 source_deadline_ns = 3;
+}
+message Setpoint {
+  uint64 control_sequence = 1;
+  uint64 gesture_sequence = 2;
+  uint64 dispatch_sequence = 3;
+  uint64 source_deadline_ns = 4;
+  double vx_mps = 5;
+  double vy_mps = 6;
+  double yaw_radps = 7;
+  double max_translation_mps = 8;
+  double max_yaw_radps = 9;
+  double max_wheel_rpm = 10;
+}
+message Stop { uint64 control_sequence = 1; }
+message StatusQuery {}
+message Request {
+  yorik.ycl.v1.RequestHeader header = 1;
+  oneof payload {
+    Arm arm = 2;
+    Setpoint setpoint = 3;
+    Stop stop = 4;
+    StatusQuery status = 5;
+  }
+}
+enum Disposition {
+  DISPOSITION_UNSPECIFIED = 0;
+  ADMITTED = 1; // local admission only, not physical command acknowledgement
+  STALE = 2;
+  INVALID = 3;
+  DENIED = 4;
+}
+enum Phase {
+  PHASE_UNSPECIFIED = 0;
+  OFFLINE = 1;
+  WAITING_FEEDBACK = 2;
+  STOPPING = 3;
+  IDLE = 4;
+  ENABLING = 5;
+  ARMED = 6;
+  FAULT = 7;
+  CLOSED = 8;
+}
+enum Fault {
+  FAULT_UNSPECIFIED = 0;
+  NO_FAULT = 1;
+  TRANSPORT = 2;
+  FEEDBACK = 3;
+  DEADLINE = 4;
+  ADMISSION = 5;
+  STOP_TIMEOUT = 6;
+}
+message Status {
+  Phase phase = 1;
+  Fault fault = 2;
+  bool running = 3;
+  bool ready = 4;
+  bool enable_requested = 5;
+  bool enable_sent = 6;
+  bool esc_fresh = 7;
+  bool battery_fresh = 8;
+  bool odometry_valid = 9;
+  bool stop_observed = 10;
+  uint64 esc_measured_monotonic_ns = 11;
+  uint64 stationary_since_monotonic_ns = 12;
+  uint64 stop_requested_monotonic_ns = 13;
+}
+message Reply {
+  yorik.ycl.v1.ReplyHeader header = 1;
+  Disposition disposition = 2;
+  Status status = 3;
+}

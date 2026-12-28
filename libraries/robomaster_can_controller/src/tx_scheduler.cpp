@@ -53,6 +53,10 @@ TxAdmission TxScheduler::submit(const Message& msg, TxKind kind, Clock::time_poi
         drive_ = std::move(packet);
         return replaced ? TxAdmission::Replaced : TxAdmission::Accepted;
     }
+    if (kind == TxKind::Enable && source_deadline) {
+        if (*source_deadline <= now) return TxAdmission::Rejected;
+        packet.deadline=std::min(packet.deadline,*source_deadline);
+    }
     if (normal_.size() >= normal_limit) {
         faulted_ = true;
         inhibit();

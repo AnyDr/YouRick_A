@@ -72,6 +72,10 @@ int main() {
         check(dispatch(deadline,t+5ms,TxKind::Nonzero).deadline==t+20ms,"source deadline extended");
         check(deadline.next(t+20ms,true).action==TxAction::DeadlineFault,"source deadline failed");
         check(!deadline.enableSent(),"enable gate after expired source");
+        TxScheduler arm_deadline;
+        check(arm_deadline.submit(enable(),TxKind::Enable,t,t)==TxAdmission::Rejected,"expired arm admitted");
+        check(arm_deadline.submit(enable(),TxKind::Enable,t,t+20ms)==TxAdmission::Accepted,"arm deadline admission");
+        check(arm_deadline.next(t+20ms,false).action==TxAction::DeadlineFault,"expired arm dispatched");
         TxScheduler full;
         for (size_t i=0;i<TxScheduler::normal_limit;++i)
             check(full.submit(other(),TxKind::Other,t)==TxAdmission::Accepted,"normal capacity");
