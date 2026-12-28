@@ -83,7 +83,7 @@ Controller background, screen lock or control loss triggers robot-side stop with
 
 ## 20B.2. Diagnostic shell
 
-System Status is one screen with nine tabs: Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Common top Status Tray, Back, Home, Menu. Dark readable background, scrollable content, active tab highlighted in blue. Operator and Observer see permitted basic live data. Detailed Parameter Table, TimeSeriesChart and Data Explorer are Developer-only in the UI; compact passive summary traces may remain. No additional Backend gate for read-only diagnostic values; existing command authorization remains. Auto-refresh without Refresh. Predominantly read-only; authorized Wheel Profile transactions and authorized Inspector/Developer diagnostic Test Capture are the limited exceptions. Acknowledging an event and exporting do not clear protection.
+System Status is one screen with nine tabs: Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Common top Status Tray, Back, Home, Menu. Dark readable background, scrollable content, active tab highlighted in blue. Operator and Observer see permitted basic live data. Detailed Parameter Table, TimeSeriesChart and Data Explorer are Developer-only in the UI; compact passive summary traces may remain. Existing role-specific Backend read restrictions remain; Events is not available to Observer. Existing command authorization remains. Auto-refresh without Refresh. Predominantly read-only; authorized Wheel Profile transactions and authorized Inspector/Developer diagnostic Test Capture are the limited exceptions. Acknowledging an event and exporting do not clear protection.
 
 ### 20B.3. Overview
 
@@ -225,7 +225,7 @@ Application event log, not all Linux stdout. Filters: source/subsystem, severity
 
 Fields: Event ID, source/device, timestamp, severity (NORMAL/NOTICE/WARNING/DEGRADED/CRITICAL where applicable), description, parameter/value/unit, threshold, functional impact, requested system reaction, confirmed result, active/resolved/acknowledged, occurrence count. Acknowledgement does not delete the record, resolve the fault or clear a latch. Absence of a protective action result is displayed as unknown/pending, not successful.
 
-Newest first; SYS opens Active Only without overwriting ordinary filters. Group repeats of the same cause with first/last time and count; preserve unrelated critical events. Show new-event count without changing scroll position. No Clear Log. Exclude critical and emergency events from bulk ACK. Observer is read-only, without ACK or export. See §20 for indication.
+Newest first; SYS opens Active Only without overwriting ordinary filters. Group repeats of the same cause with first/last time and count; preserve unrelated critical events. Show new-event count without changing scroll position. No Clear Log. Exclude critical and emergency events from bulk ACK. Observer has no Events access (including read, ACK, copy and export). Inspector/Developer event reads are subject to Backend role authorization. See §20 for indication.
 
 ## 20B.12. Common display and implementation rules
 

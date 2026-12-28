@@ -1,0 +1,80 @@
+syntax = "proto3";
+package yorik.logger.v1;
+import "ycl_transport_v1.proto";
+
+// S01.C.1 is isolated TEST only. IDs are correlation, not credentials.
+enum Namespace { NAMESPACE_UNSPECIFIED = 0; TEST = 1; }
+enum Source { SOURCE_UNSPECIFIED = 0; SCH = 1; SSM = 2; ROBOT_LOGIC = 3; }
+enum Severity { SEVERITY_UNSPECIFIED = 0; NORMAL = 1; NOTICE = 2; WARNING = 3; DEGRADED = 4; CRITICAL = 5; }
+enum Phase {
+  PHASE_UNSPECIFIED = 0; OBSERVED = 1; ADMITTED = 2; REJECTED = 3;
+  APPLIED = 4; COMPLETED = 5; FAILED = 6; UNCERTAIN = 7; RAISED = 8; RESOLVED = 9;
+}
+enum Role { ROLE_UNSPECIFIED = 0; SYSTEM = 1; INSPECTOR = 2; DEVELOPER = 3; OBSERVER = 4; }
+
+// No arbitrary text, path, session credential, lease token, or measurement blob.
+// A phase is the source's statement in the indicated namespace, not proof of motion.
+message Event {
+  string event_id = 1;
+  Namespace namespace = 2;
+  Source source = 3;
+  string producer_instance = 4;
+  string boot_id = 5;
+  uint64 observed_monotonic_ns = 6;
+  optional uint64 observed_utc_ns = 7;
+  Severity severity = 8;
+  Phase phase = 9;
+  string code = 10;
+  optional string reason_code = 11;
+  optional string request_id = 12;
+  optional string operation_id = 13;
+  optional string condition_id = 14;
+  Role role = 15;
+}
+message StatusRequest {}
+message AppendRequest { Event event = 1; }
+message LookupRequest { string event_id = 1; }
+message PageRequest { uint32 limit = 1; optional uint64 before_sequence = 2; }
+message LoggerRequest {
+  yorik.ycl.v1.RequestHeader header = 1;
+  oneof payload {
+    StatusRequest status = 2;
+    AppendRequest append = 3;
+    LookupRequest lookup = 4;
+    PageRequest page = 5;
+  }
+}
+message Receipt {
+  string event_id = 1;
+  uint64 sequence = 2;
+  string sha256 = 3;
+}
+message Record { Receipt receipt = 1; Event event = 2; }
+enum AppendState {
+  APPEND_UNSPECIFIED = 0; COMMITTED = 1; CONFLICT = 2;
+  CAPACITY = 3; OUTCOME_UNKNOWN = 4;
+}
+message AppendResult { AppendState state = 1; Receipt receipt = 2; bool created = 3; }
+enum ReadState { READ_UNSPECIFIED = 0; FOUND = 1; NOT_FOUND = 2; UNAVAILABLE = 3; }
+message LookupResult { ReadState state = 1; Record record = 2; }
+message PageResult { bool available = 1; repeated Record records = 2; optional uint64 next_before_sequence = 3; }
+message Status {
+  uint32 normal_count = 1;
+  uint32 critical_count = 2;
+  uint32 normal_limit = 3;
+  uint32 critical_limit = 4;
+  uint64 max_db_bytes = 5;
+  uint64 rejected_capacity = 6;
+  uint64 uncertain_writes = 7;
+  bool available = 8;
+  uint64 rejected_conflict = 9;
+}
+message LoggerReply {
+  yorik.ycl.v1.ReplyHeader header = 1;
+  oneof payload {
+    Status status = 2;
+    AppendResult append = 3;
+    LookupResult lookup = 4;
+    PageResult page = 5;
+  }
+}

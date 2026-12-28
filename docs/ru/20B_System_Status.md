@@ -83,7 +83,7 @@ Mission Control Bar появляется под треем только на в�
 
 ## 20B.2. Диагностическая оболочка
 
-System Status — один экран с девятью вкладками Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Общий верхний Status Tray, Back, Home, Menu. Тёмный читаемый фон, прокрутка содержимого, активная вкладка выделена голубым. Operator и Observer видят разрешённые базовые живые данные. Подробные Parameter Table, TimeSeriesChart и Data Explorer только в UI Developer; компактные пассивные графики могут сохраняться. Отдельная Backend-проверка чтения диагностических данных не вводится, действующие проверки команд сохраняются. Auto-refresh без Refresh. Преимущественно read-only; ограниченные исключения — авторизованная транзакция Wheel Profile и авторизованная диагностическая Test Capture для Inspector/Developer. Подтверждение прочтения события и экспорт не снимают защиту.
+System Status — один экран с девятью вкладками Overview, Power, Computing, Motion, Vision, Navigation, Peripherals, Network, Events. Общий верхний Status Tray, Back, Home, Menu. Тёмный читаемый фон, прокрутка содержимого, активная вкладка выделена голубым. Operator и Observer видят разрешённые базовые живые данные. Подробные Parameter Table, TimeSeriesChart и Data Explorer только в UI Developer; компактные пассивные графики могут сохраняться. Сохраняются действующие ограничения Backend на чтение по ролям; Events недоступен Observer. Действующие проверки команд сохраняются. Auto-refresh без Refresh. Преимущественно read-only; ограниченные исключения — авторизованная транзакция Wheel Profile и авторизованная диагностическая Test Capture для Inspector/Developer. Подтверждение прочтения события и экспорт не снимают защиту.
 
 ### 20B.3. Overview
 
@@ -229,7 +229,7 @@ Network Profile — read-only LIVE строка в External · Wi-Fi для Obse
 
 Поля: Event ID, source/device, timestamp, severity (NORMAL/NOTICE/WARNING/DEGRADED/CRITICAL где применимо), description, parameter/value/unit, threshold, functional impact, requested system reaction, confirmed result, active/resolved/acknowledged, occurrence count. Подтверждение прочтения не удаляет запись, не устраняет неисправность и не снимает latch. Отсутствие результата защитного действия отображается как unknown/pending, не successful.
 
-Новые первыми; SYS открывает Active Only, не перезаписывая обычные фильтры. Группировать повторы одной причины с первым/последним временем и количеством, не скрывать независимые критические события. Показывать количество новых без смещения прокрутки. Без Clear Log. Исключить критические и аварийные события из группового ACK. Observer имеет доступ только для чтения без ACK и экспорта. Индикация описана в §20.
+Новые первыми; SYS открывает Active Only, не перезаписывая обычные фильтры. Группировать повторы одной причины с первым/последним временем и количеством, не скрывать независимые критические события. Показывать количество новых без смещения прокрутки. Без Clear Log. Исключить критические и аварийные события из группового ACK. Observer не имеет доступа к Events, включая чтение, ACK, Copy и Export. Backend проверяет роль Inspector/Developer для доступа к событиям. Индикация описана в §20.
 
 ## 20B.12. Общие правила отображения и реализации
 
