@@ -30,9 +30,14 @@ struct MotionIntent {
     Ns issued=0, deadline=0;
     double drive=0, slide=0, turn=0; // normalized independent axes [-1,1]
 };
+struct MotionArmDispatch {
+    std::string target_instance;
+    std::uint64_t gesture=0;
+    Ns deadline=0;
+};
 struct MotionDispatch {
     std::string target_instance;
-    std::uint64_t sequence=0;
+    std::uint64_t sequence=0, gesture=0;
     Ns deadline=0;
     motion::Twist target;
     motion::MotionLimits limits;
@@ -60,6 +65,7 @@ public:
         limits_=c.limits;
         last_intent_=0; last_issued_=g.issued;
         active_=true;
+        pending_arm_=MotionArmDispatch{target_instance_,g.sequence,authorization_until_};
         return true;
     }
     bool offer(const MotionIntent& i,const Authority& a,const MotionConditions& c,Ns now) {
@@ -80,13 +86,23 @@ public:
         }
         auto deadline=std::min({i.deadline,a.expires,c.evidence_until});
         authorization_until_=deadline;
-        pending_=MotionDispatch{target_instance_,++dispatch_sequence_,deadline,
+        pending_=MotionDispatch{target_instance_,++dispatch_sequence_,gesture_.sequence,deadline,
             {i.drive*limits_.translation_mps,i.slide*limits_.translation_mps*0.5,
              i.turn*limits_.yaw_radps},limits_};
         return true;
     }
+    std::optional<MotionArmDispatch> take_arm(const Authority& a,const MotionConditions& c,Ns now) {
+        advance(a,c,now);
+        auto result=std::move(pending_arm_); pending_arm_.reset();
+        if (result) {
+            result->deadline=std::min({result->deadline,a.expires,c.evidence_until});
+            if (result->deadline<=now) { revoke(now); return {}; }
+        }
+        return result;
+    }
     std::optional<MotionDispatch> take(const Authority& a,const MotionConditions& c,Ns now) {
         advance(a,c,now);
+        if (pending_arm_) return {}; // explicit arm must be consumed first
         // No periodic replay. The executor receives the original effective
         // deadline and independently checks it; loss of this reply is a timeout.
         auto result=std::move(pending_); pending_.reset();
@@ -103,7 +119,7 @@ public:
         // May be invoked even without a current gesture, fencing delayed Begin.
         revoke_at_=std::max(revoke_at_,now);
         if (active_) { stop_required_=true; stop_fence_=now; }
-        active_=false; pending_.reset(); authorization_until_=0;
+        active_=false; pending_arm_.reset(); pending_.reset(); authorization_until_=0;
     }
     bool stop_required() const { return stop_required_; }
     bool active() const { return active_; }
@@ -126,6 +142,7 @@ private:
     std::uint64_t highest_gesture_=0,last_intent_=0,dispatch_sequence_=0;
     Ns authorization_until_=0,revoke_at_=0,stop_fence_=0,last_issued_=0;
     bool active_=false,stop_required_=false;
+    std::optional<MotionArmDispatch> pending_arm_;
     std::optional<MotionDispatch> pending_;
     static bool valid_time(Ns issued,Ns expires,Ns now) {
         return issued && issued<=now && expires>now && expires-issued<=ttl;

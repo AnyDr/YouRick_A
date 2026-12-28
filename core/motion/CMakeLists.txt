@@ -39,7 +39,7 @@ if(YORIK_MOTION_WITH_YCL)
             --cpp_out=${CMAKE_CURRENT_BINARY_DIR} "${MOTION_PROTO}"
         DEPENDS "${MOTION_PROTO}" "${YCL_PROTO}" protobuf::protoc
         VERBATIM)
-    add_library(yorik_motion_ipc STATIC ipc/motion_ipc.cpp motion_command_v1.pb.cc motion_command_v1.pb.h)
+    add_library(yorik_motion_ipc STATIC ipc/motion_ipc.cpp ipc/sch_motion_port.cpp motion_command_v1.pb.cc motion_command_v1.pb.h)
     target_include_directories(yorik_motion_ipc PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ipc" "${CMAKE_CURRENT_BINARY_DIR}")
     target_link_libraries(yorik_motion_ipc PUBLIC yorik_motion_core yorik_ycl_cpp)
     add_dependencies(yorik_motion_ipc yorik_ycl_cpp)

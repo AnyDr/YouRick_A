@@ -37,8 +37,12 @@ int main() {
     CHECK(lane.offer(i,a,c,t+10*ms));
     i.sequence=2; i.issued=t+20*ms; i.deadline=t+90*ms; i.drive=0; i.slide=1;
     CHECK(lane.offer(i,a,c,t+20*ms));
+    CHECK(!lane.take(a,c,t+21*ms));
+    auto arm=lane.take_arm(a,c,t+21*ms);
+    CHECK(arm && arm->gesture==2 && arm->deadline==t+80*ms);
+    CHECK(!lane.take_arm(a,c,t+21*ms));
     auto d=lane.take(a,c,t+21*ms);
-    CHECK(d && d->sequence==2 && d->deadline==t+90*ms && d->target.vy==0.125);
+    CHECK(d && d->sequence==2 && d->gesture==2 && d->deadline==t+90*ms && d->target.vy==0.125);
     CHECK(!lane.take(a,c,t+22*ms));
     CHECK(!lane.offer(i,a,c,t+23*ms));
     c.evidence_until=t+50*ms;
@@ -66,6 +70,8 @@ int main() {
     CHECK(other.begin(g,a,c,t+70*ms)); // synthetic isolated authority snapshot
     i.gesture=3; i.sequence=1; i.issued=t+80*ms; i.deadline=t+160*ms;
     CHECK(other.offer(i,a,c,t+80*ms));
+    arm=other.take_arm(a,c,t+81*ms);
+    CHECK(arm && arm->deadline==t+120*ms);
     d=other.take(a,c,t+81*ms);
     CHECK(d && d->deadline==t+120*ms);
     other.advance(a,c,t+120*ms); CHECK(other.stop_required());

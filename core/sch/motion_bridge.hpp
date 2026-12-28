@@ -1,0 +1,66 @@
+#pragma once
+#include "motion_lane.hpp"
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <thread>
+
+namespace yorik::sch {
+enum class BridgeKind { Arm, Setpoint, Stop, Status };
+enum class BridgePhase { Unknown, Offline, WaitingFeedback, Stopping, Idle, Enabling, Armed, Fault, Closed };
+struct BridgeCall {
+    BridgeKind kind=BridgeKind::Status;
+    std::uint64_t control_sequence=0;
+    MotionArmDispatch arm;
+    MotionDispatch setpoint;
+};
+struct BridgeEvidence {
+    std::string instance;
+    BridgePhase phase=BridgePhase::Unknown;
+    bool healthy=false, running=false, ready=false, enabled=false, esc_fresh=false, stop_observed=false;
+    Ns measured=0, stationary_since=0, stop_requested=0;
+};
+struct BridgeReply { bool admitted=false; BridgeEvidence evidence; };
+// Worker-only port. Implementation must bound every exchange, never retry,
+// verify both pinned generations and throw on unconfirmed delivery.
+class MotionBridgePort {
+public:
+    virtual ~MotionBridgePort()=default;
+    virtual BridgeReply exchange(const BridgeCall&,int timeout_ms)=0;
+};
+struct BridgeView {
+    BridgeEvidence evidence;
+    bool active=false, stop_required=false, fault=false;
+    Ns stop_fence=0;
+};
+// Single SCH producer, one RPC owner; no network call under mailbox mutex.
+// No permission minting or automatic recovery; caller must revoke its lane
+// when fault/stop_required becomes true and reconcile physical evidence.
+class MotionBridge {
+public:
+    using Factory=std::function<std::unique_ptr<MotionBridgePort>()>;
+    MotionBridge(std::string instance,Factory);
+    ~MotionBridge();
+    MotionBridge(const MotionBridge&)=delete;
+    MotionBridge& operator=(const MotionBridge&)=delete;
+    bool post_arm(MotionArmDispatch);
+    bool post_setpoint(MotionDispatch);
+    void post_stop();
+    void request_status();
+    BridgeView view() const;
+    void close(); // supervisor only; joins bounded worker, not owner tick
+private:
+    const std::string instance_;
+    mutable std::mutex mutex_;
+    std::condition_variable cv_;
+    BridgeView view_;
+    std::optional<MotionArmDispatch> arm_;
+    std::optional<MotionDispatch> latest_;
+    std::uint64_t gesture_=0, high_gesture_=0, high_dispatch_=0, control_=0;
+    Ns permitted_until_=0, next_status_=0;
+    bool arm_sent_=false, stop_pending_=false, status_pending_=true, closing_=false;
+    std::thread worker_;
+    void stop_locked(Ns);
+    void run(Factory);
+};
+}
