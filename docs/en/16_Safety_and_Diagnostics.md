@@ -17,7 +17,7 @@ Numerical thresholds, physical availability of individual parameters, exact resp
 | System Safety Monitor | Overall health assessment, restrictions, protective action requests and event recording |
 | Operator | Health monitoring, STOP, recovery and safe shutdown requests |
 
-Lower levels must not depend on availability of upper levels to perform their own protection functions. YBMS protects power channels independently of diagnostic MCU. Raspberry Pi 5 failure must not cancel hardware protections. Safe DJI behavior on command and CAN loss must be experimentally confirmed before motion testing.
+Lower levels must not depend on availability of upper levels to perform their own protection functions. YBMS protects power channels independently of diagnostic MCU. Raspberry Pi 5 failure must not cancel hardware protections. Development and controlled bench tests are not conditional on prior qualification of DJI command/CAN-loss response: these tests establish that evidence. With the CAN and/or all motor paths physically disconnected, software and controller-interface development may proceed within the disconnected boundary; with motors connected, use a protected bench with wheels raised or equivalent restraint. The developer controls the physical test setup. Qualification is required before unrestricted operation, and no protective mechanism or operational authorization is bypassed.
 
 A separate Safety Controller and independent traction inhibit are not part of the baseline project. If tests reveal unacceptable propulsion response on Pi/CAN failure, operation is blocked until the problem is resolved; a second signal input without an independent actuation path does not solve it.
 
