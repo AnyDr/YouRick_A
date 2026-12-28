@@ -10,6 +10,7 @@
 #include "can_socket.h"
 #include "message.h"
 #include "queue_msg.h"
+#include "stream_decoder.h"
 
  
 #include <thread>
@@ -25,6 +26,11 @@ namespace robomaster_can_controller
  * @brief This class handles the incoming and outcoming RoboMaster message over the can bus.
  * 
  */
+struct TransportDiagnostics {
+    StreamStatistics stream{};
+    uint64_t telemetry = 0, replies = 0, other = 0, rx_overflows = 0;
+    uint64_t rx_read_errors = 0, tx_failures = 0, tx_overflows = 0, callback_failures = 0;
+};
 class Handler
 {
 private:
@@ -72,6 +78,9 @@ private:
      * @brief callback function for the data of the robomaster motion controller.
      */
     std::function<void(const Message&)> callback_data_robomaster_state_;
+    std::function<void(const Message&)> callback_reply_;
+    mutable std::mutex diagnostics_mutex_;
+    TransportDiagnostics diagnostics_{};
     /**
      * @brief Flag of the initilaisation of the handler class. True when the can socket was successful initialised.
      */
@@ -163,6 +172,9 @@ public:
      * @param func The callbackfunction to trigger.
      */
     void bindCallbackDataRoboMasterState(std::function<void(const Message&)> func);
+    // Raw observed reply; does not establish physical execution. Bind before init.
+    void bindCallbackReply(std::function<void(const Message&)> func);
+    TransportDiagnostics diagnostics() const;
 
     /**
      * @brief Push a message to the sender queue to send it over the can bus.

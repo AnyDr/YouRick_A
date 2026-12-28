@@ -10,7 +10,7 @@
 
 #include <iostream>
 #include <algorithm>
-#include <map>
+#include <utility>
 
 namespace robomaster_can_controller
 {
@@ -89,6 +89,7 @@ bool Handler::isRunning() const
 
 bool Handler::sendMessage(const uint32_t id, const std::vector<uint8_t> &data)
 {
+    if (data.empty()) return false;
     uint8_t frame_data[8];
 
     for (size_t i = 0; i < data.size(); i += 8)
@@ -117,108 +118,55 @@ bool Handler::sendMessage(const Message &msg)
 
 void Handler::runReceiverThread()
 {
-    struct msg_robomaster{
-        std::vector<uint8_t> buffer;
-        size_t length = 0; // if lentgh is zero, searching for the header
-    };
-
-    std::map<uint32_t, msg_robomaster> map_msg_robomaster{
-            //{DEVICE_ID_INTELLI_CONTROLLER, msg_robomaster()},
-            {DEVICE_ID_MOTION_CONTROLLER, msg_robomaster()}
-            //{DEVICE_ID_GIMBAL, msg_robomaster()},
-            //{DEVICE_ID_HIT_DETECTOR_1, msg_robomaster()},
-            //{DEVICE_ID_HIT_DETECTOR_2, msg_robomaster()},
-            //{DEVICE_ID_HIT_DETECTOR_3, msg_robomaster()},
-            //{DEVICE_ID_HIT_DETECTOR_4, msg_robomaster()}
-        };
-
-    uint32_t frame_id;
-    uint8_t frame_buffer[8];
-    size_t frame_length;
-
+    StreamDecoder decoder;
+    uint32_t frame_id = 0;
+    uint8_t frame_buffer[8]{};
+    size_t frame_length = 0;
     size_t error_counter = 0;
-    
-    while(error_counter <= STD_MAX_ERROR_COUNT && !this->flag_stop_)
-    {
-        // read the frame
-        if(!can_socket_.readFrame(frame_id, frame_buffer, frame_length))
-        {
-            error_counter++;
+
+    while (error_counter <= STD_MAX_ERROR_COUNT && !flag_stop_) {
+        if (!can_socket_.readFrame(frame_id, frame_buffer, frame_length)) {
+            ++error_counter;
+            { std::lock_guard<std::mutex> lock(diagnostics_mutex_); ++diagnostics_.rx_read_errors; }
             continue;
         }
-
-        if (frame_length == 0) continue;
-        error_counter = 0;
-        std::map<uint32_t, msg_robomaster>::iterator iter = map_msg_robomaster.find(frame_id);
-        
-        // check can id 
-        if(iter == map_msg_robomaster.end())
-        {
-            continue;
+        const auto now = std::chrono::steady_clock::now();
+        decoder.expire(now);
+        std::vector<Message> messages;
+        if (frame_length != 0 && frame_id == DEVICE_ID_MOTION_CONTROLLER) {
+            messages = decoder.feed(frame_buffer, frame_length, now);
+            error_counter = 0;
         }
-
-        msg_robomaster& msg = iter->second;
-
-        msg.buffer.insert(std::end(msg.buffer), frame_buffer, frame_buffer + frame_length);
-
-        // if length zero, looking for header
-        if(msg.length == 0)
+        bool overflow = false;
         {
-            std::vector<uint8_t>::const_iterator iter = msg.buffer.cbegin();
-
-            // 
-            while(iter != msg.buffer.cend())
-            {
-                // find header begin
-                iter = std::find(iter, std::cend(msg.buffer),0x55);
-                // delete all elements till 0x55
-                msg.buffer.erase(std::cbegin(msg.buffer), iter);
-
-                // If header is to small wait for next frame
-                if(msg.buffer.size() < 4)
-                {
+            std::lock_guard<std::mutex> lock(diagnostics_mutex_);
+            diagnostics_.stream = decoder.statistics();
+            for (const auto& msg : messages) {
+                switch (classifyReceive(msg)) {
+                case ReceiveKind::Telemetry: ++diagnostics_.telemetry; break;
+                case ReceiveKind::Reply: ++diagnostics_.replies; break;
+                case ReceiveKind::Other: ++diagnostics_.other; continue;
+                }
+                // Do not silently drop replies or measurements on a saturated RX path.
+                if (!queue_receiver_.tryPush(msg)) {
+                    ++diagnostics_.rx_overflows;
+                    overflow = true;
                     break;
                 }
-                // check crc8
-                else if(msg.buffer[3] == calculateCRC8(msg.buffer.data(), 3))
-                {
-                    msg.length = msg.buffer[1];
-                    break;
-                }
-                // go one step further
-                else
-                {
-                    std::cout << "[Handler::runReceiverThread]: crc8 failure" << std::endl;
-                    iter++;
-                }
+                cv_handler_.notify_one();
             }
         }
-        // check if the message is complet
-        else if(msg.length <= msg.buffer.size())
-        {
-            // extract crc16
-            const uint16_t crc16 = littleToUint16(msg.buffer[msg.length - 2], msg.buffer[msg.length - 1]);//(static_cast<uint16_t>(msg.buffer[msg.length - 1]) << 8) + static_cast<uint16_t>(msg.buffer[msg.length - 2]);
-
-            if(crc16 == calculateCRC16(msg.buffer.data(), msg.length - 2))
-            {
-                this->queue_receiver_.push(Message(frame_id, std::vector<uint8_t>(std::cbegin(msg.buffer), std::cbegin(msg.buffer) + msg.length)));
-                this->cv_handler_.notify_one();
-            }
-            else
-            {
-                std::cerr << "[Handler::runReceiverThread]: crc16 failure" << std::endl;
-            }
-
-            msg.buffer.erase(std::cbegin(msg.buffer), std::cbegin(msg.buffer) + msg.length);
-            msg.length = 0;
+        if (overflow) {
+            flag_stop_ = true;
+            notifyAll();
+            std::cerr << "[Handler] RX queue overflow; transport stopped" << std::endl;
+            break;
         }
     }
-
-    if(error_counter != 0)
-    {
-        this->flag_stop_ = true;
+    if (error_counter > STD_MAX_ERROR_COUNT) {
+        flag_stop_ = true;
         notifyAll();
-        std::cerr << "[Handler::runReceiverThread]: Error frame!" << std::endl;
+        std::cerr << "[Handler] RX transport fault" << std::endl;
     }
 }
 
@@ -242,6 +190,7 @@ void Handler::runSenderThread()
             else
             {
                 ++error_counter;
+                { std::lock_guard<std::mutex> lock(diagnostics_mutex_); ++diagnostics_.tx_failures; }
                 break; // Partial packet / TX failure: do not keep sending heartbeat.
             }
         }
@@ -261,6 +210,7 @@ void Handler::runSenderThread()
                 else
                 {
                     ++error_counter;
+                    { std::lock_guard<std::mutex> lock(diagnostics_mutex_); ++diagnostics_.tx_failures; }
                     break; // Never hide a failed command with the next heartbeat.
                 }
             }
@@ -291,7 +241,15 @@ void Handler::runHandlerThread()
 
             if (msg.isValid())
             {
-                this->processReceivedMessage(msg);
+                try {
+                    this->processReceivedMessage(msg);
+                } catch (...) {
+                    { std::lock_guard<std::mutex> lock(diagnostics_mutex_); ++diagnostics_.callback_failures; }
+                    flag_stop_ = true;
+                    notifyAll();
+                    std::cerr << "[Handler] receive callback failed; transport stopped" << std::endl;
+                    break;
+                }
             }
         }
         // wait until new message is arrived or a notify for shutdown.
@@ -315,6 +273,7 @@ void Handler::pushMessage(const Message &msg)
         }
     }
     if (overflow) {
+        { std::lock_guard<std::mutex> lock(diagnostics_mutex_); ++diagnostics_.tx_overflows; }
         std::cerr << "[Handler] TX queue overflow; transport stopped" << std::endl;
         notifyAll();
     } else {
@@ -327,27 +286,25 @@ void Handler::bindCallbackDataRoboMasterState(std::function<void(const Message&)
     this->callback_data_robomaster_state_ = func;
 }
 
-void Handler::processReceivedMessage(const Message &msg)
+void Handler::bindCallbackReply(std::function<void(const Message&)> func)
 {
-    if (msg.getDeviceId() == DEVICE_ID_MOTION_CONTROLLER)
-    {
-        switch (msg.getType())
-        {
-        case 0x0903:
-            //header information of the payload
-            if(4 < msg.getPayload().size() 
-            && msg.getPayload()[0] == 0x20
-            && msg.getPayload()[1] == 0x48
-            && msg.getPayload()[2] == 0x08
-            && msg.getPayload()[3] == 0x00
-            && this->callback_data_robomaster_state_)
-            {
-                this->callback_data_robomaster_state_(msg);
-            }
-        
-        default:
-            break;
-        }
+    callback_reply_ = std::move(func);
+}
+TransportDiagnostics Handler::diagnostics() const
+{
+    std::lock_guard<std::mutex> lock(diagnostics_mutex_);
+    return diagnostics_;
+}
+void Handler::processReceivedMessage(const Message& msg)
+{
+    switch (classifyReceive(msg)) {
+    case ReceiveKind::Telemetry:
+        if (callback_data_robomaster_state_) callback_data_robomaster_state_(msg);
+        break;
+    case ReceiveKind::Reply:
+        if (callback_reply_) callback_reply_(msg);
+        break;
+    default: break;
     }
 }
 

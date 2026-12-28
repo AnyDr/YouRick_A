@@ -342,6 +342,7 @@ void RoboMaster::decodeDataRoboMasterState(const Message &msg)
     if (this->callback_data_robomaster_state_)
     {
         DataRoboMasterState data;
+        data.received_at = msg.receivedAt();
         
         data.velocity = decodeDataVelocity(27, msg);  // 24 bytes
         data.battery  = decodeDataBattery(51, msg);   // 10 bytes

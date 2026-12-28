@@ -10,6 +10,7 @@
 #include "handler.h"
 #include "definitions.h"
 #include "data.h"
+#include <utility>
 
 namespace robomaster_can_controller
 {
@@ -69,6 +70,8 @@ public:
     // Join transport threads before releasing callback-owned state.
     // This stops communication, not verified physical movement.
     void stopTransport();
+    void bindCallbackReply(std::function<void(const Message&)> func) { handler_.bindCallbackReply(std::move(func)); }
+    TransportDiagnostics diagnostics() const { return handler_.diagnostics(); }
 
     /**
      * @brief Enable the RoboMaster to drive. Give current to the motor.

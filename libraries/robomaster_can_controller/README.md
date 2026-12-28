@@ -17,6 +17,15 @@ Do not update against a floating upstream branch.
 | robomaster.h/.cpp | Explicit stopTransport and destructor joins transport before internal callback destruction; bind callbacks before init and keep external callback state alive until stopTransport returns. |
 | CMakeLists.txt, tests/transport_tests.cpp | Small native C++17 static-library target and hardware-free regression tests; no Python or example dependencies. |
 
+## Local changes — H01.4.2
+
+| Files | Change and reason |
+|---|---|
+| stream_decoder.h/.cpp, message.h/.cpp | Bounded classic-CAN stream framing, 10-bit packet length (10–1023), header CRC8 and full CRC16, resync after invalid data, 100 ms partial expiry; validate direct raw Message construction too. Encode consistent length and reject oversize TX. Preserve host monotonic packet-completion time. |
+| handler.h/.cpp | RX decoder owned by receiver thread; classify telemetry, observed reply families and other diagnostic packets. Only telemetry/replies enter the bounded RX queue. Overflow or callback failure stops transport instead of silently hiding data loss. Counter snapshot covers framing, classified packets, RX/TX errors and overflow. |
+| robomaster.h/.cpp, data.h | Raw observed-reply callback, diagnostics snapshot and host receipt time in decoded state. Callbacks are bound before init. No inferred ACK meaning, no fabricated controller measurement time. |
+| tests/stream_decoder_tests.cpp, CMakeLists.txt | Regression tests with exact owner CAN packet and generated corruption, fragmentation, bounds, expiry, reply and source-filter cases. |
+
 ## Scope and qualification
 
 This is an isolated source-hardening slice, **not an operational Motion Service**.
@@ -27,10 +36,12 @@ Single transport lifecycle per instance; create a fresh object after a fault.
 Calls and callback binding are owned by the future adapter, not concurrent public
 users. Do not bind a new callback after init.
 
-Remaining before operational binding: RX stream framing/CRC resynchronization
-and length validation; receive freshness/drop and ACK diagnostics; startup
-subscription readiness; priority/expiry/latest-value handling and no stale
-motion replay; independent command watchdog and explicit STOP confirmation.
+Remaining before operational binding: subscription readiness (fresh required sensor
+fields, not just classified telemetry or socket open), reply correlation and
+result semantics, priority/expiry/latest-value handling and no stale motion replay;
+independent command watchdog and explicit STOP confirmation. The observed reply
+families are exposed un-interpreted. Packet receipt time is host monotonic RX
+completion, not device sample time.
 TX fault deliberately stops heartbeat instead of retrying a partially sent
 packet; physical behavior of this changed implementation is unqualified.
 Actual queue budget and CAN restart/recovery must be verified on Pi.
@@ -43,3 +54,8 @@ and repeated stop, and bounded non-dropping queue/FIFO order. CAN socket creatio
 was unavailable in this environment, so successful socket lifecycle, timeout,
 actual bus faults, heartbeat delivery and target ARM64 build are not verified.
 CMake executable not installed locally; CMake target has not been exercised.
+
+H01.4.2: local GCC 14.2 x86_64 C++17 build/link, existing transport regression
+and new stream regression PASS. Stream test also passed AddressSanitizer and
+UndefinedBehaviorSanitizer (leak detection disabled). No Pi/actual CAN test;
+CMake execution remains unverified.

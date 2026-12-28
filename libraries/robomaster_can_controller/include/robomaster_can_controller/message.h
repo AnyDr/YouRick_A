@@ -11,6 +11,7 @@
 #include <memory>
 #include <vector>
 #include <ostream>
+#include <chrono>
 
 namespace robomaster_can_controller
 {
@@ -41,7 +42,10 @@ private:
      * @brief The payload of the message which contains the information.
      */
     std::vector<uint8_t> payload_;
+    std::chrono::steady_clock::time_point received_at_{};
 public:
+    void setReceivedAt(std::chrono::steady_clock::time_point at) { received_at_ = at; }
+    auto receivedAt() const { return received_at_; }
     /**
      * @brief Construct a new Message object from the given raw data.
      * 

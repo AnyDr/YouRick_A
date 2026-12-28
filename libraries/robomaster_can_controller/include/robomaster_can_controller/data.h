@@ -194,6 +194,8 @@ struct DataPosition
  * @brief Collection of all data struct from the RoboMaster.
  */
 struct DataRoboMasterState{
+    // Host monotonic receive time, not controller measurement time.
+    std::chrono::steady_clock::time_point received_at{};
     /**
      * @brief Battery data.
      */

@@ -25,7 +25,12 @@ Message::Message(const uint32_t device_id, const std::vector<uint8_t> &data)
     // 2 byte type
     // 2 byte sequence
     // 2 byte crc16
-    if(10 < data.size())
+    if (data.size() >= 10 && data.size() <= 1023 && data[0] == 0x55 &&
+        (data[2] & 0xfc) == 4 &&
+        (size_t(data[1]) | (size_t(data[2] & 3) << 8)) == data.size() &&
+        calculateCRC8(data.data(), 3) == data[3] &&
+        calculateCRC16(data.data(), data.size() - 2) ==
+            littleToUint16(data[data.size() - 2], data[data.size() - 1]))
     {
         this->type_ = littleToUint16(data[4], data[5]);
         this->sequence_ = littleToUint16(data[6], data[7]);
@@ -38,7 +43,7 @@ Message::Message(const uint32_t device_id, const std::vector<uint8_t> &data)
 }
 
 Message::Message(const uint32_t device_id, const uint16_t type, const uint16_t sequence, const std::vector<uint8_t> payload)
-    : is_valid_(true),
+    : is_valid_(payload.size() <= 1013),
       device_id_(device_id),
       sequence_(sequence),
       type_(type),
@@ -229,7 +234,7 @@ std::vector<uint8_t> Message::toVector() const
 
         vector[0] = 0x55;
         vector[1] = static_cast<uint8_t>(vector.size());
-        vector[2] = 0x04;
+        vector[2] = static_cast<uint8_t>(0x04 | (vector.size() >> 8));
         vector[3] = calculateCRC8(vector.data(), 3);
         vector[4] = static_cast<uint8_t>(this->type_);
         vector[5] = static_cast<uint8_t>(this->type_ >> 8);
