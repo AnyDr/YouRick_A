@@ -40,8 +40,8 @@ void sch_events(logger::Sink& sink) {
     check(core.status(sch::Lane::Normal,rid).operation->state==sch::State::Completed,"lookup");
     check(core.protect("test-stop",sch::registry::stop_id,sch::Trigger::Protective,now).code=="OK","protection");
     check(core.diagnostics().protective_latched,"latched independently");
-    sch::Ownership own([&]{return "owner-"+std::to_string(++id);});
-    own.set_logger(&sink);own.view(now);own.view(now);
+    sch::Ownership own([&]{return "owner-"+std::to_string(++id);}, &sink);
+    own.view(now);own.view(now);
     own.inhibit();own.view(now);own.view(now);
 }
 void logic_events(logger::Sink& sink) {

@@ -224,7 +224,7 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
                  logger::Sink* event_sink)
     : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
       generation_(ycl::uuid4()), core_(generation_, ycl::uuid4, timeout), event_sink_(event_sink),
-      ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4) : std::nullopt),
+      ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4, event_sink) : std::nullopt),
       supervisor_(validate_supervisor(native, bindings_)),
       safety_config_(std::move(safety)), logic_config_(std::move(logic)), capture_config_(std::move(capture)),
       cmd_(native ? native->command_path : root / "cmd.sock",
@@ -232,7 +232,6 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
       protect_(root / "protect.sock"), exec_(root / "exec.sock"),
       protect_exec_(root / "protect-exec.sock") {
     core_.set_logger(event_sink_);
-    if(ownership_) ownership_->set_logger(event_sink_);
     if (static_cast<bool>(authority_) == static_cast<bool>(ownership_))
         throw std::invalid_argument("SCH requires exactly one authority owner");
     if (safety_config_) {
@@ -480,11 +479,11 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
                 // Only the external trusted supervisor may confirm the former
                 // process has stopped. A new instance never inherits sessions.
                 adapter_instance_ = ycl::uuid4();
-                ownership_.emplace(ycl::uuid4);
+                ownership_.emplace(ycl::uuid4, event_sink_);
                 adapter_active_ = true;
             } else if (action.action() == v1::ADAPTER_RETIRE && adapter_active_) {
                 adapter_active_ = false;
-                ownership_.emplace(ycl::uuid4);
+                ownership_.emplace(ycl::uuid4, event_sink_);
             } else return finish(ycl::v1::INVALID_REQUEST, "ADAPTER_TRANSITION_DENIED");
         }
         reconcile_ownership();

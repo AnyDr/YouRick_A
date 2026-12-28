@@ -391,8 +391,6 @@ async def async_web(req, gid):
         with OwnershipNoticeReader(cmd, grant, access) as reader:
             initial = wait_notice(reader, lambda n: True)
             check(initial.revision == v.ownership_revision, 'supervised active grant notice')
-        if req.get('fresh_only'):
-            return True
         session, credential, state, control = (uuid() for _ in range(4))
 
         def event(action, **kw):
@@ -416,6 +414,11 @@ async def async_web(req, gid):
         check((await client.event(event(wire.BIND))).snapshot.code == 'OK', 'bind')
         v = (await client.event(event(wire.SYNCHRONIZE, ownership_generation=v.generation))).snapshot
         check(v.state == wire.HELD and v.lease_id and v.logical_authority, 'native logical lease')
+        if req.get('logout_only'):
+            v = (await client.event(event(wire.LOGOUT))).snapshot
+            check(v.state == wire.INHIBITED and v.reason == 'OWNER_LOGOUT' and not v.logical_authority,
+                  'native logout')
+            return True
         r = peer.exchange(peer.request('submit', wire.Submit()))
         check(r.header.result == transport_wire.INVALID_REQUEST and r.error_code == 'LOGICAL_ONLY',
               'logical mode cannot admit TEST commands')
@@ -639,6 +642,7 @@ def main():
                   'SCH_OWNERSHIP_CLEAN_STOP' in out, f'SCH exit: {out} {err}')
             check(not cmd.exists() and not notice.exists() and not admin.exists() and not any(private.glob('*.sock')), 'socket cleanup')
             print(out.strip(), flush=True)
+            return out
 
         def passed(label):
             checks.append(label); print(label + ' PASS', flush=True)
@@ -683,7 +687,7 @@ def main():
             run('supervised_admin', (supervisor, admin_gid), action='retire', grant=grant)
             new = run('supervised_admin', (supervisor, admin_gid), action='activate', old_grant=grant)
             check(new['generation'] == grant['generation'], 'same native service')
-            run('supervised_web', (web, web_gid), grant=new, old_adapter=grant['instance'], fresh_only=True)
+            run('supervised_web', (web, web_gid), grant=new, old_adapter=grant['instance'], logout_only=True)
             passed('SUPERVISED_RETIRE_REACTIVATE_NO_SESSION_REPLAY')
             if args.web_integration:
                 run('supervised_admin', (supervisor, admin_gid), action='retire', grant=new, expect_fault=False)
@@ -694,7 +698,22 @@ def main():
                     passed(label)
                 run('supervised_admin', (supervisor, admin_gid), action='retire', grant=new, expect_fault=False)
         finally:
-            finish(child)
+            supervised_out = finish(child)
+        # A startup-only sink is not enough: both grants happened after
+        # supervisor activation, with a retire/reactivate between them.
+        ownership_events = [line for line in supervised_out.splitlines()
+                            if line.startswith('SCH_OWNERSHIP_EVENT ')]
+        held = 'SCH_OWNERSHIP_EVENT SCH_OWNERSHIP_HELD INSPECTOR_ASSIGNED'
+        free = 'SCH_OWNERSHIP_EVENT SCH_OWNERSHIP_FREE INITIAL'
+        logout = 'SCH_OWNERSHIP_EVENT SCH_OWNERSHIP_INHIBITED OWNER_LOGOUT'
+        expected = iter((held, free, free, held, logout))
+        next_event = next(expected, None)
+        for observed in ownership_events:
+            if observed == next_event:
+                next_event = next(expected, None)
+        check(next_event is None,
+              'Logger sink lost across native adapter lifecycle')
+        passed('LOGGER_OWNERSHIP_SINK_NATIVE_LIFECYCLE')
         child = start(supervised=True)
         try:
             run('supervised_admin', (supervisor, admin_gid), action='restart', grant=new)

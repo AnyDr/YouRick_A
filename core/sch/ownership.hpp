@@ -54,8 +54,7 @@ private:
 // from the trusted Web capability, never directly from a terminal.
 class Ownership {
 public:
-    explicit Ownership(Core::IdFactory ids);
-    void set_logger(logger::Sink* sink) noexcept { logger_=sink; logged_=false; }
+    explicit Ownership(Core::IdFactory ids, logger::Sink* sink = nullptr);
     void advance(Ns now);
     std::string apply(const OwnershipEvent&, Ns now);
     OwnershipView view(Ns now);
@@ -71,7 +70,7 @@ private:
     Core::IdFactory ids_;
     std::map<std::string, Session> sessions_;
     OwnershipView v_;
-    logger::Sink* logger_=nullptr;
+    logger::Sink* const logger_;
     bool logged_=false;
     std::array<char,37> logged_generation_{};
     OwnershipState logged_state_=OwnershipState::Free;

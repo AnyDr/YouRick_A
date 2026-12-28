@@ -43,7 +43,7 @@ std::uint64_t OwnershipRevision::observe(const OwnershipView& v, bool logical,
     return revision_;
 }
 
-Ownership::Ownership(Core::IdFactory ids) : ids_(std::move(ids)) {
+Ownership::Ownership(Core::IdFactory ids, logger::Sink* sink) : ids_(std::move(ids)), logger_(sink) {
     v_.generation = ids_();
 }
 void Ownership::transition(OwnershipState state, const char* reason,

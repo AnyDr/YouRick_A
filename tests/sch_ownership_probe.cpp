@@ -40,11 +40,25 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument("invalid supervisor fixture");
             admin = sch::AdapterSupervisor{argv[9], {geteuid(), admin_gid}, argv[11]};
         }
+        // The real supervised lifecycle must keep its source sink across
+        // every Ownership reconstruction. No LIVE transport is opened here.
+        logger::Outbox sink;
         sch::Service service(root, {argv[5], argv[6], argv[7], argv[8]}, {}, 0,
-            sch::NativeOwnershipConfig{cmd, {geteuid(), gid}, admin});
+            sch::NativeOwnershipConfig{cmd, {geteuid(), gid}, admin},
+            std::nullopt, std::nullopt, std::nullopt, std::nullopt, supervised ? &sink : nullptr);
         std::cout << "SCH_OWNERSHIP_READY TEST\n" << std::flush;
         while (running) service.step();
         service.close();
+        if (supervised) {
+            for (bool critical : {false, true}) {
+                const auto counts = sink.counts(critical);
+                if (counts.invalid || counts.dropped)
+                    throw std::runtime_error("Ownership regression fixture lost an event");
+                logger::Event event;
+                while (sink.take(critical, event))
+                    std::cout << "SCH_OWNERSHIP_EVENT " << event.code.view() << ' ' << event.reason.view() << '\n';
+            }
+        }
         std::cout << "SCH_OWNERSHIP_CLEAN_STOP\n";
         return 0;
     } catch (const std::exception& e) {
