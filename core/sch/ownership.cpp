@@ -221,10 +221,35 @@ std::string Ownership::apply_current(const OwnershipEvent& e, Ns now) {
     default: return "ACTION_DENIED";
     }
 }
+void Ownership::log_view(Ns now) noexcept {
+    if(!logger_)return;
+    std::array<char,37> generation{};
+    if(v_.generation.size()<generation.size())
+        std::copy(v_.generation.begin(),v_.generation.end(),generation.begin());
+    if(logged_&&generation==logged_generation_&&v_.state==logged_state_&&v_.role==logged_role_&&
+        v_.warning==logged_warning_&&v_.protection==logged_protection_&&v_.adapter_fault==logged_fault_)return;
+    const char* code="SCH_OWNERSHIP_FREE";
+    switch(v_.state){case OwnershipState::Held:code="SCH_OWNERSHIP_HELD";break;
+        case OwnershipState::Inhibited:code="SCH_OWNERSHIP_INHIBITED";break;
+        case OwnershipState::Reserved:code="SCH_OWNERSHIP_RESERVED";break;
+        case OwnershipState::TransferPending:code="SCH_OWNERSHIP_TRANSFER_PENDING";break;
+        default:break;}
+    auto role=v_.role==Role::Inspector?logger::Role::Inspector:
+        v_.role==Role::Developer?logger::Role::Developer:logger::Role::System;
+    const auto severity=v_.protection||v_.adapter_fault?logger::Severity::Critical:
+        v_.warning||v_.state==OwnershipState::Reserved?logger::Severity::Warning:logger::Severity::Notice;
+    const std::string_view reason=v_.protection?std::string_view("PROTECTION_INHIBIT"):
+        v_.adapter_fault?std::string_view("ADAPTER_FAULT"):
+        v_.warning?std::string_view("LINK_WARNING"):std::string_view(v_.reason);
+    logger_->offer({now,severity,logger::Phase::Observed,role,code,reason});
+    logged_=true;logged_generation_=generation;logged_state_=v_.state;logged_role_=v_.role;
+    logged_warning_=v_.warning;logged_protection_=v_.protection;logged_fault_=v_.adapter_fault;
+}
 OwnershipView Ownership::view(Ns now) {
     advance(now);
     auto it = sessions_.find(v_.subject);
     v_.role = it == sessions_.end() ? Role::None : it->second.role;
+    log_view(now);
     return v_;
 }
 Authority Ownership::authority(Ns now) {

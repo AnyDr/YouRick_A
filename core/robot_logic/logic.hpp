@@ -1,4 +1,5 @@
 #pragma once
+#include "../../logger/cpp/outbox.hpp"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -21,6 +22,7 @@ class Core {
 public:
     Core() = default;
     explicit Core(std::optional<std::string> fixture_mission);
+    void set_logger(logger::Sink* sink) noexcept;
     Core(const Core&) = delete;
     Core& operator=(const Core&) = delete;
     const State& state() const noexcept { return state_; }
@@ -28,6 +30,8 @@ public:
     void authority_lost(const std::string& reason);
 private:
     State state_;
+    logger::Sink* logger_=nullptr;
+    void log_state(bool mode_changed,bool program_changed,logger::Phase) noexcept;
     bool isolated_ = false;
     void change(Mode, Program, const std::string&);
 };

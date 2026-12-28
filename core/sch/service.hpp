@@ -53,7 +53,8 @@ public:
             std::optional<SafetyIngress> safety = std::nullopt,
             std::optional<LogicIngress> logic = std::nullopt,
             std::optional<CaptureIngress> capture = std::nullopt,
-            std::optional<std::filesystem::path> power_marker = std::nullopt);
+            std::optional<std::filesystem::path> power_marker = std::nullopt,
+            logger::Sink* event_sink = nullptr);
     Service(const Service&) = delete;
     Service& operator=(const Service&) = delete;
     void step();
@@ -64,6 +65,7 @@ private:
     const AuthorityReader authority_;
     const std::string generation_;
     Core core_;
+    logger::Sink* event_sink_=nullptr;
     std::optional<PowerExecutor> power_executor_;
     std::optional<NetworkMaintenance> network_;
     std::string power_block(Ns now) const;

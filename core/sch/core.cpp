@@ -69,6 +69,36 @@ State outcome_state(Outcome o) {
 Result okay(const Operation& o, bool replay = false, Ns until = 0) {
     return {"OK", o, replay, until};
 }
+const char* command_code(std::string_view command) noexcept {
+    if(command==registry::capture_id)return "SCH_CAMERA_CAPTURE";
+    if(command==registry::program_id)return "SCH_PROGRAM_TRANSITION";
+    if(command==registry::configuration_id)return "SCH_VISION_PRESET_SELECT";
+    if(command==registry::power_id)return "SCH_SYSTEM_POWER";
+    if(command==registry::stop_id)return "SCH_MOTION_STOP";
+    return "SCH_COMMAND_UNKNOWN";
+}
+logger::Role event_role(Role r) noexcept {
+    switch(r){case Role::Inspector:return logger::Role::Inspector;
+        case Role::Developer:return logger::Role::Developer;
+        case Role::Observer:return logger::Role::Observer;
+        default:return logger::Role::System;}
+}
+logger::Phase event_phase(State s) noexcept {
+    switch(s){case State::Completed:return logger::Phase::Completed;
+        case State::Rejected:return logger::Phase::Rejected;
+        case State::Expired:case State::Failed:case State::Cancelled:return logger::Phase::Failed;
+        case State::Uncertain:return logger::Phase::Uncertain;
+        default:return logger::Phase::Observed;}
+}
+// Fixed semantic state codes, never free-form executor reason or credentials.
+const char* state_code(State s) noexcept {
+    switch(s){case State::Queued:return "QUEUED";case State::Dispatched:return "DISPATCHED";
+        case State::Preparing:return "PREPARING";case State::Executing:return "EXECUTING";
+        case State::Completed:return "COMPLETED";case State::Rejected:return "REJECTED";
+        case State::Expired:return "EXPIRED";case State::Failed:return "FAILED";
+        case State::Cancelled:return "CANCELLED";case State::Uncertain:return "UNCERTAIN";}
+    return "UNKNOWN";
+}
 } // namespace
 
 Core::Core(std::string generation, IdFactory ids, std::uint32_t test_timeout)
@@ -82,6 +112,24 @@ Core::Core(std::string generation, IdFactory ids, std::uint32_t test_timeout)
 Result Core::deny(const char* code) {
     ++diag_.rejected;
     return {code, std::nullopt, false, 0};
+}
+void Core::log_operation(const Operation& op,logger::Phase phase,Ns now) noexcept {
+    if(!logger_)return;
+    const auto severity=op.lane==Lane::Protective ? logger::Severity::Critical :
+        phase==logger::Phase::Uncertain ? logger::Severity::Degraded :
+        (phase==logger::Phase::Rejected||phase==logger::Phase::Failed) ? logger::Severity::Warning : logger::Severity::Notice;
+    logger_->offer({now,severity,phase,event_role(op.admitted_role),
+        command_code(op.command_id),state_code(op.state),op.request_id,op.operation_id});
+}
+Result Core::deny_admission(const char* code,const std::string& request,const std::string& command,Ns now) {
+    if(logger_) {
+        // Only retain validated correlation, never an arbitrary invalid request.
+        const bool valid=bool(parse_request_id(request))||uuid4(request);
+        logger_->offer({now,command==registry::stop_id?logger::Severity::Critical:logger::Severity::Warning,
+            logger::Phase::Rejected,logger::Role::System,command_code(command),code,
+            valid?std::string_view(request):std::string_view{}});
+    }
+    return deny(code);
 }
 const Operation* Core::find(Lane lane, const std::string& id) const {
     if (lane == Lane::Normal) {
@@ -140,6 +188,7 @@ void Core::change(Operation& op, State state, const char* reason, Ns now) {
     if (state == State::Uncertain) ++diag_.uncertain;
     if (state == State::Completed) ++diag_.completed;
     if (op.lane == Lane::Normal && !op.power && !unresolved(state)) terminal_.push_back(op.request_id);
+    log_operation(op,event_phase(state),now);
 }
 void Core::update(Operation& op, const Authority& a, Ns now) {
     if (op.state == State::Queued || op.state == State::Dispatched) {
@@ -229,12 +278,12 @@ Result Core::submit(const std::string& request, const std::string& command,
                     const Authority& a, Ns now, bool operational_capture) {
     advance(a, now);
     if (!identifier(request) || command != registry::capture_id || !valid_capture(capture)
-        || !context_valid(context)) return deny("INVALID_COMMAND");
+        || !context_valid(context)) return deny_admission("INVALID_COMMAND",request,command,now);
     Operation op;
     op.request_id=request; op.command_id=command; op.target=registry::capture_target; op.context=context; op.capture=capture; op.start_by=start_by;
     op.operational_capture=operational_capture;
     if (operational_capture) op.capture_instance=a.capture_instance;
-    if (configuration_pending()) return deny("CONFIGURATION_PENDING");
+    if (configuration_pending()) return deny_admission("CONFIGURATION_PENDING",request,command,now);
     return admit(std::move(op),a,now);
 }
 Result Core::submit_program(const std::string& request, const std::string& command,
@@ -243,13 +292,13 @@ Result Core::submit_program(const std::string& request, const std::string& comma
     advance(a,now);
     if (!identifier(request)||command!=registry::program_id||!context_valid(context)||
         !program.expected_revision||program.expected_revision>9007199254740991ULL||
-        static_cast<unsigned>(program.action)>static_cast<unsigned>(ProgramAction::Finish)) return deny("INVALID_COMMAND");
+        static_cast<unsigned>(program.action)>static_cast<unsigned>(ProgramAction::Finish)) return deny_admission("INVALID_COMMAND",request,command,now);
     Operation op;
     op.request_id=request; op.command_id=command; op.target=registry::program_target; op.context=context; op.program=program; op.start_by=start_by;
     op.operational_logic=a.logic_ready || !program.expected_instance.empty();
     // IDLE_ONLY configuration holds its dependent program transitions, not
     // unrelated protective activity or future independent peripheral resources.
-    if (configuration_pending()) return deny("CONFIGURATION_PENDING");
+    if (configuration_pending()) return deny_admission("CONFIGURATION_PENDING",request,command,now);
     return admit(std::move(op),a,now);
 }
 bool Core::configuration_pending() const {
@@ -266,21 +315,21 @@ Result Core::submit_configuration(const std::string& request,const std::string& 
     if (command!=registry::configuration_id || !context_valid(context) ||
         !operational_preset(selection.preset,selection.preset_revision) ||
         !selection.expected_revision || selection.expected_revision>=9007199254740991ULL)
-        return deny("INVALID_CONFIGURATION");
+        return deny_admission("INVALID_CONFIGURATION",request,command,now);
     if (power_fenced_ || inhibited() || !(context==a.context) || now>=a.expires ||
-        (a.role!=Role::Inspector && a.role!=Role::Developer)) return deny("AUTHORITY_DENIED");
+        (a.role!=Role::Inspector && a.role!=Role::Developer)) return deny_admission("AUTHORITY_DENIED",request,command,now);
     if (auto* old=find(Lane::Normal,request)) {
         return old->configuration && *old->configuration==selection && old->context==context &&
-            old->start_by==start_by && old->command_id==command ? okay(*old,true) : deny("REQUEST_CONFLICT");
+            old->start_by==start_by && old->command_id==command ? okay(*old,true) : deny_admission("REQUEST_CONFLICT",request,command,now);
     }
     if (!a.configuration || selection.expected_revision!=a.configuration->revision)
-        return deny("CONFIGURATION_REVISION_CONFLICT");
+        return deny_admission("CONFIGURATION_REVISION_CONFLICT",request,command,now);
     // Camera and program are the two dependencies of this IDLE_ONLY change.
     // Uncertain work is not idle; no queued capture can be silently rebound.
     for (const auto& [id, prior] : ledger_) {
         (void)id;
         if ((prior.target==registry::capture_target || prior.target==registry::program_target)
-             && unresolved(prior.state)) return deny("DEPENDENT_OPERATIONS_PENDING");
+             && unresolved(prior.state)) return deny_admission("DEPENDENT_OPERATIONS_PENDING",request,command,now);
     }
     Operation op;
     op.request_id=request; op.command_id=command; op.target=registry::capture_target; op.context=context;
@@ -292,33 +341,34 @@ Result Core::submit_configuration(const std::string& request,const std::string& 
 Result Core::admit(Operation op,const Authority& a,Ns now) {
     // One ledger and admission path; only conflicting resources serialize.
     const auto reason=authority_error(op,a,now);
-    if (!reason.empty()) return deny(reason.c_str());
+    if (!reason.empty()) return deny_admission(reason.c_str(),op.request_id,op.command_id,now);
     if (auto* old=find(Lane::Normal,op.request_id)) {
         if (!(old->context==op.context)||!(old->capture==op.capture)||!(old->program==op.program)||
             old->command_id!=op.command_id||old->start_by!=op.start_by||old->operational_logic!=op.operational_logic||
             old->operational_capture!=op.operational_capture||old->capture_instance!=op.capture_instance||
-            !(old->configuration==op.configuration)) return deny("REQUEST_CONFLICT");
+            !(old->configuration==op.configuration)) return deny_admission("REQUEST_CONFLICT",op.request_id,op.command_id,now);
         return okay(*old,true);
     }
     // A replay cannot become fresh after retention expiry or SCH restart.
     // Bind the entire request ID to this generation and its immutable start deadline.
     const auto identity = parse_request_id(op.request_id);
     if (!identity || identity->generation != generation_ || identity->start_by != op.start_by)
-        return deny("INVALID_REQUEST_ID");
+        return deny_admission("INVALID_REQUEST_ID",op.request_id,op.command_id,now);
     const auto window=op.configuration?registry::configuration_window_ms:
         op.program?registry::program_window_ms:registry::capture_window_ms;
-    if (op.start_by<=now||op.start_by-now>window*ms) return deny("INVALID_START_DEADLINE");
+    if (op.start_by<=now||op.start_by-now>window*ms) return deny_admission("INVALID_START_DEADLINE",op.request_id,op.command_id,now);
     auto& resource = resources_.at(op.target);
     // Equal fixed quotas reserve capacity for every registered resource.
     // The global limit also applies when the set grows.
     const auto quota = ledger_capacity / resources_.size();
     if (resource.queue.size()>=queue_capacity || resource.retained>=quota ||
-        ledger_.size()>=ledger_capacity) { ++diag_.overflow; return deny("BUSY"); }
-    op.operation_id=ids_(); op.admitted=op.updated=now;
+        ledger_.size()>=ledger_capacity) { ++diag_.overflow; return deny_admission("BUSY",op.request_id,op.command_id,now); }
+    op.operation_id=ids_(); op.admitted=op.updated=now; op.admitted_role=a.role;
     const auto request=op.request_id;
     auto it=ledger_.emplace(request,std::move(op)).first;
     resource.queue.push_back(request); ++resource.retained; ++diag_.admitted;
     capture_changed(it->second);
+    log_operation(it->second,logger::Phase::Admitted,now);
     return okay(it->second);
 }
 bool Core::unsettled_normal() const {
@@ -331,26 +381,27 @@ Result Core::submit_power(const std::string& request,const std::string& command,
                           PowerAction action,Ns start_by,const Authority& a,Ns now) {
     advance(a,now);
     if (command!=registry::power_id || !context_valid(context) ||
-        (action!=PowerAction::Shutdown && action!=PowerAction::Reboot)) return deny("INVALID_COMMAND");
+        (action!=PowerAction::Shutdown && action!=PowerAction::Reboot)) return deny_admission("INVALID_COMMAND",request,command,now);
     if (power_ && power_->request_id==request)
         return power_->context==context && power_->power==action && power_->start_by==start_by
-            ? okay(*power_,true) : deny("REQUEST_CONFLICT");
-    if (power_fenced_) return deny("POWER_FENCED");
+            ? okay(*power_,true) : deny_admission("REQUEST_CONFLICT",request,command,now);
+    if (power_fenced_) return deny_admission("POWER_FENCED",request,command,now);
     if (inhibited() || !(context==a.context) || now>=a.expires ||
-        (a.role!=Role::Inspector && a.role!=Role::Developer)) return deny("AUTHORITY_DENIED");
-    if (!a.power_ready) return deny("POWER_NOT_READY");
-    if (unsettled_normal()) return deny("OPERATIONS_PENDING");
+        (a.role!=Role::Inspector && a.role!=Role::Developer)) return deny_admission("AUTHORITY_DENIED",request,command,now);
+    if (!a.power_ready) return deny_admission("POWER_NOT_READY",request,command,now);
+    if (unsettled_normal()) return deny_admission("OPERATIONS_PENDING",request,command,now);
     auto identity=parse_request_id(request);
     if (!identity || identity->generation!=generation_ || identity->start_by!=start_by || find(Lane::Normal,request))
-        return deny("INVALID_REQUEST_ID");
-    if (start_by<=now || start_by-now>registry::power_window_ms*ms) return deny("INVALID_START_DEADLINE");
+        return deny_admission("INVALID_REQUEST_ID",request,command,now);
+    if (start_by<=now || start_by-now>registry::power_window_ms*ms) return deny_admission("INVALID_START_DEADLINE",request,command,now);
     Operation op; op.request_id=request; op.command_id=command; op.target="system";
-    op.operation_id=ids_(); op.context=context; op.power=action;
+    op.operation_id=ids_(); op.context=context; op.power=action; op.admitted_role=a.role;
     op.admitted=op.updated=now; op.start_by=start_by;
     op.result_by=after(now,registry::power_timeout_ms*ms);
     op.reason="WAIT_STORAGE_CONFIRMATION"; op.state=State::Preparing;
     power_=std::move(op); power_fenced_=true;
     ++diag_.admitted;
+    log_operation(*power_,logger::Phase::Admitted,now);
     return okay(*power_);
 }
 void Core::power_started(Ns now) {
@@ -367,14 +418,14 @@ void Core::power_result(State state,const char* reason,Ns now) {
 Result Core::protect(const std::string& request, const std::string& command, Trigger trigger, Ns now) {
     if (!identifier(request) || command != registry::stop_id ||
         (trigger != Trigger::Protective && trigger != Trigger::Emergency))
-        return deny("INVALID_COMMAND");
+        return deny_admission("INVALID_COMMAND",request,command,now);
     if (auto* old = find(Lane::Protective, request)) {
-        if (old->trigger != trigger) return deny("REQUEST_CONFLICT");
+        if (old->trigger != trigger) return deny_admission("REQUEST_CONFLICT",request,command,now);
         return okay(*old, true);
     }
     const std::size_t index = trigger == Trigger::Emergency ? 1 : 0;
     auto& slot = stops_[index];
-    if (slot) return deny("ALREADY_LATCHED"); // latch is not a new successful operation
+    if (slot) return deny_admission("ALREADY_LATCHED",request,command,now); // latch is not a new successful operation
     Operation op;
     op.request_id = request; op.operation_id = ids_(); op.command_id = command;
     op.lane = Lane::Protective; op.trigger = trigger;
@@ -383,6 +434,7 @@ Result Core::protect(const std::string& request, const std::string& command, Tri
     ++diag_.admitted;
     // The independently retained inhibit acts immediately, not after dispatch.
     advance(Authority{}, now);
+    log_operation(*slot,logger::Phase::Admitted,now);
     return okay(*slot);
 }
 Result Core::status(Lane lane, const std::string& request) const {

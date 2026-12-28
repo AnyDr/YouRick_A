@@ -2,6 +2,8 @@
 
 ## Current operational checkpoint — 27 December 2026
 
+28 December 2026 — C.2.1–2.2 optional Logger Sink in actual logical Core initial Mode/Program and applied transitions only; no fabricated Mission. Default launchers pass null. Local FSM regression and owner fixture PASS; native service build/IPC pending. See [Logger handover](../../logger/Developing.md).
+
 Registry 10 / Command 7 source; earlier logical Program/Mode accepted, IDLE evidence used by installed bench Power and Network maintenance. Mission remains fixture-only in current Logic source; no physical standstill inference. Next S02 after S01, resolve §21/D02.B and durable Mission/Point/Attempt lifecycle; protect H01 motion gate. [Plan](../../docs/Build_Development/EngineeringAudit.md).
 
 Earlier checkpoints below are historical evidence; follow the current canonical plan for new work.

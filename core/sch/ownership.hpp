@@ -55,6 +55,7 @@ private:
 class Ownership {
 public:
     explicit Ownership(Core::IdFactory ids);
+    void set_logger(logger::Sink* sink) noexcept { logger_=sink; logged_=false; }
     void advance(Ns now);
     std::string apply(const OwnershipEvent&, Ns now);
     OwnershipView view(Ns now);
@@ -70,6 +71,13 @@ private:
     Core::IdFactory ids_;
     std::map<std::string, Session> sessions_;
     OwnershipView v_;
+    logger::Sink* logger_=nullptr;
+    bool logged_=false;
+    std::array<char,37> logged_generation_{};
+    OwnershipState logged_state_=OwnershipState::Free;
+    Role logged_role_=Role::None;
+    bool logged_warning_=false,logged_protection_=false,logged_fault_=false;
+    void log_view(Ns) noexcept;
     Ns activity_ = 0;
     std::uint64_t heartbeat_ = 0;
     void transition(OwnershipState, const char*, const std::string& = {}, Ns = 0);

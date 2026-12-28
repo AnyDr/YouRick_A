@@ -1,4 +1,5 @@
 #include "observe.hpp"
+#include "logger_events.hpp"
 #include "local_identity.hpp"
 #include "wire_value.hpp"
 #include "sch_command_v1.pb.h"
@@ -81,7 +82,7 @@ void publish(const std::filesystem::path& path,ycl::SharedAccess access,const st
         throw ycl::Error("SSM_PUBLICATION_UNCONFIRMED");
 }
 }
-int main(int argc,char** argv) {
+static int run_service(int argc,char** argv,yorik::logger::Sink* sink) {
     using namespace yorik;
     try {
         if (argc!=13 || std::string(argv[1])!="--local" || getuid()==0 ||
@@ -110,6 +111,7 @@ int main(int argc,char** argv) {
         std::optional<ssm::Observation> last_observation;
         std::optional<ssm::Assessment> last_published;
         auto last_cause=cw::SafetyRestriction::SDH_UNAVAILABLE;
+        ssm::LoggerEvents event_log(sink);
         std::uint64_t seq=0, last_version=0;
         auto next_heartbeat=std::chrono::steady_clock::now();
         while (running) {
@@ -140,6 +142,9 @@ int main(int argc,char** argv) {
                 if (seq>=sdh::max_safe_integer) throw ycl::Error("SSM_SEQUENCE_LIMIT");
                 ++seq;
                 bool ack=restrict_sch(sch_socket,{sch_uid,sch_gid},instance,sch_generation,seq,observed,cause,assessment);
+                event_log.observe(cause==cw::SafetyRestriction::SDH_UNAVAILABLE?ssm::RestrictionCause::SdhUnavailable:
+                    cause==cw::SafetyRestriction::OBSERVATIONS_INCOMPLETE?ssm::RestrictionCause::ObservationsIncomplete:
+                    ssm::RestrictionCause::HardwareUnqualified,ack,observed);
                 // Failed SDH publication is not retried with the old epoch.
                 publish(root/"safety/receiver.sock",{sdh_uid,write_gid},epoch,generation,registry,seq,
                         observed,assessment,cause,ack);
@@ -172,3 +177,5 @@ int main(int argc,char** argv) {
         return 1;
     }
 }
+
+int main(int argc,char** argv) {return run_service(argc,argv,nullptr);}

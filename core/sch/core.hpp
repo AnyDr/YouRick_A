@@ -1,4 +1,5 @@
 #pragma once
+#include "../../logger/cpp/outbox.hpp"
 
 #include <array>
 #include <cstdint>
@@ -106,6 +107,7 @@ struct Operation {
     std::optional<ConfigurationSelection> configuration;
     std::optional<ConfigurationValue> configuration_before, configuration_result;
     Role configuration_role = Role::None;
+    Role admitted_role = Role::None; // immutable authenticated owner at admission; never a credential
     State state = State::Queued;
     std::string reason, executor;
     Ns admitted = 0, start_by = 0, dispatched = 0, started = 0, result_by = 0, updated = 0;
@@ -143,6 +145,7 @@ public:
     // Explicit capability scope from the trusted endpoint, never from Submit.
     using Targets = std::vector<std::string_view>;
     explicit Core(std::string generation, IdFactory ids, std::uint32_t test_result_timeout_ms = 0);
+    void set_logger(logger::Sink* sink) noexcept { logger_=sink; }
     Core(const Core&) = delete;
     Core& operator=(const Core&) = delete;
 
@@ -221,6 +224,9 @@ private:
     Result admit(Operation, const Authority&, Ns);
     void change(Operation&, State, const char*, Ns);
     void update(Operation&, const Authority&, Ns);
+    logger::Sink* logger_=nullptr;
+    void log_operation(const Operation&, logger::Phase, Ns) noexcept;
+    Result deny_admission(const char*, const std::string&, const std::string&, Ns);
     Result deny(const char*);
     Result issue(Operation&, const std::string&, Ns);
 };

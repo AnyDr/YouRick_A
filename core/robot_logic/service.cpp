@@ -36,16 +36,16 @@ class Worker {
 public:
     Worker(std::filesystem::path sdh_root,std::filesystem::path sch_root,std::string epoch,
            std::string safety_epoch,std::string sdg,std::string executor,std::string scg,
-           std::optional<std::string> fixture)
+           std::optional<std::string> fixture,logger::Sink* sink=nullptr)
       : sdh_(std::move(sdh_root)),sch_(std::move(sch_root)),epoch_(std::move(epoch)),
         safety_epoch_(std::move(safety_epoch)),sdg_(std::move(sdg)),executor_(std::move(executor)),
-        scg_(std::move(scg)),logic_(std::move(fixture)) {}
+        scg_(std::move(scg)),logic_(std::move(fixture)) {logic_.set_logger(sink);}
     Worker(std::filesystem::path writer,std::filesystem::path executor_path,std::string epoch,
            std::string sdg,std::string executor,std::string scg,
-           ycl::SharedAccess write_access,ycl::SharedAccess command_access)
+           ycl::SharedAccess write_access,ycl::SharedAccess command_access,logger::Sink* sink=nullptr)
       : epoch_(std::move(epoch)),sdg_(std::move(sdg)),executor_(std::move(executor)),scg_(std::move(scg)),
         operational_(true),writer_path_(std::move(writer)),command_path_(std::move(executor_path)),
-        write_access_(write_access),command_access_(command_access) {}
+        write_access_(write_access),command_access_(command_access) {logic_.set_logger(sink);}
     void run() {
         if (!operational_ && !read_restriction()) throw ycl::Error("TEST_RESTRICTION_UNCONFIRMED");
         publish();

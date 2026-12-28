@@ -20,9 +20,24 @@ Core::Core(std::optional<std::string> fixture_mission) : isolated_(true) {
     if (fixture_mission && !uuid(*fixture_mission)) throw std::invalid_argument("INVALID_FIXTURE_MISSION");
     state_.fixture_mission=std::move(fixture_mission);
 }
+void Core::set_logger(logger::Sink* sink) noexcept {
+    logger_=sink;
+    if(logger_)log_state(true,true,logger::Phase::Observed);
+}
+void Core::log_state(bool mode_changed,bool program_changed,logger::Phase phase) noexcept {
+    if(!logger_)return;
+    const auto now=logger::observed_now();
+    if(mode_changed) logger_->offer({now,logger::Severity::Notice,phase,logger::Role::System,
+        state_.mode==Mode::Man?"LOGIC_MODE_MAN":"LOGIC_MODE_AUTO",state_.reason});
+    if(program_changed) logger_->offer({now,logger::Severity::Notice,phase,logger::Role::System,
+        state_.program==Program::Idle?"LOGIC_PROGRAM_IDLE":
+        state_.program==Program::Run?"LOGIC_PROGRAM_RUN":"LOGIC_PROGRAM_PAUSE",state_.reason});
+}
 void Core::change(Mode mode, Program program, const std::string& reason) {
     if (state_.revision>=max_revision) throw std::overflow_error("LOGIC_REVISION_LIMIT");
+    const bool mc=state_.mode!=mode,pc=state_.program!=program;
     state_.mode=mode; state_.program=program; state_.reason=reason; ++state_.revision;
+    log_state(mc,pc,logger::Phase::Applied);
 }
 std::string Core::apply(Action action, std::uint64_t expected, bool authority) {
     if (!authority) return "AUTHORITY_DENIED";

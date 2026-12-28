@@ -220,9 +220,10 @@ void encode_ownership(const OwnershipView& v, const std::string& code, bool logi
 Service::Service(const std::filesystem::path& root, Bindings bindings, AuthorityReader reader,
                  std::uint32_t timeout, std::optional<NativeOwnershipConfig> native,
                  std::optional<SafetyIngress> safety, std::optional<LogicIngress> logic,
-                 std::optional<CaptureIngress> capture, std::optional<std::filesystem::path> power_marker)
+                 std::optional<CaptureIngress> capture, std::optional<std::filesystem::path> power_marker,
+                 logger::Sink* event_sink)
     : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
-      generation_(ycl::uuid4()), core_(generation_, ycl::uuid4, timeout),
+      generation_(ycl::uuid4()), core_(generation_, ycl::uuid4, timeout), event_sink_(event_sink),
       ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4) : std::nullopt),
       supervisor_(validate_supervisor(native, bindings_)),
       safety_config_(std::move(safety)), logic_config_(std::move(logic)), capture_config_(std::move(capture)),
@@ -230,6 +231,8 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
            native ? std::optional<ycl::SharedAccess>(native->web_access) : std::nullopt),
       protect_(root / "protect.sock"), exec_(root / "exec.sock"),
       protect_exec_(root / "protect-exec.sock") {
+    core_.set_logger(event_sink_);
+    if(ownership_) ownership_->set_logger(event_sink_);
     if (static_cast<bool>(authority_) == static_cast<bool>(ownership_))
         throw std::invalid_argument("SCH requires exactly one authority owner");
     if (safety_config_) {
@@ -677,9 +680,14 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
                     s.network().status_revision(),s.request_id(),identity->start_by,now);
             }
             reply.mutable_result()->set_code(code);
+            if(event_sink_) event_sink_->offer({now,code=="NETWORK_ACCEPTED"?logger::Severity::Notice:logger::Severity::Warning,
+                code=="NETWORK_ACCEPTED"?logger::Phase::Admitted:code=="NETWORK_OUTCOME_UNKNOWN"?logger::Phase::Uncertain:logger::Phase::Rejected,logger::Role::System,
+                "SCH_NETWORK_PROFILE",code,s.request_id()});
             std::cerr << "SCH_NETWORK " << s.request_id() << " " << code << '\n';
         } else if(network_ && network_->fenced()) {
             reply.mutable_result()->set_code("NETWORK_MAINTENANCE_PENDING");
+            if(event_sink_) event_sink_->offer({now,logger::Severity::Warning,logger::Phase::Rejected,
+                logger::Role::System,"SCH_COMMAND", "NETWORK_MAINTENANCE_PENDING",s.request_id()});
         } else if (s.has_configuration()) {
             if (!capture_config_) return finish(ycl::v1::INVALID_REQUEST,"VISION_NOT_CONFIGURED");
             const auto& choice=s.configuration();
