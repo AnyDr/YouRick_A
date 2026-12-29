@@ -561,3 +561,30 @@ and 19 Web Python tests PASS (no CAN); Python syntax PASS. Native generated
 IPC build/adapter test, explicit paired control-capable launch, SSM/Logic
 integration on target, rollback and protected-stand acceptance remain pending.
 Do not install this partial source slice.
+
+29 December 2026 — paired launch configuration (source slice).
+The existing root lifecycle is the sole mode owner. At pair preparation it
+accepts exactly YORIK_MOTION_CONTROL=0 (default) or 1. The selected mode is
+pinned with the fresh SCH/Motion identities and SDH producer grant, passed
+through the existing root-owned one-shot launch and SCH tickets. Neither Web,
+Logic nor an environment change in either child can select the other mode.
+The old telemetry ticket layout and launcher flags remain the default.
+Control-capable native launch selects the Latched Motion Service and Control
+IPC endpoint; the matching SCH binding selects the initial 30 deg/s yaw
+profile. Independent endpoint and SCH policy fences remain; a mismatched
+pair cannot authorize actual actuation. No wire schema, new mode of operation,
+systemd unit, CAN provisioning or installed service change in this slice.
+Readiness receipts report the paired mode, not physical readiness or arming.
+
+15 Motion lifecycle, 10 SCH lifecycle and 27 existing release/rollback
+source tests PASS (no CAN); Python syntax PASS. Generated C++ IPC build and
+separate-principal tests for the control-capable launch remain unverified.
+The active transport fault latch presently prevents telemetry-side recovery
+after DJI power loss in Latched mode. Preserve the verified hot-swap behavior
+by qualifying telemetry recovery without rearming, replaying a command or
+clearing the actuation fault automatically. Do not activate control yet.
+Switching back to telemetry-only must retire both owners and create a fresh
+telemetry pair under the new supervisor before legacy rollback tooling is
+used; legacy cutovers intentionally recognize only the old telemetry ticket.
+Next: recovery behavior, coordinated release/rollback and protected-stand
+acceptance, including independent SSM/Logic authorization and physical stop.

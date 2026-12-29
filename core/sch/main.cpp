@@ -29,7 +29,8 @@ gid_t group(const char* argument) {
 int main(int argc, char** argv) {
     using namespace yorik;
     try {
-        const bool with_motion=argc==14 && std::string_view(argv[1])=="--operational-camera-power-motion";
+        const bool control_motion=argc==14 && std::string_view(argv[1])=="--operational-camera-power-motion-control";
+        const bool with_motion=control_motion || (argc==14 && std::string_view(argv[1])=="--operational-camera-power-motion");
 #ifndef YORIK_SCH_WITH_MOTION_IPC
         if (with_motion) throw std::invalid_argument("Motion IPC not built");
 #endif
@@ -38,7 +39,7 @@ int main(int argc, char** argv) {
         const bool operational=camera || (argc==8 && std::string_view(argv[1])=="--operational-logic");
         if ((!operational && ((argc != 6 && argc != 7) || std::string_view(argv[1]) != "--logical-only")) ||
             getuid() == 0 || getuid() != geteuid() || getgid() != getegid())
-            throw std::invalid_argument("Usage: yorik_sch --logical-only RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE [SSM_GID] or --operational-logic RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE SSM_GID LOGIC_GID or --operational-camera or --operational-camera-power RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE SSM_GID LOGIC_GID VISION_GID [--operational-camera-power-motion instead of mode, append MOTION_SOCKET MOTION_UID MOTION_GID SCH_INSTANCE MOTION_INSTANCE] (nonroot)");
+            throw std::invalid_argument("Usage: yorik_sch --logical-only RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE [SSM_GID] or --operational-logic RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE SSM_GID LOGIC_GID or --operational-camera or --operational-camera-power RUN_ROOT WEB_GID ADMIN_GID ADMIN_INSTANCE SSM_GID LOGIC_GID VISION_GID [--operational-camera-power-motion or --operational-camera-power-motion-control instead of mode, append MOTION_SOCKET MOTION_UID MOTION_GID SCH_INSTANCE MOTION_INSTANCE] (nonroot)");
         const std::filesystem::path root(argv[2]);
         const auto web = group(argv[3]), admin = group(argv[4]);
         if (web == admin || web == getgid() || admin == getgid())
@@ -72,7 +73,7 @@ int main(int argc, char** argv) {
                 gid==safety->access.group || gid==logic->access.group || gid==capture->access.group)
                 throw std::invalid_argument("Distinct Motion capability required");
             motion_binding=sch::MotionBindingConfig{argv[12], argv[13],
-                motion::make_sch_motion_port(argv[9], {uid,gid}, argv[12], argv[13]), true}; // paired only with --telemetry-only
+                motion::make_sch_motion_port(argv[9], {uid,gid}, argv[12], argv[13]), !control_motion};
         }
 #endif
         std::signal(SIGTERM, stop);

@@ -304,6 +304,10 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
             generation_==motion->motion_instance || !motion->factory)
             throw std::invalid_argument("Invalid Motion binding");
         motion_telemetry_only_=motion->telemetry_only;
+        // Explicit control binding uses the initial bench turn profile; not a
+        // loaded-motion qualification or authorization to arm.
+        if (!motion_telemetry_only_ && logic_config_)
+            configured_yaw_radps_=motion::Mecanum::initial_yaw_radps;
         motion_=std::make_unique<MotionOwner>(generation_,motion->motion_instance,std::move(motion->factory));
     }
     if (native)
@@ -411,7 +415,7 @@ MotionPolicy Service::motion_policy(Ns now) const {
     // Only the fresh native Logic owner can assert this state.
     policy.manual=logic_ready(now) && program_idle_;
     policy.evidence_until=safety_.motion_deadline(now);
-    policy.limits=motion_speed_.limits(qualified_yaw_radps_);
+    policy.limits=motion_speed_.limits(configured_yaw_radps_);
     policy.inhibited=d.protective_latched || d.emergency_latched ||
         core_.power_fenced() || !safety_active_ || !adapter_active_ ||
         core_.program_motion_transition_pending() || (network_ && network_->fenced());
@@ -425,9 +429,8 @@ MotionPolicy Service::motion_policy(Ns now) const {
     policy.evidence_until=qualification_until_;
     policy.limits={0.25,0.65,30};
 #endif
-    // Selection alone is not a drive permit: operational limits remain zero
-    // until the independent turn profile is qualified; the existing
-    // telemetry-only pair also denies independently.
+    // Speed selection is not a drive permit. The telemetry-only binding
+    // independently denies any motion, regardless of other policy inputs.
     if (motion_telemetry_only_) {
         policy.inhibited=true;
         policy.evidence_until=0;

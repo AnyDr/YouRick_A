@@ -216,7 +216,9 @@ class Runtime:
 
     def motion_grant(self):
         record = self.read("motion.json", self.ids.sch_gid)
-        require(isinstance(record, dict) and set(record) == {"sch", "motion", "uid", "gid"},
+        keys = {"sch", "motion", "uid", "gid"}
+        require(isinstance(record, dict) and (set(record) == keys or
+                (set(record) == keys | {"mode"} and record["mode"] == "CONTROL")),
                 "Invalid SCH Motion grant")
         ident(record["sch"])
         ident(record["motion"])
@@ -267,6 +269,8 @@ class Runtime:
         extra = []
         if motion:
             mode += "-motion"
+            if motion.get("mode") == "CONTROL":
+                mode += "-control"
             extra = ["/run/yorik-motion/command/motion.sock", str(motion["uid"]),
                      str(motion["gid"]), motion["sch"], motion["motion"]]
         os.execv(binary, [str(binary), mode, str(self.run), str(self.ids.web_gid),

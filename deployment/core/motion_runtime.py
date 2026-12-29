@@ -1,4 +1,4 @@
-"""Opt-in finite, root-fenced lifecycle for the telemetry-only Motion owner."""
+"""Finite, root-fenced lifecycle for a paired Motion/SCH owner."""
 from dataclasses import dataclass
 import fcntl
 import grp
@@ -71,21 +71,27 @@ class Pair:
     motion: str
     grant: core.Grant
     phase: str
+    mode: str = "TELEMETRY_ONLY"
 
     @classmethod
     def parse(cls, body):
-        require(isinstance(body, dict) and set(body) == {"sch", "motion", "grant", "phase"}
+        keys = {"sch", "motion", "grant", "phase"}
+        require(isinstance(body, dict) and (set(body) == keys or
+                (set(body) == keys | {"mode"} and body["mode"] == "CONTROL"))
                 and body["phase"] in PHASES, "Invalid Motion pair")
         sch, motion = ident(body["sch"]), ident(body["motion"])
         require(sch != motion, "Motion instances overlap")
         grant = core.Grant.parse(body["grant"], "motion")
-        return cls(sch, motion, grant, body["phase"])
+        return cls(sch, motion, grant, body["phase"], body.get("mode", "TELEMETRY_ONLY"))
 
     def as_dict(self):
-        return dict(sch=self.sch, motion=self.motion, grant=self.grant.as_dict(), phase=self.phase)
+        body = dict(sch=self.sch, motion=self.motion, grant=self.grant.as_dict(), phase=self.phase)
+        if self.mode == "CONTROL":
+            body["mode"] = self.mode
+        return body
 
     def advance(self, phase):
-        return Pair(self.sch, self.motion, self.grant, phase)
+        return Pair(self.sch, self.motion, self.grant, phase, self.mode)
 
 
 class Runtime:
@@ -124,15 +130,19 @@ class Runtime:
         return state
 
     def prepare(self):
+        # Only the root supervisor selects the mode, before either grant exists.
+        value = os.environ.get("YORIK_MOTION_CONTROL", "0")
+        require(value in ("0", "1"), "Invalid Motion control configuration")
+        mode = "CONTROL" if value == "1" else "TELEMETRY_ONLY"
         core.no_process(self.ids.uid)
         core.no_process(self.ids.sch_uid)
         prior = self.load(optional=True)
         state = self.retire_current(prior, self.status())
         grant = core.activate(self.base.admin(), state, "motion")
-        pair = Pair(str(uuid4()), str(uuid4()), grant, "PREPARED")
+        pair = Pair(str(uuid4()), str(uuid4()), grant, "PREPARED", mode)
         self.save(pair)
         core.write_grant(self.launch_path, self.ids.writer, pair.as_dict())
-        print("MOTION_PAIR_PREPARED", pair.motion, flush=True)
+        print("MOTION_PAIR_PREPARED", pair.motion, pair.mode, flush=True)
 
     def launch(self):
         self.base.actor(self.ids.uid, self.ids.writer)
@@ -142,7 +152,8 @@ class Runtime:
         from libraries.ycl.transport import SharedAccess, reconcile_stale_endpoint
         reconcile_stale_endpoint(self.socket, access=SharedAccess(self.ids.uid, self.ids.command))
         binary = self.base.install / "bin/yorik_motion"
-        os.execv(binary, [str(binary), "--telemetry-only", str(self.socket),
+        mode = "--control-capable" if pair.mode == "CONTROL" else "--telemetry-only"
+        os.execv(binary, [str(binary), mode, str(self.socket),
                          str(self.ids.command), pair.sch, pair.motion,
                          str(self.base.ipc / "motion/receiver.sock"), str(self.base.ids.sdh_uid),
                          str(self.ids.writer), pair.grant.generation, *(v for _, v in pair.grant.epochs)])
@@ -191,7 +202,7 @@ class Runtime:
                 self.save(pair.advance("MOTION_READY"))
                 # Launch ticket is one-shot. Native process already owns its copy.
                 self.launch_path.unlink()
-                print("MOTION_TELEMETRY_READY (not actuation ready)", flush=True)
+                print("MOTION_TELEMETRY_READY (not actuation ready)", pair.mode, flush=True)
                 return
             time.sleep(.15)
         raise RuntimeError("Motion initial receipts unconfirmed") from last
@@ -209,6 +220,7 @@ class Runtime:
         self.current(pair)
         records = {r.id: r for r in snapshot.records if r.id in IDS}
         return {"sch": pair.sch, "motion": pair.motion, "generation": pair.grant.generation,
+                "mode": pair.mode,
                 "epochs": dict(pair.grant.epochs),
                 "validity": {key: wire.Validity.Name(r.validity) for key, r in records.items()},
                 "producer_sequence": {key: r.producer_sequence for key, r in records.items()}}
@@ -221,8 +233,10 @@ class Runtime:
         self.current(pair)
         self.socket_ready()
         self.save(pair.advance("SCH_RESERVED"))
-        core.write_grant(self.sch / "motion.json", self.ids.sch_gid,
-                         dict(sch=pair.sch, motion=pair.motion, uid=self.ids.uid, gid=self.ids.command))
+        ticket = dict(sch=pair.sch, motion=pair.motion, uid=self.ids.uid, gid=self.ids.command)
+        if pair.mode == "CONTROL":
+            ticket["mode"] = pair.mode
+        core.write_grant(self.sch / "motion.json", self.ids.sch_gid, ticket)
 
     def stopped(self):
         core.no_process(self.ids.uid)

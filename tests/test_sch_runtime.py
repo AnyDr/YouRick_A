@@ -67,6 +67,23 @@ class TransitionTests(unittest.TestCase):
         self.client.retire.assert_not_called()
 
 
+class MotionGrantTests(unittest.TestCase):
+    def test_legacy_and_explicit_control_ticket(self):
+        runtime = Runtime(Identities(11,12,13,14,15,16,17,18,19,20))
+        ticket = dict(sch=str(uuid4()), motion=str(uuid4()), uid=31, gid=32)
+        with patch("deployment.sch.runtime.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=31)), \
+             patch("deployment.sch.runtime.grp.getgrnam", return_value=SimpleNamespace(gr_gid=32)), \
+             patch.object(runtime, "read") as read:
+            for body in (ticket, dict(ticket, mode="CONTROL")):
+                read.return_value = body
+                self.assertEqual(runtime.motion_grant(), body)
+            for body in (dict(ticket, mode="control"), dict(ticket, mode=None),
+                         dict(ticket, mode="CONTROL", unknown=1), dict(ticket, uid=11)):
+                read.return_value = body
+                with self.assertRaises(RuntimeError):
+                    runtime.motion_grant()
+
+
 class ProcessFenceTests(unittest.TestCase):
     def test_every_uid_slot_and_missing_uid(self):
         with TemporaryDirectory() as root:

@@ -83,7 +83,7 @@ private:
     bool motion_telemetry_only_=false;
     MotionSpeed motion_speed_;
     // Remains zero until a qualified control-capable launch provides yaw.
-    double qualified_yaw_radps_=0;
+    double configured_yaw_radps_=0;
 #ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
     Ns qualification_until_=0;
 #endif

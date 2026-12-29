@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import unittest
 import time
 import sys
+import os
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -46,8 +47,15 @@ class PairTests(unittest.TestCase):
                 return False
         with patch.dict(sys.modules, {"libraries.ycl.protocol": SimpleNamespace(_valid_id=valid)}):
             self.assertEqual(Pair.parse(self.pair.as_dict()), self.pair)
+            self.assertNotIn("mode", self.pair.as_dict())
+            control = Pair(self.pair.sch, self.pair.motion, self.grant, "MOTION_READY", "CONTROL")
+            self.assertEqual(Pair.parse(control.as_dict()), control)
+            self.assertEqual(control.advance("RETIRED").mode, "CONTROL")
             for bad in (dict(self.pair.as_dict(), phase="BAD"),
-                        dict(self.pair.as_dict(), motion=self.pair.sch)):
+                        dict(self.pair.as_dict(), motion=self.pair.sch),
+                        dict(self.pair.as_dict(), mode="control"),
+                        dict(self.pair.as_dict(), mode=None),
+                        dict(self.pair.as_dict(), extra=1)):
                 with self.assertRaises(RuntimeError):
                     Pair.parse(bad)
 
@@ -78,15 +86,61 @@ class PairTests(unittest.TestCase):
         new = state(True, self.old.sdh_generation)
         self.client.lost.return_value = inactive
         self.client.activate.return_value = new
-        with patch.object(core, "no_process") as fence, patch.object(core, "write_grant") as write:
+        with patch.dict(os.environ, {"YORIK_MOTION_CONTROL": "0"}), \
+             patch.object(core, "no_process") as fence, patch.object(core, "write_grant") as write:
             self.runtime.prepare()
         self.assertEqual([x.args[0] for x in fence.call_args_list], [31, 41])
         pair = self.runtime.save.call_args.args[0]
         self.assertEqual(pair.phase, "PREPARED")
+        self.assertEqual(pair.mode, "TELEMETRY_ONLY")
         self.assertNotEqual(pair.sch, self.pair.sch)
         self.assertNotEqual(pair.motion, self.pair.motion)
         self.assertEqual(pair.grant, core.Grant.from_state(new, "motion"))
         write.assert_called_once_with(self.runtime.launch_path, 32, pair.as_dict())
+
+    def test_control_selection_and_rollback(self):
+        for setting, expected in (("1", "CONTROL"), ("0", "TELEMETRY_ONLY")):
+            current = self.runtime.status.return_value
+            self.client.lost.return_value = state(False, current.sdh_generation, current.epochs)
+            self.client.activate.return_value = state(True, current.sdh_generation)
+            with patch.dict(os.environ, {"YORIK_MOTION_CONTROL": setting}), \
+                 patch.object(core, "no_process"), patch.object(core, "write_grant") as write:
+                self.runtime.prepare()
+            pair = self.runtime.save.call_args.args[0]
+            self.assertEqual(pair.mode, expected)
+            self.assertEqual(write.call_args.args[2], pair.as_dict())
+            self.runtime.load.return_value = pair
+            self.runtime.status.return_value = self.client.activate.return_value
+
+    def test_launch_uses_ticket_not_environment(self):
+        for mode, flag in (("CONTROL", "--control-capable"),
+                           ("TELEMETRY_ONLY", "--telemetry-only")):
+            pair = Pair(self.pair.sch, self.pair.motion, self.grant, "PREPARED", mode)
+            transport = SimpleNamespace(SharedAccess=Mock(), reconcile_stale_endpoint=Mock())
+            with patch.dict(os.environ, {"YORIK_MOTION_CONTROL": "0" if mode == "CONTROL" else "1"}), \
+                 patch.dict(sys.modules, {"libraries.ycl.transport": transport}), \
+                 patch.object(self.runtime, "layout"), patch.object(core, "read_grant"), \
+                 patch.object(Pair, "parse", return_value=pair), patch("os.execv") as launch:
+                self.runtime.launch()
+            self.assertEqual(launch.call_args.args[1][1], flag)
+
+    def test_invalid_mode_has_no_side_effect(self):
+        with patch.dict(os.environ, {"YORIK_MOTION_CONTROL": "yes"}), \
+             patch.object(core, "no_process") as fence:
+            with self.assertRaises(RuntimeError):
+                self.runtime.prepare()
+        fence.assert_not_called()
+        self.runtime.save.assert_not_called()
+
+    def test_reserve_control_mode_from_pair_not_environment(self):
+        self.runtime.load.return_value = Pair(self.pair.sch, self.pair.motion, self.grant,
+                                              "MOTION_READY", "CONTROL")
+        with patch.dict(os.environ, {"YORIK_MOTION_CONTROL": "0"}), \
+             patch.object(core, "no_process"), patch.object(core, "directory"), \
+             patch.object(core, "write_grant") as write:
+            self.runtime.reserve_sch()
+        self.assertEqual(write.call_args.args[2]["mode"], "CONTROL")
+        self.assertEqual(self.runtime.save.call_args.args[0].mode, "CONTROL")
 
     def test_reserve_consumes_pair_before_publishing(self):
         order = []
@@ -149,6 +203,7 @@ class PairTests(unittest.TestCase):
         with patch.dict(sys.modules, {"sdh_state_v1_pb2": wire}):
             result = self.runtime.inspect()
             self.assertEqual(result["sch"], self.pair.sch)
+            self.assertEqual(result["mode"], "TELEMETRY_ONLY")
             self.assertEqual(set(result["validity"].values()), {"UNAVAILABLE"})
             self.assertEqual(set(result["producer_sequence"]), set(IDS))
             records[0].received_age_ms = 3000
