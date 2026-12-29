@@ -1,6 +1,10 @@
 #include "sch_motion_port.hpp"
 #include "../../sch/motion_owner.hpp"
 #include <atomic>
+#include <charconv>
+#include <csignal>
+#include <string_view>
+#include <thread>
 #include <cstdlib>
 #include <iostream>
 #include <sys/stat.h>
@@ -39,16 +43,45 @@ public:
     bool requestDisable() override {enabled_=false;return true;}
     bool commandWheels(const motion::CommandRpm&,motion::Clock::time_point) override {++counts_.drive;return true;}
 };
-int main(){
-    // Same nonroot test principal/group; not a separate-UID privilege test.
-    if (!getuid() || !getgid()) {std::cerr<<"Requires nonroot TEST principal\n";return 77;}
-    char name[]="/tmp/yorik-motion-wire.XXXXXX";
-    if (!mkdtemp(name)) return 1;
-    const std::filesystem::path root(name), leaf=root/"motion", socket=leaf/"cmd.sock";
+namespace {
+volatile std::sig_atomic_t serving=1;
+void stop_server(int) { serving=0; }
+
+int telemetry_server(char** argv) {
+    // Separate-UID TEST endpoint. This port cannot use a CAN device.
+    try {
+        const std::string_view value(argv[3]);
+        gid_t gid=0;
+        const auto parsed=std::from_chars(value.data(),value.data()+value.size(),gid);
+        CHECK(gid && parsed.ec==std::errc{} && parsed.ptr==value.data()+value.size());
+        CHECK(getuid() && getgid() && gid!=getgid());
+        CHECK(std::signal(SIGTERM,stop_server)!=SIG_ERR);
+        Counters counts;
+        motion::MotionService service(std::make_unique<Port>(counts));
+        motion::MotionExecutor executor(service);
+        motion::MotionEndpoint endpoint(executor,std::filesystem::path(argv[2])/"cmd.sock",
+            {getuid(),gid},argv[4],argv[5],motion::EndpointMode::TelemetryOnly);
+        CHECK(service.start(motion::Clock::now()));
+        std::cout<<"MOTION_TEST_ENDPOINT_READY\n"<<std::flush;
+        while(serving) endpoint.step();
+        endpoint.close();service.close();
+        CHECK(counts.arm==0 && counts.drive==0);
+        std::cout<<"MOTION_TEST_NO_ACTUATION PASS\n"<<std::flush;
+        return 0;
+    } catch (const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
+}
+}
+int main(int argc,char** argv){
+    if(argc==6 && std::string_view(argv[1])=="--telemetry-server") return telemetry_server(argv);
+    // Shared YCL requires a root-owned, non-writable ancestor chain. The
+    // supervisor supplies an isolated, precreated mode 2750 leaf under /run.
+    // Standalone CTest cannot provision this; run the explicit qualification.
+    if (argc!=2 || !getuid() || !getgid()) {
+        std::cerr<<"Requires nonroot TEST principal and supervisor-provided leaf\n";return 77;
+    }
+    const std::filesystem::path leaf(argv[1]),socket=leaf/"cmd.sock";
     int result=1;
     try {
-        std::filesystem::create_directory(leaf);
-        CHECK(::chmod(leaf.c_str(),02750)==0);
         const ycl::SharedAccess access{getuid(),getgid()};
         const auto sch_id=ycl::uuid4(),target=ycl::uuid4();
         Counters counts;
@@ -99,7 +132,6 @@ int main(){
         running=false;endpoint.join();
         if(failed)result=1;
     } catch(const std::exception& e){std::cerr<<e.what()<<'\n';}
-    std::error_code ec;std::filesystem::remove_all(root,ec);
-    if(!result && !ec)std::cout<<"Motion real YCL bridge/executor isolated TEST exchange PASS (same principal, no CAN)\n";
-    return ec?1:result;
+    if(!result)std::cout<<"Motion real YCL bridge/executor isolated TEST exchange PASS (same principal, no CAN)\n";
+    return result;
 }
