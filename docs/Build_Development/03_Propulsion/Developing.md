@@ -428,3 +428,19 @@ No root cause of the intermittent dropout is claimed. Source qualification:
 4 mock CAN boot tests and 78 JS tests passed; the live loopback JS test needs
 the target Web Python environment. Native SCH/ASGI and target acceptance
 remain pending.
+
+**Follow-up release staging:** target reported the complete Registry 11 source
+checks and Web build successful for source HEAD `312b31a`. The separate
+[followup_release.py](../../../deployment/motion/followup_release.py) verifies
+that receipt and the APPLIED Registry 11 archive, repeats the separate-principal
+no-CAN qualification, and freezes just the SCH executable, Web application
+and dist trees, and three new CAN boot files under
+`/var/lib/yorik-motion-followup-release`. Existing Registry 11 rollback bytes
+remain unchanged. The shared release locks and persistent maintenance fence
+serialize both releases. Both apply and rollback retain Registry 11, four
+Motion producer epochs and the already qualified runtime CAN configuration;
+the follow-up does not reset a live CAN link. Rollback removes the new boot
+files and restores the former SCH/Web bytes. A new stage approval and bench
+attestation are required before applying. Six follow-up transaction/scope
+tests, 14 existing Registry 11 cutover tests and nine staging tests passed
+offline; target staging and actual installation remain pending.
