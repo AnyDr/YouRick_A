@@ -1,4 +1,5 @@
 """Offline release inventory contracts; no installed runtime or CAN."""
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import tempfile
@@ -60,10 +61,24 @@ class InventoryTests(unittest.TestCase):
                          set(release.REGISTRIES))
         self.assertFalse(any(str(p).startswith("/etc/") for p in entries))
 
+    @contextmanager
+    def historical_client_fixture(self):
+        # The Registry 10 -> 11 exchange pins its historical MAN client.
+        # Subsequent releases legitimately change the live checkout client.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "libraries/sch/client.py"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"# Historical SCH client fixture\n")
+            with patch.object(release, "ROOT", root), \
+                 patch.object(release, "SCH_CLIENT_BLOB", release.blob(source.read_bytes())):
+                yield source
+
     def test_man_binding_and_client_added_without_mutating_receipt(self):
         build = Path("/candidate")
         expected = {"files": {"old": "hash"}, "bindings": {release.SCH_BINDING_KEY: "binding"}}
-        with patch.object(release.stage, "sha", side_effect=["binding", "client"]):
+        with self.historical_client_fixture(), \
+             patch.object(release.stage, "sha", side_effect=["binding", "client"]):
             expanded = release.release_candidate(build, expected)
         self.assertEqual(expected["files"], {"old": "hash"})
         self.assertEqual(expanded["files"][str(release.SCH_BINDING)], "binding")
@@ -72,10 +87,20 @@ class InventoryTests(unittest.TestCase):
                          {release.SCH_BINDING, release.SCH_CLIENT})
 
     def test_man_binding_mismatch_rejected(self):
-        with patch.object(release.stage, "sha", return_value="changed"):
+        with self.historical_client_fixture(), \
+             patch.object(release.stage, "sha", return_value="changed"):
             with self.assertRaisesRegex(RuntimeError, "Candidate SCH binding differs"):
                 release.release_candidate(Path("/candidate"),
                     {"files": {}, "bindings": {release.SCH_BINDING_KEY: "binding"}})
+
+    def test_man_client_mismatch_rejected(self):
+        with self.historical_client_fixture() as source, \
+             patch.object(release.stage, "sha") as sha:
+            source.write_bytes(b"# Changed client\n")
+            with self.assertRaisesRegex(RuntimeError, "Candidate SCH client differs"):
+                release.release_candidate(Path("/candidate"),
+                    {"files": {}, "bindings": {release.SCH_BINDING_KEY: "binding"}})
+            sha.assert_not_called()
 
     def test_same_head_receipt(self):
         with patch.object(release.stage, "checkout_head", return_value="current"), \

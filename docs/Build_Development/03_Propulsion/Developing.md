@@ -654,3 +654,11 @@ constness (all callers are owner-thread non-const methods); retain the
 existing network blocker and reconciliation behavior. Include these two
 files in the exact release scope; a fresh build receipt at the corrected
 HEAD is required. No runtime exchange occurred. Target rebuild pending.
+
+IDLE rebuild reached the historical Registry 11 inventory tests. Their
+positive and binding-mismatch cases used the live SCH client instead of
+the original release fixture. The original pinned blob remains correct
+for the Registry 10 -> 11 migration; IDLE has its own current-HEAD
+receipt and exchange scope. Isolate historical client tests with a
+temporary pinned fixture and explicitly test client mismatch rejection.
+Do not change the production migration pin. Target rebuild pending.

@@ -28,6 +28,7 @@ BASE_HEAD = "31e1ef4daf6b686e20f8b57b14911298bf30af5c"
 RELEASE_PATHS = {"core/sch/service.cpp", "core/sch/service.hpp",
               "deployment/motion/idle_release.py", "deployment/motion/cutover.py",
               "deployment/motion/registry11_cutover.py", "deployment/motion/registry11_stage.py",
+              "tests/test_registry11_inventory.py",
               "tests/test_motion_idle_release.py", "web/tests/test_live_presentation.mjs",
               "docs/Build_Development/03_Propulsion/Developing.md"}
 PHASES = {"STAGED", "MAINTENANCE", "APPLIED", "ROLLING_BACK", "ROLLED_BACK"}
