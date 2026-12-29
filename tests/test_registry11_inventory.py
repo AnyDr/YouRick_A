@@ -60,6 +60,32 @@ class InventoryTests(unittest.TestCase):
                          set(release.REGISTRIES))
         self.assertFalse(any(str(p).startswith("/etc/") for p in entries))
 
+    def test_same_head_receipt(self):
+        with patch.object(release.stage, "checkout_head", return_value="current"), \
+             patch.object(release.stage, "read_small", return_value="current\n"), \
+             patch.object(release.stage, "command") as command:
+            self.assertEqual(release.candidate_head(Path("/candidate")), "current")
+            command.assert_not_called()
+
+    def test_inventory_only_fix_keeps_original_build_head(self):
+        with patch.object(release.stage, "checkout_head", return_value="corrected"), \
+             patch.object(release.stage, "read_small", return_value=release.INITIAL_BUILD_HEAD), \
+             patch.object(release.stage, "command", side_effect=["", "\n".join(sorted(release.INVENTORY_FIX_PATHS))]):
+            self.assertEqual(release.candidate_head(Path("/candidate")), release.INITIAL_BUILD_HEAD)
+
+    def test_initial_build_rejects_runtime_change(self):
+        with patch.object(release.stage, "checkout_head", return_value="corrected"), \
+             patch.object(release.stage, "read_small", return_value=release.INITIAL_BUILD_HEAD), \
+             patch.object(release.stage, "command", side_effect=["", "core/motion/service.cpp"]):
+            with self.assertRaisesRegex(RuntimeError, "beyond inventory correction"):
+                release.candidate_head(Path("/candidate"))
+
+    def test_unrelated_build_rejected(self):
+        with patch.object(release.stage, "checkout_head", return_value="corrected"), \
+             patch.object(release.stage, "read_small", return_value="unrelated"):
+            with self.assertRaisesRegex(RuntimeError, "Build HEAD differs"):
+                release.candidate_head(Path("/candidate"))
+
     def test_stale_receipt_refused_before_operational_checks(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

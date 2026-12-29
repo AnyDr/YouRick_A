@@ -23,6 +23,13 @@ NEW_BLOB = "f237e7d2c2082b1daa12b3cbf6d482dcc26823f3"
 REGISTRIES = (CORE / "data_registry.json", SCH / "contracts/data_registry.json")
 LIMIT = 256 * 1024
 RECEIPT = "registry11-build.json"
+# The initial target build passed; only this inventory bug fix changed.
+INITIAL_BUILD_HEAD = "0987cedd16343015d91ebbf1aeea7331e77c9fc0"
+INVENTORY_FIX_PATHS = {
+    "deployment/motion/registry11_inventory.py",
+    "tests/test_registry11_inventory.py",
+    "docs/Build_Development/03_Propulsion/Developing.md",
+}
 FAMILIES = ("ycl", "sdh", "sch", "vision", "storage", "logger", "motion")
 UNITS_ALL = (*stage.AFFECTED, stage.MOTION, *stage.PRESERVED)
 
@@ -70,8 +77,25 @@ def web_trees(build):
     return {"app": build / "web/backend/app", "dist": build / "dist"}
 
 
+def candidate_head(build):
+    head = stage.checkout_head()
+    built = stage.read_small(build / "source-head").strip()
+    if built != head:
+        # Keep the original receipt immutable. Only the known initial build
+        # can survive this inspection-only correction; all other source
+        # differences still require a fresh build.
+        stage.require(built == INITIAL_BUILD_HEAD, "Build HEAD differs from checkout")
+        git = ("git", "-c", "safe.directory=" + str(ROOT), "-C", str(ROOT))
+        stage.command(*git, "merge-base", "--is-ancestor", built, head)
+        changed = set(stage.command(*git, "diff", "--name-only", "--no-renames",
+                                    built, head, "--").splitlines())
+        stage.require(changed and changed <= INVENTORY_FIX_PATHS,
+                      "Build source changed beyond inventory correction")
+    return built
+
+
 def candidate(build):
-    head = stage.build_head(build)
+    head = candidate_head(build)
     stage.build_inventory(build)
     stage.require(blob(REGISTRY.read_bytes()) == NEW_BLOB, "Candidate Registry differs")
     values = {}
@@ -149,15 +173,16 @@ def installed(build):
         stage.trusted(folder)
         for path in sorted(folder.glob("*_pb2.py")):
             preserved[str(path)] = stage.sha(path, 0o644)
-    command_registry = SCH / "contracts/command_registry.json"
-    stage.trusted(command_registry.parent)
-    preserved[str(command_registry)] = stage.sha(command_registry, 0o644)
+    # Command Registry is compiled into SCH (registry_generated.hpp).
+    # No standalone installed command_registry.json belongs to this layout.
+    # Preserve the actual installed SCH executable and protobuf bindings above.
     can = json.loads(stage.command("ip", "-j", "-details", "link", "show", "can0"))
     stage.require(len(can) == 1 and can[0]["ifname"] == "can0"
                   and can[0]["linkinfo"]["info_kind"] == "can", "CAN0 not found")
     # Do not require ERROR-ACTIVE here: the actual previous fault is evidence.
     # Retain exact netlink details for the later fenced configuration/rollback.
-    data = {"candidate": expected, "installed": installed_files, "web": web_inventory(),
+    data = {"candidate": expected, "inspection_head": stage.checkout_head(),
+            "installed": installed_files, "web": web_inventory(),
             "preserved": preserved, "units": units, "unit_files": unit_files,
             "identities": identities, "motion": motion, "can0": can[0]}
     print(json.dumps(data, sort_keys=True))
