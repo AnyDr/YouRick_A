@@ -67,6 +67,53 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("peer_code=4103", line)
         self.assertNotIn(token, line)
 
+    async def test_live_link_events_correlate_without_credentials(self):
+        token=self.token(Role.INSPECTOR)
+        session=self.access.sessions[token]
+        self.controls.events=Mock()
+        self.state.synchronized=Mock(return_value=True)
+        native=self.access.native
+        native.namespace="LIVE"
+        generation=str(uuid4())
+        native.grant=SimpleNamespace(generation=generation)
+        native.event.return_value=SimpleNamespace(code="OK",generation=generation,
+            ownership_revision=1,logical_authority=True,link_warning=False,
+            protection_active=False,subject_session_id=str(uuid4()))
+        native.public=Mock(return_value={})
+        peer=self.control(token)
+        await self.hello(peer)
+        await peer.incoming.put({"type":"websocket.receive","text":encode_message(
+            "control.bind",{"state_stream":uuid4().hex},stream_id=peer.stream)})
+        await self.message(peer)
+        lease=str(uuid4())
+        async def heartbeat(sequence, threshold, expected_count):
+            with patch("app.sessions.control.HEARTBEAT_DIAGNOSTIC_SLOW_MS",threshold):
+                await peer.incoming.put({"type":"websocket.receive","text":encode_message(
+                    "control.heartbeat",{"generation":generation,"lease_id":lease,"sequence":sequence},
+                    stream_id=peer.stream)})
+                await self.message(peer)
+                until=time.monotonic()+1
+                while self.controls.events.offer.call_count<expected_count and time.monotonic()<until:
+                    await asyncio.sleep(.001)
+                self.assertEqual(self.controls.events.offer.call_count,expected_count)
+        await heartbeat(1,0,2)
+        await heartbeat(2,0,2)  # unchanged delay does not create another event
+        await heartbeat(3,10_000,3)
+        with self.assertLogs("app.sessions.control",level="WARNING") as logs:
+            await peer.incoming.put({"type":"websocket.disconnect","code":4101})
+            await asyncio.wait_for(peer.task,4)
+        bound,slow,normal,end=[call.args for call in self.controls.events.offer.call_args_list]
+        self.assertEqual(slow[:2],("CONTROL_HEARTBEAT_DELAY","RESPONSE_ELAPSED"))
+        self.assertEqual(normal[:2],("CONTROL_HEARTBEAT_NORMAL","RESPONSE_ELAPSED"))
+        self.assertEqual(bound[:3],("CONTROL_LINK_BOUND","PAIR_SYNCHRONIZED",Role.INSPECTOR))
+        self.assertEqual(end[:3],("CONTROL_LINK_END","PEER_TIMEOUT",Role.INSPECTOR))
+        self.assertEqual(bound[3],end[3])
+        self.assertEqual(end[4],"WARNING")
+        self.assertIn("diagnostic_id="+end[3]," ".join(logs.output))
+        self.assertNotIn(token,str((bound,end)))
+        self.assertNotIn(session.session_id,str((bound,end)))
+        self.assertNotIn(peer.stream,str((bound,end)))
+
     async def test_motion_test_clock_input_and_live_denial(self):
         token=self.token(Role.INSPECTOR)
         session=self.access.sessions[token]

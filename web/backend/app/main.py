@@ -25,6 +25,7 @@ from app.gateways.capture_gateway import CAPTURE_STATUS_PREFIX, CaptureGateway
 from app.gateways.preview_gateway import PreviewGateway
 from app.gateways.preview_video import PreviewVideoMiddleware
 from app.gateways.logger_gateway import LoggerGateway, LoggerUnavailable, parse_cursor
+from app.gateways.logger_events import WebEvents
 from vision.capture_authority import uuid4_id, sch_request_id
 
 @asynccontextmanager
@@ -32,6 +33,7 @@ async def lifespan(_app):
     native_watch = None
     _app.state.native_failed = False
     try:
+        control_events.start()
         if access.native is not None:
             await access.native.start()
             native_watch = asyncio.create_task(watch_native(access.native))
@@ -53,7 +55,10 @@ async def lifespan(_app):
             try:
                 await capture_gateway.close()
             finally:
-                await asyncio.to_thread(close_data_gateway)
+                try:
+                    await asyncio.to_thread(close_data_gateway)
+                finally:
+                    await asyncio.to_thread(control_events.close)
 
 
 async def watch_native(native):
@@ -86,7 +91,9 @@ def live_preview_access():
 
 preview_gateway = PreviewGateway(os.environ.get("YORIK_PREVIEW_SOCKET"),
                                  capture_socket=os.environ.get("YORIK_VISION_SOCKET"), live_access=live_preview_access())
-control_connections = ControlConnections(state_connections)
+control_events = WebEvents(os.environ.get("YORIK_SCH_NAMESPACE") == "LIVE" and
+                           os.environ.get("YORIK_LOGGER_WEB_ENABLED") == "1")
+control_connections = ControlConnections(state_connections, events=control_events)
 access = PreviewAccess(native=native_ownership)
 SESSION_PATH = "/api/v1/development/session"
 MAINTENANCE_PATH = "/api/v1/development/maintenance"

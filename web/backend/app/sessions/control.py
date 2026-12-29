@@ -10,6 +10,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from app.protocol import CONTROL_CLIENT_TYPES, ProtocolError, decode_message, encode_message, valid_id
 from app.gateways.capture_gateway import CaptureView
+from app.gateways.logger_events import link_end_reason
 from vision.capture_authority import uuid4_id, sch_request_id
 from app.sessions.native_ownership import NativeUnavailable, canonical
 from app.sessions.motion import MotionIngress, MAX_MOTION_REQUESTS
@@ -18,6 +19,7 @@ from app.sessions.state import StateConnections, StateRequestWindow, IO_TIMEOUT_
 
 
 LOG = logging.getLogger(__name__)
+HEARTBEAT_DIAGNOSTIC_SLOW_MS = 500  # observation only; no deadline change
 
 
 @dataclass
@@ -26,6 +28,7 @@ class ControlPeer:
     token: str
     state_stream: str | None = None
     control_stream: str | None = None
+    diagnostic_id: str = field(default_factory=lambda: str(uuid4()))
     lost: bool = False
     loss_origin: str | None = None
     bound: bool = False
@@ -90,8 +93,9 @@ def capture_group(p):
 
 
 class ControlConnections:
-    def __init__(self, state: StateConnections) -> None:
+    def __init__(self, state: StateConnections, *, events=None) -> None:
         self.state = state
+        self.events = events
         self._active: dict[str, ControlPeer] = {}
         self.state.control_lost = self.state_lost
         self._view = None  # confirmed read-only projection; never grants authority
@@ -227,6 +231,8 @@ class ControlConnections:
         stream = uuid4().hex
         seq = 0
         last_rx = last_tx = heartbeat_rx = heartbeat_ack = None
+        heartbeat_native_start = heartbeat_native_end = heartbeat_send_start = heartbeat_send_end = None
+        heartbeat_slow = False
         last_kind = None
         reason = "authorization_or_protocol_fence"
         peer_close = None
@@ -332,6 +338,7 @@ class ControlConnections:
                 last_kind = kind
                 if kind == "control.heartbeat":
                     heartbeat_rx = last_rx
+                    heartbeat_native_start = heartbeat_native_end = heartbeat_send_start = heartbeat_send_end = None
                 if kind in ("control.motion.clock.request", "control.motion.input"):
                     # Independent bounded budget; ownership heartbeat/control
                     # retains its existing limit. No second transport or queue.
@@ -478,7 +485,11 @@ class ControlConnections:
                             peer.captures[rid]=receipt
                         await send("control.receipt",receipt)
                     continue
+                if kind == "control.heartbeat":
+                    heartbeat_native_start = monotonic()
                 result = await self._native_message(access, peer, kind, p, stream)
+                if kind == "control.heartbeat":
+                    heartbeat_native_end = monotonic()
                 if result is None or not self.ready(session) or not current():
                     break
                 view, accepted = result
@@ -487,13 +498,33 @@ class ControlConnections:
                 if view.ownership_revision < peer.delivered_revision:
                     access.native.retire()
                     raise NativeUnavailable("Ownership response regressed")
+                if kind == "control.heartbeat":
+                    heartbeat_send_start = monotonic()
                 await send("control.snapshot", access.native.public(view, session, accepted))
-                if kind == "control.heartbeat" and accepted:
-                    heartbeat_ack = monotonic()
+                if kind == "control.heartbeat":
+                    heartbeat_send_end = monotonic()
+                    if accepted:
+                        heartbeat_ack = heartbeat_send_end
+                    total_ms = (heartbeat_send_end-heartbeat_rx)*1000
+                    slow = total_ms >= HEARTBEAT_DIAGNOSTIC_SLOW_MS
+                    if slow != heartbeat_slow:
+                        heartbeat_slow = slow
+                        LOG.warning("CONTROL_HEARTBEAT_TIMING diagnostic_id=%s slow=%s total_ms=%.1f native_elapsed_ms=%.1f send_elapsed_ms=%.1f",
+                                    peer.diagnostic_id,slow,total_ms,
+                                    (heartbeat_native_end-heartbeat_native_start)*1000,
+                                    (heartbeat_send_end-heartbeat_send_start)*1000)
+                        if self.events is not None and getattr(access.native,"namespace",None)=="LIVE":
+                            self.events.offer("CONTROL_HEARTBEAT_DELAY" if slow else "CONTROL_HEARTBEAT_NORMAL",
+                                              "RESPONSE_ELAPSED",session.role,peer.diagnostic_id,
+                                              "WARNING" if slow else "NOTICE")
                 peer.delivered_revision = view.ownership_revision
                 if not peer.bound:
                     peer.bound = True
                     peer.sync_revision = view.ownership_revision
+                    if self.events is not None and getattr(access.native,"namespace",None)=="LIVE":
+                        self.events.offer("CONTROL_LINK_BOUND","PAIR_SYNCHRONIZED",
+                                          session.role,peer.diagnostic_id)
+                    LOG.info("CONTROL_LINK_BOUND diagnostic_id=%s",peer.diagnostic_id)
                     # A newer confirmed revision may have arrived during bind.
                     if self._view is not None and self._view.ownership_revision > peer.delivered_revision:
                         peer.wake.set()
@@ -510,9 +541,18 @@ class ControlConnections:
             now = monotonic()
             def age(t):
                 return None if t is None else int((now-t)*1000)
-            LOG.warning("CONTROL_LINK_END reason=%s origin=%s local_code=%s peer_code=%s last_kind=%s rx_age_ms=%s tx_age_ms=%s heartbeat_rx_age_ms=%s heartbeat_ack_age_ms=%s",
+            def elapsed(a,b):
+                return None if a is None or b is None else int((b-a)*1000)
+            LOG.warning("CONTROL_LINK_END reason=%s origin=%s local_code=%s peer_code=%s last_kind=%s rx_age_ms=%s tx_age_ms=%s heartbeat_rx_age_ms=%s heartbeat_ack_age_ms=%s diagnostic_id=%s heartbeat_native_start_age_ms=%s heartbeat_native_end_age_ms=%s heartbeat_send_start_age_ms=%s heartbeat_send_end_age_ms=%s heartbeat_native_elapsed_ms=%s heartbeat_send_elapsed_ms=%s",
                         reason, peer.loss_origin or "control", close_code, peer_close if type(peer_close) is int else None,
-                        last_kind, age(last_rx), age(last_tx), age(heartbeat_rx), age(heartbeat_ack))
+                        last_kind, age(last_rx), age(last_tx), age(heartbeat_rx), age(heartbeat_ack),peer.diagnostic_id,
+                        age(heartbeat_native_start), age(heartbeat_native_end), age(heartbeat_send_start),
+                        age(heartbeat_send_end), elapsed(heartbeat_native_start,heartbeat_native_end),
+                        elapsed(heartbeat_send_start,heartbeat_send_end))
+            if self.events is not None and getattr(access.native,"namespace",None)=="LIVE":
+                observed_reason=link_end_reason(reason,peer.loss_origin or "control",peer_close)
+                severity="NOTICE" if observed_reason in ("PEER_NORMAL_CLOSE","PEER_GOING_AWAY") else "WARNING"
+                self.events.offer("CONTROL_LINK_END",observed_reason,session.role,peer.diagnostic_id,severity)
             for task in (receive_task, wake_task):
                 if task is not None:
                     task.cancel()
