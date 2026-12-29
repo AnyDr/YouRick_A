@@ -79,12 +79,12 @@ void status(v1::Status& out,const MotionStatus& s) {
                           still>=requested && measured>=still && ns-measured<100000000ULL);
 }
 }
-MotionWire::MotionWire(MotionExecutor& executor,std::string sch,std::string motion)
+MotionWire::MotionWire(MotionExecutor& executor,std::string sch,std::string motion,EndpointMode mode)
     :executor_(executor),sch_instance_(checked_id(std::move(sch))),
-     motion_instance_(checked_id(std::move(motion))) {}
+     motion_instance_(checked_id(std::move(motion))),mode_(mode) {}
 MotionEndpoint::MotionEndpoint(MotionExecutor& executor,const std::filesystem::path& path,
-    ycl::SharedAccess access,std::string sch,std::string motion)
-    :executor_(executor),wire_(executor,std::move(sch),std::move(motion)),
+    ycl::SharedAccess access,std::string sch,std::string motion,EndpointMode mode)
+    :executor_(executor),wire_(executor,std::move(sch),std::move(motion),mode),
      router_(path,checked_access(access)) {}
 v1::Reply MotionWire::respond(const v1::Request& r) {
     const auto before=Clock::now(); const auto ns=ycl::monotonic_ns();
@@ -102,7 +102,9 @@ v1::Reply MotionWire::respond(const v1::Request& r) {
         return reply;
     }
     ExecutorResult d=ExecutorResult::Invalid;
-    if (r.has_arm()) {
+    if (mode_==EndpointMode::TelemetryOnly && (r.has_arm() || r.has_setpoint())) {
+        d=ExecutorResult::Denied; // immutable runtime mode; STOP/Status remain available
+    } else if (r.has_arm()) {
         auto a=deadline(r.arm().source_deadline_ns(),r.header().deadline_monotonic_ns(),ns,before);
         d=executor_.arm(r.arm().control_sequence(),r.arm().gesture_sequence(),
                         a.value_or(Clock::time_point{}),Clock::now());

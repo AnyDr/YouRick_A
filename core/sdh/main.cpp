@@ -1,6 +1,7 @@
 #include "service.hpp"
 #include "local_identity.hpp"
 #include "../system_monitor/groups.hpp"
+#include "../motion/telemetry_contract.hpp"
 
 #include <csignal>
 #include <iostream>
@@ -11,8 +12,8 @@ void stop(int) { running = 0; }
 }
 int main(int argc, char** argv) {
     using namespace yorik;
-    if ((argc != 6 && argc != 7 && argc != 8 && argc != 10) || std::string(argv[1]) != "--local") {
-        std::cerr << "Usage: yorik_sdh --local ROOT READ_GID ADMIN_GID SYSTEM_GID [SSM_GID [LOGIC_GID [VISION_GID STORAGE_GID]]]\n";
+    if ((argc != 6 && argc != 7 && argc != 8 && argc != 10 && argc != 11) || std::string(argv[1]) != "--local") {
+        std::cerr << "Usage: yorik_sdh --local ROOT READ_GID ADMIN_GID SYSTEM_GID [SSM_GID [LOGIC_GID [VISION_GID STORAGE_GID [MOTION_GID]]]]\n";
         return 2;
     }
     try {
@@ -34,7 +35,7 @@ int main(int argc, char** argv) {
             bindings.push_back({"robot.logic","robot.logic.program",ycl::uuid4(),sdh::Source::Live,{"robot.program.status"}});
             access.writers.push_back({"logic",sdh::local_identity(argv[7]),{"robot.logic.program"}});
         }
-        if (argc == 10) {
+        if (argc >= 10) {
             // CAM02--05 are registered but deliberately have no active owner.
             bindings.push_back({"vision.camera","vision.camera.cam01",ycl::uuid4(),sdh::Source::Live,{"camera.cam01.status"}});
             bindings.push_back({"vision.configuration","vision.configuration",ycl::uuid4(),sdh::Source::Live,{"vision.configuration.capture_preset"}});
@@ -42,6 +43,15 @@ int main(int argc, char** argv) {
             bindings.push_back({"storage.service","storage.service.status",ycl::uuid4(),sdh::Source::Live,{"storage.service.status"}});
             bindings.push_back({"storage.service","storage.service.capacity",ycl::uuid4(),sdh::Source::Live,{"storage.service.capacity"}});
             access.writers.push_back({"storage",sdh::local_identity(argv[9]),{"storage.service.status","storage.service.capacity"}});
+        }
+        // Explicit opt-in; current installed launcher has no Motion writer.
+        // The SDH lifecycle owner activates both epochs atomically by principal.
+        if (argc == 11) {
+            namespace m=motion::telemetry;
+            bindings.push_back({m::owner,m::battery_producer,ycl::uuid4(),sdh::Source::Live,{m::battery_id}});
+            bindings.push_back({m::owner,m::velocity_producer,ycl::uuid4(),sdh::Source::Live,
+                {m::velocity_ids[0],m::velocity_ids[1],m::velocity_ids[2]}});
+            access.writers.push_back({"motion",sdh::local_identity(argv[10]),{m::battery_producer,m::velocity_producer}});
         }
         sdh::Service service(argv[2], bindings, access);
         std::cout << "SDH_LOCAL_READY\n" << std::flush;

@@ -27,6 +27,7 @@ int main() {
     auto port=std::make_unique<TestPort>(); auto* p=port.get();
     MotionService service(std::move(port)); MotionExecutor executor(service);
     MotionWire wire(executor,sch,target);
+    MotionWire telemetry(executor,sch,target,EndpointMode::TelemetryOnly);
     CHECK(service.start(Clock::now()));
     p->v.ready=true; executor.tick(Clock::now());
     p->v.standstill_after_stop=true; executor.tick(Clock::now());
@@ -47,6 +48,7 @@ int main() {
     // shortened to the RPC envelope nor extended beyond original source time.
     const auto arm_before=Clock::now();
     r.mutable_arm()->set_source_deadline_ns(ycl::monotonic_ns()+80000000ULL);
+    CHECK(telemetry.respond(r).disposition()==v1::DENIED && p->arms==0);
     CHECK(wire.respond(r).disposition()==v1::ADMITTED);
     CHECK(p->deadline>arm_before+50ms && p->deadline<arm_before+100ms);
     CHECK(wire.respond(r).disposition()==v1::STALE);
@@ -55,6 +57,7 @@ int main() {
     auto* s=r.mutable_setpoint(); s->set_control_sequence(2); s->set_gesture_sequence(1);
     s->set_dispatch_sequence(1); s->set_source_deadline_ns(ycl::monotonic_ns()+80000000ULL);
     s->set_vx_mps(0.1); s->set_max_translation_mps(0.25); s->set_max_yaw_radps(0.65); s->set_max_wheel_rpm(30);
+    CHECK(telemetry.respond(r).disposition()==v1::DENIED && p->commands==0);
     auto sent=wire.respond(r);
     CHECK(sent.disposition()==v1::ADMITTED && p->commands==1);
     auto original=p->deadline;
