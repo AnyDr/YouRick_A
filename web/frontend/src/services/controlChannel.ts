@@ -243,7 +243,7 @@ export class ControlChannel{
   #scheduleOwner(){this.#cancel();if(this.#view?.owned&&this.#view.lease_id)this.#arm(500,()=>this.#tick());}
   start(stateStream:string){if(this.#stateStream===stateStream)return;this.stop();this.#stateStream=stateStream;this.#connect();}
   stop(){this.#stateStream=null;this.#result=null;this.#lost=false;this.#failure=null;this.#disconnect();}
-  #disconnect(){
+  #disconnect(code?:number){
     this.#motion.invalidate();this.#motionTest=false;
     this.#clock=null;this.#presets=[];
     if(this.#configuration&&!configurationSettled(this.#configuration)){
@@ -254,10 +254,10 @@ export class ControlChannel{
     if(this.#capture&&!captureSettled(this.#capture)){this.#capture={...this.#capture,state:"OUTCOME_UNKNOWN"};this.#captureSync=true;}
     if(this.#result?.phase==="pending")this.#result={...this.#result,phase:"unconfirmed"};
     this.#cancel();this.#clearLiveness();this.#clearCountdown();const socket=this.#socket;this.#socket=null;this.#stream=null;this.#seq=0;this.#heartbeat=0;this.#view=null;this.#busy=false;this.#requestDeadline=0;this.#queued=null;this.#actionPending=false;
-    if(socket){socket.onopen=null;socket.onmessage=null;socket.onerror=null;socket.onclose=null;try{socket.close();}catch{}}
+    if(socket){socket.onopen=null;socket.onmessage=null;socket.onerror=null;socket.onclose=null;try{socket.close(code);}catch{}}
     this.#emit();
   }
-  #retry(failure:ControlFailure){this.#failure=failure;this.#lost=true;this.#disconnect();if(this.#stateStream!==null)this.#arm(1000,()=>this.#connect());}
+  #retry(failure:ControlFailure){this.#failure=failure;this.#lost=true;this.#disconnect(failure==="TIMEOUT"?4101:failure==="TRANSPORT"?4103:failure==="PROTOCOL"||failure==="UNSUPPORTED_VERSION"?4102:4104);if(this.#stateStream!==null)this.#arm(1000,()=>this.#connect());}
   #connect(){
     if(!this.#stateStream||this.#socket)return;
     try{

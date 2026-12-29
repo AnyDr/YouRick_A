@@ -55,6 +55,18 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((hello["type"],hello["seq"]),("control.hello",1))
         peer.stream=hello["stream_id"]
 
+    async def test_link_end_diagnostics_without_cookie(self):
+        token = self.token(Role.INSPECTOR)
+        peer = self.control(token)
+        await self.hello(peer)
+        with self.assertLogs("app.sessions.control", level="WARNING") as logs:
+            await peer.incoming.put({"type": "websocket.disconnect", "code": 4103})
+            await asyncio.wait_for(peer.task, 4)
+        line = "\n".join(logs.output)
+        self.assertIn("CONTROL_LINK_END reason=peer_disconnect", line)
+        self.assertIn("peer_code=4103", line)
+        self.assertNotIn(token, line)
+
     async def test_motion_test_clock_input_and_live_denial(self):
         token=self.token(Role.INSPECTOR)
         session=self.access.sessions[token]

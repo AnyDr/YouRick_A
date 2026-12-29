@@ -1,5 +1,6 @@
 """Read-only State connection, subscriptions and coherent group publication."""
 import asyncio
+import logging
 from collections import deque
 from collections.abc import Callable
 from threading import Lock
@@ -13,6 +14,8 @@ from app.protocol import ErrorCode, ProtocolError, STATE_CLIENT_TYPES, decode_me
 from app.sessions.preview import COOKIE, PreviewAccess
 from app.sessions.permissions import registry_view, snapshot_view, scoped_generation, state_allowed
 from app.sessions.subscriptions import ActiveSubscription, SubscriptionPlan
+
+LOG = logging.getLogger(__name__)
 
 MAX_STATE_CONNECTIONS = 5
 MAX_STATE_REQUESTS_PER_SECOND = 20
@@ -129,6 +132,9 @@ class StateConnections:
         last_sent = loop.time()
         requests = StateRequestWindow()
         close_code = 1008
+        reason = "authorization_or_protocol_fence"
+        peer_close = None
+        last_received = None
 
         async def send(kind: str, payload: dict) -> bool:
             nonlocal sequence, last_sent
@@ -196,7 +202,9 @@ class StateConnections:
                 # hard boundary. In-flight data never resurrects an old entry.
                 if receive in done:
                     message = receive.result()
+                    last_received = loop.time()
                     if message["type"] == "websocket.disconnect":
+                        reason, peer_close = "peer_disconnect", message.get("code")
                         return
                     fatal = False
                     request_id = None
@@ -208,6 +216,7 @@ class StateConnections:
                     except ProtocolError as error:
                         kind, payload = "state.error", error_body(error.code)
                         fatal = True
+                        reason = "protocol_" + error.code.value
                         if error.code == ErrorCode.MESSAGE_TOO_LARGE:
                             close_code = 1009
                     else:
@@ -314,13 +323,19 @@ class StateConnections:
                     if not await send("state.heartbeat", {}):
                         break
             await self._close(socket, close_code)
-        except (DataUnavailable, ProtocolError, TimeoutError):
+        except (DataUnavailable, ProtocolError, TimeoutError) as error:
+            reason, close_code = type(error).__name__, 1011
             # TimeoutError is an OSError subclass: attempt a bounded close
             # before the ordinary disconnect handler.
             await self._close(socket, 1011)
-        except (WebSocketDisconnect, OSError):
-            pass
+        except (WebSocketDisconnect, OSError) as error:
+            reason = type(error).__name__
+            peer_close = getattr(error, "code", None)
         finally:
+            now = loop.time()
+            LOG.warning("STATE_LINK_END reason=%s local_code=%s peer_code=%s tx_age_ms=%s rx_age_ms=%s sequence=%s",
+                        reason, close_code, peer_close if type(peer_close) is int else None,
+                        int((now-last_sent)*1000), None if last_received is None else int((now-last_received)*1000), sequence)
             try:
                 for _, remove in watches.values():
                     remove()

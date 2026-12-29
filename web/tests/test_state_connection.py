@@ -169,6 +169,18 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.peers.append(peer)
         return peer
 
+    async def test_link_end_diagnostics_without_cookie(self):
+        token = self.token()
+        peer = self.peer(token=token)
+        await peer.hello()
+        with self.assertLogs("app.sessions.state", level="WARNING") as logs:
+            await peer.incoming.put({"type": "websocket.disconnect", "code": 4101})
+            await asyncio.wait_for(peer.task, 4)
+        line = "\n".join(logs.output)
+        self.assertIn("STATE_LINK_END reason=peer_disconnect", line)
+        self.assertIn("peer_code=4101", line)
+        self.assertNotIn(token, line)
+
     async def test_authorized_hello_and_fresh_stream_on_reconnect(self):
         token = self.token()
         peer = self.peer(token=token)

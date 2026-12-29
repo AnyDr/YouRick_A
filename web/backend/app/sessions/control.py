@@ -1,5 +1,6 @@
 """Bounded logical Control transport; direct capture dispatch retired."""
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from vision.capture_profiles import OPERATIONAL_PRESETS, operational_preset
 from time import monotonic, monotonic_ns
@@ -16,6 +17,9 @@ from app.sessions.preview import COOKIE, PreviewAccess, Session
 from app.sessions.state import StateConnections, StateRequestWindow, IO_TIMEOUT_SECONDS
 
 
+LOG = logging.getLogger(__name__)
+
+
 @dataclass
 class ControlPeer:
     session: Session
@@ -23,6 +27,7 @@ class ControlPeer:
     state_stream: str | None = None
     control_stream: str | None = None
     lost: bool = False
+    loss_origin: str | None = None
     bound: bool = False
     delivered_revision: int = 0
     sync_revision: int = 0
@@ -132,22 +137,24 @@ class ControlConnections:
                    and self.state.synchronized(peer.token, peer.state_stream)
                    for peer in self._active.values())
 
-    async def _native_loss(self, peer, access):
+    async def _native_loss(self, peer, access, origin="control"):
         if access.native is None or peer.lost or peer.state_stream is None:
             return
         peer.motion.reset()
+        peer.loss_origin = origin
         peer.lost = True  # deduplicate State and Control closes before awaiting
         peer.wake.set()
         try:
             await access.native.event("LOST", peer.session,
                                       pair=(peer.state_stream, peer.control_stream))
         except NativeUnavailable:
+            LOG.warning("CONTROL_LOST_IPC_FAILED origin=%s", origin)
             pass  # client is retired; native monotonic expiry remains active
 
     async def state_lost(self, token, stream, access):
         peer = self._active.get(token)
         if peer is not None and peer.state_stream == stream:
-            await self._native_loss(peer, access)
+            await self._native_loss(peer, access, "state")
 
     async def _native_message(self, access, peer, kind, payload, stream):
         """Map authenticated WSS observations to native events, not policy."""
@@ -218,6 +225,10 @@ class ControlConnections:
         self._active[token] = peer
         stream = uuid4().hex
         seq = 0
+        last_rx = last_tx = heartbeat_rx = heartbeat_ack = None
+        last_kind = None
+        reason = "authorization_or_protocol_fence"
+        peer_close = None
         requests = StateRequestWindow()
         motion_requests = StateRequestWindow(MAX_MOTION_REQUESTS)
 
@@ -225,7 +236,7 @@ class ControlConnections:
             return access.session(socket) is session
 
         async def send(kind: str, payload: dict) -> None:
-            nonlocal seq
+            nonlocal seq, last_tx
             if not current():
                 raise WebSocketDisconnect(1008)
             if (kind in ("control.hello","control.snapshot","control.update") and
@@ -235,6 +246,7 @@ class ControlConnections:
             seq += 1
             await asyncio.wait_for(socket.send_text(encode_message(kind, payload, stream_id=stream, seq=seq)),
                                    IO_TIMEOUT_SECONDS)
+            last_tx = monotonic()
 
         close_code = 1008  # expired credential, stale pair or rejected request
         receive_task = wake_task = None
@@ -288,6 +300,7 @@ class ControlConnections:
                                     peer.configuration=None
                             if view is None:
                                 if not access.native.available:
+                                    reason = "native_source_lost"
                                     break
                             elif view.ownership_revision > peer.delivered_revision:
                                 await send("control.update", access.native.public(view, session, False))
@@ -298,13 +311,16 @@ class ControlConnections:
                                 import sch_command_v1_pb2 as wire
                                 if (view.state == wire.RESERVED and
                                         view.subject_session_id == canonical(session.session_id)):
+                                    reason = "native_reserved"
                                     break
                             else:
                                 await send("control.liveness", {})
                         continue
                     event = receive_task.result()
                     receive_task = None
+                last_rx = monotonic()
                 if event["type"] == "websocket.disconnect":
+                    reason, peer_close = "peer_disconnect", event.get("code")
                     return
                 if not current():
                     break
@@ -312,6 +328,9 @@ class ControlConnections:
                 if raw["stream_id"] != stream:
                     break
                 kind, p = raw["type"], raw["payload"]
+                last_kind = kind
+                if kind == "control.heartbeat":
+                    heartbeat_rx = last_rx
                 if kind in ("control.motion.clock.request", "control.motion.input"):
                     # Independent bounded budget; ownership heartbeat/control
                     # retains its existing limit. No second transport or queue.
@@ -449,6 +468,8 @@ class ControlConnections:
                     access.native.retire()
                     raise NativeUnavailable("Ownership response regressed")
                 await send("control.snapshot", access.native.public(view, session, accepted))
+                if kind == "control.heartbeat" and accepted:
+                    heartbeat_ack = monotonic()
                 peer.delivered_revision = view.ownership_revision
                 if not peer.bound:
                     peer.bound = True
@@ -457,14 +478,21 @@ class ControlConnections:
                     if self._view is not None and self._view.ownership_revision > peer.delivered_revision:
                         peer.wake.set()
         except NativeUnavailable:
-            close_code = 4002
+            reason, close_code = "native_unavailable", 4002
         except (ProtocolError, ValueError):
-            close_code = 1002
+            reason, close_code = "protocol_error", 1002
         except TimeoutError:
-            close_code = 4001
-        except (WebSocketDisconnect, OSError):
-            pass
+            reason, close_code = "io_timeout", 4001
+        except (WebSocketDisconnect, OSError) as error:
+            reason = type(error).__name__
+            peer_close = getattr(error, "code", None)
         finally:
+            now = monotonic()
+            def age(t):
+                return None if t is None else int((now-t)*1000)
+            LOG.warning("CONTROL_LINK_END reason=%s origin=%s local_code=%s peer_code=%s last_kind=%s rx_age_ms=%s tx_age_ms=%s heartbeat_rx_age_ms=%s heartbeat_ack_age_ms=%s",
+                        reason, peer.loss_origin or "control", close_code, peer_close if type(peer_close) is int else None,
+                        last_kind, age(last_rx), age(last_tx), age(heartbeat_rx), age(heartbeat_ack))
             for task in (receive_task, wake_task):
                 if task is not None:
                     task.cancel()

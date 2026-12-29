@@ -238,7 +238,7 @@ export class StateConnection {
     this.#cursor = this.#hello = null;
     this.#cancelTimer();
     this.#waitForClose();
-    if (this.#socket === socket) this.#closeSocket();
+    if (this.#socket === socket) this.#closeSocket(failure === "TIMEOUT" ? 4101 : failure === "SOCKET_ERROR" ? 4103 : 4102);
   }
   #waitForClose(): void {
     this.#status = "RECONNECTING";
@@ -249,7 +249,7 @@ export class StateConnection {
       this.#emit();
     }
   }
-  #closeSocket(): void {
+  #closeSocket(code?: number): void {
     const socket = this.#socket;
     if (!socket || this.#closing) return;
     this.#closing = true;
@@ -257,7 +257,7 @@ export class StateConnection {
     if (socket.readyState !== CLOSING) {
       // Browser has no force-abort API. Do not start a second socket while the
       // previous one is closing, even if a close event is delayed.
-      try { socket.close(); } catch { /* Wait for native close; never bypass the fence. */ }
+      try { socket.close(code); } catch { /* Wait for native close; never bypass the fence. */ }
     }
   }
   #closed(socket: Socket, code: number | null): void {
