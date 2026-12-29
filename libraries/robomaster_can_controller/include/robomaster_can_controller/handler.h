@@ -76,6 +76,10 @@ private:
      * @brief Mutex of the sender conditional variable.
      */
     mutable std::mutex cv_sender_mutex_;
+    // Optional telemetry-only startup: require a freshly decoded peer packet
+    // before sending heartbeat or subscriptions. Transition and wake are
+    // serialized by the sender mutex; atomic fast path avoids RX contention.
+    std::atomic<bool> peer_seen_{true};
     /**
      * @brief callback function for the data of the robomaster motion controller.
      */
@@ -166,7 +170,7 @@ public:
      * @return true, when successful initialised.
      * @return false, by failing the initialisation.
      */
-    bool init(const std::string &can_interface="can0");
+    bool init(const std::string &can_interface="can0",bool passive_start=false);
 
     /**
      * @brief Bind the given callbackfunction for triggering when the message for the RoboMasterState is received.

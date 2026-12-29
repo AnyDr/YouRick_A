@@ -101,9 +101,9 @@ bool RoboMaster::commandVelocity(const float x, const float y, const float z)
     return this->handler_.pushMessage(msg, (cx != 0 || cy != 0 || cz != 0) ? TxKind::Nonzero : TxKind::Zero);
 }
 
-bool RoboMaster::init(const std::string &can_interface)
+bool RoboMaster::init(const std::string &can_interface,bool passive_start)
 {
-    if (this->handler_.init(can_interface))
+    if (this->handler_.init(can_interface,passive_start))
     {
         this->bootSequence();
         return true;

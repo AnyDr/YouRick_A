@@ -283,7 +283,7 @@ public:
      * @return true, by success.
      * @return false, when initialization failed.
      */
-    bool init(const std::string &can_interface="can0");
+    bool init(const std::string &can_interface="can0",bool passive_start=false);
 
     /**
      * @brief True when the robomaster is sucessful initiliased and ready to receive and send messages.

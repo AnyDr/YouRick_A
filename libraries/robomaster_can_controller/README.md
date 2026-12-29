@@ -94,3 +94,19 @@ wire interpretation explicit for temperatures below zero. Added signed
 temperature/current and truncated-payload regression to the existing transport
 test. Local GCC 14.2 compile/link and no-hardware transport test PASS. Physical
 unit/scale and charge/discharge sign qualification remains separate.
+
+## Local changes — telemetry-only reconnect (29 December 2026)
+
+Optional passive startup on a fresh Handler/RoboMaster connection: do not
+dispatch heartbeat or subscriptions until the existing stream decoder receives
+a complete CRC-validated DJI packet on CAN ID 0x202 (including diagnostic
+broadcasts). The regular driver default is unchanged. The owner retires the
+old object, waits for thread join and socket destruction, and retries with a
+new instance, never reopening the old TX scheduler. The current telemetry-only
+owner does this outside the command endpoint wait; no new connection starts
+while retirement is pending. No new Enable/nonzero request is permitted by
+the telemetry-only service. TX/expiry fault behavior of the regular actuation
+path remains latched. Counters describe the current/latest retired transport
+instance; they are not lifetime or kernel CAN statistics. Driver and native
+service regressions PASS locally without CAN hardware; passive startup and
+real controller resubscription require target verification.

@@ -243,3 +243,64 @@ policies retained; shared WSS only. Frontend regression 246/246 PASS
 and real source acceptance pending. No installed changes. Next: bounded
 DJI power-loss recovery (H01-F02), then coordinated Registry 11 upgrade
 and short system acceptance; H01-F04 HUD disconnect remains open.
+
+### H01-F02 — telemetry reconnect source (29 December 2026)
+
+Observed battery-swap failure had two independent barriers: Handler cannot
+restart after TX failure, MotionService previously never left FAULT, and the
+captured CAN0 BUS-OFF state had restart-ms=0. The fault cause at electrical
+level is not established. Source now uses immutable TelemetryOnly MotionMode
+in the existing native process (default Latched mode for bench/actuation
+unchanged). All ARM and setpoint requests denied at both the endpoint and
+service/production port; no gesture/deadline/target or old queue restored.
+
+On transport/feedback loss (or failed startup/STOP evidence) the owner
+invalidates published measurements, retires the single-use driver and uses
+2 s provisional retry spacing. A one-shot teardown worker joins transport
+threads and destroys the old socket before another connection is allowed;
+the existing RPC loop does not wait on RX timeout during ordinary recovery.
+No owner/service/SDH generation or publisher sequence is exchanged for CAN
+recovery. New driver startup waits passively for a CRC-validated DJI packet
+(including diagnostic broadcasts previously observed at boot), then uses
+the existing heartbeat and subscription configuration. The existing 5 s
+feedback and 2 s STOP-evidence limits bound each attempt. A fresh coherent
+ESC/battery observation and fresh encoder STOP evidence return the owner to
+IDLE (not armable); otherwise retry. Shutdown terminates recovery. Relative
+encoder pose stays UNAVAILABLE after an unobserved interval if an origin
+had previously been established; no invented origin or continuation. The
+other groups recover on independently valid new measurements. Diagnostics
+retain latest retired counters while offline, then new connection counters;
+journal records lost/retry/recovered transitions without a per-tick log.
+
+**Kernel prerequisite for coordinated upgrade:** Linux SocketCAN automatic
+BUS-OFF restart is configured by a nonzero restart-ms
+([kernel documentation](https://docs.kernel.org/networking/can.html)).
+Use a provisional 1000 ms interval *only for this telemetry-only release*.
+The root-owned, fenced upgrade must capture and verify the existing CAN0
+configuration, change this setting with no active CAN owner and restore
+it on rollback. Do not grant CAP_NET_ADMIN to Motion, add a second CAN
+owner, or silently change the existing bit rate, sample point, queue
+or CAN1. Disable/requalify automatic kernel restart before introducing
+actuation (no stale kernel TX should be assumed safe). The current
+installed settings remain untouched; source recovery alone cannot recover
+a BUS-OFF interface with automatic restart disabled. Implementation of
+the root configuration/rollback belongs to the coordinated upgrade,
+not the historical Registry 10 installer.
+
+Local GCC 14 C++17: Motion core/feedback, service/executor including fake
+transport startup failures, 2 s retry gate, loss, fresh STOP, immutable
+no-actuation and shutdown, telemetry projection, vendor transport, stream
+decoder and TX scheduler suites PASS. Added a post-gap origin fence test.
+Actual passive peer startup, teardown/RPC timing and physical CAN rejoin
+unverified; CMake/generated-wire/ARM64 build and real restart policy
+qualification pending. Acceptance: on restrained chassis with telemetry-only
+runtime and active HUD, remove DJI battery, confirm invalid fields (not old
+SOC), restore battery, observe new samples (SOC/voltage, encoder RPM,
+IMU/attitude), fresh STOP evidence, unchanged Pi/Web/Motion process and SDH
+epochs, no Enable/nonzero TX. Encoder pose remains unavailable after origin
+loss by design. Check SCH status RPC remains responsive; no claim that a
+reported stop or idle phase is permission. Repeat after actual BUS-OFF
+only if it occurs; do not deliberately induce electrical faults. H01-F02
+remains open until target acceptance. Next: coordinated Registry 11
+upgrade with CAN0 restart policy, source/build/inventory/rollback and
+short target acceptance. H01-F04 unrelated transient HUD loss still open.

@@ -1,23 +1,70 @@
 #include "motion_service.hpp"
 #include <stdexcept>
 #include <algorithm>
+#include <iostream>
+#include <future>
 namespace yorik::motion {
 using namespace std::chrono_literals;
 namespace {
 class DjiPort final : public MotionPort {
-    DjiAdapter adapter_;
+    const bool telemetry_only_;
+    bool origin_lost_=false;
+    std::unique_ptr<DjiAdapter> adapter_;
+    AdapterView closed_{};
+    std::future<AdapterView> retiring_;
+    void record_retired(const AdapterView& last) {
+        // Keep relative pose unavailable across an unobserved interval; a
+        // fresh connection is not a localization reset.
+        origin_lost_ |= last.feedback.encoder_pose.has_value();
+        closed_.transport=last.transport;
+    }
+    bool collect_retired(bool wait) {
+        if (!retiring_.valid()) return true;
+        if (!wait && retiring_.wait_for(0ms)!=std::future_status::ready) return false;
+        record_retired(retiring_.get());
+        return true;
+    }
 public:
-    bool start() override { return adapter_.start(); }
-    void close() override { adapter_.close(); }
-    AdapterView view() const override { return adapter_.view(); }
-    bool requestStop() override { return adapter_.requestStop(); }
-    bool requestEnable(Clock::time_point deadline) override { return adapter_.requestEnable(deadline); }
-    bool requestDisable() override { return adapter_.requestDisable(); }
-    bool commandWheels(const CommandRpm& r,Clock::time_point d) override { return adapter_.commandWheels(r,d); }
+    explicit DjiPort(bool telemetry_only):telemetry_only_(telemetry_only) {}
+    bool start() override {
+        // Never overlap CAN owners. A failed/recovering Handler is single-use.
+        if (adapter_ || !collect_retired(false)) return false;
+        adapter_=std::make_unique<DjiAdapter>(telemetry_only_,!origin_lost_);
+        return adapter_->start();
+    }
+    void close() override {
+        if (adapter_) {
+            adapter_->close();
+            record_retired(adapter_->view());
+            adapter_.reset(); // close the CAN socket as well as joining workers
+        }
+        collect_retired(true);
+    }
+    void retire() override {
+        if (!telemetry_only_) { close(); return; }
+        if (!adapter_) return;
+        record_retired(adapter_->view());
+        // Joining a receiver waiting in read() can exceed the 20 ms SCH RPC
+        // budget. Detach ownership from the endpoint immediately, then join
+        // on a one-shot worker. Start is fenced until this future completes.
+        retiring_=std::async(std::launch::async,[old=std::move(adapter_)]() mutable {
+            old->close();
+            auto last=old->view();
+            old.reset(); // destroy socket and callback state before completion
+            return last;
+        });
+    }
+    AdapterView view() const override {
+        return adapter_?adapter_->view():closed_;
+    }
+    bool requestStop() override { return adapter_ && adapter_->requestStop(); }
+    bool requestEnable(Clock::time_point deadline) override { return !telemetry_only_ && adapter_ && adapter_->requestEnable(deadline); }
+    bool requestDisable() override { return adapter_ && adapter_->requestDisable(); }
+    bool commandWheels(const CommandRpm& r,Clock::time_point d) override { return !telemetry_only_ && adapter_ && adapter_->commandWheels(r,d); }
 };
 }
-MotionService::MotionService():MotionService(std::make_unique<DjiPort>()) {}
-MotionService::MotionService(std::unique_ptr<MotionPort> port):port_(std::move(port)) {
+MotionService::MotionService(MotionMode mode):MotionService(std::make_unique<DjiPort>(mode==MotionMode::TelemetryOnly),mode) {}
+MotionService::MotionService(std::unique_ptr<MotionPort> port,MotionMode mode):port_(std::move(port)),mode_(mode) {
     if (!port_) throw std::invalid_argument("missing motion port");
 }
 MotionService::~MotionService() { close(); }
@@ -26,7 +73,10 @@ void MotionService::transition(MotionPhase p,Clock::time_point now) {
 }
 bool MotionService::start(Clock::time_point now) {
     if (phase_!=MotionPhase::Offline) return false;
-    if (!port_->start()) { fail(MotionFault::Transport,now); return false; }
+    if (!port_->start()) {
+        fail(MotionFault::Transport,now);
+        return mode_==MotionMode::TelemetryOnly; // runtime alive, transport offline
+    }
     transition(MotionPhase::WaitingFeedback,now);
     return true;
 }
@@ -34,19 +84,39 @@ void MotionService::fail(MotionFault f,Clock::time_point now) {
     target_.reset(); command_until_={};
     if (phase_==MotionPhase::Fault || phase_==MotionPhase::Closed) return;
     fault_=f;
-    // Best-effort protective request, then inhibit further TX if admission fails.
-    if (!port_->requestStop()) port_->close();
+    if (mode_==MotionMode::TelemetryOnly) {
+        // This mode has never admitted Enable or nonzero drive. Retire
+        // immediately from the control endpoint, then wait before a fresh passive transport attempt.
+        port_->retire();
+        retry_at_=now+2s;
+        std::clog<<"MOTION_TELEMETRY_TRANSPORT_LOST fault="<<static_cast<int>(f)<<"\n";
+    } else {
+        // Preserve the existing actuation fault latch.
+        if (!port_->requestStop()) port_->close();
+    }
     transition(MotionPhase::Fault,now);
 }
 void MotionService::stop(Clock::time_point now) {
     target_.reset(); command_until_={};
     if (phase_==MotionPhase::Offline || phase_==MotionPhase::Closed ||
         phase_==MotionPhase::Fault || phase_==MotionPhase::Stopping) return;
+    if (mode_==MotionMode::TelemetryOnly && phase_==MotionPhase::WaitingFeedback && !port_->view().ready) return;
     if (!port_->requestStop()) { fail(MotionFault::Admission,now); return; }
     transition(MotionPhase::Stopping,now);
 }
 void MotionService::tick(Clock::time_point now,bool permitted) {
-    if (phase_==MotionPhase::Offline || phase_==MotionPhase::Closed || phase_==MotionPhase::Fault) return;
+    if (phase_==MotionPhase::Offline || phase_==MotionPhase::Closed) return;
+    if (phase_==MotionPhase::Fault) {
+        if (mode_!=MotionMode::TelemetryOnly || now<retry_at_) return;
+        if (!port_->start()) {
+            port_->retire(); retry_at_=now+2s;
+            std::clog<<"MOTION_TELEMETRY_RETRY_FAILED\n";
+            return;
+        }
+        transition(MotionPhase::WaitingFeedback,now);
+        std::clog<<"MOTION_TELEMETRY_RETRY_STARTED\n";
+        return;
+    }
     auto v=port_->view();
     if (!v.running) { fail(MotionFault::Transport,now); return; }
     if (phase_==MotionPhase::WaitingFeedback) {
@@ -57,7 +127,12 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
     }
     if (!v.ready) { fail(MotionFault::Feedback,now); return; }
     if (phase_==MotionPhase::Stopping) {
-        if (v.standstill_after_stop) transition(MotionPhase::Idle,now);
+        if (v.standstill_after_stop) {
+            if (mode_==MotionMode::TelemetryOnly && fault_!=MotionFault::None)
+                std::clog<<"MOTION_TELEMETRY_RECOVERED (not actuation ready)\n";
+            fault_=MotionFault::None;
+            transition(MotionPhase::Idle,now);
+        }
         else if (now-phase_at_>=2s) fail(MotionFault::StopTimeout,now);
         return;
     }
@@ -76,7 +151,7 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
 bool MotionService::arm(Clock::time_point now,bool permitted,
                         std::optional<Clock::time_point> deadline) {
     tick(now,permitted);
-    if (!permitted || phase_!=MotionPhase::Idle ||
+    if (mode_==MotionMode::TelemetryOnly || !permitted || phase_!=MotionPhase::Idle ||
         (deadline && *deadline<=now)) return false;
     const auto until=std::min(now+100ms,deadline.value_or(now+100ms));
     auto v=port_->view();
@@ -91,7 +166,7 @@ bool MotionService::submit(const MotionRequest& r,Clock::time_point now,bool per
     // Reject replay even if it would otherwise be an eligible command.
     if (r.sequence<=last_sequence_) return false;
     last_sequence_=r.sequence;
-    if (!permitted || phase_!=MotionPhase::Armed) return false;
+    if (mode_==MotionMode::TelemetryOnly || !permitted || phase_!=MotionPhase::Armed) return false;
     if (r.deadline<=now || r.deadline-now>100ms) { fail(MotionFault::Deadline,now); return false; }
     auto wheel=model_.inverse(r.target,r.limits);
     if (!wheel || wheel->below_working_minimum) { stop(now); return false; }

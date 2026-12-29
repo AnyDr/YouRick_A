@@ -28,6 +28,7 @@ public:
     static constexpr auto esc_age=std::chrono::milliseconds(100);
     static constexpr auto battery_age=std::chrono::milliseconds(3000);
     static constexpr auto still_interval=std::chrono::milliseconds(250);
+    explicit FeedbackTracker(bool allow_new_origin=true):odom_continuous_(allow_new_origin) {}
     void ingest(const DjiState& state);
     FeedbackView view(Clock::time_point now) const;
 private:

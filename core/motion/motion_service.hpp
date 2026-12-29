@@ -5,6 +5,8 @@
 namespace yorik::motion {
 // Internal, single-thread owner contract. Future SCH/SSM binding must provide
 // real permission and source identity. Neither this nor CAN success is a grant.
+// Recovery is available only in the immutable non-actuating runtime.
+enum class MotionMode { Latched, TelemetryOnly };
 enum class MotionPhase { Offline, WaitingFeedback, Stopping, Idle, Enabling, Armed, Fault, Closed };
 enum class MotionFault { None, Transport, Feedback, Deadline, Admission, StopTimeout };
 struct MotionRequest {
@@ -25,6 +27,9 @@ public:
     virtual ~MotionPort()=default;
     virtual bool start()=0;
     virtual void close()=0;
+    // Fault teardown may finish asynchronously in telemetry-only production
+    // port; start must refuse until the previous transport is fully retired.
+    virtual void retire() { close(); }
     virtual AdapterView view() const=0;
     virtual bool requestStop()=0;
     virtual bool requestEnable(Clock::time_point deadline)=0;
@@ -33,8 +38,8 @@ public:
 };
 class MotionService {
 public:
-    MotionService();
-    explicit MotionService(std::unique_ptr<MotionPort> port);
+    explicit MotionService(MotionMode mode=MotionMode::Latched);
+    explicit MotionService(std::unique_ptr<MotionPort> port,MotionMode mode=MotionMode::Latched);
     ~MotionService();
     bool start(Clock::time_point now);
     // Must be called by owner at nominal 20 ms and on permission loss.
@@ -48,6 +53,8 @@ public:
     MotionStatus status() const;
 private:
     std::unique_ptr<MotionPort> port_;
+    const MotionMode mode_;
+    Clock::time_point retry_at_{};
     Mecanum model_{original_mecanum};
     MotionPhase phase_=MotionPhase::Offline;
     MotionFault fault_=MotionFault::None;

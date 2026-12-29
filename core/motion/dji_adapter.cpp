@@ -3,7 +3,8 @@
 
 namespace yorik::motion {
 using namespace std::chrono_literals;
-DjiAdapter::DjiAdapter() {
+DjiAdapter::DjiAdapter(bool passive_start,bool allow_new_origin)
+    :tracker_(allow_new_origin),passive_start_(passive_start) {
     robot_.bindCallbackDataRobotMasterState([this](const DjiState& s) {
         std::lock_guard<std::mutex> lock(mutex_);
         tracker_.ingest(s);
@@ -17,7 +18,7 @@ DjiAdapter::~DjiAdapter() { close(); }
 bool DjiAdapter::start() {
     if (started_) return false;
     started_=true;
-    return robot_.init("can0");
+    return robot_.init("can0",passive_start_);
 }
 void DjiAdapter::close() {
     // Transport closure is not mechanical stop/hold confirmation.

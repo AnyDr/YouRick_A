@@ -53,7 +53,7 @@ void Handler::stop()
     flag_initialised_ = false;
 }
 
-bool Handler::init(const std::string &can_interface)
+bool Handler::init(const std::string &can_interface,bool passive_start)
 {
     if (this->flag_initialised_ || this->flag_stop_)
     {
@@ -64,6 +64,7 @@ bool Handler::init(const std::string &can_interface)
     {
         if (!this->can_socket_.setTimeout(0.1))
             return false;
+        peer_seen_=!passive_start; // before starting any worker
         this->flag_initialised_ = true;
         try {
             this->thread_receiver_ = std::thread(&Handler::runReceiverThread, this);
@@ -137,6 +138,12 @@ void Handler::runReceiverThread()
             messages = decoder.feed(frame_buffer, frame_length, now);
             error_counter = 0;
         }
+        // Decoder returns complete CRC-checked DJI packets from CAN ID 0x202.
+        // Diagnostic broadcasts also prove peer traffic before subscription.
+        if (!peer_seen_ && !messages.empty()) {
+            std::lock_guard<std::mutex> lock(cv_sender_mutex_);
+            if (!peer_seen_) { peer_seen_=true; cv_sender_.notify_one(); }
+        }
         bool overflow = false;
         {
             std::lock_guard<std::mutex> lock(diagnostics_mutex_);
@@ -181,6 +188,7 @@ void Handler::runSenderThread()
             // overtaken by a previously queued drive packet. At most one packet
             // already in flight; SocketCAN TX is nonblocking.
             std::unique_lock<std::mutex> lock(cv_sender_mutex_);
+            cv_sender_.wait(lock,[this]{return flag_stop_ || peer_seen_;});
             if (flag_stop_) break;
             auto now = std::chrono::steady_clock::now();
             auto decision = queue_sender_.next(now, now >= heartbeat);

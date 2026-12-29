@@ -24,7 +24,7 @@ int main(int argc,char** argv) {
             throw std::invalid_argument("Motion requires distinct command and SDH capabilities");
         if(std::signal(SIGINT,stop)==SIG_ERR || std::signal(SIGTERM,stop)==SIG_ERR)
             throw std::runtime_error("MOTION_SIGNAL_SETUP");
-        motion::MotionService service;
+        motion::MotionService service(motion::MotionMode::TelemetryOnly);
         motion::MotionExecutor executor(service);
         // Validate and bind before touching CAN. Both generated instances are
         // pinned, provided by the trusted supervisor, not selected by Web.

@@ -8,12 +8,12 @@ using namespace std::chrono_literals;
 class TestPort : public MotionPort {
 public:
     AdapterView v;
-    bool admission=true;
-    unsigned stops=0,drives=0,enables=0,closes=0;
+    bool admission=true,start_ok=true;
+    unsigned stops=0,drives=0,enables=0,closes=0,starts=0;
     Clock::time_point deadline{}, enable_deadline{};
     CommandRpm raw{};
-    bool start() override { v.running=true; return true; }
-    void close() override { v.running=false; ++closes; }
+    bool start() override { ++starts; v.running=start_ok; return start_ok; }
+    void close() override { v=AdapterView{}; ++closes; }
     AdapterView view() const override { return v; }
     bool requestStop() override { ++stops; v.enable_sent=v.enable_requested=false; v.standstill_after_stop=false; return admission; }
     bool requestEnable(Clock::time_point d) override { enable_deadline=d; ++enables; v.enable_requested=true; return admission; }
@@ -92,6 +92,45 @@ int main() {
     CHECK(executor.status().phase==MotionPhase::Fault);
     CHECK(executor.status().fault==MotionFault::Deadline);
     CHECK(executor.arm(10,4,t+720ms,t+680ms)==ExecutorResult::Denied);
+    // Existing actuation-capable mode never restarts after a fault.
+    s4.tick(t+10s,false);
+    CHECK(port4->starts==1 && s4.status().phase==MotionPhase::Fault);
+    auto p5=std::make_unique<TestPort>(); auto* port5=p5.get();
+    MotionService telemetry(std::move(p5),MotionMode::TelemetryOnly);
+    MotionExecutor telemetry_executor(telemetry);
+    port5->start_ok=false;
+    CHECK(telemetry.start(t) && telemetry.status().phase==MotionPhase::Fault);
+    CHECK(port5->starts==1 && port5->closes==1);
+    telemetry_executor.tick(t+1999ms); CHECK(port5->starts==1);
+    telemetry_executor.tick(t+2s); CHECK(port5->starts==2 && port5->closes==2);
+    port5->start_ok=true;
+    telemetry_executor.tick(t+4s); CHECK(port5->starts==3 && telemetry.status().phase==MotionPhase::WaitingFeedback);
+    // STOP before boot subscription cannot flush the initialization queue.
+    CHECK(telemetry_executor.stop(1,t+4100ms)==ExecutorResult::Accepted && port5->stops==0);
+    telemetry_executor.tick(t+9s); CHECK(telemetry.status().fault==MotionFault::Feedback && port5->closes==3);
+    telemetry_executor.tick(t+11s); CHECK(port5->starts==4);
+    port5->v.ready=true; telemetry_executor.tick(t+11020ms);
+    CHECK(telemetry.status().phase==MotionPhase::Stopping && port5->stops==1);
+    port5->v.standstill_after_stop=true; telemetry_executor.tick(t+11300ms);
+    CHECK(telemetry.status().phase==MotionPhase::Idle && telemetry.status().fault==MotionFault::None);
+    CHECK(telemetry_executor.arm(2,1,t+11380ms,t+11310ms)==ExecutorResult::Denied);
+    CHECK(!telemetry.arm(t+11310ms,true));
+    port5->v.feedback.battery_fresh=true;
+    port5->v.running=false; telemetry_executor.tick(t+11320ms);
+    CHECK(telemetry.status().fault==MotionFault::Transport && !telemetry.status().adapter.feedback.battery_fresh);
+    telemetry_executor.tick(t+13319ms); CHECK(port5->starts==4);
+    telemetry_executor.tick(t+13320ms); CHECK(port5->starts==5);
+    port5->v.ready=true; telemetry_executor.tick(t+13340ms);
+    CHECK(telemetry.status().phase==MotionPhase::Stopping && !telemetry.status().adapter.standstill_after_stop);
+    port5->v.standstill_after_stop=true; telemetry_executor.tick(t+13620ms);
+    CHECK(telemetry.status().phase==MotionPhase::Idle && !telemetry.status().admitted_target);
+    CHECK(telemetry_executor.arm(3,1,t+13700ms,t+13630ms)==ExecutorResult::Stale);
+    CHECK(telemetry_executor.arm(4,2,t+13700ms,t+13630ms)==ExecutorResult::Denied);
+    CHECK(telemetry_executor.setpoint(5,2,e,t+13630ms)==ExecutorResult::Denied);
+    CHECK(port5->enables==0 && port5->drives==0);
+    telemetry.close(); telemetry_executor.tick(t+20s);
+    CHECK(port5->starts==5 && telemetry.status().phase==MotionPhase::Closed);
+    std::cout << "Telemetry-only startup/loss retry, fresh STOP, immutable no-actuation and shutdown: PASS\n";
     std::cout << "Executor sequence/gesture fences, original Enable and setpoint deadlines, STOP and latched expiry: PASS\n";
     std::cout << "Motion service boot/enable, replay, permission loss, expiry, low-speed rejection, stop timeout and latched fault: PASS\n";
 }

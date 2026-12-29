@@ -21,7 +21,7 @@ struct AdapterView {
 // thread-safe. Admission is NOT a physical acknowledgement or an SSM grant.
 class DjiAdapter {
 public:
-    DjiAdapter();
+    explicit DjiAdapter(bool passive_start=false,bool allow_new_origin=true);
     ~DjiAdapter();
     DjiAdapter(const DjiAdapter&)=delete;
     DjiAdapter& operator=(const DjiAdapter&)=delete;
@@ -37,6 +37,7 @@ private:
     FeedbackTracker tracker_;
     std::optional<ReplyObservation> reply_;
     std::optional<Clock::time_point> stop_at_;
+    const bool passive_start_;
     bool started_=false, enable_requested_=false, stop_admitted_=false;
     robomaster_can_controller::RoboMaster robot_;
 };

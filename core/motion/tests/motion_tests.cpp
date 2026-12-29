@@ -111,6 +111,17 @@ int main() {
             CHECK(std::abs(result.encoder_pose->yaw)<1e-10);
         }
     }
+    // A replacement connection can measure velocity immediately after a new
+    // baseline, but cannot recreate the prior local origin across a gap.
+    FeedbackTracker recovered(false);
+    DjiState q=s; q.battery.percent=69; q.received_at=Clock::time_point{}+10s;
+    CHECK(!recovered.view(q.received_at).battery_fresh);
+    recovered.ingest(q);
+    q.received_at+=20ms;
+    for (auto& stamp:q.esc.time_stamp) stamp+=12;
+    recovered.ingest(q);
+    CHECK(recovered.view(q.received_at).transport_feedback_ready);
+    CHECK(recovered.view(q.received_at).encoder_valid && !recovered.view(q.received_at).odometry_valid);
     std::cout << "Feedback wrap, stale/partial/implausible data, standstill and encoder odometry: PASS\n";
 
     DjiAdapter adapter;
