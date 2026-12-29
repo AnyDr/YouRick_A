@@ -227,3 +227,19 @@ unchanged authority. Never carry the old two-epoch pair into the four-epoch
 runtime. Next: connect the new LIVE values to existing HUD panels, complete
 bounded DJI power-loss recovery without rearm, then prepare and qualify the
 coordinated upgrade. No Raspberry Pi service, file or CAN change made here.
+
+**Registry 11 HUD bindings (29 December 2026, source):** all 24 DJI IDs
+have consumers in existing Power, Motion, Navigation or Overview panels.
+Encoder RPM is normalized to physical wheel direction; raw ESC RPM,
+angle counts, stamp and state remain diagnostic detail, not health
+interpretation. Battery current and calculated power keep their signs.
+DJI local attitude/IMU and relative encoder pose do not replace fused
+Navigation or blade station. Unknown or invalid values never become
+valid zero, and valid display zero does not establish physical stop.
+Observed diagnostic phase/fault, freshness and encoder stop evidence
+are separate from authority/readiness. Existing TEST fixtures and access
+policies retained; shared WSS only. Frontend regression 246/246 PASS
+(6 new contract/presentation tests); target frontend build, tablet layout
+and real source acceptance pending. No installed changes. Next: bounded
+DJI power-loss recovery (H01-F02), then coordinated Registry 11 upgrade
+and short system acceptance; H01-F04 HUD disconnect remains open.

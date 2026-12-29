@@ -8,7 +8,7 @@ import { PROGRAM_IDS,readProgram } from "../../services/programState";
 import { LightingSchematic } from "../lighting_control/LightingControl";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { TestReadout } from "../../components/indicators/TestReadout";
-import { DJI_BATTERY_IDS, MOTION_VELOCITY_IDS, propulsionText, djiBatteryPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "./livePresentation";
+import { DJI_BATTERY_IDS, DJI_POWER_IDS, MOTION_VELOCITY_IDS, MOTION_FEEDBACK_IDS, MOTION_STATUS_ID, MOTION_ESC_ID, MOTION_POSE_ID, WHEEL_NAMES, WHEEL_RPM_IDS, DJI_NAVIGATION_IDS, DJI_IMU_IDS, DJI_ATTITUDE_IDS, propulsionNumber, motionDiagnostics, wheelPresentation, encoderPose, unsignedZeroText, propulsionText, type PropulsionId, djiBatteryPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "./livePresentation";
 import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
 
 const diagnosticIcons:Record<string,string>={
@@ -28,12 +28,19 @@ function DiagnosticIcon({name}:{name:string}) {
 export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
   const {control,link,sessionState}=useDataRuntime();
   const allowed=sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER");
-  const motion=useLiveGroup(MOTION_VELOCITY_IDS,allowed);
+  const motion=useLiveGroup(MOTION_FEEDBACK_IDS,allowed);
+  const navigation=useLiveGroup(DJI_NAVIGATION_IDS,allowed);
   const battery=useLiveGroup(DJI_BATTERY_IDS,allowed);
   const cameras=useLiveGroup(CAMERA_STATUS_IDS);
   const camera=cameraAvailability(cameras.records,CAMERA_STATUS_IDS,cameras.status==="READY"&&link.status==="CONNECTED");
   const dji=djiBatteryPresentation(battery.status==="READY"&&link.status==="CONNECTED"?battery.records[DJI_BATTERY_IDS[0]]:null);
   const velocity=propulsionText(MOTION_VELOCITY_IDS[0],motion.status==="READY"&&link.status==="CONNECTED"?motion.records[MOTION_VELOCITY_IDS[0]]:null);
+  const motionCurrent=motion.status==="READY"&&link.status==="CONNECTED";
+  const navCurrent=navigation.status==="READY"&&link.status==="CONNECTED";
+  const diagnostic=motionDiagnostics(motionCurrent?motion.records[MOTION_STATUS_ID]:null);
+  const wheels=WHEEL_RPM_IDS.filter(id=>propulsionNumber(id,motionCurrent?motion.records[id]:null)!==null).length;
+  const attitude=DJI_ATTITUDE_IDS.every(id=>propulsionNumber(id,navCurrent?navigation.records[id]:null)!==null);
+  const imu=DJI_IMU_IDS.every(id=>propulsionNumber(id,navCurrent?navigation.records[id]:null)!==null);
   const computing=useLiveGroup(COMPUTING_IDS);
   const storage=useLiveGroup(STORAGE_IDS);
   const safety=useLiveGroup(SAFETY_IDS);
@@ -42,11 +49,11 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
   const cpu=c["system.cpu.utilization"],temp=c["system.cpu.temperature"],free=s["system.storage.free"];
   const osStatus=groupLabel(computing);
   const cards: { title: string; tab: StatusTab; detail: string; status?: string }[] = [
-    { title:"Propulsion", tab:"Motion", detail:"4 motors · "+velocity, status:velocity.startsWith("—")?"NO FEEDBACK":"LIVE · FEEDBACK" },
+    { title:"Propulsion", tab:"Motion", detail:wheels+"/4 wheels · "+velocity, status:diagnostic&&diagnostic.fault!=="NONE"?"FAULT · "+diagnostic.fault:diagnostic?.running===false?"OFFLINE":diagnostic?.feedback&&wheels===4&&!velocity.startsWith("—")?"LIVE · FEEDBACK":wheels>0?"PARTIAL · FEEDBACK":"NO FEEDBACK" },
     { title:"Autonomous Power", tab:"Power", detail:"Makita A / B · DJI "+dji.charge, status:dji.soc===null?"UNKNOWN":"PARTIAL · DJI" },
     { title:"Computing", tab:"Computing", detail:fieldText(fmt(liveNumber(cpu),0,"%"),quality(cpu)) + " · " + fieldText(fmt(liveNumber(temp),1," °C"),quality(temp)), status:osStatus },
     { title:"Vision", tab:"Vision", detail:"CAM "+(camera.ready??"—")+"/5", status:camera.state },
-    { title:"Navigation", tab:"Navigation", detail:"LiDAR · IMU · Odometry" },
+    { title:"Navigation", tab:"Navigation", detail:"DJI IMU "+(imu?"LIVE":"—")+" · attitude "+(attitude?"LIVE":"—"), status:imu||attitude?"PARTIAL · DJI":"UNKNOWN" },
     { title:"Peripherals", tab:"Peripherals", detail:"ESP32 · PTZ · Lighting" },
     { title:"Network", tab:"Network", detail:"Web connection", status:link.status },
     { title:"Storage", tab:"Computing", detail:fieldText(gib(liveNumber(free))+" available",quality(free)), status:groupLabel(storage) },
@@ -69,17 +76,19 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
 
 function BatteryCard({ title, battery, cells }: { title: string; battery:"a"|"b"|"dji"; cells?: boolean }) {
   const {sessionState,link}=useDataRuntime();
-  const dji=useLiveGroup(DJI_BATTERY_IDS,battery==="dji"&&sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
-  const presentation=djiBatteryPresentation(dji.status==="READY"&&link.status==="CONNECTED"?dji.records[DJI_BATTERY_IDS[0]]:null);
+  const dji=useLiveGroup(DJI_POWER_IDS,battery==="dji"&&sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
+  const current=dji.status==="READY"&&link.status==="CONNECTED";
+  const presentation=djiBatteryPresentation(current?dji.records[DJI_BATTERY_IDS[0]]:null);
+  const read=(id:PropulsionId)=>propulsionText(id,current?dji.records[id]:null,false);
   return <Card title={title}>
     <div className="battery-readout"><div className="battery-outline" data-battery-tone={battery==="dji"?presentation.tone:"gray"}><span>{battery==="dji"?presentation.charge:<TestReadout id={`power.battery.${battery}.soc`}/>}</span></div>{battery==="dji"&&presentation.soc!==null?<span className="source-live">LIVE</span>:<Unknown/>}</div>
-    <Metrics rows={battery==="dji"?["Voltage (V)","Current (A)","Power (W)","Temperature (°C)"]:[
+    <Metrics rows={battery==="dji"?[["Voltage (V)",read(DJI_POWER_IDS[1])],["Current (A)",read(DJI_POWER_IDS[2])],["Power (W) · calculated",read(DJI_POWER_IDS[4])],["Temperature (°C)",read(DJI_POWER_IDS[3])]]:[
       ["Voltage (V)",<TestReadout id={`power.battery.${battery}.voltage`} showUnit={false}/>],
       ["Current (A)",<TestReadout id={`power.battery.${battery}.current`} showUnit={false}/>],
       "Power (W)",["Temperature (°C)",<TestReadout id={`power.battery.${battery}.temperature`} showUnit={false}/>]
     ]}/>
     {cells && <div className="cell-grid">{[1,2,3,4,5].map(i => <div key={i}><strong>{dash}</strong><small>C{i}</small></div>)}</div>}
-    <Metric label={cells ? "Cell Δ / protection" : "Traction controller"}><Unknown/></Metric>
+    {cells&&<Metric label="Cell Δ / protection"><Unknown/></Metric>}
   </Card>;
 }
 export function PowerPanel() {
@@ -109,23 +118,48 @@ function WheelGlyph({mecanum}:{mecanum:boolean}) {
   </svg>;
 }
 export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
-  const {sessionState}=useDataRuntime();
-  const motion=useLiveGroup(MOTION_VELOCITY_IDS,sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
+  const {sessionState,link}=useDataRuntime();
+  const motion=useLiveGroup(MOTION_FEEDBACK_IDS,sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
+  const current=motion.status==="READY"&&link.status==="CONNECTED";
+  const read=(id:PropulsionId)=>propulsionText(id,current?motion.records[id]:null,false);
+  const diagnostic=motionDiagnostics(current?motion.records[MOTION_STATUS_ID]:null);
+  const raw=current?motion.records[MOTION_ESC_ID]:null;
   const [picker,setPicker]=useState(initialPicker);
   const [candidate,setCandidate]=useState<string|null>(null);
   return <>
     <div className="status-banner"><strong>Wheel profile · <Unknown/></strong><button type="button" onClick={()=>{setCandidate(null);setPicker(true);}}>View profiles</button></div>
     <div className="system-grid motion-grid">
-      <Card title="Chassis">
-        <div className="chassis-label">FRONT ↑</div>
-        <div className="chassis-grid">
-          {["FL","FR","RL","RR"].map(w => <div className={"wheel-card wheel-"+w} key={w}><svg className="wheel-glyph" viewBox="0 0 64 64" aria-hidden="true"><rect x="17" y="6" width="30" height="52" rx="9" stroke="#64748b" strokeWidth="2" fill="none" strokeDasharray="4 3"/></svg><strong>{w}</strong><Unknown/><small>{dash} RPM · {dash} A</small></div>)}
-          <div className="chassis-centre">DJI MC<br/><Unknown/><small>CAN</small></div>
-        </div>
-      </Card>
       <div className="stack">
-        <Card title="Kinematics"><Metrics rows={["Wheel diameter (mm)","Requested speed (m/s)",["Actual longitudinal speed (m/s)",propulsionText("motion.velocity.x.measured",motion.status==="READY"?motion.records["motion.velocity.x.measured"]:null,false)],["Lateral speed (m/s)",propulsionText("motion.velocity.y.measured",motion.status==="READY"?motion.records["motion.velocity.y.measured"]:null,false)],["Yaw rate (°/s)",propulsionText("motion.yaw_rate.measured",motion.status==="READY"?motion.records["motion.yaw_rate.measured"]:null,false)],["Blade Station (m)",<TestReadout id="motion.blade_station" showUnit={false}/>],"Start Offset (m)","Speed limit (m/s)",["Motion watchdog",<Unknown/>]]}/></Card>
-        <Card title="CAN / Motion Controller"><Metrics rows={[["Link",<Unknown/>],"Bus errors / timeout","Feedback age (ms)",["Stop request",<Unknown/>],["Actual motion",<Unknown/>]]}/></Card>
+        <Card title="Chassis · encoder RPM">
+          <div className="chassis-label">FRONT ↑</div>
+          <div className="chassis-grid">
+            {(["FL","FR","RL","RR"] as const).map(w=>{
+              const item=wheelPresentation(w,current?motion.records[WHEEL_RPM_IDS[WHEEL_NAMES.indexOf(w)]]:null,raw);
+              return <div className={"wheel-card wheel-"+w} key={w}><svg className="wheel-glyph" viewBox="0 0 64 64" aria-hidden="true"><rect x="17" y="6" width="30" height="52" rx="9" stroke="#64748b" strokeWidth="2" fill="none" strokeDasharray="4 3"/></svg><strong>{w}</strong><small>{item.text}</small><small>{item.direction}</small></div>;
+            })}
+            <div className="chassis-centre">DJI MC<br/><small>{diagnostic?.phase??"UNKNOWN"}</small><small>CAN</small></div>
+          </div>
+          <details><summary>Raw ESC feedback</summary>
+            {WHEEL_NAMES.map(w=>{
+              const item=wheelPresentation(w,null,raw).details;
+              return <Metric key={w} label={w}>{item?item.rpm+" RPM · "+item.angle+" counts · stamp "+item.stamp+" · state "+item.state:dash}</Metric>;
+            })}
+          </details>
+        </Card>
+      </div>
+      <div className="stack">
+        <Card title="Kinematics"><Metrics rows={["Wheel diameter (mm)","Requested speed (m/s)",["Actual longitudinal speed (m/s)",read(MOTION_VELOCITY_IDS[0])],["Lateral speed (m/s)",read(MOTION_VELOCITY_IDS[1])],["Yaw rate (°/s)",read(MOTION_VELOCITY_IDS[2])],["Blade Station (m)",<TestReadout id="motion.blade_station" showUnit={false}/>],"Start Offset (m)","Speed limit (m/s)"]}/></Card>
+        <Card title="CAN / Motion Controller"><Metrics rows={[
+          ["Owner phase",diagnostic?.phase??dash],["Fault",diagnostic?.fault??dash],
+          ["Driver transport",diagnostic?diagnostic.running?"RUNNING":"STOPPED":dash],
+          ["Feedback",diagnostic?diagnostic.feedback?"CURRENT":"NOT READY":dash],
+          ["ESC feedback",diagnostic?diagnostic.esc?"CURRENT":"NOT CURRENT":dash],
+          ["Encoder estimate",diagnostic?diagnostic.encoder?"VALID":"NOT VALID":dash],
+          ["Encoder stop evidence",diagnostic?.stop?"OBSERVED":"UNCONFIRMED"],
+          ["TX failures",diagnostic?.txFailures??dash],["RX read errors",diagnostic?.rxErrors??dash],
+          ["Invalid CRC",diagnostic?.crcErrors??dash],["RX / TX overflows",diagnostic?(diagnostic.rxOverflows??dash)+" / "+(diagnostic.txOverflows??dash):dash],
+          ["Expired TX",diagnostic?.expired??dash]
+        ]}/></Card>
       </div>
     </div>
     {picker&&<div className="overlay" onClick={()=>setPicker(false)}><section className="dialog wheel-picker" role="dialog" aria-modal="true" aria-label="Wheel profile preview" onClick={e=>e.stopPropagation()}>
@@ -292,18 +326,38 @@ export function VisionPanel() {
   </>;
 }
 export function NavigationPanel() {
+  const {sessionState,link}=useDataRuntime();
+  const navigation=useLiveGroup(DJI_NAVIGATION_IDS,sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
+  const current=navigation.status==="READY"&&link.status==="CONNECTED";
+  const read=(id:PropulsionId)=>propulsionText(id,current?navigation.records[id]:null,false);
+  const attitude=DJI_ATTITUDE_IDS.map(id=>propulsionNumber(id,current?navigation.records[id]:null));
+  const pose=encoderPose(current?navigation.records[MOTION_POSE_ID]:null);
   return <div className="system-grid">
     <Card title="Clearance (m)">
       <div className="clearance-grid"><span className="clearance-front">FRONT<br/><TestReadout id="navigation.clearance.front" showUnit={false}/></span><span className="clearance-left">LEFT<br/><TestReadout id="navigation.clearance.left" showUnit={false}/></span>
         <div className="clearance-body">YORIK</div><span className="clearance-right">RIGHT<br/><TestReadout id="navigation.clearance.right" showUnit={false}/></span><span className="clearance-rear">REAR<br/><TestReadout id="navigation.clearance.rear" showUnit={false}/></span></div>
       <p className="muted compact">Actual clearance unknown · No qualified clearance data</p>
     </Card>
-    <Card title="Attitude · selected valid source">
-      <div className="attitude-placeholder"><div className="attitude-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><path d="M50 8v9M50 83v9M8 50h9M83 50h9M25 25l5 5M75 25l-5 5M25 75l5-5M75 75l-5-5"/><path d="M30 50h13l7 7 7-7h13" strokeDasharray="3 4"/></svg><span>?</span></div><strong>NO VALID ORIENTATION</strong></div>
-      <Metrics rows={[["Roll (°)",<TestReadout id="navigation.attitude.roll" showUnit={false}/>],["Pitch (°)",<TestReadout id="navigation.attitude.pitch" showUnit={false}/>],["Yaw (°)",<TestReadout id="navigation.attitude.yaw" showUnit={false}/>]]}/>
+    <Card title="Attitude · DJI MC">
+      <div className="attitude-placeholder"><div className="attitude-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><path d="M50 8v9M50 83v9M8 50h9M83 50h9M25 25l5 5M75 25l-5 5M25 75l5-5M75 75l-5-5"/><path d="M30 50h13l7 7 7-7h13" transform={attitude[0]===null?undefined:"rotate("+attitude[0]+" 50 50)"} strokeDasharray={attitude[0]===null?"3 4":undefined}/></svg><span>{attitude[0]===null?"?":unsignedZeroText(attitude[0],0)+"°"}</span></div><strong>{attitude.every(v=>v!==null)?"LIVE · DJI SOURCE":"NO COMPLETE DJI ATTITUDE"}</strong></div>
+      <Metrics rows={[["Roll (°)",read(DJI_ATTITUDE_IDS[0])],["Pitch (°)",read(DJI_ATTITUDE_IDS[1])],["Yaw (°)",read(DJI_ATTITUDE_IDS[2])]]}/>
+      <p className="muted compact">DJI local frame · not fused orientation or absolute heading.</p>
     </Card>
-    <Card title="Livox / IMU"><Metrics rows={[["LiDAR data",<Unknown/>],"Point rate (pts/s)","Data age (ms)","LiDAR IMU","DJI MC IMU","Processing latency (ms)"]}/></Card>
-    <Card title="Localization / Navigation"><Metrics rows={["Distance / X (m)","Heading (°)",["Pose validity",<Unknown/>],["Navigation service",<Unknown/>],"Reference / uncertainty"]}/></Card>
+    <Card title="DJI MC IMU">
+      <Metrics rows={["X","Y","Z"].flatMap((axis,i):[string,string][]=>[
+        ["Acceleration "+axis+" (m/s²)",read(DJI_IMU_IDS[i*2])],
+        ["Angular velocity "+axis+" (°/s)",read(DJI_IMU_IDS[i*2+1])]
+      ])}/>
+    </Card>
+    <Card title="Livox / Navigation"><Metrics rows={[["LiDAR data",<Unknown/>],"Point rate (pts/s)","Data age (ms)","LiDAR IMU","Processing latency (ms)",["Fused pose validity",<Unknown/>],["Navigation service",<Unknown/>],"Reference / uncertainty"]}/></Card>
+    <Card title="Fused orientation · unqualified">
+      <Metrics rows={[["Roll (°)",<TestReadout id="navigation.attitude.roll" showUnit={false}/>],["Pitch (°)",<TestReadout id="navigation.attitude.pitch" showUnit={false}/>],["Yaw (°)",<TestReadout id="navigation.attitude.yaw" showUnit={false}/>]]}/>
+      <p className="muted compact">No qualified fused orientation data.</p>
+    </Card>
+    <Card title="Local encoder odometry">
+      <Metrics rows={[["X (m)",pose?unsignedZeroText(pose.x,2):dash],["Y (m)",pose?unsignedZeroText(pose.y,2):dash],["Yaw (rad)",pose?unsignedZeroText(pose.yaw,3):dash]]}/>
+      <p className="muted compact">Relative encoder estimate · not blade station or absolute position.</p>
+    </Card>
   </div>;
 }
 export function PeripheralsPanel() {

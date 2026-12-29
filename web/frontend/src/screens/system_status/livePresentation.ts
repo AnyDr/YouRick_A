@@ -11,21 +11,95 @@ export const COMPUTING_IDS = [
 export const STORAGE_IDS = ["system.storage.total","system.storage.free","system.storage.used"] as const;
 export const NETWORK_IDS = ["network.interfaces","network.profile"] as const;
 export const DJI_BATTERY_IDS = ["power.battery.dji.soc"] as const;
+export const DJI_POWER_IDS = [...DJI_BATTERY_IDS,"power.battery.dji.voltage","power.battery.dji.current",
+  "power.battery.dji.temperature","power.battery.dji.power"] as const;
 export const MOTION_VELOCITY_IDS = ["motion.velocity.x.measured","motion.velocity.y.measured","motion.yaw_rate.measured"] as const;
-export type PropulsionId = typeof DJI_BATTERY_IDS[number] | typeof MOTION_VELOCITY_IDS[number];
+export const WHEEL_RPM_IDS = ["motion.wheel.fr.rpm.measured","motion.wheel.fl.rpm.measured",
+  "motion.wheel.rl.rpm.measured","motion.wheel.rr.rpm.measured"] as const;
+export const WHEEL_NAMES = ["FR","FL","RL","RR"] as const;
+export const MOTION_ESC_ID = "motion.wheels.esc";
+export const MOTION_POSE_ID = "motion.odometry.encoder_pose";
+export const MOTION_STATUS_ID = "motion.propulsion.status";
+export const DJI_IMU_IDS = ["motion.dji.imu.acceleration.x","motion.dji.imu.angular_velocity.x",
+  "motion.dji.imu.acceleration.y","motion.dji.imu.angular_velocity.y",
+  "motion.dji.imu.acceleration.z","motion.dji.imu.angular_velocity.z"] as const;
+export const DJI_ATTITUDE_IDS = ["motion.dji.attitude.roll","motion.dji.attitude.pitch","motion.dji.attitude.yaw"] as const;
+export const MOTION_FEEDBACK_IDS = [...MOTION_VELOCITY_IDS,...WHEEL_RPM_IDS,MOTION_ESC_ID,MOTION_POSE_ID,MOTION_STATUS_ID] as const;
+export const DJI_NAVIGATION_IDS = [...DJI_IMU_IDS,...DJI_ATTITUDE_IDS,MOTION_POSE_ID] as const;
+export type PropulsionId = typeof DJI_POWER_IDS[number] | typeof MOTION_VELOCITY_IDS[number] |
+  typeof WHEEL_RPM_IDS[number] | typeof DJI_IMU_IDS[number] | typeof DJI_ATTITUDE_IDS[number];
+type MotionId=PropulsionId|typeof MOTION_ESC_ID|typeof MOTION_POSE_ID|typeof MOTION_STATUS_ID;
 
+const scalarFields:Record<PropulsionId,readonly [number,string]> = {
+  "power.battery.dji.soc":[0,"%"],"power.battery.dji.voltage":[2," V"],"power.battery.dji.current":[3," A"],
+  "power.battery.dji.temperature":[1," °C"],"power.battery.dji.power":[2," W"],
+  "motion.velocity.x.measured":[2," m/s"],"motion.velocity.y.measured":[2," m/s"],"motion.yaw_rate.measured":[1," °/s"],
+  "motion.wheel.fr.rpm.measured":[1," RPM"],"motion.wheel.fl.rpm.measured":[1," RPM"],
+  "motion.wheel.rl.rpm.measured":[1," RPM"],"motion.wheel.rr.rpm.measured":[1," RPM"],
+  "motion.dji.imu.acceleration.x":[2," m/s²"],"motion.dji.imu.acceleration.y":[2," m/s²"],"motion.dji.imu.acceleration.z":[2," m/s²"],
+  "motion.dji.imu.angular_velocity.x":[1," °/s"],"motion.dji.imu.angular_velocity.y":[1," °/s"],"motion.dji.imu.angular_velocity.z":[1," °/s"],
+  "motion.dji.attitude.roll":[1,"°"],"motion.dji.attitude.pitch":[1,"°"],"motion.dji.attitude.yaw":[1,"°"]
+};
+function motionRecord(id:MotionId,row:DataRecord|null|undefined) {
+  const battery=id.startsWith("power.battery.dji."),imu=id.startsWith("motion.dji.");
+  const producer="motion.propulsion."+(battery?"battery":imu?"imu":id===MOTION_STATUS_ID?"diagnostics":"velocity");
+  const provenance=(battery&&id!=="power.battery.dji.power")||imu||id===MOTION_ESC_ID||id===MOTION_STATUS_ID?"REPORTED":"CALCULATED";
+  return row?.id===id&&row.source==="LIVE"&&row.producer===producer&&(row.validity!=="VALID"||row.provenance===provenance)?row:null;
+}
+export function unsignedZeroText(n:number,decimals:number) {
+  const rounded=n.toFixed(decimals);
+  return Number(rounded)===0?rounded.replace(/^-/,""):rounded;
+}
+export function propulsionNumber(id:PropulsionId,row:DataRecord|null|undefined):number|null {
+  const r=motionRecord(id,row),n=r?.value;
+  return r?.validity==="VALID"&&typeof n==="number"&&Number.isFinite(n)&&
+    (id!==DJI_BATTERY_IDS[0]||(n>=0&&n<=100))?n:null;
+}
 export function propulsionText(id:PropulsionId,row:DataRecord|null|undefined,showUnit=true):string {
-  const battery=id===DJI_BATTERY_IDS[0];
-  const yaw=id===MOTION_VELOCITY_IDS[2];
-  if(row?.id!==id||row.source!=="LIVE"||
-     row.producer!==(battery?"motion.propulsion.battery":"motion.propulsion.velocity"))return "—";
-  if(row.validity!=="VALID")return "— · "+row.validity;
-  if(row.provenance!==(battery?"REPORTED":"CALCULATED"))return "—";
-  const n=row.value;
-  if(typeof n!=="number"||!Number.isFinite(n)||(battery&&(n<0||n>100)))return "—";
-  const rounded=n.toFixed(battery?0:yaw?1:2);
-  // Preserve signed movement, but never render a signed display zero.
-  return (Number(rounded)===0?rounded.replace(/^-/,""):rounded)+(showUnit?(battery?"%":yaw?" °/s":" m/s"):"");
+  const r=motionRecord(id,row);
+  // Invalid/unavailable samples never contribute numerical data.
+  if(r&&r.validity!=="VALID")return "— · "+r.validity;
+  const n=propulsionNumber(id,row);
+  if(n===null)return "—";
+  const [decimals,unit]=scalarFields[id];
+  return unsignedZeroText(n,decimals)+(showUnit?unit:"");
+}
+function objectValue(value:unknown):Readonly<Record<string,unknown>>|null {
+  return value!==null&&typeof value==="object"&&!Array.isArray(value)?value as Readonly<Record<string,unknown>>:null;
+}
+function motionObject(id:MotionId,row:DataRecord|null|undefined) {
+  const r=motionRecord(id,row);
+  return r?.validity==="VALID"?objectValue(r.value):null;
+}
+const integer=(n:unknown,min:number,max:number):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=min&&n<=max;
+export function wheelPresentation(wheel:typeof WHEEL_NAMES[number],row:DataRecord|null|undefined,raw:DataRecord|null|undefined) {
+  const id=WHEEL_RPM_IDS[WHEEL_NAMES.indexOf(wheel)],rpm=propulsionNumber(id,row);
+  const esc=objectValue(motionObject(MOTION_ESC_ID,raw)?.[wheel]);
+  const details=esc&&integer(esc.rpm_raw,-32768,32767)&&integer(esc.angle_counts,0,32767)&&
+    integer(esc.device_stamp,0,4294967295)&&integer(esc.state_raw,0,255)?
+    {rpm:esc.rpm_raw,angle:esc.angle_counts,stamp:esc.device_stamp,state:esc.state_raw}:null;
+  const displayed=rpm===null?null:Number(unsignedZeroText(rpm,1));
+  return {text:propulsionText(id,row),direction:displayed===null?"NO FEEDBACK":displayed>0?"FORWARD":displayed<0?"REVERSE":"ZERO RPM",details};
+}
+export function encoderPose(row:DataRecord|null|undefined) {
+  const v=motionObject(MOTION_POSE_ID,row);
+  const {x_m:x,y_m:y,yaw_rad:yaw}=v??{};
+  return typeof x==="number"&&Number.isFinite(x)&&typeof y==="number"&&Number.isFinite(y)&&
+    typeof yaw==="number"&&Number.isFinite(yaw)?{x,y,yaw}:null;
+}
+const PHASES=["OFFLINE","WAITING_FEEDBACK","STOPPING","IDLE","ENABLING","ARMED","FAULT","CLOSED"];
+const FAULTS=["NONE","TRANSPORT","FEEDBACK","DEADLINE","ADMISSION","STOP_TIMEOUT"];
+export function motionDiagnostics(row:DataRecord|null|undefined) {
+  const v=motionObject(MOTION_STATUS_ID,row);
+  if(!v||typeof v.phase!=="string"||!PHASES.includes(v.phase)||typeof v.fault!=="string"||!FAULTS.includes(v.fault)||
+    typeof v.running!=="boolean"||typeof v.feedback_ready!=="boolean"||typeof v.esc_fresh!=="boolean"||
+    typeof v.encoder_valid!=="boolean"||typeof v.stop_observed!=="boolean")return null;
+  const transport=objectValue(v.transport);
+  const counter=(name:string)=>{const n=transport?.[name];return integer(n,0,Number.MAX_SAFE_INTEGER)?n:null;};
+  return {phase:v.phase,fault:v.fault,running:v.running,feedback:v.feedback_ready,esc:v.esc_fresh,
+    encoder:v.encoder_valid,stop:v.stop_observed&&v.esc_fresh&&v.encoder_valid,
+    txFailures:counter("tx_failures"),rxErrors:counter("rx_read_errors"),crcErrors:counter("invalid_crc"),
+    rxOverflows:counter("rx_overflows"),txOverflows:counter("tx_overflows"),expired:counter("tx_expired")};
 }
 
 export function batteryTone(soc:number|null):"gray"|"green"|"orange"|"red" {

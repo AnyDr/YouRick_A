@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { DJI_BATTERY_IDS, MOTION_VELOCITY_IDS, propulsionText, batteryTone, djiBatteryPresentation, mainSpeedPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
+import { DJI_BATTERY_IDS, DJI_POWER_IDS, WHEEL_RPM_IDS, WHEEL_NAMES, MOTION_ESC_ID, MOTION_POSE_ID, MOTION_STATUS_ID, MOTION_FEEDBACK_IDS, DJI_NAVIGATION_IDS, DJI_ATTITUDE_IDS, DJI_IMU_IDS, propulsionNumber, wheelPresentation, encoderPose, motionDiagnostics, MOTION_VELOCITY_IDS, propulsionText, batteryTone, djiBatteryPresentation, mainSpeedPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
   quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, webSessionLabel, authorityLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
 const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
 const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
@@ -182,4 +182,65 @@ test("main HUD binds local motion input and separates speed status from numeric 
   assert.match(main,/mainSpeedPresentation\(motion.status==="READY"&&link.status==="CONNECTED"/);
   assert.match(main,/<strong>\{speed.value\}<\/strong>/);
   assert.match(main,/actual-speed-status/);
+});
+
+const motionRow=(id,value,producer,provenance="REPORTED")=>record(value,"VALID","LIVE",{id,producer:"motion.propulsion."+producer,provenance});
+test("HUD covers all 24 DJI Registry 11 IDs and separates the four groups",()=>{
+  const registry=JSON.parse(readFileSync(new URL("../../contracts/data_registry.json",import.meta.url),"utf8"));
+  const ids=new Set([...DJI_POWER_IDS,...MOTION_FEEDBACK_IDS,...DJI_NAVIGATION_IDS]);
+  assert.equal(ids.size,24);
+  assert.deepEqual([...ids].sort(),registry.parameters.filter(e=>e.owner==="motion.propulsion").map(e=>e.id).sort());
+});
+test("battery metrics retain signed current and calculated power; missing provenance on unavailable is explicit",()=>{
+  const [soc,voltage,current,temp,power]=DJI_POWER_IDS;
+  for(const [id,value,provenance,formatted] of [[soc,69,"REPORTED","69%"],[voltage,11.684,"REPORTED","11.68 V"],
+    [current,-.254,"REPORTED","-0.254 A"],[temp,22.9,"REPORTED","22.9 °C"],[power,-2.9677,"CALCULATED","-2.97 W"]]){
+    const r=motionRow(id,value,"battery",provenance);
+    assert.equal(propulsionText(id,r),formatted);
+    assert.equal(propulsionNumber(id,{...r,provenance:provenance==="REPORTED"?"CALCULATED":"REPORTED"}),null);
+    assert.equal(propulsionText(id,{...r,validity:"UNAVAILABLE",value:null,provenance:null}),"— · UNAVAILABLE");
+  }
+  assert.equal(propulsionText(current,motionRow(current,-.0001,"battery")),"0.000 A");
+});
+test("wheel direction uses normalized encoder RPM rather than raw ESC sign or other wheel",()=>{
+  const raw=motionRow(MOTION_ESC_ID,Object.fromEntries(WHEEL_NAMES.map((w,i)=>[w,{rpm_raw:-100-i,angle_counts:101+i,device_stamp:123+i,state_raw:0}])),"velocity");
+  for(const [i,w] of WHEEL_NAMES.entries()){
+    const row=motionRow(WHEEL_RPM_IDS[i],i+15,"velocity","CALCULATED");
+    assert.deepEqual(wheelPresentation(w,row,raw),{text:(i+15)+".0 RPM",direction:"FORWARD",details:{rpm:-100-i,angle:101+i,stamp:123+i,state:0}});
+    assert.equal(wheelPresentation(w,{...row,value:-15},raw).direction,"REVERSE");
+    assert.equal(wheelPresentation(w,{...row,value:-.004},raw).direction,"ZERO RPM");
+    assert.equal(wheelPresentation(w,{...row,id:WHEEL_RPM_IDS[(i+1)%4]},raw).direction,"NO FEEDBACK");
+    assert.equal(wheelPresentation(w,{...row,validity:"STALE"},{...raw,validity:"STALE"}).details,null);
+  }
+  assert.equal(wheelPresentation("FR",null,{...raw,value:{FR:{rpm_raw:1,angle_counts:32768,device_stamp:1,state_raw:0}}}).details,null);
+  assert.equal(wheelPresentation("FR",null,{...raw,source:"TEST"}).details,null);
+});
+test("DJI IMU, attitude and encoder pose stay independent with explicit quality",()=>{
+  for(const id of [...DJI_IMU_IDS,...DJI_ATTITUDE_IDS]){
+    const r=motionRow(id,-1.23,"imu");
+    assert.equal(propulsionNumber(id,r),-1.23);
+    for(const bad of [{...r,validity:"SIGNAL_LOST"},{...r,source:"TEST"},{...r,producer:"motion.propulsion.velocity"},{...r,value:NaN}])
+      assert.equal(propulsionNumber(id,bad),null);
+  }
+  const p=motionRow(MOTION_POSE_ID,{x_m:1,y_m:-2,yaw_rad:0.1},"velocity","CALCULATED");
+  assert.deepEqual(encoderPose(p),{x:1,y:-2,yaw:.1});
+  for(const bad of [{...p,validity:"STALE"},{...p,value:{x_m:1,yaw_rad:0}},{...p,provenance:"REPORTED"}])assert.equal(encoderPose(bad),null);
+});
+test("diagnostics represent observations only, never infer stop or fabricate absent counters",()=>{
+  const value={phase:"FAULT",fault:"TRANSPORT",running:false,feedback_ready:false,esc_fresh:false,encoder_valid:false,stop_observed:true,transport:{tx_failures:7,invalid_crc:0,rx_read_errors:-1}};
+  const r=motionRow(MOTION_STATUS_ID,value,"diagnostics");
+  const d=motionDiagnostics(r);
+  assert.equal(d.phase,"FAULT");assert.equal(d.fault,"TRANSPORT");assert.equal(d.stop,false);
+  assert.equal(d.txFailures,7);assert.equal(d.crcErrors,0);assert.equal(d.rxErrors,null);assert.equal(d.expired,null);
+  for(const bad of [{...r,source:"TEST"},{...r,validity:"STALE"},{...r,value:{...value,running:"false"}},{...r,value:{...value,phase:"READY"}}])
+    assert.equal(motionDiagnostics(bad),null);
+});
+test("existing screens subscribe to LIVE groups and keep DJI local pose separate from fused state",()=>{
+  const s=readFileSync(new URL("../frontend/src/screens/system_status/StatusPanels.tsx",import.meta.url),"utf8");
+  assert.match(s,/useLiveGroup\(DJI_POWER_IDS,battery==="dji"/);
+  assert.match(s,/useLiveGroup\(MOTION_FEEDBACK_IDS,sessionState.workAllowed/);
+  assert.match(s,/useLiveGroup\(DJI_NAVIGATION_IDS,sessionState.workAllowed/);
+  assert.match(s,/not fused orientation or absolute heading/);
+  assert.match(s,/Local encoder odometry/);
+  assert.doesNotMatch(s,/TestReadout id="motion\.dji|TestReadout id="power\.battery\.dji/);
 });

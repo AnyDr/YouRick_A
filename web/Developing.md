@@ -66,3 +66,19 @@ generated IPC and installed migration pending. Actual UI field bindings
 beyond the previously implemented four IDs are the next presentation slice.
 Do not install this gateway independently of the coordinated Registry 11
 upgrade. See [Propulsion handover](../docs/Build_Development/03_Propulsion/Developing.md).
+
+**DJI feedback HUD bindings (Registry 11, source):** Power uses all five
+battery fields (reported voltage, signed current, temperature, SOC and
+calculated signed power). Motion shows four normalized encoder RPM values
+and direction, with raw ESC data in expandable details; diagnostics show
+observed owner state, encoder stop evidence and selected transport counters,
+not hardware readiness. Navigation shows independent DJI IMU, attitude and
+relative encoder pose, without replacing the existing unqualified fused
+orientation TEST view. Overview reflects available wheel and DJI navigation
+feedback. Source, producer, provenance and validity are checked; current
+display requires a synchronized connection. No new polling, command routes
+or Observer permissions. 246/246 frontend regression PASS, including six
+new presentation/contract checks. Target TypeScript/Vite build and real
+tablet layout/telemetry acceptance remain pending (frontend dependencies
+not installed in the source-check environment). Deployment remains fenced
+until the coordinated Registry 11 upgrade and recovery qualification.
