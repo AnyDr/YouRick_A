@@ -61,7 +61,7 @@ def child(action, path, *args):
     import ycl_transport_v1_pb2 as ycl
     uid, gid, sch, target, operation = args
     request = w.Request()
-    request.header.CopyFrom(make_request_header(sch, 1000, target))
+    request.header.CopyFrom(make_request_header(sch, 1000, expected_generation=target))
     if operation == "status":
         request.status.SetInParent()
     elif operation == "arm":
@@ -144,7 +144,12 @@ def qualify(build):
             result = subprocess.run([sys.executable, "-B", str(stage / "qualification.py"),
                                      "--child", action, str(path), *map(str, args)],
                                     **options(uid, gid, extra), capture_output=True,
-                                    text=True, timeout=5, check=True)
+                                    text=True, timeout=5)
+            if result.returncode:
+                print(f"IPC probe failed ({action}, {path.name}, UID {uid}):",
+                      file=sys.stderr, flush=True)
+                print(result.stderr, file=sys.stderr, end="", flush=True)
+                result.check_returncode()
             return json.loads(result.stdout) if result.stdout else None
 
         def wait_socket(proc, path):
