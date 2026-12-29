@@ -85,3 +85,12 @@ No actual CAN/ARM64 verification, no operational authority or service changes.
 Optional absolute monotonic source deadline propagated through the wheel RPM API, Handler and TX scheduler; the earlier of source deadline and local 100 ms transport TTL governs pending drive and last sent nonzero. Expired source requests rejected under sender lock, never refreshed by intermediate enqueue. Expose successful local Enable dispatch gate under the sender lock, not controller ACK. Existing caller signatures remain source-compatible via optional parameter. Added virtual-clock rejection/expiry tests. Local native source build and vendor tests PASS; no CMake/Pi/CAN verification. Application readiness and service tick now implemented in isolated core, not deployed; physical STOP/ACK, timing and queue qualification remain pending.
 
 H01.5.2 — Optional absolute source deadline now also propagated through Enable to the TX scheduler (earlier of original source deadline and local TTL, rejected after expiry). Reason: SCH-arm authorization must not be extended by intermediate queueing. Generic callers retain default TTL when no deadline supplied. Virtual-clock expired Enable test, local native compile/link and vendor/Motion regressions PASS; no actual CAN/ARM64 verification of changed source.
+
+## Local changes — DJI feedback completion (29 December 2026)
+
+Decode battery temperature with the existing signed 16-bit accessor, matching
+the signed destination field; current remains signed 32-bit. This makes the
+wire interpretation explicit for temperatures below zero. Added signed
+temperature/current and truncated-payload regression to the existing transport
+test. Local GCC 14.2 compile/link and no-hardware transport test PASS. Physical
+unit/scale and charge/discharge sign qualification remains separate.

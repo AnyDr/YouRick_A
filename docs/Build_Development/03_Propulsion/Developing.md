@@ -128,3 +128,33 @@ Complete feedback before further MAN/AUTO development. Reuse the native Motion o
 Operator-facing wheel card: wheel identity, current encoder-derived RPM/direction and communication/status; requested RPM and error only where meaningful; raw ESC RPM, encoder samples and counters belong to detailed diagnostics, not the primary card. Keep full precision in the owner and data transport; display precision only must suppress signed zero. Power: four separate batteries above combined YBMS/YPS diagnostics, valid SOC colors green >=40%, orange >=20% and <40%, red <20%; gray without valid LIVE data. Overview cards are navigable and reflect existing observed sources, never infer authority or readiness from telemetry presence.
 
 First presentation slice (source): compact actual-speed readout with unsigned rounded zero and fixed status row; DJI charge tone from validated LIVE SOC, gray for unavailable/TEST; reorganized Power panels; Overview uses current motion feedback, DJI SOC, camera availability and link observation. Existing Computing/Storage retained. All unsupported sources remain explicitly unavailable. No Registry, CAN, driver, command or permission changes in this slice. Target frontend build/layout and hardware acceptance pending; H01-F01–F04 remain open until their respective criteria pass.
+
+**Native feedback projection (29 December 2026, source):** the existing Motion
+owner converts the same DJI battery observation to percent, V (mV/1000),
+signed A (mA/1000), °C (tenths/10) and signed W (V×A); no assumption of
+positive discharge or energy integration. Vendor signed battery temperature
+decode corrected and tested. Keep prior conservative battery validity gate
+(packet has data, SOC 0–100, ADC >0), host-monotonic receipt time and 3 s
+source freshness. Wheel feedback uses existing coherent encoder interval
+and the matching raw ESC snapshot (FR, FL, RL, RR); duplicate stamps cannot
+replace that snapshot or refresh its age. Encoder position estimation is
+published internally only while odometry continuity holds. Independent DJI
+IMU and attitude observations use their acquisition receipt and existing
+100 ms freshness, acceleration converted using 9.80665 m/s² per g and gyro
+using 180/π deg/s per rad/s; attitude already degrees. Units/frame/sign
+follow decoder documentation and bench plausibility, require target
+acceptance, and do not imply a fused or absolute pose. Raw ESC state meanings
+beyond observed zero are not inferred. No per-motor current/temperature.
+
+Acceptance at source: native telemetry projection/pump, kinematics/feedback,
+offline adapter, fake MotionService/executor and vendor transport tests PASS
+(GCC 14.2 x86_64, no real CAN); negative/zero battery values, truncated
+decoder, stale/future/NaN, duplicate ESC stamps, odometry discontinuity,
+unchanged expiry/admission tests. The SDH port extracts the original SOC
+from the typed battery snapshot; Registry 10 and existing two group grants,
+producer cadence, permissions, and installed release remain unchanged.
+New data are not yet sent over SDH or displayed. Full generated-IPC build
+not run (protoc unavailable). Next: coordinated complete Registry change,
+publisher grants/validated publication, Web projections and deployment
+qualification in one versioned migration, rather than a separate registry
+migration for each sensor. Recovery and physical acceptance remain open.

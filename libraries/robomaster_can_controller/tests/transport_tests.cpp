@@ -14,6 +14,17 @@ static void check(bool result, const char* message) {
 
 int main() {
     try {
+        // A signed negative temperature and negative current must survive
+        // little-endian decoder conversion; a short packet is not a sample.
+        Message battery(0x202, 0x0903, 0, std::vector<uint8_t>(10));
+        battery.setValueUInt16(0,11684);
+        battery.setValueInt16(2,-50);
+        battery.setValueInt32(4,-254);
+        battery.setValueUInt8(8,69);
+        const auto decoded=decodeDataBattery(0,battery);
+        check(decoded.has_data && decoded.adc_value==11684 && decoded.temperature==-50 &&
+              decoded.current==-254 && decoded.percent==69, "battery signed decode");
+        check(!decodeDataBattery(1,battery).has_data, "short battery sample accepted");
         const int stdin_before = fcntl(STDIN_FILENO, F_GETFD);
         { CanSocket socket; }
         check(fcntl(STDIN_FILENO, F_GETFD) == stdin_before, "unopened socket closed stdin");

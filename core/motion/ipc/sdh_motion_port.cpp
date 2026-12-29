@@ -60,7 +60,7 @@ public:
         auto* p=request.mutable_publication();p->set_registry_revision(registry_.revision());
         p->set_sequence(++seq);
         if (battery) {
-            sample(*p,telemetry::battery_id,t.battery?std::optional<double>(t.battery->value):std::nullopt,
+            sample(*p,telemetry::battery_id,t.battery?std::optional<double>(t.battery->value.soc_percent):std::nullopt,
                 t.battery?measured(t.battery->measured):0,sw::REPORTED);
         } else {
             const auto stamp=t.velocity?measured(t.velocity->measured):0;

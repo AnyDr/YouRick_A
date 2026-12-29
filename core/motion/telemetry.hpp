@@ -14,11 +14,30 @@ template<typename T> struct TimedMeasurement {
     T value;
     Clock::time_point measured;
 };
+struct BatteryMeasurement {
+    double soc_percent, voltage_v, current_a, temperature_c, signed_power_w;
+};
+struct WheelFeedback {
+    // All arrays use the native order FR, FL, RL, RR. Encoder RPM is already
+    // normalized to physical forward; diagnostic ESC RPM remains raw.
+    WheelRpm encoder_rpm;
+    robomaster_can_controller::DataEsc raw;
+};
+struct ImuMeasurement {
+    std::array<double,3> acceleration_mps2;
+    std::array<double,3> angular_velocity_degps;
+};
+struct AttitudeMeasurement { double roll_deg, pitch_deg, yaw_deg; };
 struct MotionTelemetry {
-    std::optional<TimedMeasurement<double>> battery;
+    std::optional<TimedMeasurement<BatteryMeasurement>> battery;
     // x/y in m/s; yaw in deg/s for the existing Registry only. The internal
     // kinematic and command contracts continue to use radians.
     std::optional<TimedMeasurement<Twist>> velocity;
+    std::optional<TimedMeasurement<WheelFeedback>> wheels;
+    std::optional<TimedMeasurement<EncoderPose>> encoder_pose;
+    // DJI source frame, not fused or absolute navigation.
+    std::optional<TimedMeasurement<ImuMeasurement>> imu;
+    std::optional<TimedMeasurement<AttitudeMeasurement>> attitude;
 };
 MotionTelemetry project_telemetry(const MotionStatus&,Clock::time_point now);
 MotionTelemetry current_telemetry(MotionTelemetry,Clock::time_point now);

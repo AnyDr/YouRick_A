@@ -16,6 +16,8 @@ struct FeedbackView {
     bool encoder_valid=false, transport_feedback_ready=false, stationary=false;
     std::optional<EncoderPose> encoder_pose; // retained local estimate, not fused/global pose
     bool odometry_valid=false;
+    // ESC raw fields from the same accepted interval as encoder_rpm.
+    std::optional<robomaster_can_controller::DataEsc> coherent_esc;
     std::optional<WheelRpm> encoder_rpm; // physical forward-normalized interval average
     std::optional<Clock::time_point> esc_measured_at, battery_measured_at, imu_measured_at, attitude_measured_at;
     std::optional<Clock::time_point> stationary_since;
@@ -35,6 +37,7 @@ private:
     std::array<int16_t,4> angles_{};
     std::array<uint32_t,4> stamps_{};
     std::optional<WheelRpm> rpm_;
+    std::optional<robomaster_can_controller::DataEsc> coherent_esc_;
     std::deque<Step> steps_;
     bool esc_baseline_=false;
     Mecanum kinematics_{original_mecanum};

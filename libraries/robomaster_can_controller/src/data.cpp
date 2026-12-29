@@ -104,7 +104,7 @@ struct DataBattery decodeDataBattery(const size_t index, const Message &msg)
     if (index + 10 <= msg.getPayload().size())
     {
         data.adc_value   = msg.getValueUInt16(index);;
-        data.temperature = msg.getValueUInt16(index + 2);
+        data.temperature = msg.getValueInt16 (index + 2);
         data.current     = msg.getValueInt32 (index + 4);
         data.percent     = msg.getValueUInt8 (index + 8);
         data.recv        = msg.getValueUInt8 (index + 9);

@@ -71,9 +71,14 @@ int main() {
     v=tracker.view(s.received_at);
     CHECK(v.stationary && v.stationary_since && v.esc_measured_at);
     auto measured=*v.esc_measured_at;
+    CHECK(v.coherent_esc && v.coherent_esc->speed==CommandRpm{13,-13,11,-11});
+    // A packet with unchanged ESC stamps cannot replace the accepted raw feedback.
+    s.esc.speed={99,99,99,99}; s.received_at+=1ms; tracker.ingest(s);
+    v=tracker.view(s.received_at);
+    CHECK(v.coherent_esc && v.coherent_esc->speed==CommandRpm{13,-13,11,-11} && *v.esc_measured_at==measured);
     for(int i=0;i<6;++i) { s.received_at+=20ms; tracker.ingest(s); }
     v=tracker.view(s.received_at);
-    CHECK(!v.esc_fresh && !v.stationary && !v.encoder_rpm && *v.esc_measured_at==measured);
+    CHECK(!v.esc_fresh && !v.stationary && !v.encoder_rpm && !v.coherent_esc && *v.esc_measured_at==measured);
     step(); CHECK(!tracker.view(s.received_at).encoder_valid);
     step(); CHECK(tracker.view(s.received_at).encoder_valid && !tracker.view(s.received_at).odometry_valid);
     s.received_at+=20ms; s.esc.time_stamp[0]+=12; tracker.ingest(s);

@@ -30,16 +30,39 @@ int main(){
     auto& f=status.adapter.feedback;
     f.battery_fresh=true;f.battery_measured_at=t-40ms;
     f.latest.battery.has_data=true;f.latest.battery.percent=69;f.latest.battery.adc_value=11684;
+    f.latest.battery.current=-254;f.latest.battery.temperature=229;
     f.esc_fresh=f.encoder_valid=true;f.esc_measured_at=t-10ms;
     f.encoder_rpm=WheelRpm{15,15,15,15};
+    f.coherent_esc=robomaster_can_controller::DataEsc{};
+    f.coherent_esc->has_data=true; f.coherent_esc->speed={15,-14,-13,16};
+    f.coherent_esc->angle={2,3,4,5};
+    f.odometry_valid=true; f.encoder_pose=EncoderPose{0.1,0.2,0.3};
+    f.imu_fresh=f.attitude_fresh=true;
+    f.imu_measured_at=t-15ms;f.attitude_measured_at=t-20ms;
+    f.latest.imu.has_data=true; f.latest.imu.acc_z=-1; f.latest.imu.gyro_y=0.5;
+    f.latest.attitude.has_data=true; f.latest.attitude.roll=2; f.latest.attitude.pitch=-3;
     auto p=project_telemetry(status,t);
-    CHECK(p.battery && p.battery->value==69 && p.battery->measured==t-40ms);
+    CHECK(p.battery && p.battery->value.soc_percent==69 && p.battery->measured==t-40ms);
+    CHECK(std::abs(p.battery->value.voltage_v-11.684)<1e-10);
+    CHECK(std::abs(p.battery->value.current_a+0.254)<1e-10);
+    CHECK(std::abs(p.battery->value.temperature_c-22.9)<1e-10);
+    CHECK(std::abs(p.battery->value.signed_power_w-(11.684*-0.254))<1e-10);
+    CHECK(p.wheels && p.wheels->measured==t-10ms && p.wheels->value.encoder_rpm==WheelRpm{15,15,15,15});
+    CHECK(p.wheels->value.raw.speed==CommandRpm{15,-14,-13,16});
+    CHECK(p.encoder_pose && p.encoder_pose->value.y==0.2);
+    CHECK(p.imu && p.imu->measured==t-15ms && std::abs(p.imu->value.acceleration_mps2[2]+9.80665)<1e-8);
+    CHECK(std::abs(p.imu->value.angular_velocity_degps[1]-0.5*180/3.14159265358979323846)<1e-10);
+    CHECK(p.attitude && p.attitude->measured==t-20ms && p.attitude->value.pitch_deg==-3);
     CHECK(p.velocity && std::abs(p.velocity->value.vx-0.0785398163)<1e-8 &&
           std::abs(p.velocity->value.vy)<1e-9 && std::abs(p.velocity->value.yaw)<1e-9);
     CHECK(p.velocity->measured==t-10ms);
     auto stale=current_telemetry(p,t+100ms);
-    CHECK(stale.battery && !stale.velocity);
+    CHECK(stale.battery && !stale.velocity && !stale.wheels && !stale.encoder_pose && !stale.imu && !stale.attitude);
     CHECK(!current_telemetry(p,t+3s).battery);
+    f.latest.battery.temperature=-50;f.latest.battery.current=0;
+    p=project_telemetry(status,t); CHECK(p.battery && p.battery->value.temperature_c==-5 && p.battery->value.signed_power_w==0);
+    f.odometry_valid=false; f.latest.imu.gyro_x=NAN; f.attitude_measured_at=t+1ms;
+    p=project_telemetry(status,t);CHECK(p.wheels && !p.encoder_pose && !p.imu && !p.attitude && p.battery);
     auto model=Mecanum(original_mecanum);
     const auto target=model.inverse({0,0.10,0},{0.25,1.0,100});
     CHECK(target);f.encoder_rpm=target->ideal_normalized;
@@ -52,12 +75,15 @@ int main(){
     CHECK(p.velocity && std::abs(p.velocity->value.yaw-0.8*180/3.14159265358979323846)<1e-8);
     f.latest.battery.percent=101;
     p=project_telemetry(status,t);CHECK(!p.battery && p.velocity);
-    f.latest.battery.percent=0;p=project_telemetry(status,t);CHECK(p.battery && p.battery->value==0);
+    f.latest.battery.percent=0;p=project_telemetry(status,t);CHECK(p.battery && p.battery->value.soc_percent==0);
     f.esc_measured_at=t+1ms;p=project_telemetry(status,t);CHECK(!p.velocity && p.battery);
     status.adapter.running=false;p=project_telemetry(status,t);CHECK(!p.battery && !p.velocity);
     Capture capture;TelemetryPump pump([&]{return std::make_unique<TestPort>(capture);});
     const auto now=Clock::now();
-    pump.offer({TimedMeasurement<double>{69,now},TimedMeasurement<Twist>{{0.1,0,0},now}});
+    MotionTelemetry offered;
+    offered.battery=TimedMeasurement<BatteryMeasurement>{{69,11.684,-0.254,22.9,11.684*-0.254},now};
+    offered.velocity=TimedMeasurement<Twist>{{0.1,0,0},now};
+    pump.offer(offered);
     await([&]{std::lock_guard<std::mutex> l(capture.mutex);return capture.seen.size()>=2;});
     {
         std::lock_guard<std::mutex> l(capture.mutex);
@@ -73,5 +99,5 @@ int main(){
     capture.fail=true;
     for(int j=0;j<1000;++j) pump.offer({});
     await([&]{return pump.failed();});pump.close();
-    std::cout<<"Motion telemetry: independent SoC, encoder Drive/Slide/Yaw, raw timestamps, no fabricated zero, stale/future rejection PASS\n";
+    std::cout<<"Motion telemetry: battery units/sign, coherent wheels, encoder Drive/Slide/Yaw, independent IMU/attitude, raw timestamps, no fabricated zero, stale/future rejection PASS\n";
 }

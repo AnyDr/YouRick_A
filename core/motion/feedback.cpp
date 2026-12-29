@@ -18,7 +18,7 @@ bool validAttitude(const robomaster_can_controller::DataAttitude& a) {
 }
 void FeedbackTracker::invalidateEsc() {
     if (odom_started_) odom_continuous_=false;
-    esc_baseline_=false; esc_at_.reset(); rpm_.reset(); steps_.clear();
+    esc_baseline_=false; esc_at_.reset(); rpm_.reset(); coherent_esc_.reset(); steps_.clear();
 }
 void FeedbackTracker::ingest(const DjiState& s) {
     auto t=s.received_at;
@@ -39,7 +39,7 @@ void FeedbackTracker::ingest(const DjiState& s) {
         if (odom_started_) odom_continuous_=false;
         odom_started_=true;
         angles_=s.esc.angle; stamps_=s.esc.time_stamp; esc_at_=t;
-        esc_baseline_=true; rpm_.reset(); steps_.clear();
+        esc_baseline_=true; rpm_.reset(); coherent_esc_.reset(); steps_.clear();
     };
     if (!esc_baseline_) { baseline(); return; }
     bool all_duplicate=true;
@@ -64,7 +64,7 @@ void FeedbackTracker::ingest(const DjiState& s) {
         step.absolute[i]=std::abs(delta);
         rpm[i]=delta*Mecanum::polarity[i]*60.0/(Mecanum::encoder_counts*seconds);
     }
-    angles_=s.esc.angle; stamps_=s.esc.time_stamp; esc_at_=t; rpm_=rpm;
+    angles_=s.esc.angle; stamps_=s.esc.time_stamp; esc_at_=t; rpm_=rpm; coherent_esc_=s.esc;
     // Integrate each coherent interval at acquisition, not from a polled RPM.
     // SE(2) exponential: exact constant body twist over this interval.
     if (odom_continuous_) {
@@ -82,7 +82,7 @@ void FeedbackTracker::ingest(const DjiState& s) {
     steps_.push_back(step);
     while (steps_.size()>1 && t-steps_[1].begin>=still_interval) steps_.pop_front();
     // At minimum accepted 5 ms, 250 ms requires at most 51 intervals.
-    if (steps_.size()>64) { steps_.clear(); rpm_.reset(); }
+    if (steps_.size()>64) { steps_.clear(); rpm_.reset(); coherent_esc_.reset(); }
 }
 FeedbackView FeedbackTracker::view(Clock::time_point now) const {
     FeedbackView v;
@@ -96,7 +96,7 @@ FeedbackView FeedbackTracker::view(Clock::time_point now) const {
     v.encoder_valid=v.esc_fresh;
     if (odom_started_) v.encoder_pose=pose_;
     v.odometry_valid=v.encoder_valid && odom_continuous_;
-    if (v.encoder_valid) v.encoder_rpm=rpm_;
+    if (v.encoder_valid) { v.encoder_rpm=rpm_; v.coherent_esc=coherent_esc_; }
     v.transport_feedback_ready=v.esc_fresh && v.battery_fresh;
     if (v.esc_fresh && !steps_.empty() && steps_.back().end-steps_.front().begin>=still_interval) {
         std::array<unsigned,4> total{};
