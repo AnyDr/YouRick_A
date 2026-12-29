@@ -138,5 +138,90 @@ class TransactionTests(TestCase):
         i.finish.assert_not_called()
 
 
+    def recovery_fixture(self):
+        self.data["phase"] = "APPLIED"
+        i.c.exists.side_effect = lambda path: path == i.DROP
+        self.old = {"sch": "old-sch", "motion": "old-motion", "generation": "old-sdh",
+                    "epochs": {"motion.propulsion.battery": "old-battery"},
+                    "validity": {"power.battery.dji.soc": "UNAVAILABLE"}}
+        self.new = {"sch": "new-sch", "motion": "new-motion", "generation": "new-sdh",
+                    "epochs": {"motion.propulsion.battery": "new-battery"}}
+        i.r.motion_evidence.side_effect = lambda *a, **k: self.old
+        i.r.start.side_effect = lambda *a, **k: self.calls.append("start") or self.new
+
+    def test_explicit_recovery_without_exchange_or_can_change(self):
+        self.recovery_fixture()
+        i.recover(self.data, "approved")
+        self.assertLess(self.calls.index("block"), self.calls.index("stop"))
+        self.assertLess(self.calls.index("stop"), self.calls.index("start"))
+        i.exchange.assert_not_called()
+        i.checkout.assert_not_called()  # only applied archived files matter
+        i.r.verify_files.assert_called_once_with(self.data, "new")
+        i.r.motion_evidence.assert_called_with({}, "new", control=True)
+        self.assertEqual(i.r.stop.call_args.args[1], self.old)
+        self.assertEqual(i.r.stop.call_args.kwargs, {"allow_control": True})
+        self.assertEqual(i.r.start.call_args.kwargs, {"control": True})
+        i.finish.assert_called_once_with(self.data, "new")
+
+    def test_recovery_preflight_rejects_wrong_approval_layout_or_can(self):
+        self.recovery_fixture()
+        with self.assertRaisesRegex(RuntimeError, "approval"):
+            i.recover(self.data, "wrong")
+        i.c.exists.side_effect = lambda path: path in (i.DROP, i.r.MARK)
+        with self.assertRaisesRegex(RuntimeError, "maintenance fence"):
+            i.recover(self.data, "approved")
+        i.c.exists.side_effect = lambda path: path == i.DROP
+        i.r.can_now.side_effect = lambda: "different"
+        with self.assertRaisesRegex(RuntimeError, "CAN configuration changed"):
+            i.recover(self.data, "approved")
+        i.block.assert_not_called()
+        i.r.stop.assert_not_called()
+        i.r.start.assert_not_called()
+
+    def test_recovery_requires_operational_idle_owners_and_current_receipts(self):
+        self.recovery_fixture()
+        i.c.owner_checks.side_effect = lambda: (None, mock.Mock(side_effect=RuntimeError("not IDLE")), None)
+        with self.assertRaisesRegex(RuntimeError, "not IDLE"):
+            i.recover(self.data, "approved")
+        i.c.owner_checks.side_effect = lambda: (None, lambda: {}, None)
+        i.r.motion_evidence.side_effect = RuntimeError("current pair unavailable")
+        with self.assertRaisesRegex(RuntimeError, "current pair unavailable"):
+            i.recover(self.data, "approved")
+        i.block.assert_not_called()
+        i.r.stop.assert_not_called()
+        i.r.start.assert_not_called()
+
+    def test_recovery_rejects_unconfirmed_retirement(self):
+        self.recovery_fixture()
+        i.r.stop.side_effect = RuntimeError("retirement unconfirmed")
+        with self.assertRaisesRegex(RuntimeError, "retirement unconfirmed"):
+            i.recover(self.data, "approved")
+        i.r.start.assert_not_called()
+        i.finish.assert_not_called()
+        self.assertEqual(self.data["phase"], "MAINTENANCE")
+        self.assertEqual(i.block.call_count, 2)
+
+    def test_recovery_rejects_reused_pair_or_epoch(self):
+        self.recovery_fixture()
+        self.new["epochs"] = self.old["epochs"]
+        with self.assertRaisesRegex(RuntimeError, "reused an identity or producer epoch"):
+            i.recover(self.data, "approved")
+        i.r.start.assert_called_once()
+        i.finish.assert_not_called()
+        self.assertEqual(self.data["phase"], "MAINTENANCE")
+        self.assertEqual(i.block.call_count, 2)
+        self.assertEqual(i.r.stop.call_args.kwargs, {"allow_control": True})
+
+    def test_recovery_start_failure_no_retry(self):
+        self.recovery_fixture()
+        i.r.start.side_effect = RuntimeError("new pair not ready")
+        with self.assertRaisesRegex(RuntimeError, "new pair not ready"):
+            i.recover(self.data, "approved")
+        i.r.start.assert_called_once()
+        self.assertEqual(self.data["phase"], "MAINTENANCE")
+        i.finish.assert_not_called()
+        i.exchange.assert_not_called()
+
+
 if __name__ == "__main__":
     main()

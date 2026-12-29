@@ -33,7 +33,7 @@ done
 for suite in motion core sch logic; do
     /usr/bin/python3 -B -m unittest discover -s tests -p "test_${suite}_runtime.py"
 done
-for suite in stage cutover; do
+for suite in stage cutover idle_release; do
     /usr/bin/python3 -B -m unittest discover -s tests -p "test_motion_${suite}.py"
 done
 [[ $(git rev-parse HEAD) == "$HEAD" ]]

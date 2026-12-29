@@ -1,7 +1,7 @@
-"""Coordinated Registry 11 IDLE control release; stage, explicit apply, rollback.
+"""Coordinated Registry 11 IDLE control release; stage, apply, rollback, recover.
 
 No CAN reconfiguration, no commands to move, no automatic recovery of authority.
-Owner must secure the physical bench before apply or rollback.
+Owner must secure the physical bench before apply, rollback or recovery.
 """
 import argparse
 from contextlib import ExitStack
@@ -286,9 +286,55 @@ def apply(data, approved, wanted):
         c.remove_exact(r.PERMIT, r.marker(data))
 
 
+def recover(data, approved):
+    """Restart only the already verified applied profile; never exchange files.
+
+    This is explicit maintenance, not a fault-clear RPC. Operational owners
+    must still respond (unavailable Motion measurements are allowed).
+    """
+    require(data["phase"] == "APPLIED" and approved == data["approval"],
+            "Applied IDLE inventory approval required")
+    r.other_fences()
+    require(not c.exists(r.MARK) and not c.exists(r.PERMIT) and c.exists(DROP),
+            "Unexpected maintenance fence or missing control profile")
+    v = view(data)
+    r.verify_files(data, "new")
+    r.unit_layout(v, loaded=True, gated=False)
+    r.preserved(v)
+    require(r.can_now() == r.expected_can(data, "new"), "CAN configuration changed; inspect first")
+    # The existing operational check requires logical IDLE, current SCH/SDH
+    # identities and no conflicting network transaction. No physical STOP
+    # is inferred from this or from the telemetry validity.
+    identity = c.owner_checks()[1]()
+    old = r.motion_evidence(identity, "new", control=True)
+    c.ready_peripherals(identity)
+    phase(data, "MAINTENANCE")
+    try:
+        block(data)
+        r.stop(view(data), old, allow_control=True)
+        evidence = r.start(view(data), "new", identity, control=True)
+        require(all(evidence[k] != old[k] for k in ("sch", "motion", "generation"))
+                and not set(evidence["epochs"].values()) & set(old["epochs"].values()),
+                "Recovered Motion pair reused an identity or producer epoch")
+        finish(data, "new")
+        print(json.dumps({"result": "MOTION_IDLE_RECOVERY_READY", "motion": evidence,
+                          "actuation_qualified": False}))
+    except BaseException:
+        # Keep a failed restart fenced; do not loop, replay or clear a latch.
+        try:
+            phase(data, "MAINTENANCE")
+            block(data)
+            r.stop(view(data), allow_control=True)
+        except Exception as error:
+            print("MOTION_IDLE_RECOVERY_REFENCE_FAILED:", error, file=sys.stderr)
+        raise
+    finally:
+        c.remove_exact(r.PERMIT, r.marker(data))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("stage", "status", "apply", "rollback"))
+    parser.add_argument("action", choices=("stage", "status", "apply", "rollback", "recover"))
     parser.add_argument("--build", type=Path)
     parser.add_argument("--approved-inventory")
     parser.add_argument("--bench-secured", action="store_true")
@@ -308,7 +354,10 @@ def main():
                                   "maintenance": c.exists(r.MARK), "boot_permit": c.exists(r.PERMIT)}))
             else:
                 require(args.bench_secured and args.approved_inventory, "Bench and inventory approval required")
-                apply(data, args.approved_inventory, "new" if args.action == "apply" else "old")
+                if args.action == "recover":
+                    recover(data, args.approved_inventory)
+                else:
+                    apply(data, args.approved_inventory, "new" if args.action == "apply" else "old")
 
 
 if __name__ == "__main__":

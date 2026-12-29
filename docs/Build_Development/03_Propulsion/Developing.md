@@ -721,3 +721,31 @@ still required after a latched transport fault: retire the old owners,
 verify new identities and grants, never replay a gesture. Implement and
 qualify this through the next release transaction, not by clearing a
 live fault flag. Do not treat restored telemetry as re-armed control.
+
+### Explicit IDLE Motion recovery
+
+The applied IDLE archive now supports a root-only, explicitly approved
+`recover` operation on a secured bench. Reuse its exact installed hashes,
+control drop-in, existing release locks and persistent maintenance gate.
+Require operational logical IDLE, current paired receipts (individual
+values may be UNAVAILABLE), peripheral readiness, unchanged CAN
+configuration and no competing Power/Network maintenance. Stop and retire
+the old owners through the existing lifecycle; verify absence and start
+the same binaries, requiring fresh SCH/SDH/Motion identities and producer
+epochs. No artifact exchange, CAN reconfiguration, fault-bit reset,
+gesture replay or automatic recovery. On failed retirement, startup or
+identity verification, keep the maintenance fence and stop the incomplete
+pair; do not retry. This is not a physical stop or actuation certificate.
+
+Recovery interrupts HUD and dependent services, not the OS/network
+configuration; the boot-local SCH speed choice and lease are not
+preserved. An explicit fresh operator gesture is required after normal
+admission checks. If the owners cannot provide the baseline receipts or
+are not operational, this narrow recovery refuses; inspect the fault
+instead of bypassing retirement. For the next stabilization release,
+bind recovery to its own verified applied archive, not the superseded
+IDLE manifest.
+
+Local transaction tests (15) PASS with mocked services and CAN; recovery
+tests now run in the target source build. No target execution, install,
+or physical recovery acceptance yet.
