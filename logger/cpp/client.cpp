@@ -23,7 +23,7 @@ using Clock=std::chrono::steady_clock;
 constexpr int timeout=100;
 constexpr auto retry=std::chrono::milliseconds(100);
 w::Source source_wire(Source s) {
-    switch(s){case Source::Sch:return w::SCH;case Source::Ssm:return w::SSM;case Source::RobotLogic:return w::ROBOT_LOGIC;}
+    switch(s){case Source::Sch:return w::SCH;case Source::Ssm:return w::SSM;case Source::RobotLogic:return w::ROBOT_LOGIC;case Source::Motion:return w::MOTION;case Source::Web:return w::WEB;}
     throw std::invalid_argument("Logger source");
 }
 bool private_dir(const std::filesystem::path& p) {
@@ -101,7 +101,7 @@ w::LoggerReply exchange(const std::filesystem::path& path,const w::LoggerRequest
     return reply;
 }
 const char* source_name(Source s) {
-    switch(s){case Source::Sch:return "sch";case Source::Ssm:return "ssm";case Source::RobotLogic:return "logic";}
+    switch(s){case Source::Sch:return "sch";case Source::Ssm:return "ssm";case Source::RobotLogic:return "logic";case Source::Motion:return "motion";case Source::Web:return "web";}
     throw std::invalid_argument("Logger source");
 }
 ycl::SharedAccess live_access(Source s) {
@@ -156,7 +156,7 @@ struct Client::Impl {
         for(bool critical:{true,false}) {
             const auto c=now[critical];reported[critical]=c;
             std::fprintf(stderr,"LOGGER_SOURCE source=%s instance=%s lane=%s last_contact=%s final=%d accepted=%llu committed=%llu dropped=%llu invalid=%llu refused=%llu uncertain_attempts=%llu abandoned=%llu\n",
-                source_wire(source)==w::SCH?"SCH":source_wire(source)==w::SSM?"SSM":"ROBOT_LOGIC",
+                w::Source_Name(source_wire(source)).c_str(),
                 instance.c_str(),critical?"critical":"normal",available?"OK":"UNAVAILABLE",int(final),
                 (unsigned long long)c.accepted,(unsigned long long)c.committed,(unsigned long long)c.dropped,
                 (unsigned long long)c.invalid,(unsigned long long)c.refused,(unsigned long long)c.uncertain,

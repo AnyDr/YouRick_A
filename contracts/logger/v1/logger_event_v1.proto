@@ -4,7 +4,7 @@ import "ycl_transport_v1.proto";
 
 // TEST and LIVE are separate ledgers. IDs are correlation, not credentials.
 enum Namespace { NAMESPACE_UNSPECIFIED = 0; TEST = 1; LIVE = 2; }
-enum Source { SOURCE_UNSPECIFIED = 0; SCH = 1; SSM = 2; ROBOT_LOGIC = 3; }
+enum Source { SOURCE_UNSPECIFIED = 0; SCH = 1; SSM = 2; ROBOT_LOGIC = 3; MOTION = 4; WEB = 5; }
 enum Severity { SEVERITY_UNSPECIFIED = 0; NORMAL = 1; NOTICE = 2; WARNING = 3; DEGRADED = 4; CRITICAL = 5; }
 enum Phase {
   PHASE_UNSPECIFIED = 0; OBSERVED = 1; ADMITTED = 2; REJECTED = 3;

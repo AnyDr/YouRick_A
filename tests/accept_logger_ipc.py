@@ -50,15 +50,15 @@ def main():
                 time.sleep(0.05)
             raise AssertionError("isolated Logger not ready")
 
-        def fixture(severity="NOTICE"):
-            return Event(str(uuid4()), "TEST", "SCH", instance, boot,
+        def fixture(severity="NOTICE", source="SCH"):
+            return Event(str(uuid4()), "TEST", source, instance, boot,
                          time.monotonic_ns(), severity, "OBSERVED", "TEST_EVENT", "SYSTEM")
 
         def append(e, gen, route=None, source=instance):
             return exchange(route or ("critical" if e.critical else "normal"),
                             wire.AppendRequest(event=event_to_wire(e)), gen, source=source)
 
-        e, e2, c = fixture(), fixture(), fixture("CRITICAL")
+        e, e2, c = fixture(), fixture(source="WEB"), fixture("CRITICAL", source="MOTION")
         process = launch(True)
         try:
             generation = ready(process)
@@ -70,6 +70,10 @@ def main():
             invalid.namespace = 99
             check(exchange("normal", wire.AppendRequest(event=invalid), generation).header.result ==
                   ycl.INVALID_REQUEST, "unknown namespace accepted")
+            invalid = event_to_wire(e)
+            invalid.source = 99
+            check(exchange("normal", wire.AppendRequest(event=invalid), generation).header.result ==
+                  ycl.INVALID_REQUEST, "unknown source accepted")
             check(exchange("read", wire.LookupRequest(event_id=e.event_id), generation).lookup.state
                   == wire.NOT_FOUND, "rejected requests mutated store")
             a = append(e, generation).append
@@ -87,6 +91,7 @@ def main():
             check(append(fixture("CRITICAL"), generation).append.state == wire.CAPACITY, "critical quota")
             p1 = exchange("read", wire.PageRequest(limit=2), generation).page
             check(p1.available and [r.event.event_id for r in p1.records] == [c.event_id, e2.event_id]
+                  and [r.event.source for r in p1.records] == [wire.MOTION, wire.WEB]
                   and p1.HasField("next_before_sequence"), "first page")
             p2 = exchange("read", wire.PageRequest(limit=2, before_sequence=p1.next_before_sequence),
                           generation).page

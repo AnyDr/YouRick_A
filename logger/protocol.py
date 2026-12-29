@@ -10,7 +10,7 @@ import ycl_transport_v1_pb2 as ycl
 from libraries.ycl.protocol import (ProtocolError, parse_message, make_request_header,
                                    make_reply_header, validate_request_header, validate_reply_header)
 from logger.store import (Event, StoreError, Conflict, Capacity, uuid_text, positive,
-                          MAX_PAGE_RECORDS)
+                          MAX_PAGE_RECORDS, SOURCES)
 
 PAYLOADS = {"status": wire.StatusRequest, "append": wire.AppendRequest,
             "lookup": wire.LookupRequest, "page": wire.PageRequest}
@@ -70,7 +70,7 @@ def _assert_record(record):
 
 def respond(data, generation, route, store, *, producer=None):
     # The caller binds producer to the OS-specific capability, not a request field.
-    if store.namespace == "LIVE" and route != "read" and producer not in ("SCH", "SSM", "ROBOT_LOGIC"):
+    if store.namespace == "LIVE" and route != "read" and producer not in SOURCES:
         raise ValueError("LIVE writer capability required")
     req = parse_message(wire.LoggerRequest, data)
     if not req.HasField("header"):

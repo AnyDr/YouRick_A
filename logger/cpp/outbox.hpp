@@ -9,7 +9,7 @@
 #include <time.h>
 
 namespace yorik::logger {
-enum class Source { Sch, Ssm, RobotLogic };
+enum class Source { Sch, Ssm, RobotLogic, Motion, Web };
 enum class Severity { Normal, Notice, Warning, Degraded, Critical };
 enum class Phase { Observed, Admitted, Rejected, Applied, Completed, Failed, Uncertain, Raised, Resolved };
 enum class Role { System, Inspector, Developer, Observer };

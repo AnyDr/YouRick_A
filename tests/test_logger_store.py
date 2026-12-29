@@ -42,6 +42,24 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(s.lookup(e.event_id).event, e)
             self.assertEqual(s.status()["normal_count"], 1)
 
+    def test_additive_sources_keep_old_receipts_and_reopen(self):
+        old = event()
+        motion = event(source="MOTION", code="MOTION_CONTROL_FAULT",
+                       severity="CRITICAL", phase="RAISED", condition_id="FEEDBACK")
+        web = event(source="WEB", code="CONTROL_LINK_END",
+                    severity="WARNING", reason_code="PEER_TIMEOUT")
+        with self.store() as s:
+            prior, _ = s.append(old)
+        with self.store(False) as s:
+            motion_receipt, _ = s.append(motion)
+            web_receipt, _ = s.append(web)
+        with self.store(False) as s:
+            for e, receipt in ((old, prior), (motion, motion_receipt), (web, web_receipt)):
+                self.assertEqual(s.lookup(e.event_id).event, e)
+                self.assertEqual(s.append(e), (receipt, False))
+            self.assertEqual(s.status()["normal_count"], 2)
+            self.assertEqual(s.status()["critical_count"], 1)
+
     def test_conflict_does_not_replace(self):
         e = event()
         with self.store() as s:
@@ -91,7 +109,7 @@ class StoreTests(unittest.TestCase):
 
     def test_invalid_namespace_source_phase_role_times_ids_tokens(self):
         for changes in (
-            {"namespace": "UNKNOWN"}, {"source": "WEB"}, {"severity": "SUCCESS"},
+            {"namespace": "UNKNOWN"}, {"source": "UNKNOWN"}, {"severity": "SUCCESS"},
             {"phase": "RAISED"}, {"phase": "UNKNOWN"}, {"role": "ADMIN"},
             {"observed_monotonic_ns": 0}, {"observed_utc_ns": -1},
             {"event_id": "not-uuid"}, {"producer_instance": "invalid"},
