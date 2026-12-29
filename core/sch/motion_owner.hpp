@@ -42,6 +42,15 @@ public:
         const auto v=read(now);
         return !lane_.active() && !lane_.stop_required() && settled(v,now);
     }
+    // Pi-only power management for the immutable telemetry-only launch.
+    // No motion can be admitted for this mode, even if feedback is lost.
+    // Reject any contradictory observation of active/enabled propulsion.
+    // This is NOT a physical standstill certification.
+    bool telemetry_only_power_admissible(Ns now) const {
+        const auto v=read(now);
+        return !lane_.active() && !lane_.stop_required() && !v.active && !v.evidence.enabled &&
+            v.evidence.phase!=BridgePhase::Enabling && v.evidence.phase!=BridgePhase::Armed;
+    }
     bool begin(const MotionGesture& g,const Authority& a,const MotionPolicy& p,Ns now) {
         advance(a,p,now);
         const auto v=read(now);

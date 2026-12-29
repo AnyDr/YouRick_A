@@ -391,3 +391,40 @@ before completion (VALID or UNAVAILABLE; receipt is not hardware readiness).
 Old release verification still expects four receipts. Local cutover 14/14
 and historical cutover 12/12 offline tests PASS. Target apply, rollback,
 live telemetry and battery replacement acceptance remain pending.
+
+**Registry 11 target observations (29 December 2026):** applied telemetry,
+23/24 valid at last inspection (encoder pose unavailable after continuity
+loss); operator confirmed all telemetry returned after manual CAN setup,
+three battery hot swaps and Power dialog availability. Actual OS shutdown
+and restart are not yet qualified. CAN0 was DOWN after boot, so the former
+runtime-only configuration did not persist. HUD lost Control Link at idle;
+the retained SCH reservation warnings identify the consequence, not the
+initiating transport failure.
+
+**Approved follow-up (source candidate, not installed):** root one-shot CAN0
+provisioning with verified SPI identity, 1 Mbit/s, 0.750 sample point, SJW 5,
+128-frame queue and restart-ms 1000. Never reset an already-UP interface or
+touch CAN1. The Motion unit orders after the new optional provisioning unit;
+absence of the DJI peer does not prevent OS services starting. Separate
+release qualification/installation is required; the Registry 11 archive
+must remain intact.
+
+The telemetry-only SCH launch explicitly denies Motion admission and permits
+Pi-only Power when no active/enabled Motion or unresolved gesture is observed,
+without representing missing encoder feedback as standstill. Network and
+actuation-capable maintenance keep the original fresh-stop fence. Power
+sliders stay visible but disabled while blocked.
+
+HUD changes: Overview coverage/health colour labels, fixed configured DJI
+Mecanum profile (100 mm, not detected automatically), top-view rover,
+visual deadband below 1 wheel RPM, one decimal IMU, local roll/pitch horizon.
+Raw telemetry and validity are not filtered. Verify orientation direction and
+responsive layout on the target terminal. Web State/Control emit bounded
+link-end diagnostics (peer close code, receive/send and heartbeat ages,
+state/control loss origin, IPC failure); browser failure codes 4101–4104
+distinguish timeout, protocol, transport and authority. Ownership policy,
+heartbeats, reconnect timings and command admission remain unchanged.
+No root cause of the intermittent dropout is claimed. Source qualification:
+4 mock CAN boot tests and 78 JS tests passed; the live loopback JS test needs
+the target Web Python environment. Native SCH/ASGI and target acceptance
+remain pending.

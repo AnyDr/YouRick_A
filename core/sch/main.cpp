@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
                 gid==safety->access.group || gid==logic->access.group || gid==capture->access.group)
                 throw std::invalid_argument("Distinct Motion capability required");
             motion_binding=sch::MotionBindingConfig{argv[12], argv[13],
-                motion::make_sch_motion_port(argv[9], {uid,gid}, argv[12], argv[13])};
+                motion::make_sch_motion_port(argv[9], {uid,gid}, argv[12], argv[13]), true}; // paired only with --telemetry-only
         }
 #endif
         std::signal(SIGTERM, stop);

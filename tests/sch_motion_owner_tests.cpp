@@ -51,6 +51,7 @@ int main(){
     auto i=intent(2,1,1);CHECK(owner.offer(i,a,policy,tick()));
     wait([&]{std::lock_guard<std::mutex> l(s.mutex);return s.drive==1;});
     CHECK(!owner.settled(tick()));
+    CHECK(!owner.telemetry_only_power_admissible(tick())); // contradictory active evidence
     {std::lock_guard<std::mutex> l(s.mutex);s.confirm=false;}
     auto old=a;a={}; // ownership loss
     owner.advance(a,policy,tick());
@@ -75,6 +76,7 @@ int main(){
     {std::lock_guard<std::mutex> l(s.mutex);s.fresh=false;}
     wait([&]{return !owner.settled(tick());});
     CHECK(!owner.snapshot(tick()).settled);
+    CHECK(owner.telemetry_only_power_admissible(tick())); // unavailable feedback alone is not actuation
     {std::lock_guard<std::mutex> l(s.mutex);s.fresh=true;}
     wait([&]{return owner.settled(tick());});
     owner.close(tick());

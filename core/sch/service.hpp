@@ -49,6 +49,7 @@ struct CaptureIngress {
 struct MotionBindingConfig {
     std::string sch_instance, motion_instance;
     MotionBridge::Factory factory;
+    bool telemetry_only=false; // immutable launch contract, never inferred from missing feedback
 };
 class Service {
 public:
@@ -78,12 +79,16 @@ private:
     std::optional<NetworkMaintenance> network_;
     std::unique_ptr<MotionOwner> motion_;
     bool motion_protection_latched_=false;
+    bool motion_telemetry_only_=false;
 #ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
     Ns qualification_until_=0;
 #endif
     MotionPolicy motion_policy(Ns now) const;
     void advance_motion(Ns now);
     bool motion_settled(Ns now) const { return !motion_ || motion_->settled(now); }
+    bool power_motion_admissible(Ns now) const {
+        return !motion_ || (motion_telemetry_only_ ? motion_->telemetry_only_power_admissible(now) : motion_->settled(now));
+    }
     std::string power_block(Ns now) const;
     void advance_power(Ns now);
     std::optional<Ownership> ownership_;

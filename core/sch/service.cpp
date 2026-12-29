@@ -296,6 +296,7 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
             !ycl::valid_id(generation_) || !ycl::valid_id(motion->motion_instance) ||
             generation_==motion->motion_instance || !motion->factory)
             throw std::invalid_argument("Invalid Motion binding");
+        motion_telemetry_only_=motion->telemetry_only;
         motion_=std::make_unique<MotionOwner>(generation_,motion->motion_instance,std::move(motion->factory));
     }
     if (native)
@@ -409,6 +410,10 @@ MotionPolicy Service::motion_policy(Ns now) const {
     // Current SSM does not publish scoped Motion evidence. Zero deadline
     // and default limits are intentionally non-authorizing. No Web request
     // can supply or alter these facts.
+    if (motion_telemetry_only_) {
+        policy.inhibited=true;
+        policy.evidence_until=0;
+    }
     return policy;
 }
 
@@ -425,7 +430,7 @@ std::string Service::power_block(Ns now) const {
     if (!power_executor_) return "POWER_DISABLED";
     if (core_.power_fenced()) return "POWER_FENCED";
     if (!logic_ready(now) || !program_idle_) return "PROGRAM_NOT_IDLE";
-    if (!motion_settled(now)) return "MOTION_STOP_UNCONFIRMED";
+    if (!power_motion_admissible(now)) return "MOTION_STOP_UNCONFIRMED";
     if (core_.unsettled_normal()) return "OPERATIONS_PENDING";
     if (!safety_.storage_settled(now)) return "STORAGE_UNSETTLED_OR_STALE";
     return {};
@@ -436,9 +441,9 @@ void Service::advance_power(Ns now) {
     const auto previous=op.state;
     if (op.state==State::Preparing) {
         if (now>=op.result_by) {
-            core_.power_result(State::Failed,motion_settled(now)?"POWER_STORAGE_UNCONFIRMED":"POWER_MOTION_UNCONFIRMED",now);
+            core_.power_result(State::Failed,power_motion_admissible(now)?"POWER_STORAGE_UNCONFIRMED":"POWER_MOTION_UNCONFIRMED",now);
         } else if (logic_ready(now) && program_idle_ && !core_.unsettled_normal() &&
-                   safety_.storage_settled(now,op.admitted) && motion_settled(now)) {
+                   safety_.storage_settled(now,op.admitted) && power_motion_admissible(now)) {
             if (power_executor_->start(*op.power)) core_.power_started(now);
             else core_.power_result(State::Failed,"OS_REQUEST_NOT_STARTED",now);
         }
