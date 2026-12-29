@@ -50,7 +50,6 @@ struct MotionTelemetry {
 };
 MotionTelemetry project_telemetry(const MotionStatus&,Clock::time_point now);
 MotionTelemetry current_telemetry(MotionTelemetry,Clock::time_point now);
-enum class TelemetryGroup { Battery, Velocity };
 class TelemetryPort {
 public:
     virtual ~TelemetryPort()=default;

@@ -92,7 +92,7 @@ void TelemetryPump::run(Factory factory) {
     try {
         auto port=factory();
         if (!port) throw std::runtime_error("missing telemetry port");
-        auto battery_due=Clock::time_point{}, velocity_due=Clock::time_point{};
+        std::array<Clock::time_point,telemetry::groups.size()> due{};
         for (;;) {
             TelemetryGroup group;
             MotionTelemetry value;
@@ -101,19 +101,16 @@ void TelemetryPump::run(Factory factory) {
                 while (!closing_) {
                     if (!latest_) {cv_.wait(lock);continue;}
                     auto now=Clock::now();
-                    // On simultaneous first tick or deadline, serve battery
-                    // first; the velocity slot remains available immediately.
-                    if (battery_due<=now) {
-                        group=TelemetryGroup::Battery;
-                        battery_due=now+std::chrono::milliseconds(telemetry::battery_ms);
+                    // Serve the earliest deadline, stable order on ties.
+                    // Missed slots are not queued or replayed.
+                    const auto next=std::min_element(due.begin(),due.end());
+                    const auto index=static_cast<std::size_t>(next-due.begin());
+                    if (*next<=now) {
+                        group=telemetry::groups[index].kind;
+                        *next=now+std::chrono::milliseconds(telemetry::groups[index].interval_ms);
                         break;
                     }
-                    if (velocity_due<=now) {
-                        group=TelemetryGroup::Velocity;
-                        velocity_due=now+std::chrono::milliseconds(telemetry::velocity_ms);
-                        break;
-                    }
-                    cv_.wait_until(lock,std::min(battery_due,velocity_due));
+                    cv_.wait_until(lock,*next);
                 }
                 if (closing_) return;
                 value=*latest_;

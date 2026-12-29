@@ -1,4 +1,6 @@
 #include "state.hpp"
+#include "../core/motion/telemetry_contract.hpp"
+#include <set>
 
 #include <algorithm>
 #include <functional>
@@ -66,7 +68,7 @@ SnapshotRecord read(StateStore& store, std::uint64_t ms, const std::string& id =
 
 void all_registry_ids() {
     Registry registry;
-    check(registry.revision() == 10 && registry.entries().size() == 50, "expected revision 10 / 50 IDs");
+    check(registry.revision() == 11 && registry.entries().size() == 70, "expected revision 11 / 70 IDs");
     const auto& program = registry.at("robot.program.status");
     check(program.update_policy == UpdatePolicy::OnChange && !program.update_interval_ms &&
           program.freshness_limit_ms == 3000, "Program ON_CHANGE, independent freshness limit");
@@ -81,7 +83,7 @@ void all_registry_ids() {
     for (auto& entry : groups) bindings.push_back(entry.second);
     StateStore store("sdh1", Mode::Live, bindings);
     auto empty = store.snapshot(at(0));
-    check(empty.records.size() == 50 && empty.version == 0, "initial cardinality/version");
+    check(empty.records.size() == 70 && empty.version == 0, "initial cardinality/version");
     for (const auto& r : empty.records)
         check(r.record.validity == Validity::Uninitialized && r.record.value.absent() &&
               !r.record.source && !r.record.received_monotonic_ns, "initial absence");
@@ -94,12 +96,44 @@ void all_registry_ids() {
         published += samples.size();
     }
     const auto snapshot = store.snapshot(at(1));
-    check(published == 50 && snapshot.version == bindings.size(), "all IDs accepted");
+    check(published == 70 && snapshot.version == bindings.size(), "all IDs accepted");
     for (const auto& r : snapshot.records) {
         check(r.record.validity == Validity::Valid && r.record.source == Source::Live &&
               r.record.producer_generation == "g1" && r.record.received_monotonic_ns == 1000000 &&
               !r.age_ms && r.received_age_ms == 0, "typed record/provenance");
     }
+}
+
+void motion_registry_groups() {
+    namespace m=yorik::motion::telemetry;
+    Registry registry;
+    std::set<std::string> seen;
+    std::vector<Binding> bindings;
+    for (const auto& group:m::groups) {
+        Binding b{m::owner,group.producer,std::string(group.producer)+".epoch",Source::Live,{}};
+        for (std::size_t n=0;n<group.count;++n) {
+            const auto& f=group.fields[n];const auto& d=registry.at(f.id);
+            check(seen.insert(f.id).second && d.owner==m::owner,"Motion membership");
+            check(d.type==(f.unit?DataType::Float:DataType::Object) &&
+                  d.unit==(f.unit?std::optional<std::string>(f.unit):std::nullopt),"Motion type/unit");
+            check(d.update_policy==UpdatePolicy::Periodic &&
+                  d.update_interval_ms==static_cast<std::uint64_t>(group.interval_ms) &&
+                  d.freshness_limit_ms==static_cast<std::uint64_t>(group.interval_ms*3),"Motion cadence");
+            b.ids.emplace_back(f.id);
+        }
+        bindings.push_back(std::move(b));
+    }
+    check(seen.size()==24,"Motion field count");
+    for (const auto& [id,def]:registry.entries())
+        if (def.owner==m::owner) check(seen.count(id)==1,"Unbound Motion ID");
+    StateStore store("sdh1",Mode::Live,bindings);
+    for (const auto& b:bindings) {
+        std::vector<Sample> samples;
+        for (const auto& id:b.ids) samples.push_back(valid(id,example(registry.at(id))));
+        store.publish(b.producer,b.generation,1,samples,at(1));
+    }
+    const auto snapshot=store.snapshot(at(1));
+    for (const auto& id:seen) check(lookup(snapshot,id).record.validity==Validity::Valid,"Motion snapshot");
 }
 
 void value_validation() {
@@ -318,7 +352,8 @@ void validity_and_test_isolation() {
 
 int main() {
     const std::pair<const char*, void(*)()> tests[] = {
-        {"REGISTRY_ALL_50", all_registry_ids},
+        {"REGISTRY_ALL_70", all_registry_ids},
+        {"MOTION_REGISTRY_GROUPS", motion_registry_groups},
         {"VALUE_VALIDATION_BOUNDS", value_validation},
         {"OWNERSHIP_ATOMICITY_SEQUENCE", ownership_and_atomicity},
         {"FRESHNESS_CLOCKS_SNAPSHOTS", freshness_and_clocks},
@@ -336,5 +371,5 @@ int main() {
         std::cerr << "SDH_CORE_FAILED: " << e.what() << '\n';
         return 1;
     }
-    std::cout << "SDH_CORE_PASS (8/8; isolated in-memory tests, no hardware)\n";
+    std::cout << "SDH_CORE_PASS (9/9; isolated in-memory tests, no hardware)\n";
 }

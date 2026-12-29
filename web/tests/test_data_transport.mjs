@@ -30,8 +30,10 @@ const groups = [
   {id:"computing",mode:"PERIODIC",interval_ms:1000,data_ids:registry.parameters.filter(e => assignments[e.id]==="LIVE" && e.id.startsWith("system.") && !e.id.startsWith("system.storage.")).map(e=>e.id)},
   {id:"storage",mode:"PERIODIC",interval_ms:5000,data_ids:registry.parameters.filter(e=>e.id.startsWith("system.storage.")).map(e=>e.id)},
   {id:"network",mode:"PERIODIC",interval_ms:1000,data_ids:["network.interfaces","network.profile"]},
-  {id:"dji_battery",mode:"PERIODIC",interval_ms:1000,data_ids:["power.battery.dji.soc"]},
-  {id:"motion_velocity",mode:"PERIODIC",interval_ms:100,data_ids:["motion.velocity.x.measured","motion.velocity.y.measured","motion.yaw_rate.measured"]},
+  {id:"dji_battery",mode:"PERIODIC",interval_ms:1000,data_ids:["power.battery.dji.soc", "power.battery.dji.voltage", "power.battery.dji.current", "power.battery.dji.temperature", "power.battery.dji.power"]},
+  {id:"motion_velocity",mode:"PERIODIC",interval_ms:100,data_ids:["motion.velocity.x.measured", "motion.velocity.y.measured", "motion.yaw_rate.measured", "motion.wheel.fr.rpm.measured", "motion.wheel.fl.rpm.measured", "motion.wheel.rl.rpm.measured", "motion.wheel.rr.rpm.measured", "motion.wheels.esc", "motion.odometry.encoder_pose"]},
+  {id:"motion_imu",mode:"PERIODIC",interval_ms:100,data_ids:["motion.dji.imu.acceleration.x", "motion.dji.imu.angular_velocity.x", "motion.dji.imu.acceleration.y", "motion.dji.imu.angular_velocity.y", "motion.dji.imu.acceleration.z", "motion.dji.imu.angular_velocity.z", "motion.dji.attitude.roll", "motion.dji.attitude.pitch", "motion.dji.attitude.yaw"]},
+  {id:"motion_diagnostics",mode:"PERIODIC",interval_ms:1000,data_ids:["motion.propulsion.status"]},
   {id:"test",mode:"STATIC",interval_ms:null,data_ids:Object.keys(fixtures)}
 ];
 const CPU = "system.cpu.temperature", TEST = Object.keys(fixtures)[0];
@@ -83,11 +85,11 @@ function setup() {
 async function ready() {const s=setup();await s.start();assert.equal(s.transport.status,"READY");return s;}
 function demand(s,group="computing",rate=1000){return s.transport.acquire(group,"Screen",rate);}
 
-test("explicit sync loads 50 IDs and static fixture only; no LIVE requests without demand",async()=>{
+test("explicit sync loads 70 IDs and static fixture only; no LIVE requests without demand",async()=>{
   const s=setup();assert.equal(s.calls.length,0);await s.start();
   assert.equal(s.transport.status,"READY");
   assert.deepEqual(s.calls.map(c=>c.name),["registry","test"]);
-  assert.equal(s.store.getStats().registered,50);assert.equal(s.store.getStats().records,20);
+  assert.equal(s.store.getStats().registered,70);assert.equal(s.store.getStats().records,20);
   assert.equal(s.store.getData(TEST).source,"TEST");
   for(const {init} of s.calls)assert.deepEqual([init.method,init.cache,init.credentials],["GET","no-store","same-origin"]);
   await s.timers.advance(60000);assert.equal(s.calls.length,2);
@@ -251,7 +253,7 @@ test("registry and all snapshots synchronize without ES2022 Object.hasOwn",async
     await s.start();assert.equal(s.transport.status,"READY");
     for(const g of groups.filter(g=>g.mode==="PERIODIC"))demand(s,g.id,g.interval_ms);
     await s.timers.advance(0);
-    assert.equal(s.store.getStats().records,41);
+    assert.equal(s.store.getStats().records,61);
     assert.equal(s.store.getData(CPU).validity,"VALID");
     // Exercise sameJson and record validation again with the same accepted values.
     await s.timers.advance(1000);
@@ -313,8 +315,8 @@ test("native browser-style timer receiver restriction permits full synchronizati
     assert.equal(transport.status,"READY");
     for(const g of groups.filter(g=>g.mode==="PERIODIC"))transport.acquire(g.id,"Screen",g.interval_ms);
     const deadline=performance.now()+1000;
-    while(store.getStats().records!==41&&performance.now()<deadline)await new Promise(r=>setTimeout(r,10));
-    assert.equal(store.getStats().records,41);
+    while(store.getStats().records!==61&&performance.now()<deadline)await new Promise(r=>setTimeout(r,10));
+    assert.equal(store.getStats().records,61);
     assert.deepEqual(calls.slice(0,2),["registry","test"]);
     assert.equal(store.getData(CPU).validity,"VALID");
     assert.ok(canceled>=5);
@@ -473,7 +475,7 @@ test("shared group metadata is isolated from later mutation and registry remains
   const raw=parseRegistry(structuredClone(envelope()));
   data.initialize(raw);raw.groups[0].data_ids.length=0;
   assert.equal(data.accept("computing",snapshot("computing"),null),true);
-  assert.equal(store.getStats().registered,50);
+  assert.equal(store.getStats().registered,70);
   assert.throws(()=>data.accept("computing",snapshot("computing",2),NaN));
   data.reset();
 });

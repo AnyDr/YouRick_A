@@ -5,6 +5,7 @@
 
 #include <csignal>
 #include <iostream>
+#include <utility>
 
 namespace {
 volatile std::sig_atomic_t running = 1;
@@ -45,13 +46,17 @@ int main(int argc, char** argv) {
             access.writers.push_back({"storage",sdh::local_identity(argv[9]),{"storage.service.status","storage.service.capacity"}});
         }
         // Explicit opt-in; current installed launcher has no Motion writer.
-        // The SDH lifecycle owner activates both epochs atomically by principal.
+        // The SDH lifecycle owner activates all epochs atomically by principal.
         if (argc == 11) {
             namespace m=motion::telemetry;
-            bindings.push_back({m::owner,m::battery_producer,ycl::uuid4(),sdh::Source::Live,{m::battery_id}});
-            bindings.push_back({m::owner,m::velocity_producer,ycl::uuid4(),sdh::Source::Live,
-                {m::velocity_ids[0],m::velocity_ids[1],m::velocity_ids[2]}});
-            access.writers.push_back({"motion",sdh::local_identity(argv[10]),{m::battery_producer,m::velocity_producer}});
+            sdh::Service::Principal motion_writer{"motion",sdh::local_identity(argv[10]),{}};
+            for (const auto& group:m::groups) {
+                std::vector<std::string> ids;
+                for (std::size_t i=0;i<group.count;++i) ids.emplace_back(group.fields[i].id);
+                bindings.push_back({m::owner,group.producer,ycl::uuid4(),sdh::Source::Live,std::move(ids)});
+                motion_writer.producers.emplace_back(group.producer);
+            }
+            access.writers.push_back(std::move(motion_writer));
         }
         sdh::Service service(argv[2], bindings, access);
         std::cout << "SDH_LOCAL_READY\n" << std::flush;

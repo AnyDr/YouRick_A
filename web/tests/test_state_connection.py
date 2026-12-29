@@ -176,7 +176,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((hello["version"], hello["type"], hello["seq"]), ("1.0", "state.hello", 1))
         payload = hello["payload"]
         self.assertEqual(payload["preview_generation"], self.gateway.generation)
-        self.assertEqual(payload["registry_revision"], 10)
+        self.assertEqual(payload["registry_revision"], 11)
         self.assertIsNone(payload["robot_id"])
         self.assertFalse(payload["hardware_dispatch"])
         self.assertEqual(payload["mode"], "DEVELOPMENT")
@@ -202,8 +202,8 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.access.sessions[token] = Session(role, time.monotonic()+60)
             peer = self.peer(token=token, provider=lambda:gateway)
             groups = registry_view(gateway.registry_payload(), role)["groups"]
-            self.assertEqual(len(groups),11 if role == Role.OBSERVER else 14)
-            self.assertEqual(groups[-1]["id"],"storage_service_capacity" if role == Role.OBSERVER else "motion_velocity")
+            self.assertEqual(len(groups),11 if role == Role.OBSERVER else 16)
+            self.assertEqual(groups[-1]["id"],"storage_service_capacity" if role == Role.OBSERVER else "motion_diagnostics")
             sessions.append((peer,token,groups))
 
         await asyncio.gather(*(peer.hello() for peer,_,_ in sessions))
@@ -359,7 +359,11 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         stream = (await peer.hello())["stream_id"]
         ids = set()
         for group, interval, count in (("computing",100,8),("identity",None,3),("safety",None,1),("storage",100,2),
-                                       ("storage_capacity",None,1),("network",None,1),("network_profile",None,1),("dji_battery",1000,1),("motion_velocity",100,3),("test",None,20)):
+                                       ("storage_capacity",None,1),("network",None,1),("network_profile",None,1),("dji_battery",1000,5),("motion_velocity",100,9),("motion_imu",100,9),("motion_diagnostics",1000,1),("test",None,20)):
+            # Exercise all groups without violating the existing 20 requests/s
+            # limit (subscribe + unsubscribe per group).
+            if group == "motion_imu":
+                await asyncio.sleep(1.05)
             ack = await peer.reply(encode_message("state.subscribe", {"group": group, "interval_ms": interval},
                                                   stream_id=stream))
             self.assertEqual(ack["type"], "state.subscription")
@@ -369,12 +373,12 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["group"], group)
             self.assertEqual(len(payload["records"]), count)
             self.assertEqual(payload["preview_generation"], self.gateway.generation)
-            self.assertEqual(payload["registry_revision"], 10)
+            self.assertEqual(payload["registry_revision"], 11)
             self.assertTrue(all(r["source"] == ("TEST" if group == "test" else "LIVE") for r in payload["records"]))
             ids.update(r["id"] for r in payload["records"])
             ack = await peer.reply(encode_message("state.unsubscribe", {"group": group}, stream_id=stream))
             self.assertEqual((ack["type"], ack["payload"]["active"]), ("state.subscription", False))
-        self.assertEqual(len(ids), 41)
+        self.assertEqual(len(ids), 61)
         await peer.disconnect()
 
     async def test_static_once_duplicate_subscribe_and_unsubscribe(self):

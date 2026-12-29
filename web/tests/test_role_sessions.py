@@ -153,7 +153,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await call(path))[0],403)
             status, full = await call(main.REGISTRY_PATH,inspector)
             self.assertEqual(status,200)
-            self.assertEqual(len(full["payload"]["registry"]["parameters"]),50)
+            self.assertEqual(len(full["payload"]["registry"]["parameters"]),70)
             self.assertNotEqual(view["preview_generation"],full["payload"]["preview_generation"])
         self.assertEqual((await self.maintenance.power(self.request({"action":"reboot"},token=token),self.access)).status_code,403)
 

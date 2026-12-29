@@ -181,3 +181,49 @@ safe integer bounds. GCC direct test PASS; generated protobuf IPC build and
 installed qualification not run. Next activate the extended groups together
 with the Registry revision and all affected consumers in the coordinated
 installed upgrade (not the initial Motion installation script).
+
+**Registry 11 coordinated source integration (29 December 2026):** all 50
+pre-existing definitions are unchanged; 20 IDs added, 70 total, 24 owned by
+Motion. The native contract and SDH launcher bind the following atomic sets
+with four independent producer epochs/sequences, activated and retired
+together under the existing Motion principal:
+
+| Producer suffix | Web delivery group | IDs | Period / Registry freshness |
+| --- | --- | ---: | --- |
+| battery | dji_battery | 5 | 1000 / 3000 ms |
+| velocity | motion_velocity | 9 | 100 / 300 ms |
+| imu | motion_imu | 9 | 100 / 300 ms |
+| diagnostics | motion_diagnostics | 1 | 1000 / 3000 ms |
+
+The native publisher uses the full typed assembler (no Registry 10 fallback),
+checks units/type/group membership/cadence at startup, and uses the existing
+bounded SDH wire and latest-observation publisher thread, earliest-due group
+first, no catch-up queue. Acquisition cadence and source freshness unchanged.
+Motion startup receipts must cover all 24 IDs in the current four epochs;
+UNAVAILABLE is a valid publication receipt, not permission to move. Web uses
+these same four LIVE groups, 50 LIVE assignments overall; the other 20 IDs and
+the isolated TEST fixture stay unchanged. Observer scope and all actuation
+permissions unchanged. No new polling or hardware access.
+
+Local source evidence: GCC native Motion telemetry PASS, SDH core 9/9
+(including the 24-field group contract), System Monitor core 7/7, 54 focused
+Python registry/lifecycle/staging tests, 25 targeted Python runtime/Web tests
+PASS after correcting stale cardinality and the test request burst (existing
+20 requests/s limit retained); complete frontend regression 240/240,
+including actual loopback WSS initial subscriptions, delta and reconnect.
+Full Web backend discovery attempted: 345 tests, no assertion failures,
+7 environment/import or missing checkout asset errors and 4 skips; not a
+qualified full backend run. Generated Protobuf/CMake build, separate-principal
+wire qualification, actual CAN cadence and installed upgrade not yet tested.
+
+**Deployment hold:** do not use the historical initial Motion installer with
+Registry 11 (explicit guard added), or apply only the new Web gateway. Installed
+system remains on Registry 10. Prepare a single versioned upgrade with verified
+installed inventory, all generated-Registry native consumers rebuilt (SDH,
+Motion, System Monitor, SSM, Robot Logic, SCH as required by its links), all
+installed Registry copies, Python runtime and Web assets, maintenance fence,
+old grants retired by the old runtime, fresh generations, atomic rollback and
+unchanged authority. Never carry the old two-epoch pair into the four-epoch
+runtime. Next: connect the new LIVE values to existing HUD panels, complete
+bounded DJI power-loss recovery without rearm, then prepare and qualify the
+coordinated upgrade. No Raspberry Pi service, file or CAN change made here.

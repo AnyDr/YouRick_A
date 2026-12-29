@@ -120,9 +120,14 @@ class PairTests(unittest.TestCase):
         snapshot = SimpleNamespace(generation=self.grant.generation, records=records,
                                    publication_monotonic_ns=time.monotonic_ns())
         self.assertTrue(Runtime.received(snapshot, self.grant, wire))
-        records[1].received_age_ms = 501
+        records[5].received_age_ms = 501
         self.assertFalse(Runtime.received(snapshot, self.grant, wire))
-        records[1].received_age_ms = 10
+        records[5].received_age_ms = 10
+        # A receipt is required for every new group, even when its values
+        # are unavailable. A missing diagnostic sample cannot qualify readiness.
+        removed = records.pop()
+        self.assertFalse(Runtime.received(snapshot, self.grant, wire))
+        records.append(removed)
         records[0].producer_generation = str(uuid4())
         self.assertFalse(Runtime.received(snapshot, self.grant, wire))
 

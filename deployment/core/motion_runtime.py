@@ -19,9 +19,16 @@ else:
 
 RUN = Path("/run/yorik-motion")
 SCH = Path("/run/yorik-sch")
-IDS = {"power.battery.dji.soc": (core.MOTION_PRODUCERS[0], 2000),
-       **{i: (core.MOTION_PRODUCERS[1], 500) for i in
-          ("motion.velocity.x.measured", "motion.velocity.y.measured", "motion.yaw_rate.measured")}}
+IDS = {
+    **{i: (core.MOTION_PRODUCERS[0], 2000) for i in
+        ("power.battery.dji.soc", "power.battery.dji.voltage", "power.battery.dji.current", "power.battery.dji.temperature", "power.battery.dji.power",)},
+    **{i: (core.MOTION_PRODUCERS[1], 500) for i in
+        ("motion.velocity.x.measured", "motion.velocity.y.measured", "motion.yaw_rate.measured", "motion.wheel.fr.rpm.measured", "motion.wheel.fl.rpm.measured", "motion.wheel.rl.rpm.measured", "motion.wheel.rr.rpm.measured", "motion.wheels.esc", "motion.odometry.encoder_pose",)},
+    **{i: (core.MOTION_PRODUCERS[2], 500) for i in
+        ("motion.dji.imu.acceleration.x", "motion.dji.imu.angular_velocity.x", "motion.dji.imu.acceleration.y", "motion.dji.imu.angular_velocity.y", "motion.dji.imu.acceleration.z", "motion.dji.imu.angular_velocity.z", "motion.dji.attitude.roll", "motion.dji.attitude.pitch", "motion.dji.attitude.yaw",)},
+    **{i: (core.MOTION_PRODUCERS[3], 2000) for i in
+        ("motion.propulsion.status",)},
+}
 PHASES = {"PREPARED", "MOTION_READY", "SCH_RESERVED", "RETIRED"}
 require = core.require
 

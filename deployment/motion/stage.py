@@ -168,6 +168,10 @@ def installed_inventory():
 
 
 def inspect(build):
+    # This historical installer replaces only newly introduced Motion and two
+    # native services. It must not stage a newer shared Registry in isolation.
+    require(json.loads((ROOT / "contracts/data_registry.json").read_text())["registry_revision"] == 10,
+            "Initial Motion installer requires Registry 10; use a coordinated Registry upgrade")
     return {**installed_inventory(), "head": build_head(build),
             "build": build_inventory(build), "files": file_inventory(items(build))}
 

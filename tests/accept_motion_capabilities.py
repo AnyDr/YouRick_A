@@ -19,7 +19,8 @@ import tempfile
 import time
 from uuid import uuid4
 
-PRODUCERS = {"motion.propulsion.battery", "motion.propulsion.velocity"}
+PRODUCERS = {"motion.propulsion.battery", "motion.propulsion.velocity",
+             "motion.propulsion.imu", "motion.propulsion.diagnostics"}
 LANES = ("read", "admin", "system", "safety", "logic", "vision", "storage", "motion")
 REPO = Path(__file__).resolve().parents[1]
 
@@ -218,7 +219,7 @@ def qualify(build):
             writer = hub / "motion/receiver.sock"
             wait_socket(proc, admin)
             wait_socket(proc, writer)
-            client = LifecycleClient(hub, 10, SharedAccess(sdh_uid, groups["admin"]))
+            client = LifecycleClient(hub, 11, SharedAccess(sdh_uid, groups["admin"]))
             old = client.status("motion")
             require(not old.active and set(dict(old.epochs)) == PRODUCERS,
                     "Unexpected initial Motion producer state")

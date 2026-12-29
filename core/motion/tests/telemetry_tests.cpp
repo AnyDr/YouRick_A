@@ -1,6 +1,7 @@
 #include "telemetry.hpp"
 #include "ipc/telemetry_samples.hpp"
 #include <set>
+#include <string_view>
 #include <cmath>
 #include <iostream>
 #include <cstdlib>
@@ -62,7 +63,12 @@ int main(){
     using namespace yorik::motion::telemetry;
     auto b=battery_samples(p),v=velocity_samples(p),i=imu_samples(p),d=diagnostic_samples(p);
     CHECK(b.size()==5 && v.size()==9 && i.size()==9 && d.size()==1);
-    CHECK(battery_samples(p,false).size()==1 && velocity_samples(p,false).size()==3);
+    for (const auto& group:groups) {
+        const auto samples=group_samples(group.kind,p);
+        CHECK(samples.size()==group.count);
+        for (std::size_t n=0;n<samples.size();++n)
+            CHECK(std::string_view(samples[n].id)==group.fields[n].id);
+    }
     std::set<std::string> ids;
     for (const auto* group:{&b,&v,&i,&d})
         for (const auto& item:*group)
@@ -118,16 +124,17 @@ int main(){
     offered.battery=TimedMeasurement<BatteryMeasurement>{{69,11.684,-0.254,22.9,11.684*-0.254},now};
     offered.velocity=TimedMeasurement<Twist>{{0.1,0,0},now};
     pump.offer(offered);
-    await([&]{std::lock_guard<std::mutex> l(capture.mutex);return capture.seen.size()>=2;});
+    await([&]{std::lock_guard<std::mutex> l(capture.mutex);return capture.seen.size()>=4;});
     {
         std::lock_guard<std::mutex> l(capture.mutex);
         CHECK(capture.seen[0].first==TelemetryGroup::Battery && capture.seen[0].second.battery->measured==now);
         CHECK(capture.seen[1].first==TelemetryGroup::Velocity && capture.seen[1].second.velocity->measured==now);
+        CHECK(capture.seen[2].first==TelemetryGroup::Imu && capture.seen[3].first==TelemetryGroup::Diagnostics);
     }
-    await([&]{std::lock_guard<std::mutex> l(capture.mutex);return capture.seen.size()>=3;});
+    await([&]{std::lock_guard<std::mutex> l(capture.mutex);return capture.seen.size()>=5;});
     {
         std::lock_guard<std::mutex> l(capture.mutex);
-        CHECK(capture.seen[2].first==TelemetryGroup::Velocity && !capture.seen[2].second.velocity);
+        CHECK(capture.seen[4].first==TelemetryGroup::Velocity && !capture.seen[4].second.velocity);
     }
     // Latest slot, no queue or replay across a publication failure.
     capture.fail=true;

@@ -69,7 +69,7 @@ async def http_startup_ready(client):
                 return False
             check(response.code == 200, f"Unexpected {group} SDH HTTP response: {response.code}")
             body = json.load(response)
-        check(body["group"] == group and body["registry_revision"] == 10,
+        check(body["group"] == group and body["registry_revision"] == 11,
               f"Unexpected {group} snapshot contract")
         snapshots.append(body)
     check(snapshots[0]["preview_generation"] == snapshots[1]["preview_generation"],
@@ -109,7 +109,7 @@ async def scenario(pins, origin, cert):
             program_events.append((time.monotonic(), message))
     async def record_state(client, snapshots):
         registry = await asyncio.to_thread(client.json, "/api/v1/registry")
-        check(registry["payload"]["registry"]["registry_revision"]==10, "Operational registry mismatch")
+        check(registry["payload"]["registry"]["registry_revision"]==11, "Operational registry mismatch")
         sample = required_record(snapshots, "safety", "system.safety.status")
         value = sample["value"]
         check(sample["source"]=="LIVE" and sample["validity"]=="VALID"

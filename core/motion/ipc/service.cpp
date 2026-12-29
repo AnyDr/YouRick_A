@@ -15,9 +15,9 @@ int main(int argc,char** argv) {
     try {
         // Explicit source candidate; not an installed launcher and no option
         // to enable actuation in this runtime. Supervisor must hold grants.
-        if(argc!=12 || std::string_view(argv[1])!="--telemetry-only" ||
+        if(argc!=14 || std::string_view(argv[1])!="--telemetry-only" ||
             getuid()==0 || getgid()==0 || getuid()!=geteuid() || getgid()!=getegid())
-            throw std::invalid_argument("Usage: yorik_motion --telemetry-only MOTION_SOCKET SCH_GID SCH_INSTANCE MOTION_INSTANCE SDH_WRITER SDH_UID SDH_GID SDH_GENERATION BATTERY_EPOCH VELOCITY_EPOCH (nonroot)");
+            throw std::invalid_argument("Usage: yorik_motion --telemetry-only MOTION_SOCKET SCH_GID SCH_INSTANCE MOTION_INSTANCE SDH_WRITER SDH_UID SDH_GID SDH_GENERATION BATTERY_EPOCH VELOCITY_EPOCH IMU_EPOCH DIAGNOSTICS_EPOCH (nonroot)");
         const auto sch_gid=sdh::local_identity(argv[3]),sdh_uid=sdh::local_identity(argv[7]),sdh_gid=sdh::local_identity(argv[8]);
         if(sch_gid==sdh_gid || sch_gid==getgid() || sdh_uid==getuid() ||
             std::string_view(argv[4])==argv[5])
@@ -30,7 +30,7 @@ int main(int argc,char** argv) {
         // pinned, provided by the trusted supervisor, not selected by Web.
         motion::MotionEndpoint endpoint(executor,argv[2],{geteuid(),sch_gid},argv[4],argv[5],
                                         motion::EndpointMode::TelemetryOnly);
-        auto factory=motion::make_sdh_motion_port({argv[6],{sdh_uid,sdh_gid},argv[9],argv[10],argv[11]});
+        auto factory=motion::make_sdh_motion_port({argv[6],{sdh_uid,sdh_gid},argv[9],{argv[10],argv[11],argv[12],argv[13]}});
         motion::TelemetryPump telemetry(std::move(factory));
         if(!service.start(motion::Clock::now())) throw std::runtime_error("MOTION_START_FAILED");
         std::cout<<"MOTION_TELEMETRY_STARTED (not ready or armed)\n"<<std::flush;

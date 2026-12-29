@@ -9,6 +9,16 @@ from deployment.motion import stage
 
 
 class StageTests(unittest.TestCase):
+    def test_initial_installer_refuses_new_shared_registry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "contracts").mkdir()
+            (root / "contracts/data_registry.json").write_text('{"registry_revision": 11}')
+            with patch.object(stage, "ROOT", root), patch.object(stage, "installed_inventory") as inspect:
+                with self.assertRaisesRegex(RuntimeError, "coordinated Registry upgrade"):
+                    stage.inspect(Path("/unused"))
+                inspect.assert_not_called()
+
     def test_inventory_token_is_canonical_and_sensitive(self):
         a = {"head": "one", "files": {"a": 1, "b": 2}}
         b = {"files": {"b": 2, "a": 1}, "head": "one"}

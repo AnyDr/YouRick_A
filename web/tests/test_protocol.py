@@ -21,8 +21,8 @@ class ProtocolTests(unittest.TestCase):
         payload = fixture_gateway().registry_payload()
         raw = decode_message(encode_message("rest.registry", payload), allowed_types=REST_TYPES)
         self.assertEqual(raw, {"version": "1.0", "type": "rest.registry", "payload": payload})
-        self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 50)
-        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 30)
+        self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 70)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 50)
         self.assertEqual(list(raw["payload"]["assignments"].values()).count("TEST"), 20)
 
     def test_state_server_and_client_framing(self):

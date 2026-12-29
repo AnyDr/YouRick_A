@@ -36,8 +36,10 @@ const groups=[
   {id:"storage_capacity",mode:"ON_CHANGE",interval_ms:null,data_ids:["system.storage.total"]},
   {id:"network",mode:"ON_CHANGE",interval_ms:null,data_ids:["network.interfaces"]},
   {id:"network_profile",mode:"ON_CHANGE",interval_ms:null,data_ids:["network.profile"]},
-  {id:"dji_battery",mode:"PERIODIC",interval_ms:1000,data_ids:["power.battery.dji.soc"]},
-  {id:"motion_velocity",mode:"PERIODIC",interval_ms:100,data_ids:["motion.velocity.x.measured","motion.velocity.y.measured","motion.yaw_rate.measured"]},
+  {id:"dji_battery",mode:"PERIODIC",interval_ms:1000,data_ids:["power.battery.dji.soc", "power.battery.dji.voltage", "power.battery.dji.current", "power.battery.dji.temperature", "power.battery.dji.power"]},
+  {id:"motion_velocity",mode:"PERIODIC",interval_ms:100,data_ids:["motion.velocity.x.measured", "motion.velocity.y.measured", "motion.yaw_rate.measured", "motion.wheel.fr.rpm.measured", "motion.wheel.fl.rpm.measured", "motion.wheel.rl.rpm.measured", "motion.wheel.rr.rpm.measured", "motion.wheels.esc", "motion.odometry.encoder_pose"]},
+  {id:"motion_imu",mode:"PERIODIC",interval_ms:100,data_ids:["motion.dji.imu.acceleration.x", "motion.dji.imu.angular_velocity.x", "motion.dji.imu.acceleration.y", "motion.dji.imu.angular_velocity.y", "motion.dji.imu.acceleration.z", "motion.dji.imu.angular_velocity.z", "motion.dji.attitude.roll", "motion.dji.attitude.pitch", "motion.dji.attitude.yaw"]},
+  {id:"motion_diagnostics",mode:"PERIODIC",interval_ms:1000,data_ids:["motion.propulsion.status"]},
   {id:"test",mode:"STATIC",interval_ms:null,data_ids:Object.keys(fixtures)}
 ];
 const raw={preview_generation:"gen1",registry,assignments,groups};
@@ -274,7 +276,7 @@ test("correlated rejection and socket send failure cannot leave a pending subscr
   assert.equal(s.connection.snapshot.failure,"SOCKET_ERROR");assert.equal(s.socket.closed,1);s.stop();
 });
 
-test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, 30 registered LIVE IDs",{timeout:35000},async()=>{
+test("actual loopback Backend: versioned Registry, WSS Snapshot/Delta, 50 registered LIVE IDs",{timeout:35000},async()=>{
   const backend=fileURLToPath(new URL("../backend",import.meta.url));
   const child=spawn(webTestPython(),["-B","-u","-c",`
 import socket, uvicorn
@@ -312,9 +314,9 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     await waitFor(()=>transport.status==="READY","static sync");assert.equal(store.getStats().records,0);
     connection.markOperational();
     const handles=data.getGroups().filter(g=>g.mode!=="STATIC").map(g=>transport.acquire(g.id,"Screen",g.interval_ms));
-    await waitFor(()=>store.getStats().records===30&&deltas>0,"30 registered LIVE and newer Delta");
+    await waitFor(()=>store.getStats().records===50&&deltas>0,"50 registered LIVE and newer Delta");
     assert.equal(store.getData(TEST),null);assert.equal(store.getData(CPU).source,"LIVE");
-    assert.equal(transport.getStats().confirmedGroups,14);assert.equal(data.getGroupRequestMs("computing"),null);
+    assert.equal(transport.getStats().confirmedGroups,16);assert.equal(data.getGroupRequestMs("computing"),null);
     await new Promise(r=>setTimeout(r,110));
     assert.equal(transport.requestResync(),true);
     await waitFor(()=>transport.getStats().resyncPending===0&&transport.status==="READY","correlated Resync");
@@ -330,10 +332,10 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     sessionOwner.start();assert.equal(sessionOwner.snapshot.workAllowed,false);
     await waitFor(()=>sessionOwner.snapshot.workAllowed,"session + runtime ready");
     assert.equal(sessionOwner.snapshot.state,"LOCAL_PREVIEW");
-    assert.equal(runtimeStore.getStats().records,30);
+    assert.equal(runtimeStore.getStats().records,50);
     assert.equal(runtime.getStats().subscriptions.consumers,0);
     const runtimeHandles=[...groups.filter(g=>g.mode!=="STATIC"),{id:"program",interval_ms:null}].map(g=>runtime.acquire(g.id,"Screen",g.interval_ms));
-    await waitFor(()=>runtimeStore.getStats().records===30,"runtime 30 registered LIVE IDs");
+    await waitFor(()=>runtimeStore.getStats().records===50,"runtime 50 registered LIVE IDs");
     assert.equal(runtimeStore.getData(TEST),null);assert.equal(runtimeStore.getData(CPU).source,"LIVE");
     assert.equal(sessionOwner.checkNow(),true);assert.equal(sessionOwner.snapshot.workAllowed,false);
     await waitFor(()=>sessionOwner.snapshot.workAllowed,"fresh return confirmation");
@@ -342,7 +344,7 @@ uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",log_level="error",lifespan="o
     await waitFor(()=>!sessionOwner.snapshot.workAllowed,"session retained, work blocked");
     assert.equal(sessionOwner.snapshot.confirmedAccess,true);
     await waitFor(()=>sessionOwner.snapshot.workAllowed&&runtime.link.streamId!==first,"session + runtime reconnected");
-    assert.equal(runtime.revision,version);assert.equal(runtime.getStats().subscriptions.consumers,10);
+    assert.equal(runtime.revision,version);assert.equal(runtime.getStats().subscriptions.consumers,12);
     assert.equal(runtime.getGroupRequestMs("computing"),null);
     assert.ok(requests.includes("/api/v1/development/session"));assert.ok(requests.includes("/api/v1/registry"));
     assert.ok(requests.every(path=>["/api/v1/development/session","/api/v1/registry"].includes(path)));

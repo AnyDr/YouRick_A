@@ -8,6 +8,27 @@ from app.gateways.sdh_consumer import Frame
 from static_fixture import load_test_fixture
 
 VALUES = {
+    "power.battery.dji.voltage": 11.7,
+    "power.battery.dji.current": -0.25,
+    "power.battery.dji.temperature": 22.6,
+    "power.battery.dji.power": -2.925,
+    "motion.wheel.fr.rpm.measured": 0.0,
+    "motion.wheel.fl.rpm.measured": 0.0,
+    "motion.wheel.rl.rpm.measured": 0.0,
+    "motion.wheel.rr.rpm.measured": 0.0,
+    "motion.wheels.esc": {},
+    "motion.odometry.encoder_pose": {},
+    "motion.dji.imu.acceleration.x": 0.0,
+    "motion.dji.imu.angular_velocity.x": 0.0,
+    "motion.dji.imu.acceleration.y": 0.0,
+    "motion.dji.imu.angular_velocity.y": 0.0,
+    "motion.dji.imu.acceleration.z": 0.0,
+    "motion.dji.imu.angular_velocity.z": 0.0,
+    "motion.dji.attitude.roll": 0.0,
+    "motion.dji.attitude.pitch": 0.0,
+    "motion.dji.attitude.yaw": 0.0,
+    "motion.propulsion.status": {},
+
     "system.safety.status": None,
     "power.battery.dji.soc": 69,
     "motion.velocity.x.measured": 0.18,
@@ -85,7 +106,7 @@ class FixtureSdh:
                 continue
             value = self.values[data_id]
             provenance = (
-                "CALCULATED" if data_id in ("system.cpu.utilization", "system.cpu.cores") or producer == "motion.propulsion.velocity" else
+                "CALCULATED" if data_id in ("system.cpu.utilization", "system.cpu.cores") or (producer == "motion.propulsion.velocity" and data_id != "motion.wheels.esc") or data_id == "power.battery.dji.power" else
                 "MEASURED" if data_id in ("system.cpu.temperature", "system.cooling.fan_speed") else
                 "REPORTED"
             )

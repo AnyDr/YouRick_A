@@ -23,7 +23,8 @@ SAFETY_PRODUCERS = ("system.safety.monitor",)
 LOGIC_PRODUCERS = ("robot.logic.program",)
 VISION_PRODUCERS = ("vision.camera.cam01", "vision.configuration")
 STORAGE_PRODUCERS = ("storage.service.status", "storage.service.capacity")
-MOTION_PRODUCERS = ("motion.propulsion.battery", "motion.propulsion.velocity")
+MOTION_PRODUCERS = ("motion.propulsion.battery", "motion.propulsion.velocity",
+                    "motion.propulsion.imu", "motion.propulsion.diagnostics")
 PRINCIPAL_PRODUCERS = {"system": PRODUCERS, "safety": SAFETY_PRODUCERS, "logic": LOGIC_PRODUCERS,
                        "vision": VISION_PRODUCERS, "storage": STORAGE_PRODUCERS, "motion": MOTION_PRODUCERS}
 USERS = ("yorik-sdh", "yorik-monitor", "yorik-ssm", "yorik-logic", "yorik-vision", "yorik-storage")
@@ -220,10 +221,10 @@ class Runtime:
         registry = json.loads((install / "data_registry.json").read_text())
         self.revision = registry["registry_revision"]
         self.all_ids = {entry["id"] for entry in registry["parameters"]}
-        require(self.revision==10 and {"system.safety.status", "robot.program.status",
+        require(self.revision==11 and {"system.safety.status", "robot.program.status",
                 "storage.service.status", "storage.service.capacity", "vision.configuration.capture_preset",
                 *(f"camera.cam{i:02}.status" for i in range(1, 6))} <= self.all_ids,
-                "Operational Core requires Data Registry revision 10")
+                "Operational Core requires Data Registry revision 11")
         self.producer_ids = {entry["id"]: ("system.monitor.storage" if entry["id"].startswith("system.storage.")
                              else "system.monitor.computing") for entry in registry["parameters"]
                              if entry["owner"] == "system.computing"}

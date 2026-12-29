@@ -52,3 +52,17 @@ Original approved [D02.C stack, design and environment evidence](https://github.
 **H01.5.11b target qualification:** actual isolated ASGI/native SCH + fake-port acceptance PASS (four expected vectors, independent release, expiry, link loss and recovery). 12 IPC receipts mean 1.683 ms, maximum 3.736 ms; not browser/Wi-Fi/CAN timing. No installed change; H01-F01–F04 stabilization next.
 
 **DJI feedback stabilization — first HUD slice:** presentation-only fixes for rounded negative zero, compact speed validity, four battery cards and combined YBMS/YPS diagnostics, valid DJI SoC thresholds, live Overview observations. Also corrected a pre-existing misplaced `motionInput` hook destructuring in MainHUD (same TEST admission conditions, no changes to commands). Source tests pass; target Vite/TypeScript build and installed UI acceptance pending. See [Propulsion feedback completion](../docs/Build_Development/03_Propulsion/Developing.md#dji-feedback-completion--owner-approved-scope-29-december-2026).
+
+### DJI feedback — Registry 11 source integration (29 December 2026)
+
+The source DataGateway now projects four native Motion groups: DJI battery
+(5 IDs, 1 Hz), velocity/ESC/encoder pose (9, 10 Hz), DJI IMU/attitude (9,
+10 Hz), and Motion owner diagnostics (1, 1 Hz). Registry 11 retains all
+50 previous definitions, adds 20, and assigns 50 LIVE IDs overall.
+No Observer scope change or fixture substitution. Existing shared WSS,
+initial sync, source fencing, independent freshness and reconnect retained.
+Frontend regression 240/240 PASS including real loopback backend; target
+generated IPC and installed migration pending. Actual UI field bindings
+beyond the previously implemented four IDs are the next presentation slice.
+Do not install this gateway independently of the coordinated Registry 11
+upgrade. See [Propulsion handover](../docs/Build_Development/03_Propulsion/Developing.md).
