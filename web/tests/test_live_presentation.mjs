@@ -178,7 +178,7 @@ test("main speed display removes signed zero; unavailability stays separate",()=
 
 test("main HUD binds local motion input and separates speed status from numeric text",()=>{
   const main=readFileSync(new URL("../frontend/src/screens/main_hud/MainHUD.tsx",import.meta.url),"utf8").split("export function MainHUD")[1];
-  assert.match(main,/const \{sessionState,control,link,motionInput\}=useDataRuntime\(\)/);
+  assert.match(main,/const \{sessionState,control,link,motionInput,selectMotionSpeed\}=useDataRuntime\(\)/);
   assert.match(main,/mainSpeedPresentation\(motion.status==="READY"&&link.status==="CONNECTED"/);
   assert.match(main,/<strong>\{speed.value\}<\/strong>/);
   assert.match(main,/actual-speed-status/);

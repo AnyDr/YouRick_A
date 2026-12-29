@@ -408,11 +408,13 @@ def start(data, *, new):
     return identity
 
 
-def motion_evidence(identity, motion_argv_size=13):
+def motion_evidence(identity, motion_argv_size=13, *, control=False):
     evidence = json.loads(stage.command("/usr/bin/env", "YORIK_MOTION_ENABLED=1",
         "/usr/bin/python3", "-I", "-B", str(CORE / "motion_runtime.py"), "inspect"))
     require(evidence["generation"] == identity["monitor"]["generation"]
             and evidence["sch"] == identity["sch"]["generation"], "Motion pair generation mismatch")
+    require(evidence.get("mode", "TELEMETRY_ONLY") == ("CONTROL" if control else "TELEMETRY_ONLY"),
+            "Motion pair mode mismatch")
     command_gid = grp.getgrnam("yorik-motion-command").gr_gid
     writer_gid = grp.getgrnam("yorik-sdh-motion").gr_gid
     require(command_gid != writer_gid, "Motion capabilities overlap")
@@ -427,8 +429,8 @@ def motion_evidence(identity, motion_argv_size=13):
         require(effective & {command_gid, writer_gid} == expected
                 and 0 not in map(int, fields["Uid"].split())
                 and props(unit, "MainPID")["MainPID"] == pid, "Motion capability mismatch: " + unit)
-        binaries = {MOTION: (CORE / "bin/yorik_motion", b"--telemetry-only", motion_argv_size),
-                    "yorik-sch.service": (SCH / "bin/yorik_sch", b"--operational-camera-power-motion", 15),
+        binaries = {MOTION: (CORE / "bin/yorik_motion", b"--control-capable" if control else b"--telemetry-only", motion_argv_size),
+                    "yorik-sch.service": (SCH / "bin/yorik_sch", b"--operational-camera-power-motion-control" if control else b"--operational-camera-power-motion", 15),
                     "yorik-sdh.service": (CORE / "bin/yorik_sdh", b"--local", 12)}
         if unit in binaries:
             path, mode, size = binaries[unit]

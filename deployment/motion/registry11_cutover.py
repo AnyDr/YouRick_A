@@ -196,12 +196,12 @@ def verify_files(data, wanted):
         require(actual in accepted, "Unexpected installed Web tree: " + name)
 
 
-def exchange(data, wanted):
+def exchange(data, wanted, *, bundle=None):
     verify_blocked(data)
     c.absent()
     verify_files(data, "known")
     target, target_web = hashes(data, wanted)
-    archive = BUNDLE / ("candidate" if wanted == "new" else "previous")
+    archive = (BUNDLE if bundle is None else bundle) / ("candidate" if wanted == "new" else "previous")
     for name, entry in data["archives"].items():
         dest = Path(name)
         current = stage.sha(dest, entry["mode"])
@@ -270,8 +270,10 @@ def uuid4(value):
         return False
 
 
-def retired_pair(body, expected=None):
-    require(set(body) == {"sch", "motion", "grant", "phase"} and body["phase"] == "RETIRED"
+def retired_pair(body, expected=None, *, allow_control=False):
+    keys = {"sch", "motion", "grant", "phase"}
+    require((set(body) == keys or (allow_control and set(body) == keys | {"mode"}
+                                   and body["mode"] == "CONTROL")) and body["phase"] == "RETIRED"
             and uuid4(body["sch"]) and uuid4(body["motion"]) and body["sch"] != body["motion"],
             "Motion pair was not explicitly retired")
     grant = body["grant"]
@@ -286,7 +288,7 @@ def retired_pair(body, expected=None):
                 "Retired pair differs from the observed owner")
 
 
-def clear_retired_pair(expected=None):
+def clear_retired_pair(expected=None, *, allow_control=False):
     # The old and new Pair.parse contracts intentionally reject each other's
     # producer set. Only discard a retired ephemeral pair after all owners
     # (including the old SDH) are gone. Never replay a launch ticket.
@@ -296,23 +298,24 @@ def clear_retired_pair(expected=None):
         stage.trusted(PAIR.parent)
         stage.sha(PAIR, 0o640)
         body = json.loads(stage.read_small(PAIR))
-        retired_pair(body, expected)
+        retired_pair(body, expected, allow_control=allow_control)
         PAIR.unlink()
         stage.sync_dir(PAIR.parent)
     else:
         require(expected is None, "Expected retired Motion pair missing")
 
 
-def stop(data, expected=None):
+def stop(data, expected=None, *, allow_control=False):
     verify_blocked(data)
     for unit in STOP_ORDER:
         c.ctl("stop", unit)
     c.absent()
-    clear_retired_pair(expected)
+    clear_retired_pair(expected, allow_control=allow_control)
 
 
-def motion_evidence(identity, wanted):
-    evidence = c.motion_evidence(identity, motion_argv_size=15 if wanted == "new" else 13)
+def motion_evidence(identity, wanted, *, control=False):
+    options = {"control": True} if control else {}
+    evidence = c.motion_evidence(identity, motion_argv_size=15 if wanted == "new" else 13, **options)
     groups = NEW_GROUPS if wanted == "new" else OLD_GROUPS
     require(set(evidence["epochs"]) == groups
             and len(evidence["validity"]) == (24 if wanted == "new" else 4)
@@ -323,7 +326,7 @@ def motion_evidence(identity, wanted):
     return evidence
 
 
-def start(data, wanted, previous):
+def start(data, wanted, previous, *, control=False):
     verify_blocked(data)
     c.absent()
     verify_files(data, wanted)
@@ -344,7 +347,7 @@ def start(data, wanted, previous):
                     and all(identity[n]["epoch"] != prior[n]["epoch"] for n in ("ssm", "logic")),
                     "Old owner generation survived")
     c.ready_peripherals(identity)
-    evidence = motion_evidence(identity, wanted)
+    evidence = motion_evidence(identity, wanted, **({"control": True} if control else {}))
     old = data["baseline"]["motion"]
     require(evidence["motion"] != old["motion"]
             and not set(evidence["epochs"].values()) & set(old["epochs"].values()),

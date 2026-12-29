@@ -106,7 +106,7 @@ def copy_tree(source, target, wanted, *, previous):
     sync_tree(target)
 
 
-def freeze_qualification(build, baseline, tmp):
+def freeze_qualification(build, baseline, tmp, *, sch_blob="8a3365fa35ddec7b78f94a61ebe091fafd2e9bc6"):
     frozen = tmp / "qualification"
     frozen.mkdir(mode=0o700)
     hashes = baseline["candidate"]["bindings"]
@@ -131,7 +131,7 @@ def freeze_qualification(build, baseline, tmp):
     ycl = inv.ROOT / "contracts/ycl/v1"
     generated = tmp / "regenerated"
     stage.require(inv.blob((sch / "sch_command_v1.proto").read_bytes()) ==
-                  "8a3365fa35ddec7b78f94a61ebe091fafd2e9bc6", "Unexpected SCH schema")
+                  sch_blob, "Unexpected SCH schema")
     stage.command("/usr/bin/protoc", "-I" + str(sch), "-I" + str(ycl),
                   "--python_out=" + str(generated), str(sch / "sch_command_v1.proto"))
     require(stage.sha(generated / "sch_command_v1_pb2.py") ==

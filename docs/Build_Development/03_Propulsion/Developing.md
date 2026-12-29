@@ -615,3 +615,34 @@ generated IPC build, real hot-swap in control-capable mode, and coordinated
 control release/rollback remain pending. A faulted pair must not be used to
 drive; even after DJI power is restored, explicit owner reconciliation is
 required.
+
+29 December 2026 — coordinated IDLE control release candidate.
+Use the existing Registry 11 build and source checks, then
+deployment/motion/idle_release.py stage with an explicit build directory.
+The root-private archive freezes the measured telemetry follow-up baseline,
+seven fixed exchange artifacts (Motion/SCH/SSM binaries, Motion/SCH
+supervisors, additive SCH generated binding and client), both Web trees and
+the exact rollback versions. Existing registry, other generated bindings,
+CAN boot files, CAN timing and unrelated services are retained. The existing
+maintenance lock/fence, process absence and retired-pair checks protect the
+exchange. Only an explicit approved, bench-secured apply publishes the
+85-yorik-idle-control.conf drop-in and starts fresh paired identities. Verify
+the root ticket mode and both real native argv modes; telemetry receipts
+are not actuation qualification. Rollback uses the same fence, validates a
+retired CONTROL pair only in this explicitly scoped release, clears the
+retired ephemera, removes the drop-in and restores the previous binaries
+and Web trees. No automatic rollback or restart on uncertain failure.
+
+Source transaction tests and historical release regressions PASS
+(9 new, 41 historical, no CAN/systemd); Python syntax PASS. Target build,
+regenerated bindings and separate-principal no-CAN qualification, approval
+and physically restrained HUD acceptance still pending. Before apply, DJI
+must be powered, all wheels securely raised; rollback likewise requires
+physical restraint and independently observed standstill. A recovered
+actuation fault still requires explicit coordinated reconciliation, never
+a replay. No new firmware, program mode or CAN configuration is introduced.
+The existing HUD presentation source assertion was updated for the approved
+selectMotionSpeed binding (26/26 presentation tests PASS). A broader local
+JS run before that correction reported 247/255 PASS, one obsolete assertion
+and seven integration tests requiring the target Web Python/protobuf
+environment; no complete frontend/backend regression claim here.
