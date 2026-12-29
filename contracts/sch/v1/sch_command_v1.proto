@@ -297,6 +297,7 @@ message SafetyRestriction {
   uint64 diagnostic_capture_evidence_until_monotonic_ns = 4; // only CAM01/Storage evidence; never global permission
   uint64 storage_settled_observation_ns = 5; // conservative lower bound of actual observation time
   uint64 storage_settled_until_ns = 6; // same source freshness, independently expires
+  uint64 motion_evidence_until_ns = 7; // scoped genuine propulsion observation; not a permit
 }
 message SafetyReceipt { uint64 sequence = 1; }
 // Only the existing trusted supervisor may rotate a stopped SSM instance.

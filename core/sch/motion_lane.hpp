@@ -8,9 +8,8 @@
 #include <utility>
 
 namespace yorik::sch {
-// Internal source candidate only. These facts must come from distinct trusted
-// owners at the future SCH binding, NEVER from a Web request. Existing SSM
-// deny-only operation provides no motion evidence (deadline zero).
+// Facts must come from distinct trusted owners at the SCH binding, NEVER
+// from a Web request. Scoped SSM evidence is not global hardware permission.
 struct MotionConditions {
     std::string instance;
     bool manual=false, ready=false, inhibited=true;

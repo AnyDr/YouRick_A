@@ -43,6 +43,8 @@ bool restrict_sch(const std::filesystem::path& path, ycl::SharedAccess access,
         auto* r=request.mutable_safety_restriction();
         r->set_sequence(sequence); r->set_observed_monotonic_ns(observed); r->set_cause(cause);
         if (assessment.capture_evidence_until>observed) r->set_diagnostic_capture_evidence_until_monotonic_ns(assessment.capture_evidence_until);
+        if (assessment.motion_evidence_until>observed)
+            r->set_motion_evidence_until_ns(assessment.motion_evidence_until);
         if (assessment.storage_settled_until>observed) {
             r->set_storage_settled_observation_ns(assessment.storage_settled_observation);
             r->set_storage_settled_until_ns(assessment.storage_settled_until);

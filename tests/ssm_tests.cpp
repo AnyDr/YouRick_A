@@ -69,7 +69,7 @@ int main() {
     bad=camera; std::get<Value::Object>(bad.data)["error_code"]=Value{std::string("AF_FAILED")};
     check(!ssm::diagnostic_ready("camera.cam01.status",bad));
     if (registry.entries().count("camera.cam01.status")) {
-        check(ssm::relevant_sources(registry).size()==rows.size()+2);
+        check(ssm::relevant_sources(registry).size()==rows.size()+2+registry.entries().count("motion.propulsion.status"));
         // No unrelated OS coverage requirement; the scoped decision must not
         // change the original coverage or global physical restriction.
         std::vector<ssm::Evidence> peripherals{
@@ -91,6 +91,56 @@ int main() {
         denied=peripherals; denied.push_back(denied[0]);
         check(!evaluate(denied).capture_evidence_until);
         check(!ssm::same_coverage(scoped,evaluate(denied)));
+    }
+    if (registry.entries().count("motion.propulsion.status")) {
+        const std::string id="motion.propulsion.status";
+        Value status{Value::Object{
+            {"phase",Value{std::string("IDLE")}}, {"fault",Value{std::string("NONE")}},
+            {"running",Value{true}}, {"feedback_ready",Value{true}},
+            {"esc_fresh",Value{true}}, {"battery_fresh",Value{true}},
+            {"encoder_valid",Value{true}}, {"stop_observed",Value{false}}}};
+        check(ssm::relevant_sources(registry).at(id)=="motion.propulsion.diagnostics");
+        check(!ssm::observation_sources(registry).count(id));
+        for (auto phase : {"IDLE","ENABLING","ARMED","FAULT","OFFLINE","WAITING_FEEDBACK","STOPPING","CLOSED","UNKNOWN"}) {
+            auto copy=status;
+            std::get<Value::Object>(copy.data)["phase"]=Value{std::string(phase)};
+            const std::string p=phase;
+            check(ssm::diagnostic_ready(id,copy)==(p=="IDLE"||p=="ENABLING"||p=="ARMED"));
+        }
+        for (auto field : {"running","feedback_ready","esc_fresh","battery_fresh","encoder_valid"}) {
+            auto copy=status;
+            auto& obj=std::get<Value::Object>(copy.data);
+            obj[field]=Value{false}; check(!ssm::diagnostic_ready(id,copy));
+            obj[field]=Value{std::int64_t(1)}; check(!ssm::diagnostic_ready(id,copy));
+            obj.erase(field); check(!ssm::diagnostic_ready(id,copy));
+        }
+        auto failed=status;
+        std::get<Value::Object>(failed.data)["fault"]=Value{std::string("TRANSPORT")};
+        check(!ssm::diagnostic_ready(id,failed));
+        std::vector<ssm::Evidence> motion{{id,"motion.propulsion.diagnostics",true,10,100,ssm::diagnostic_ready(id,status)}};
+        auto scoped=evaluate(motion);
+        const auto deadline=publication+2899000000ULL;
+        check(scoped.coverage==Coverage::Unknown && scoped.motion_evidence_until==deadline);
+        check(!scoped.capture_evidence_until && !scoped.storage_settled_until);
+        check(evaluate(motion,true,2898000000ULL).motion_evidence_until==deadline);
+        check(!evaluate(motion,true,2899000000ULL).motion_evidence_until);
+        check(!evaluate(motion,false).motion_evidence_until);
+        auto denied=motion; denied[0].producer="wrong";
+        check(!evaluate(denied).motion_evidence_until);
+        denied=motion; denied[0].measurement_age_ms.reset();
+        check(!evaluate(denied).motion_evidence_until);
+        denied=motion; denied[0].received_age_ms.reset();
+        check(!evaluate(denied).motion_evidence_until);
+        denied=motion; denied[0].received_age_ms=3000;
+        check(!evaluate(denied).motion_evidence_until);
+        denied=motion; denied[0].valid_live_observation=false;
+        check(!evaluate(denied).motion_evidence_until);
+        denied=motion; denied[0].diagnostic_ready=false;
+        check(!evaluate(denied).motion_evidence_until);
+        check(!ssm::same_coverage(scoped,evaluate(denied)));
+        denied=motion; denied.push_back(motion[0]);
+        check(!evaluate(denied).motion_evidence_until);
+        std::cout << "SSM_SCOPED_MOTION_EVIDENCE PASS\n";
     }
     std::cout << "SSM_OBSERVATION_COVERAGE_FAIL_CLOSED PASS\n";
 }

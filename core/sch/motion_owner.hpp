@@ -2,8 +2,8 @@
 #include "motion_bridge.hpp"
 
 namespace yorik::sch {
-// Facts supplied by the existing SCH owner, not command payloads. The current
-// production SSM has no scoped motion evidence; the deadline is therefore zero.
+// Facts supplied by the existing SCH owner, not command payloads. A scoped
+// SSM observation deadline is necessary but never sufficient for admission.
 inline const char* bridge_phase_name(BridgePhase p) {
     switch(p) {
         case BridgePhase::Offline:return "OFFLINE";

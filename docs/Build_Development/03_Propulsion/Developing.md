@@ -456,3 +456,28 @@ The owner retained the approved software command ceiling of 950 wheel RPM (nomin
 Local no-CAN checks: rebuilt Motion native sources with the tracked vendor sources; motion and service tests PASS, including a 74,088-vector combined-axis sweep across eight caps, full 950 RPM forward/reverse, low-speed zero/continuation, explicit neutral, deadline and permission-loss regression. Node profile and Control Channel tests: 26 PASS. Full generated native build, frontend build and stand acceleration/stop/combined axis behavior remain unverified.
 
 **Next gate:** operational SCH currently has no scoped SSM Motion evidence, and Web/endpoint/supervisor remain TEST/telemetry-only. Implement a real fresh scope in the existing SSM observation contract, independent direct Motion readiness and ownership/IDLE/expiry/stop checks; qualify explicit control-capable paired runtime and rollback while retaining the current offline/passive telemetry recovery without auto rearm. Define authoritative user Max Speed request/readback, independently calibrated yaw/ramps, and apply through existing native gesture limits. Do not present local TEST speed drafts as applied. Complete target no-CAN positive/negative qualification and secured-stand acceptance before allowing routine use. Link dropout diagnosis follows this motion block; the known intermittent link loss remains an open fault, not a reason to lengthen the watchdog or bypass stop fences.
+
+**Second source slice — scoped SSM observation:** SSM now reads the existing
+LIVE/REPORTED `motion.propulsion.status` (producer
+`motion.propulsion.diagnostics`, 1 Hz, 3 s freshness). A healthy
+IDLE/ENABLING/ARMED status requires running, feedback, fresh ESC and battery,
+valid encoder and no fault. Its absolute monotonic deadline is bounded by the
+older of measurement and reception, the original SDH publication and the
+3 s freshness limit; it is not renewed by rereading. Missing/invalid/stale
+evidence, wrong producer and loss revoke the scope. The existing private
+SafetyRestriction contract adds field 7; SCH accepts it only through the
+existing SSM identity/sequence/heartbeat fence. Global deny, capture/storage
+scope and their coverage remain unchanged. Production SCH selects fresh
+Logic `program_idle` independently of MAN/AUTO selection; direct Motion
+readiness, measured standstill, ownership, 100 ms gesture deadline and
+protective fences remain mandatory. Telemetry-only launch independently
+denies, and operational limits remain zero pending the speed contract. No CAN
+or installed changes. Native generated IPC and paired SSM/SCH release
+qualification remain pending; regenerate bindings together, not a Web bypass.
+
+Local no-CAN verification: SSM scope and observation coverage tests, all 15
+SCH core scenarios and the motion lane, bridge and owner suites PASS.
+Generated protobuf/service integration, separate-principal admission and
+revocation, target release and hardware behavior are not tested here.
+Next: authoritative speed profile/readback and native limits, including
+program-start/ownership transitions and subsequent control-capable launch.

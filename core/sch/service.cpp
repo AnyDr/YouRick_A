@@ -394,7 +394,10 @@ bool Service::logic_ready(Ns now) const {
 MotionPolicy Service::motion_policy(Ns now) const {
     const auto d=core_.diagnostics();
     MotionPolicy policy;
-    policy.manual=logic_ready(now) && diagnostic_manual_idle_;
+    // IDLE is independent of the selected future program (MAN/AUTO).
+    // Only the fresh native Logic owner can assert this state.
+    policy.manual=logic_ready(now) && program_idle_;
+    policy.evidence_until=safety_.motion_deadline(now);
     policy.inhibited=d.protective_latched || d.emergency_latched ||
         core_.power_fenced() || !safety_active_ || !adapter_active_;
 #ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
@@ -407,9 +410,9 @@ MotionPolicy Service::motion_policy(Ns now) const {
     policy.evidence_until=qualification_until_;
     policy.limits={0.25,0.65,30};
 #endif
-    // Current SSM does not publish scoped Motion evidence. Zero deadline
-    // and default limits are intentionally non-authorizing. No Web request
-    // can supply or alter these facts.
+    // Scoped observation does not supply a selected speed, turn or actuator
+    // limit. Operational limits remain zero until the control profile is
+    // integrated; the existing telemetry-only pair also denies independently.
     if (motion_telemetry_only_) {
         policy.inhibited=true;
         policy.evidence_until=0;
@@ -637,7 +640,8 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         if (observed >= h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
         if (!safety_.receive(r.sequence(),r.observed_monotonic_ns(),
                 v1::SafetyRestriction_Cause_Name(r.cause()),observed,r.diagnostic_capture_evidence_until_monotonic_ns(),
-                r.storage_settled_observation_ns(),r.storage_settled_until_ns()))
+                r.storage_settled_observation_ns(),r.storage_settled_until_ns(),
+                r.motion_evidence_until_ns()))
             return finish(ycl::v1::INVALID_REQUEST,"SAFETY_FENCE");
         reply.mutable_safety_receipt()->set_sequence(r.sequence());
         return finish(ycl::v1::OK);

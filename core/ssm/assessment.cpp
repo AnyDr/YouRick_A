@@ -15,6 +15,8 @@ std::map<std::string,std::string> observation_sources(const sdh::Registry& regis
     return expected;
 }
 namespace {
+constexpr const char* motion_status_id="motion.propulsion.status";
+constexpr const char* motion_status_source="motion.propulsion.diagnostics";
 const std::map<std::string,std::string> capture_sources{
     {"camera.cam01.status","vision.camera.cam01"},
     {"storage.service.status","storage.service.status"}
@@ -25,6 +27,7 @@ std::map<std::string,std::string> relevant_sources(const sdh::Registry& registry
     // Registry 8 isolated/previous releases contain no peripheral definitions.
     for (const auto& source : capture_sources)
         if (registry.entries().count(source.first)) result.insert(source);
+    if (registry.entries().count(motion_status_id)) result.emplace(motion_status_id,motion_status_source);
     return result;
 }
 bool diagnostic_ready(const std::string& id,const sdh::Value& value) {
@@ -36,6 +39,19 @@ bool diagnostic_ready(const std::string& id,const sdh::Value& value) {
     const auto yes=[&](const char* key) {
         const auto* v=field(key); return v && std::get_if<bool>(&v->data) && std::get<bool>(v->data);
     };
+    if (id==motion_status_id) {
+        const auto text=[&](const char* key)->const std::string* {
+            const auto* v=field(key); return v?std::get_if<std::string>(&v->data):nullptr;
+        };
+        const auto *phase=text("phase"), *fault=text("fault");
+        // IDLE is not sufficient: actual encoder/battery readiness must be
+        // present. Do not demand standstill during an authorized active
+        // gesture; SCH independently verifies fresh stop before admission.
+        return phase && fault && *fault=="NONE" &&
+            (*phase=="IDLE" || *phase=="ENABLING" || *phase=="ARMED") &&
+            yes("running") && yes("feedback_ready") && yes("esc_fresh") &&
+            yes("battery_fresh") && yes("encoder_valid");
+    }
     const auto* state=field("state");
     const auto* error=field("error_code");
     if (!state || !error || !error->absent() || !std::get_if<std::string>(&state->data) ||
@@ -60,7 +76,8 @@ bool same_coverage(const Assessment& a, const Assessment& b) noexcept {
     return a.coverage==b.coverage && a.expected==b.expected && a.current==b.current &&
            a.unknown_measurement_age==b.unknown_measurement_age &&
            bool(a.capture_evidence_until)==bool(b.capture_evidence_until) &&
-           bool(a.storage_settled_until)==bool(b.storage_settled_until);
+           bool(a.storage_settled_until)==bool(b.storage_settled_until) &&
+           bool(a.motion_evidence_until)==bool(b.motion_evidence_until);
 }
 Assessment assess(const sdh::Registry& registry, bool live_snapshot,
                   std::uint64_t revision, std::uint64_t publication_ns,
@@ -76,6 +93,21 @@ Assessment assess(const sdh::Registry& registry, bool live_snapshot,
     std::map<std::string,std::uint64_t> capture_deadlines;
     for (const auto& item : evidence) {
         if (!seen.insert(item.id).second) return Assessment{Coverage::Unknown,result.expected};
+        if (item.id==motion_status_id && registry.entries().count(item.id) &&
+            item.producer==motion_status_source && item.valid_live_observation &&
+            item.diagnostic_ready && item.received_age_ms && item.measurement_age_ms) {
+            // Derive only from the actual status record. Bound by the
+            // existing SSM heartbeat freshness, round down one ms, never
+            // refresh merely because the same snapshot is read again.
+            const auto limit=std::min<std::uint64_t>(*registry.at(item.id).freshness_limit_ms,3000);
+            const auto age=std::max(*item.received_age_ms,*item.measurement_age_ms);
+            if (age<limit && limit-age>1) {
+                const auto remaining_ns=(limit-age-1)*1000000ULL;
+                if (publication_ns<=std::numeric_limits<std::uint64_t>::max()-remaining_ns &&
+                    publication_ns+remaining_ns>now_ns)
+                    result.motion_evidence_until=publication_ns+remaining_ns;
+            }
+        }
         auto target=capture_sources.find(item.id);
         if (target!=capture_sources.end() && registry.entries().count(item.id) &&
             item.producer==target->second && item.valid_live_observation && item.diagnostic_ready &&
