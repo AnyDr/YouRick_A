@@ -149,14 +149,17 @@ class NativeVisibilityTests(unittest.IsolatedAsyncioTestCase):
         native.path = "/unused"
         native.grant = native.capability = None
         native.namespace = "TEST"
+        native.capture_revision = 0
         native.client = SimpleNamespace(failed=False, retire=Mock())
         native.snapshot = AsyncMock(side_effect=[
             SimpleNamespace(ownership_revision=1),
             SimpleNamespace(ownership_revision=3)])
         clock = [1_000_000_000]
-        def frame(rev, gap=False):
-            return SimpleNamespace(revision=rev,gap=gap,published_ns=clock[0])
-        events = iter([(1,False),(1,False),(3,True),None,None,None])
+        def frame(rev, gap, capture_revision):
+            return SimpleNamespace(revision=rev, gap=gap, published_ns=clock[0],
+                                   capture_revision=capture_revision)
+        # Capture changes independently of ownership; no extra snapshot RPC.
+        events = iter([(1,False,4),(1,False,5),(3,True,6),None,None,None])
         closed = []
         class Reader:
             def __init__(self,*args,**kw):
@@ -172,11 +175,15 @@ class NativeVisibilityTests(unittest.IsolatedAsyncioTestCase):
                 self.assert_thread()
                 closed.append(True)
         module = SimpleNamespace(OwnershipNoticeReader=Reader, NOTICE_FRESHNESS_NS=3_000_000_000)
-        publish = AsyncMock()
+        captures = []
+        async def collect(view):
+            captures.append(native.capture_revision)
+        publish = AsyncMock(side_effect=collect)
         with patch.dict("sys.modules", {"libraries.sch.client":module}), \
                 patch("app.sessions.native_ownership.monotonic_ns",side_effect=lambda:clock[0]):
             await native.watch(publish)
         self.assertEqual([x.args[0].ownership_revision for x in publish.await_args_list],[1,1,3])
+        self.assertEqual(captures, [4,5,6])
         self.assertEqual(native.snapshot.await_count,2)
         self.assertFalse(native.available)
         self.assertEqual(closed,[True])
