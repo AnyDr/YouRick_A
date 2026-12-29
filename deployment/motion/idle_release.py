@@ -25,7 +25,8 @@ DROP_BYTES = b"[Service]\nEnvironment=YORIK_MOTION_CONTROL=1\n"
 DROP_HASH = hashlib.sha256(DROP_BYTES).hexdigest()
 SCHEMA_BLOB = "c820f319b549a243766b25d62c295561f3806040"
 BASE_HEAD = "31e1ef4daf6b686e20f8b57b14911298bf30af5c"
-TOOL_PATHS = {"deployment/motion/idle_release.py", "deployment/motion/cutover.py",
+RELEASE_PATHS = {"core/sch/service.cpp", "core/sch/service.hpp",
+              "deployment/motion/idle_release.py", "deployment/motion/cutover.py",
               "deployment/motion/registry11_cutover.py", "deployment/motion/registry11_stage.py",
               "tests/test_motion_idle_release.py", "web/tests/test_live_presentation.mjs",
               "docs/Build_Development/03_Propulsion/Developing.md"}
@@ -51,7 +52,7 @@ def checkout():
     git = ("git", "-c", "safe.directory=" + str(ROOT), "-C", str(ROOT))
     stage.command(*git, "merge-base", "--is-ancestor", BASE_HEAD, head)
     changed = set(stage.command(*git, "diff", "--name-only", "--no-renames", BASE_HEAD, head).splitlines())
-    require(changed <= TOOL_PATHS, "Unexpected source changes beyond IDLE release tooling")
+    require(changed <= RELEASE_PATHS, "Unexpected source changes beyond IDLE release scope")
     return head
 
 

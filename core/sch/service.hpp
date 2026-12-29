@@ -87,7 +87,7 @@ private:
 #ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
     Ns qualification_until_=0;
 #endif
-    MotionPolicy motion_policy(Ns now) const;
+    MotionPolicy motion_policy(Ns now);
     void advance_motion(Ns now);
     bool motion_settled(Ns now) const { return !motion_ || motion_->settled(now); }
     bool power_motion_admissible(Ns now) const {

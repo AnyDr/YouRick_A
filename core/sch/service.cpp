@@ -408,7 +408,8 @@ bool Service::logic_ready(Ns now) const {
     return logic_active_ && logic_observed_ && now>=logic_observed_ && now-logic_observed_<3000000000ULL;
 }
 
-MotionPolicy Service::motion_policy(Ns now) const {
+// NetworkMaintenance::fenced() may reconcile a settled root revision.
+MotionPolicy Service::motion_policy(Ns now) {
     const auto d=core_.diagnostics();
     MotionPolicy policy;
     // IDLE is independent of the selected future program (MAN/AUTO).

@@ -646,3 +646,11 @@ selectMotionSpeed binding (26/26 presentation tests PASS). A broader local
 JS run before that correction reported 247/255 PASS, one obsolete assertion
 and seven integration tests requiring the target Web Python/protobuf
 environment; no complete frontend/backend regression claim here.
+
+IDLE target build at 6944337 stopped in SCH service: motion_policy() was
+declared const but invokes NetworkMaintenance::fenced(), which may retire
+a settled root revision marker. Correct the private policy method's
+constness (all callers are owner-thread non-const methods); retain the
+existing network blocker and reconciliation behavior. Include these two
+files in the exact release scope; a fresh build receipt at the corrected
+HEAD is required. No runtime exchange occurred. Target rebuild pending.
