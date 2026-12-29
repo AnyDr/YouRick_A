@@ -12,6 +12,7 @@ import pwd
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -96,12 +97,21 @@ def qualify(build):
     motion_uid, sch_uid, web_uid, sdh_uid = (next(ids) for _ in range(4))
     primary, sch_primary, web_primary, sdh_primary, command_gid = (next(ids) for _ in range(5))
     groups = {name: next(ids) for name in LANES}
-    with tempfile.TemporaryDirectory(prefix="yorik-mq-", dir="/run") as tmp:
+    # Keep IPC in the root-owned /run topology, even on hardened targets
+    # where that filesystem is noexec. Only the sacrificial code directory
+    # needs an executable filesystem; never remount or weaken /run.
+    code_parent = Path("/var/lib")
+    for entry in (code_parent, *code_parent.parents):
+        info = entry.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == info.st_gid == 0
+                and not info.st_mode & 0o022, "Untrusted qualification code ancestor: " + str(entry))
+    require(not (os.statvfs(code_parent).f_flag & os.ST_NOEXEC),
+            "Qualification code filesystem is noexec: " + str(code_parent))
+    with tempfile.TemporaryDirectory(prefix="yorik-mq-", dir="/run") as tmp, \
+         tempfile.TemporaryDirectory(prefix=".yorik-mq-code-", dir=code_parent) as code:
         root = Path(tmp)
         root.chmod(0o755)
-        stage = root / "code"
-        stage.mkdir(mode=0o755)
-        stage.chmod(0o755)
+        stage = Path(code)
         for directory in ("libraries/ycl",):
             target = stage / directory
             target.mkdir(parents=True, mode=0o755)
@@ -118,6 +128,8 @@ def qualify(build):
         ):
             shutil.copyfile(source, stage / name)
             (stage / name).chmod(0o755)
+        # Publish read/execute access only after all root-owned copies exist.
+        stage.chmod(0o755)
 
         def leaf(path, uid, gid):
             path.mkdir()
