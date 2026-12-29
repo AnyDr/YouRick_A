@@ -68,12 +68,13 @@ def stable(report):
 def entries(build):
     # Fixed archive names; the receipt cannot invent source/destination paths.
     return {str(dest): {"name": f"{i:02d}-{dest.name}", "mode": mode}
-            for i, (dest, (_, mode)) in enumerate(inv.files(build).items())}
+            for i, (dest, (_, mode)) in enumerate(inv.release_files(build).items())}
 
 
 def verify_bindings(baseline):
-    # The wire contracts are unchanged. No installed generated module is
-    # replaced by this release. Fail closed if its exact build differs.
+    # SCH MAN ingress extends the wire contract; its binding and client are
+    # fixed exchange entries. All other installed generated modules remain
+    # byte-identical to the candidate or staging fails closed.
     bindings = baseline["candidate"]["bindings"]
     for path, expected in baseline["preserved"].items():
         name = "web-generated/" + Path(path).name
@@ -124,6 +125,18 @@ def freeze_qualification(build, baseline, tmp):
         stage.copy_verified(build / name, target, 0o755, expected)
     # Verify exact generated modules before the root-side Python import.
     stage.verify_generated(frozen, tmp)
+    # SCH is a changed schema. Reproduce the candidate from trusted source
+    # independently, rather than weakening the retained-binding check.
+    sch = inv.ROOT / "contracts/sch/v1"
+    ycl = inv.ROOT / "contracts/ycl/v1"
+    generated = tmp / "regenerated"
+    stage.require(inv.blob((sch / "sch_command_v1.proto").read_bytes()) ==
+                  "8a3365fa35ddec7b78f94a61ebe091fafd2e9bc6", "Unexpected SCH schema")
+    stage.command("/usr/bin/protoc", "-I" + str(sch), "-I" + str(ycl),
+                  "--python_out=" + str(generated), str(sch / "sch_command_v1.proto"))
+    require(stage.sha(generated / "sch_command_v1_pb2.py") ==
+            baseline["candidate"]["files"][str(inv.SCH_BINDING)],
+            "Regenerated SCH binding differs")
     subprocess.run(["/usr/bin/python3", "-I", "-B",
                     str(inv.ROOT / "tests/accept_motion_capabilities.py"),
                     "--build", str(frozen)], check=True, timeout=90,
@@ -197,7 +210,7 @@ def prepare(build, approved_report, approved):
             for folder in ("previous", "candidate"):
                 (archive / folder).mkdir(mode=0o700)
                 (archive / folder / "web").mkdir(mode=0o700)
-            for dest, (src, mode) in inv.files(build).items():
+            for dest, (src, mode) in inv.release_files(build).items():
                 name = scope[str(dest)]["name"]
                 stage.copy_verified(dest, archive / "previous" / name, mode,
                                     baseline["installed"][str(dest)])

@@ -21,6 +21,10 @@ REGISTRY = ROOT / "contracts/data_registry.json"
 OLD_BLOB = "55de8c79e7242b089fd21d59b55ec2fcd3d0ec4a"
 NEW_BLOB = "f237e7d2c2082b1daa12b3cbf6d482dcc26823f3"
 REGISTRIES = (CORE / "data_registry.json", SCH / "contracts/data_registry.json")
+SCH_BINDING = SCH / "generated/sch_command_v1_pb2.py"
+SCH_CLIENT = SCH / "libraries/sch/client.py"
+SCH_BINDING_KEY = "web-generated/sch_command_v1_pb2.py"
+SCH_CLIENT_BLOB = "9507ae04a6ed327d79947ce5baaedc167bd40c61"
 LIMIT = 256 * 1024
 RECEIPT = "registry11-build.json"
 # The initial target build passed; these release-only files may change.
@@ -73,6 +77,25 @@ def files(build):
         SCH / "runtime.py": (ROOT / "deployment/sch/runtime.py", 0o644),
         **{dest: (REGISTRY, 0o644) for dest in REGISTRIES},
     }
+
+
+def release_files(build):
+    # The original build receipt remains immutable. These two dependencies
+    # already existed in the tested checkout/generated bindings but were
+    # accidentally omitted from the installed exchange scope.
+    return {**files(build), SCH_BINDING: (build / SCH_BINDING_KEY, 0o644),
+            SCH_CLIENT: (ROOT / "libraries/sch/client.py", 0o644)}
+
+
+def release_candidate(build, expected):
+    candidate_files = dict(expected["files"])
+    source = release_files(build)[SCH_CLIENT][0]
+    stage.require(blob(source.read_bytes()) == SCH_CLIENT_BLOB, "Candidate SCH client differs")
+    binding = expected["bindings"][SCH_BINDING_KEY]
+    stage.require(stage.sha(build / SCH_BINDING_KEY) == binding, "Candidate SCH binding differs")
+    candidate_files[str(SCH_BINDING)] = binding
+    candidate_files[str(SCH_CLIENT)] = stage.sha(source)
+    return {**expected, "files": candidate_files}
 
 
 def web_trees(build):
@@ -166,7 +189,7 @@ def inspect(build):
     stage.require(set(motion["epochs"]) == {"motion.propulsion.battery", "motion.propulsion.velocity"},
                   "Not the installed two-epoch Motion release")
     installed_files = {}
-    for dest, (_, mode) in files(build).items():
+    for dest, (_, mode) in release_files(build).items():
         stage.trusted(dest.parent)
         installed_files[str(dest)] = stage.sha(dest, mode)
     preserved = {}
@@ -174,16 +197,17 @@ def inspect(build):
         folder = prefix / "generated"
         stage.trusted(folder)
         for path in sorted(folder.glob("*_pb2.py")):
-            preserved[str(path)] = stage.sha(path, 0o644)
+            if path != SCH_BINDING:
+                preserved[str(path)] = stage.sha(path, 0o644)
     # Command Registry is compiled into SCH (registry_generated.hpp).
     # No standalone installed command_registry.json belongs to this layout.
-    # Preserve the actual installed SCH executable and protobuf bindings above.
+    # The SCH executable, changed binding and client are exchanged together.
     can = json.loads(stage.command("ip", "-j", "-details", "link", "show", "can0"))
     stage.require(len(can) == 1 and can[0]["ifname"] == "can0"
                   and can[0]["linkinfo"]["info_kind"] == "can", "CAN0 not found")
     # Do not require ERROR-ACTIVE here: the actual previous fault is evidence.
     # Retain exact netlink details for the later fenced configuration/rollback.
-    data = {"candidate": expected, "inspection_head": stage.checkout_head(),
+    data = {"candidate": release_candidate(build, expected), "inspection_head": stage.checkout_head(),
             "installed": installed_files, "web": web_inventory(),
             "preserved": preserved, "units": units, "unit_files": unit_files,
             "identities": identities, "motion": motion, "can0": can[0]}

@@ -87,9 +87,11 @@ class StageTests(unittest.TestCase):
 
     def test_archive_names_and_scope_fixed(self):
         scope = release.entries(Path("/candidate"))
-        self.assertEqual(len(scope), len(release.inv.files(Path("/other"))))
+        self.assertEqual(len(scope), len(release.inv.release_files(Path("/other"))))
         self.assertEqual(scope, release.entries(Path("/other")))
         self.assertEqual(len({entry["name"] for entry in scope.values()}), len(scope))
+        for dest in (release.inv.SCH_BINDING, release.inv.SCH_CLIENT):
+            self.assertEqual(scope[str(dest)]["mode"], 0o644)
 
     def test_web_tree_symlink_rejected_before_copy(self):
         with tempfile.TemporaryDirectory() as temp:

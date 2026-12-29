@@ -356,3 +356,17 @@ No CAN, service, authority or installed artifact change in this step.
 Existing Registry 10 release archive remains intact. Local stage 9/9,
 inventory 12/12 and historical stage 9/9 offline tests PASS; real target
 staging/qualification and actual cutover/rollback remain pending.
+
+**Target staging correction:** the first staging attempt stopped before
+qualification/archive publication on the installed SCH Python binding hash.
+Source comparison (accepted Registry 10 Motion release at b14f5b8 versus
+current source) confirms the additive MAN ingress schema: MotionInput and
+MotionInputReceipt, request field 25 and reply field 17. The source SCH Python
+client also changed. Both are required exchange dependencies for the already
+tested SCH/Web candidate, not preserved artifacts. Include their exact installed
+bytes and replacement hashes in the fresh inventory and rollback archive.
+Keep the original build receipt immutable: the new binding was already in
+its generated binding hashes, and the client is pinned to the original tested
+checkout blob. Independently regenerate the SCH binding before qualification;
+all other installed generated bindings still require exact equality.
+No target exchange was attempted. Offline inventory 14/14 and stage 9/9 PASS.
