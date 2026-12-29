@@ -88,6 +88,8 @@ Explicit rollback restores the exact archived baseline, removes only matching ne
 
 **Target regression checkpoint:** at `0d186e9`, 348 backend tests ran, one failed before Web exchange. Reproduced missing `capture_revision` in the legacy Ownership notice fixture; test-only correction, all eight native session/visibility tests PASS locally. Full target rerun pending; no installation changes.
 
+**Frontend follow-up:** target reported obsolete CoursePlaceholder assertion; corrected it and the locally discovered stale Power fields in the Control contract fixture. Local full frontend regression 234/234 PASS, no skips; generated native wire branch still target-only. No runtime edits or installed exchange.
+
 **Next exact action:** logout from HUD, synchronize main, run `bash deployment/motion/release_web.sh` on Pi; inspect release receipt and actual HUD after login. Confirm DJI battery and measured X/Y/yaw values, stale/unavailable/recovery presentation and unchanged native service identities. Operational movement/SSM scoped evidence remain subsequent.
 
 [§01](../../en/01_Chassis.md) · [§04](../../en/04_Communication_Buses.md) · [§10](../../en/10_IMU_and_Odometry.md) · [§16](../../en/16_Safety_and_Diagnostics.md) · [§19](../../en/19_Software_Architecture.md) · [§21](../../en/21_Robot_Logic.md)

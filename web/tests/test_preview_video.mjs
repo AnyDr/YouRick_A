@@ -54,6 +54,6 @@ test("Main HUD reserves its background for CAM05 and never mounts the BENCH came
   assert.match(main,/import backdrop from "\.\.\/\.\.\/assets\/test-camera\.svg"/);
   assert.match(main,/CAM05 · TEST IMAGE · NO LIVE VIDEO/);
   assert.match(main,/role==="OBSERVER"[\s\S]*?<CoursePlaceholder reticle=\{false\}\/>/);
-  assert.match(main,/<CoursePlaceholder\/>/);
+  assert.match(main,/<CoursePlaceholder reticle=\{showReticle\}\/>/);
   assert.match(main,/capture-action" disabled/);
 });

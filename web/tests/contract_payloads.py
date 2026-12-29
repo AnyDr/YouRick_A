@@ -23,7 +23,18 @@ def control_payloads():
     except ModuleNotFoundError as e:
         if e.name != "sch_command_v1_pb2":
             raise
-        wire = SimpleNamespace(OwnershipState=SimpleNamespace(Name=lambda x: states[x]),
+        # Frontend-only regression has no generated wire/client dependencies.
+        # This fixture represents absence of a Power operation, never a receipt.
+        def absent_operation(field):
+            if field != "power_operation":
+                raise ValueError(field)
+            return False
+        def unexpected_power(_):
+            raise AssertionError("No Power operation was supplied")
+        sys.modules["libraries.sch.client"] = SimpleNamespace(power_public=unexpected_power)
+        wire = SimpleNamespace(OwnershipSnapshot=lambda **fields: SimpleNamespace(
+                                   **fields, HasField=absent_operation),
+                               OwnershipState=SimpleNamespace(Name=lambda x: states[x]),
                                TerminalRole=SimpleNamespace(Name=lambda x: roles[x]),
                                **{k: i for i, k in enumerate(states)},
                                **{k: i for i, k in enumerate(roles)})
@@ -33,12 +44,13 @@ def control_payloads():
     for state, subject in (("FREE","NONE"), ("HELD","INSPECTOR"), ("HELD","DEVELOPER"),
                            ("RESERVED","DEVELOPER"), ("TRANSFER_PENDING","DEVELOPER"),
                            ("INHIBITED","NONE")):
-        v = SimpleNamespace(state=getattr(wire,state), generation=str(uuid4()),
+        v = wire.OwnershipSnapshot(state=getattr(wire,state), generation=str(uuid4()),
                             lease_id=str(uuid4()) if state=="HELD" else "",
                             subject_session_id=ids.get(subject,""),
                             subject_role=getattr(wire,subject) if subject!="NONE" else 0,
                             link_warning=False, reason="INITIAL", protection_active=False,
-                            deadline_monotonic_ns=time.monotonic_ns()+179_000_000_000)
+                            deadline_monotonic_ns=time.monotonic_ns()+179_000_000_000,
+                            power_available=False, power_block_reason="POWER_UNAVAILABLE")
         for role in ("INSPECTOR","DEVELOPER"):
             controls.append(NativeOwnership.public(v, SimpleNamespace(session_id=ids[role]), True))
     return controls
