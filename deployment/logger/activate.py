@@ -39,7 +39,8 @@ STOP = (WEB, VISION, LOGIC, SSM, SCH)
 ACCOUNTS = ("yorik-web", "yorik-vision", "yorik-logic", "yorik-ssm", "yorik-sch")
 KEEP = (*BASE, STORAGE)
 GROUPS = ("yorik-logger", "yorik-logger-sch", "yorik-logger-ssm",
-          "yorik-logger-logic", "yorik-logger-read")
+          "yorik-logger-logic", "yorik-logger-read",
+          "yorik-logger-motion", "yorik-logger-web")
 SYSUSERS = Path("/etc/sysusers.d/yorik-logger.conf")
 TMPFILES = Path("/etc/tmpfiles.d/yorik-logger.conf")
 DROPINS = {u: UNITS / (u + ".d") / ("60-yorik-logger-" + name + ".conf")
@@ -269,7 +270,7 @@ def install_logger(build):
     command("systemd-sysusers", str(SYSUSERS))
     person = pwd.getpwnam("yorik-logger")
     gids = [grp.getgrnam(name).gr_gid for name in GROUPS]
-    check(person.pw_uid > 0 and person.pw_gid == gids[0] and len(set(gids)) == 5 and min(gids) > 0,
+    check(person.pw_uid > 0 and person.pw_gid == gids[0] and len(set(gids)) == len(GROUPS) and min(gids) > 0,
           "Logger identities not distinct")
     command("systemd-tmpfiles", "--create", str(TMPFILES))
     check(os.stat(DATA).st_dev == os.stat("/").st_dev,

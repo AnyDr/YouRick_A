@@ -25,8 +25,10 @@ from logger.store import Event, EventStore
 ACTORS = {"sch": ("yorik-sch", "yorik-sch"),
           "ssm": ("yorik-ssm", "yorik-sdh-safety"),
           "logic": ("yorik-logic", "yorik-sdh-logic"),
+          "motion": ("yorik-motion", "yorik-sdh-motion"),
+          "web": ("yorik-web", None),
           "read": ("yorik-web", "yorik-web")}
-SOURCES = {"sch": "SCH", "ssm": "SSM", "logic": "ROBOT_LOGIC"}
+from logger.live import SOURCES
 
 
 def child(root, config, action, *args):
@@ -78,12 +80,18 @@ def parent(generated):
     import logger_event_v1_pb2 as w
     import ycl_transport_v1_pb2 as ycl
     repo = Path(__file__).resolve().parents[1]
-    actors = {name: (pwd.getpwnam(user).pw_uid, grp.getgrnam(group).gr_gid)
+    # Web's two capabilities need separate groups even before deployment.
+    # An unassigned numeric GID exists only on sacrificial nodes/processes.
+    allocated = {g.gr_gid for g in grp.getgrall()}
+    disposable = next(g for g in range(59000, 60000) if g not in allocated)
+    actors = {name: (pwd.getpwnam(user).pw_uid,
+                     disposable if group is None else grp.getgrnam(group).gr_gid)
               for name, (user, group) in ACTORS.items()}
     account = pwd.getpwnam("nobody")
     owner = (account.pw_uid, account.pw_gid)
-    assert len({uid for uid, _ in (*actors.values(), owner)}) == 5
-    assert len({gid for _, gid in actors.values()}) == 4
+    assert actors["web"][0] == actors["read"][0]
+    assert len({uid for uid, _ in (*actors.values(), owner)}) == len(actors)
+    assert len({gid for _, gid in (*actors.values(), owner)}) == len(actors) + 1
     assert all(uid > 0 and gid > 0 for uid, gid in (*actors.values(), owner))
     config = json.dumps([owner[0], {name: gid for name, (_, gid) in actors.items()}])
     with tempfile.TemporaryDirectory(prefix="yorik-log-qual-", dir="/run") as tmp:
@@ -151,13 +159,17 @@ def parent(generated):
                 for other in actors:
                     if other != name:
                         command(actors[name], "denied", other, "read" if other == "read" else "normal")
+                        if other != "read":
+                            command(actors[name], "denied", other, "critical")
                 assert rpc(name, name, "normal", "status")["generation"] == gen
                 assert rpc(name, name, "normal", "page", gen)["result"] == ycl.INVALID_REQUEST
                 e = Event(str(uuid4()), "TEST", source, str(uuid4()), str(uuid4()),
                           time.monotonic_ns(), "NOTICE", "OBSERVED", "QUALIFICATION", "SYSTEM")
-                wrong = next(s for s in SOURCES.values() if s != source)
-                for bad, lane in ((replace(e, source=wrong), "normal"),
-                                  (replace(e, namespace="LIVE"), "normal"), (e, "critical")):
+                for wrong in SOURCES.values():
+                    if wrong != source:
+                        assert rpc(name, name, "normal", "append", gen,
+                                   replace(e, source=wrong))["result"] == ycl.INVALID_REQUEST
+                for bad, lane in ((replace(e, namespace="LIVE"), "normal"), (e, "critical")):
                     assert rpc(name, name, lane, "append", gen, bad)["result"] == ycl.INVALID_REQUEST
                 a = rpc(name, name, "normal", "append", gen, e)
                 assert a["state"] == w.COMMITTED and a["created"]
@@ -167,6 +179,7 @@ def parent(generated):
                 assert a["state"] == w.COMMITTED and a["created"]
                 accepted.append((name, critical, a))
                 command(actors["read"], "denied", name, "normal")
+                command(actors["read"], "denied", name, "critical")
             # A different service identity with no capability cannot access any lane.
             outsider = pwd.getpwnam("yorik-vision")
             for name in actors:

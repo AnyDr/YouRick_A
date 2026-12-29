@@ -13,7 +13,8 @@ from libraries.ycl.transport import LocalRouter, SharedAccess, TransportError, r
 from logger.protocol import respond
 from logger.store import EventStore, LIVE_NORMAL, LIVE_CRITICAL, StoreError
 
-SOURCES = {"sch": "SCH", "ssm": "SSM", "logic": "ROBOT_LOGIC"}
+SOURCES = {"sch": "SCH", "ssm": "SSM", "logic": "ROBOT_LOGIC",
+           "motion": "MOTION", "web": "WEB"}
 DATA = Path("/var/lib/yorik-logger")
 IPC = Path("/run/yorik-logger")
 
@@ -22,7 +23,7 @@ def serve(data, ipc, groups, *, stop, namespace="LIVE"):
     owner = os.getuid()
     if owner == 0 or owner != os.geteuid() or set(groups) != {*SOURCES, "read"}:
         raise ValueError("distinct nonroot Logger capability owner required")
-    if len(set(groups.values())) != 4 or any(g <= 0 for g in groups.values()):
+    if len(set(groups.values())) != len(groups) or any(g <= 0 for g in groups.values()):
         raise ValueError("distinct capability groups required")
     limits = (LIVE_NORMAL, LIVE_CRITICAL) if namespace == "LIVE" else (16, 8)
     generation = str(uuid4())

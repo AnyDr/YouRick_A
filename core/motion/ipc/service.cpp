@@ -1,6 +1,8 @@
 #include "motion_ipc.hpp"
 #include "sdh_motion_port.hpp"
 #include "local_identity.hpp"
+#include "../log_events.hpp"
+#include "../../../logger/cpp/client.hpp"
 #include <csignal>
 #include <iostream>
 #include <string_view>
@@ -25,6 +27,8 @@ int main(int argc,char** argv) {
             throw std::invalid_argument("Motion requires distinct command and SDH capabilities");
         if(std::signal(SIGINT,stop)==SIG_ERR || std::signal(SIGTERM,stop)==SIG_ERR)
             throw std::runtime_error("MOTION_SIGNAL_SETUP");
+        auto event_sink=logger::make_live_client(logger::Source::Motion,argv[5]);
+        motion::MotionEvents events(event_sink.get(),control);
         motion::MotionService service(control?motion::MotionMode::Latched:motion::MotionMode::TelemetryOnly);
         motion::MotionExecutor executor(service);
         // Validate and bind before touching CAN. Both generated instances are
@@ -38,6 +42,7 @@ int main(int argc,char** argv) {
         while(running && !telemetry.failed()) {
             endpoint.step();
             const auto s=service.status();
+            if(event_sink) events.observe(s,logger::observed_now());
             telemetry.offer(motion::project_telemetry(s,motion::Clock::now()));
         }
         endpoint.close();service.close();telemetry.close();

@@ -771,3 +771,7 @@ maintenance fence, without automatically starting Mixed/unknown owners.
 Expected successful cutover result: `MOTION_STABILIZATION_RELEASE_READY`.
 This establishes a verified runtime exchange, not physical motion
 qualification. Target build, staging and bench acceptance remain pending.
+
+### 30 December 2026 — owner incident follow-up (open)
+
+After reboot of both Pi and DJI, first joystick gesture moves wheels; after release, further movement is delayed for a prolonged unspecified interval. Actual timing, rejection reason and phase sequence not captured. Do not mark the IDLE motion control release accepted. Owner paused propulsion development: complete structured Logger, diagnose Web link and CPU regression, audit actual control chain and compare admission/release/stop/fault/rearm behavior against approved requirements before any behavior correction. See [Logger handover](../../../logger/Developing.md). Source-only Motion observation hook emits existing phase, feedback, actual fault enum and observed stop transitions without changing motion policy.
