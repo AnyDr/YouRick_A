@@ -337,3 +337,22 @@ retain native SCH and generated-binding hashes, and allow the unchanged
 initial build receipt only when the checkout differs by this inventory/test/
 documentation correction. Do not edit the existing receipt or rebuild the
 candidate merely for this correction. No installed exchange or CAN change.
+
+**Target inventory and root-private stage preparation (29 December 2026):**
+owner reported REGISTRY11_INVENTORY_READY after the inspection correction.
+CAN0 netlink evidence: administratively UP, NO-CARRIER, BUS-OFF, TX error
+counter 256, RX 0, classic CAN MTU 16, 1 Mbit/s, sample point 0.750,
+40 MHz controller clock, TX queue 128, restart_ms 0. This confirms the
+existing BUS-OFF/restart-policy defect; no recovery claim yet.
+[registry11_stage.py](../../../deployment/motion/registry11_stage.py) binds
+the owner's saved inventory by digest, excluding only changing telemetry
+receipts and CAN error/carrier state, while retaining actual configuration,
+owners, generations, unit files and artifact hashes. It freezes and verifies
+the isolated SDH/Motion qualification files before the separate-principal
+no-CAN test, compares preserved installed bindings with the candidate, and
+archives the exact previous/candidate native/runtime/Registry and Web trees
+under /var/lib/yorik-registry11-release with a durable STAGED manifest.
+No CAN, service, authority or installed artifact change in this step.
+Existing Registry 10 release archive remains intact. Local stage 9/9,
+inventory 12/12 and historical stage 9/9 offline tests PASS; real target
+staging/qualification and actual cutover/rollback remain pending.

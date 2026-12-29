@@ -23,11 +23,13 @@ NEW_BLOB = "f237e7d2c2082b1daa12b3cbf6d482dcc26823f3"
 REGISTRIES = (CORE / "data_registry.json", SCH / "contracts/data_registry.json")
 LIMIT = 256 * 1024
 RECEIPT = "registry11-build.json"
-# The initial target build passed; only this inventory bug fix changed.
+# The initial target build passed; these release-only files may change.
 INITIAL_BUILD_HEAD = "0987cedd16343015d91ebbf1aeea7331e77c9fc0"
 INVENTORY_FIX_PATHS = {
     "deployment/motion/registry11_inventory.py",
     "tests/test_registry11_inventory.py",
+    "deployment/motion/registry11_stage.py",
+    "tests/test_registry11_stage.py",
     "docs/Build_Development/03_Propulsion/Developing.md",
 }
 FAMILIES = ("ycl", "sdh", "sch", "vision", "storage", "logger", "motion")
@@ -132,7 +134,7 @@ def receipt(build):
     print("REGISTRY11_SOURCE_CHECKS_COMPLETE (no CAN; target qualification still required)")
 
 
-def installed(build):
+def inspect(build):
     import cutover as c
 
     stage.require(os.getresuid() == (0, 0, 0), "Read-only installed inventory requires sudo")
@@ -185,7 +187,11 @@ def installed(build):
             "installed": installed_files, "web": web_inventory(),
             "preserved": preserved, "units": units, "unit_files": unit_files,
             "identities": identities, "motion": motion, "can0": can[0]}
-    print(json.dumps(data, sort_keys=True))
+    return data
+
+
+def installed(build):
+    print(json.dumps(inspect(build), sort_keys=True))
 
 
 def main():
