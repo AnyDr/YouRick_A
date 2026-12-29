@@ -466,6 +466,31 @@ void operational_program_test() {
     check(h.core.submit_program(rid("new"),registry::program_id,ctx,{ProgramAction::SelectAuto,1,next.logic_instance},start_by,next,base).code=="OK","new epoch admission");
     check(h.core.claim(Lane::Normal,next.logic_instance,next,base, all_targets).code=="OK","old uncertain operation cannot block fresh stopped logical process");
 }
+void idle_program_motion_fence() {
+    auto live=authority;
+    live.logic_ready=true; live.logic_instance="logic-instance"; live.program_idle=true;
+    auto moving=live; moving.program_motion_settled=false;
+    for (auto action:{ProgramAction::Start,ProgramAction::Resume}) {
+        Fixture f;
+        const ProgramTransition change{action,1,live.logic_instance};
+        auto submit=[&](const Authority& a) {
+            return f.core.submit_program(rid("move"),registry::program_id,ctx,change,start_by,a,base);
+        };
+        check(submit(moving).code=="MOTION_STOP_UNCONFIRMED","program start/resume requires STOP evidence");
+        check(!f.core.program_motion_transition_pending(),"rejected start has no pending command");
+        check(submit(live).code=="OK" && f.core.program_motion_transition_pending(),"queued start fences IDLE gesture");
+        auto op=f.claim(base,live);
+        check(f.core.program_motion_transition_pending(),"dispatched start fences IDLE gesture");
+        check(f.begin(op,base,moving).permit_until==0,"evidence loss before Begin denies permit");
+        check(!f.core.program_motion_transition_pending(),"pre-execution denial releases program fence");
+    }
+    Fixture f;
+    check(f.core.submit_program(rid("mode"),registry::program_id,ctx,
+        {ProgramAction::SelectAuto,1,live.logic_instance},start_by,moving,base).code=="OK",
+        "mode preference independent from IDLE movement");
+    check(!f.core.program_motion_transition_pending(),"mode selection is not program start");
+    std::cout << "IDLE_PROGRAM_MOTION_FENCE PASS\n";
+}
 void configuration_test() {
     const std::string vision="a1000000-0000-4000-8000-000000000001";
     const std::string replacement="b1000000-0000-4000-8000-000000000001";
@@ -679,6 +704,7 @@ int main() {
         power_fences(); std::cout << "POWER_ADMISSION_STORAGE_AND_BOOT_FENCES PASS\n";
         program_test(); std::cout << "TEST_PROGRAM_AUTHORITY_AND_LEDGER PASS\n";
         operational_program_test(); std::cout << "OPERATIONAL_PROGRAM_DOMAIN_AND_LEDGER PASS\n";
+        idle_program_motion_fence();
         operational_capture_test(); std::cout << "OPERATIONAL_CAPTURE_PREPARE_BEGIN_DURABLE_RECEIPT PASS\n";
         speed_selection();
         safety(); std::cout << "SSM_DENY_ONLY_FENCE PASS\n";

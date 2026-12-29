@@ -106,6 +106,44 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(denied["payload"]["code"],"MOTION_UNAVAILABLE")
         self.assertEqual(native.motion.await_count,1)
 
+    async def test_live_idle_motion_requires_native_profile(self):
+        token=self.token(Role.INSPECTOR)
+        session=self.access.sessions[token]
+        self.state.synchronized=Mock(return_value=True)
+        native=self.access.native
+        native.namespace="LIVE"
+        native.grant=SimpleNamespace(generation=str(uuid4()))
+        generation,lease=str(uuid4()),str(uuid4())
+        view=SimpleNamespace(code="OK",generation=generation,lease_id=lease,
+            ownership_revision=1,logical_authority=True,link_warning=False,
+            protection_active=False,subject_session_id=str(uuid4()))
+        from app.sessions.native_ownership import canonical
+        view.subject_session_id=canonical(session.session_id)
+        view.motion_speed=SimpleNamespace(revision=2,selected_translation_mmps=250,options_mmps=[250,500])
+        native.event.return_value=view
+        native.public=Mock(return_value={})
+        native.motion=AsyncMock(return_value="ADMITTED")
+        peer=self.control(token)
+        await self.hello(peer)
+        async def send(kind,payload):
+            await peer.incoming.put({"type":"websocket.receive","text":encode_message(
+                kind,payload,stream_id=peer.stream)})
+            return await self.message(peer)
+        await send("control.bind",{"state_stream":uuid4().hex})
+        context={"generation":generation,"lease_id":lease}
+        clock=await send("control.motion.clock.request",{**context,"request_id":str(uuid4())})
+        self.assertEqual(clock["payload"]["code"],"CLOCK")
+        receipt=await send("control.motion.input",{**context,"anchor":clock["payload"]["anchor"],"kind":"BEGIN"})
+        self.assertEqual(receipt["payload"]["code"],"ADMITTED")
+        native.motion.assert_awaited_once()
+        # Capability/selection is not a local grant; native denial ends the
+        # gesture with no next anchor, regardless of the advertised profile.
+        native.motion.return_value="MOTION_DENIED"
+        denied=await send("control.motion.input",{**context,"anchor":receipt["payload"]["next_anchor"],
+            "kind":"AXES","sequence":1,"drive":0.5,"slide":0,"turn":0})
+        self.assertEqual(denied["payload"]["code"],"MOTION_DENIED")
+        self.assertIsNone(denied["payload"]["next_anchor"])
+
     async def test_unbound_observer_wrong_origin_and_forged_stream_denied(self):
         observer=self.control(self.token(Role.OBSERVER))
         self.assertEqual(await observer.closed(),1008)

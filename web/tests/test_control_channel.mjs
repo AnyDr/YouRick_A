@@ -396,3 +396,31 @@ test("Max Speed rejection and disconnect do not replay or create local selection
   assert.equal(sockets.at(-1).sent.some(x=>x.type==="control.motion.speed.select"),false);
   channel.stop();
 });
+
+test("LIVE motion uses selected native capability, no rearm after profile loss",()=>{
+  const f=fixture(),{channel,msg,view,sockets}=f;
+  const state=(p)=>view(true,{capture_clock:speedClock,...(p?{motion_speed:p}:{})});
+  const sent=()=>sockets.at(-1).sent.at(-1);
+  msg("control.snapshot",2,state(speedProfile));
+  channel.motionInput("motion","down");channel.motionInput("motion","move",0,-1);
+  assert.equal(sent().type,"control.bind");
+  channel.motionInput("motion","up");
+  msg("control.update",3,state({...speedProfile,revision:2,selected_mmps:250}));
+  channel.motionInput("motion","down");channel.motionInput("motion","move",0,-1);
+  assert.equal(sent().type,"control.motion.clock.request");
+  const rid=sent().payload.request_id;
+  msg("control.motion.clock",4,{request_id:rid,code:"CLOCK",anchor:"1".repeat(32)});
+  assert.equal(sent().payload.kind,"BEGIN");
+  msg("control.motion.receipt",5,{anchor:"1".repeat(32),code:"ADMITTED",next_anchor:"2".repeat(32)});
+  assert.equal(sent().payload.drive,1);
+  msg("control.update",6,state(null));
+  const count=sockets.at(-1).sent.length;
+  msg("control.motion.receipt",7,{anchor:"2".repeat(32),code:"ADMITTED",next_anchor:"3".repeat(32)});
+  msg("control.update",8,state({...speedProfile,revision:3,selected_mmps:500}));
+  channel.motionInput("motion","move",0,-1);
+  assert.equal(sockets.at(-1).sent.length,count);
+  channel.motionInput("motion","up");channel.motionInput("motion","down");channel.motionInput("motion","move",0,-1);
+  assert.equal(sent().type,"control.motion.clock.request");
+  assert.notEqual(sent().payload.request_id,rid);
+  channel.stop();
+});

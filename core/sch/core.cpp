@@ -160,6 +160,9 @@ std::string Core::authority_error(const Operation& op, const Authority& a, Ns no
         return {};
     }
     if (op.program) {
+        if (op.operational_logic && (op.state==State::Queued || op.state==State::Dispatched) &&
+            (op.program->action==ProgramAction::Start || op.program->action==ProgramAction::Resume) &&
+            !a.program_motion_settled) return "MOTION_STOP_UNCONFIRMED";
         if (op.operational_logic)
             return a.logic_ready && !a.test_logic_ready && !a.logic_instance.empty() &&
                 op.program->expected_instance==a.logic_instance ? "" : "LOGIC_UNAVAILABLE";
@@ -370,6 +373,14 @@ Result Core::admit(Operation op,const Authority& a,Ns now) {
     capture_changed(it->second);
     log_operation(it->second,logger::Phase::Admitted,now);
     return okay(it->second);
+}
+bool Core::program_motion_transition_pending() const {
+    // Includes uncertain transitions retained outside a resource's active slot.
+    return std::any_of(ledger_.begin(),ledger_.end(),[](const auto& entry) {
+        const auto& op=entry.second;
+        return op.program && unresolved(op.state) &&
+            (op.program->action==ProgramAction::Start || op.program->action==ProgramAction::Resume);
+    });
 }
 bool Core::unsettled_normal() const {
     // Includes retired uncertain logical operations not occupying a resource.

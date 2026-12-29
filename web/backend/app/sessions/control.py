@@ -128,7 +128,8 @@ class ControlConnections:
                     break
         self._view = view
         for peer in self._active.values():
-            peer.motion.reconcile(view, peer.session.session_id)
+            peer.motion.reconcile(view, peer.session.session_id,
+                live=getattr(access.native,"namespace",None)=="LIVE")
             if peer.bound:
                 peer.wake.set()
 
@@ -337,9 +338,12 @@ class ControlConnections:
                     motion_requests.admit(asyncio.get_running_loop().time())
                     if not peer.bound or not self.ready(session):
                         break
-                    # Source qualification only. Existing LIVE deployment and
-                    # telemetry-only endpoint are deliberately not activated.
-                    if getattr(access.native, "namespace", None) != "TEST":
+                    # TEST is independent. LIVE requires current native
+                    # selection readback; telemetry-only has no such profile.
+                    namespace=getattr(access.native,"namespace",None)
+                    if (namespace!="TEST" and not (namespace=="LIVE" and
+                            session.role in ("INSPECTOR","DEVELOPER") and
+                            peer.motion.live_revision is not None)):
                         peer.motion.reset()
                         await send("control.motion.clock" if kind.endswith(".request") else "control.motion.receipt",
                                    {"code":"MOTION_UNAVAILABLE","request_id":p.get("request_id"),"anchor":None} if kind.endswith(".request")
@@ -478,7 +482,8 @@ class ControlConnections:
                 if result is None or not self.ready(session) or not current():
                     break
                 view, accepted = result
-                peer.motion.reconcile(view, session.session_id)
+                peer.motion.reconcile(view, session.session_id,
+                    live=getattr(access.native,"namespace",None)=="LIVE")
                 if view.ownership_revision < peer.delivered_revision:
                     access.native.retire()
                     raise NativeUnavailable("Ownership response regressed")

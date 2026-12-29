@@ -95,6 +95,7 @@ struct Authority {
     bool power_ready = false; // current scoped bench readiness
     bool program_idle = false;
     std::optional<ConfigurationValue> configuration{}; // current capability readback, not a local default
+    bool program_motion_settled = true; // pre-start fence when a control-capable Motion owner is bound
 };
 struct Operation {
     std::string request_id, operation_id, command_id, target;
@@ -166,6 +167,7 @@ public:
     bool power_fenced() const { return power_fenced_; }
     void restore_power_fence() { power_fenced_=true; }
     bool unsettled_normal() const;
+    bool program_motion_transition_pending() const;
     const std::optional<Operation>& power_operation() const { return power_; }
     void power_started(Ns now);
     void power_result(State state, const char* reason, Ns now);

@@ -388,8 +388,8 @@ class AsyncOwnershipClient:
             self._pending -= 1
 
     async def motion(self, session_id, credential, pair, context, gesture, sequence, issued, deadline, axes):
-        """One immutable TEST motion request; busy owner is not a motion queue."""
-        if self._peer.namespace != "TEST" or not all(_valid_id(x) for x in
+        """One immutable motion request; busy owner is not a motion queue."""
+        if self._peer.namespace not in ("TEST", "LIVE") or not all(_valid_id(x) for x in
                 (session_id, credential, *pair, *context)):
             return "MOTION_UNAVAILABLE"
         if not self._ready or self._failed:

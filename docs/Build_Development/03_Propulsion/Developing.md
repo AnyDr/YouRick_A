@@ -545,3 +545,19 @@ The SCH live yaw enable remains zero until paired runtime qualification.
 Source-only C++17 motion core, fake-port service/executor and telemetry
 regression checks PASS (no CAN; no hardware acceptance). Generated IPC
 build, coupled runtime and actual loaded response remain pending.
+
+29 December 2026 — native IDLE ingress and transition exclusion (source slice).
+Current native ownership and selected speed profile unlock the existing
+one-shot LIVE Web/SCH motion transport; no Web readiness or hardware permit
+is invented. The IDLE joystick does not depend on MAN/AUTO selection.
+Native policy additionally inhibits IDLE gestures during pending/uncertain
+START or RESUME and Network Maintenance. START/RESUME in a control-capable
+binding require fresh Motion standstill at admission and pre-execution;
+ordinary mode selection is unaffected. Existing power/ownership stop fences
+and independent SSM, source deadline, replay and protection checks remain.
+Telemetry-only runtime, zero unqualified live yaw, and existing isolated
+TEST contract remain unchanged. SCH Core 17 scenarios PASS, 54 targeted JS
+and 19 Web Python tests PASS (no CAN); Python syntax PASS. Native generated
+IPC build/adapter test, explicit paired control-capable launch, SSM/Logic
+integration on target, rollback and protected-stand acceptance remain pending.
+Do not install this partial source slice.

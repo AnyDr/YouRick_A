@@ -92,3 +92,14 @@ selection. No default, implicit selection, heartbeat change or motion
 enablement. 53 targeted JavaScript checks PASS; Python syntax PASS. Added
 adapter acceptance scenario (target Python bindings/dependencies required).
 Full regression, generated-wire build and target UI/runtime acceptance pending.
+
+29 December 2026 — IDLE continuous motion ingress (source slice).
+Existing one-shot Control clock/input path accepts LIVE only when a current
+native Motion profile with a selected speed is reported for the current
+owner. Profile retirement/revision or ownership loss discards anchors;
+native admission remains decisive. The HUD enables Drive/Turn and Slide
+during connected IDLE independently of MAN/AUTO preference, without adding
+a mode or changing heartbeat, input cadence, deadline, or retry policy.
+Telemetry-only remains unavailable. Existing isolated TEST path is retained.
+54 targeted JS and 19 Web Python checks PASS; Python syntax PASS. Generated
+native adapter test and paired runtime acceptance pending. No target deployment.

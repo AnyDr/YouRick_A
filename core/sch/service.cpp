@@ -413,7 +413,8 @@ MotionPolicy Service::motion_policy(Ns now) const {
     policy.evidence_until=safety_.motion_deadline(now);
     policy.limits=motion_speed_.limits(qualified_yaw_radps_);
     policy.inhibited=d.protective_latched || d.emergency_latched ||
-        core_.power_fenced() || !safety_active_ || !adapter_active_;
+        core_.power_fenced() || !safety_active_ || !adapter_active_ ||
+        core_.program_motion_transition_pending() || (network_ && network_->fenced());
 #ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
     // Compiled exclusively into sch_motion_ingress_probe (no device library).
     // Synthetic policy for testing the real owner/typed routing, not a SSM
@@ -488,6 +489,7 @@ Authority Service::read_authority() {
         a.logic_instance=logic_instance_;
         a.power_ready=power_block(ycl::monotonic_ns()).empty();
         a.program_idle=a.logic_ready && program_idle_;
+        a.program_motion_settled=!motion_ || motion_telemetry_only_ || motion_settled(ycl::monotonic_ns());
         if (capture_config_) {
             if (capture_active_) a.capture_instance=capture_instance_;
             a.manual=a.logic_ready && diagnostic_manual_idle_;

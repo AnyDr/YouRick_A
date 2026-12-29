@@ -168,8 +168,8 @@ class NativeOwnership:
             self.program_pending = False
 
     async def motion(self, session, pair, context, gesture, sequence, issued, deadline, axes):
-        # This source slice is TEST only; no physical permission comes from Web.
-        if not self.available or self.namespace != "TEST":
+        # Native SCH remains the sole admission authority in both namespaces.
+        if not self.available or self.namespace not in ("TEST", "LIVE"):
             return "MOTION_UNAVAILABLE"
         try:
             return await self.client.motion(canonical(session.session_id),

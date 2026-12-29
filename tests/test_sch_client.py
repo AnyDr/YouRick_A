@@ -90,6 +90,33 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         return wire.OwnershipEvent(action=wire.LOGOUT, observed_monotonic_ns=monotonic_ns(),
                                    session_id=uid(), credential_epoch=uid())
 
+    async def test_live_motion_typed_request_immutable_deadline_and_no_retry(self):
+        self.client._peer.namespace = "LIVE"
+        args = (uid(), uid(), (uid(), uid()), (uid(), uid()))
+        calls = []
+        def exchange(field, payload, reply, generation, *, deadline_ns):
+            calls.append((field, payload, reply, generation, deadline_ns))
+            return wire.Reply(motion_input_receipt=wire.MotionInputReceipt(code="ADMITTED"))
+        self.client._peer.exchange = exchange
+        issued = monotonic_ns()
+        deadline = issued + 100_000_000
+        self.assertEqual(await self.client.motion(*args, issued, 0, issued, deadline, None), "ADMITTED")
+        self.assertEqual(len(calls), 1)
+        field, value, reply, generation, actual_deadline = calls[0]
+        self.assertEqual((field, reply, generation), ("motion_input", "motion_input_receipt", self.grant.generation))
+        self.assertEqual((value.context.session_id, value.credential_epoch), args[:2])
+        self.assertEqual((value.state_stream_id, value.control_stream_id), args[2])
+        self.assertTrue(value.HasField("begin"))
+        self.assertEqual((value.issued_monotonic_ns, actual_deadline), (issued, deadline))
+        def lost(*a, **kw):
+            calls.append(a)
+            raise ProtocolError("INJECTED_SEND_LOSS")
+        self.client._peer.exchange = lost
+        now = monotonic_ns()
+        self.assertEqual(await self.client.motion(*args, issued, 1, now, now+100_000_000, (0.25,0.5,-0.5)),
+                         "MOTION_UNCONFIRMED")
+        self.assertEqual(len(calls), 2)
+
     async def test_motion_speed_single_typed_request_and_no_replay(self):
         self.client._peer.namespace = "LIVE"
         args = (uid(), uid(), (uid(), uid()), (uid(), uid()))

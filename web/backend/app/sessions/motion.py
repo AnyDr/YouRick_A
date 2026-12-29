@@ -1,4 +1,4 @@
-"""One-shot continuous MAN clock/input adapter, no authority or motion policy.
+"""One-shot continuous operator clock/input adapter, no authority or motion policy.
 The Pi clock anchors are conservative issue bounds: a client must sample its
 current held input *after* observing the anchor, not restamp a buffered event.
 They are consumed once; receiving an input never extends its deadline.
@@ -27,6 +27,7 @@ class MotionIngress:
     """Per bound Control peer; one anchor/gesture, no FIFO, no retry."""
     def __init__(self, *, clock=monotonic_ns):
         self.clock = clock
+        self.live_revision = None
         self.reset()
 
     def reset(self):
@@ -36,7 +37,21 @@ class MotionIngress:
         self.sequence = 0
         self.until = 0
 
-    def reconcile(self, view, session):
+    def reconcile(self, view, session, *, live=False):
+        if live:
+            # Only a native non-telemetry binding with a selected profile
+            # advertises a candidate. This is NOT a readiness or arm grant.
+            speed = getattr(view, "motion_speed", None)
+            revision = (speed.revision if speed is not None and speed.revision > 0
+                and speed.selected_translation_mmps > 0
+                and speed.selected_translation_mmps in speed.options_mmps
+                and getattr(view, "logical_authority", False)
+                and getattr(view, "subject_session_id", None) == canonical(session)
+                and not getattr(view, "link_warning", True)
+                and not getattr(view, "protection_active", True) else None)
+            if revision != self.live_revision:
+                self.reset()
+                self.live_revision = revision
         if self.context is not None and (view is None or
             not getattr(view, "logical_authority", False) or
             (getattr(view, "subject_session_id", None), getattr(view, "generation", None),

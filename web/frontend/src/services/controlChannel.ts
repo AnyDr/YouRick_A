@@ -124,7 +124,8 @@ export class ControlChannel{
     this.#options=options;
     this.#motion=new ManualMotion({context:()=>{
       const v=this.#view;
-      return this.#motionTest&&v?.owned&&v.lease_id&&!v.link_warning&&!v.protection_active&&
+      return (this.#motionTest||!!this.#clock&&!!v?.motion_speed?.selected_mmps)&&
+        !motionSpeedPending(this.#speed)&&v?.owned&&v.lease_id&&!v.link_warning&&!v.protection_active&&
         this.#now()<this.#livenessDeadline?{generation:v.generation,lease_id:v.lease_id}:null;
     },send:(type,payload)=>this.#captureSend(type,payload),now:()=>this.#now(),
       schedule:(cb,ms)=>(options.schedule??setTimeout)(cb,ms),
@@ -294,6 +295,8 @@ export class ControlChannel{
     if(v.power_operation)this.#applyPower(v.power_operation);
     if(this.#power&&!powerTerminal(this.#power)&&this.#clock&&this.#power.request_id.split(":")[0]!==this.#clock.generation)
       this.#power={...this.#power,state:"OUTCOME_UNKNOWN",reason:"GENERATION_CHANGED"};
+    if(!this.#motionTest&&this.#view?.motion_speed?.revision!==v.motion_speed?.revision)
+      this.#motion.invalidate();
     this.#reconcileSpeed(v);this.#view=v;this.#motion.reconcile();
   }
   #scheduleOwner(){this.#cancel();if(this.#view?.owned&&this.#view.lease_id)this.#arm(500,()=>this.#tick());}
@@ -336,7 +339,7 @@ export class ControlChannel{
           if((this.#view&&this.#now()>=this.#livenessDeadline)||
             (this.#busy&&this.#now()>=this.#requestDeadline)){this.#retry("TIMEOUT");return;}
           if(m.type==="control.motion.clock"||m.type==="control.motion.receipt"){
-            if(!this.#motionTest)throw Error("Unexpected Motion test receipt");
+            if(!this.#motionTest&&!this.#clock)throw Error("Unexpected Motion receipt");
             this.#seq=m.seq;this.#motion.receive(m.type,m.payload);return;
           }
           if(m.type==="control.motion.speed.receipt"){
