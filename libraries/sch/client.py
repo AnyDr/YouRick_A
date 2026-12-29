@@ -433,6 +433,60 @@ class AsyncOwnershipClient:
         finally:
             self._pending -= 1
 
+    async def select_motion_speed(self, session_id, credential, pair, context, request_id, revision, mmps):
+        """One stopped-IDLE configuration request, no retry and no local grant."""
+        from vision.capture_authority import sch_request_id
+        if (self._peer.namespace!="LIVE" or not sch_request_id(request_id) or
+                len(pair)!=2 or len(context)!=2 or not all(_valid_id(x) for x in
+                    (session_id, credential, *pair, *context)) or
+                type(revision) is not int or not 1<=revision<=9007199254740991 or
+                type(mmps) is not int or not 0<mmps<2**32):
+            raise ValueError("Invalid motion speed selection")
+        generation, deadline, _ = request_id.split(":")
+        if generation!=self._generation:
+            return "GENERATION_CHANGED"
+        deadline=int(deadline)
+        now=monotonic_ns()
+        if not now<deadline<=now+3_000_000_000:
+            return "MOTION_TIME_FENCE"
+        if not self._ready or self._failed:
+            return "MOTION_UNAVAILABLE"
+        if self._pending or self._lock.locked():
+            return "MOTION_BUSY"
+        self._admit()
+        try:
+            async with self._lock:
+                self._check()
+                # Never extend the terminal deadline. The existing bounded
+                # explicit-deadline exchange also limits local dispatch to 100 ms.
+                deadline=min(deadline,monotonic_ns()+100_000_000)
+                if monotonic_ns()>=deadline:
+                    return "MOTION_TIME_FENCE"
+                value=wire.MotionSpeedSelect(
+                    context=wire.Context(session_id=session_id,lease_id=context[1],epoch=context[0]),
+                    credential_epoch=credential,state_stream_id=pair[0],control_stream_id=pair[1],
+                    expected_revision=revision,max_translation_mmps=mmps)
+                try:
+                    r=await asyncio.to_thread(self._peer.exchange,"motion_speed_select",value,
+                        "motion_speed_receipt",self._generation,deadline_ns=deadline)
+                    self._check()
+                    if monotonic_ns()>=deadline:
+                        return "MOTION_UNCONFIRMED"
+                    code=r.motion_speed_receipt.code
+                    return code if code in ("OK","MOTION_CONTEXT_FENCE","MOTION_SPEED_NOT_READY",
+                        "MOTION_SPEED_REVISION_CHANGED","INVALID_MOTION_SPEED",
+                        "MOTION_SPEED_REVISION_EXHAUSTED") else "MOTION_UNCONFIRMED"
+                except ProtocolError as error:
+                    if error.code=="MOTION_NOT_CONFIGURED":
+                        return error.code
+                    if error.code=="DEADLINE_EXPIRED":
+                        return "MOTION_TIME_FENCE"
+                    return "MOTION_UNCONFIRMED"
+                except Exception:
+                    return "MOTION_UNCONFIRMED"
+        finally:
+            self._pending-=1
+
     async def select_mode(self, session_id, generation, lease_id, mode, revision, logic_instance):
         """One logical submission, bound to current SCH ownership and SDH revision.
 

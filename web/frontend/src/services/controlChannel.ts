@@ -5,7 +5,7 @@ type Socket=Pick<WebSocket,"readyState"|"onopen"|"onmessage"|"onerror"|"onclose"
 export type ControlView=Readonly<{state:"FREE"|"HELD"|"INHIBITED"|"TRANSFER_PENDING"|"RESERVED";generation:string;
   lease_id:string|null;owner_role:"INSPECTOR"|"DEVELOPER"|null;owned:boolean;link_warning:boolean;
   reason:string;protection_active:boolean;accepted:boolean;hardware_dispatch:false;
-  reserved_role:"INSPECTOR"|"DEVELOPER"|null;reservation_seconds:number|null;power_available?:boolean;power_block_reason?:string;power_operation?:PowerResult|null}>;
+  reserved_role:"INSPECTOR"|"DEVELOPER"|null;reservation_seconds:number|null;power_available?:boolean;power_block_reason?:string;power_operation?:PowerResult|null;motion_speed?:MotionSpeedProfile}>;
 export type ControlAction=Readonly<{kind:"take"|"release";phase:"pending"|"confirmed"|"denied"|"unconfirmed"}>;
 export type ControlFailure="TRANSPORT"|"TIMEOUT"|"PROTOCOL"|"UNSUPPORTED_VERSION"|"SESSION_OR_STREAM_FENCE"|"AUTHORITY_UNAVAILABLE";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -64,7 +64,22 @@ function parseConfiguration(p:Record<string,unknown>,rid:string):ConfigurationRe
     throw Error("Invalid configuration readback");
   return {request_id:rid,state:p.state as ConfigurationResult["state"],reason:p.reason,...(a?{active:a}:{})};
 }
-export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];captureError?:string|null;power?:PowerResult|null;configuration?:ConfigurationResult|null;motionTest?:boolean}>;
+export type MotionSpeedProfile=Readonly<{revision:number;selected_mmps:number;options_mmps:readonly number[];wheel_ceiling_rpm:number}>;
+export type MotionSpeedResult=Readonly<{request_id:string;revision:number;mmps:number;
+  phase:"SENDING"|"AWAITING_READBACK"|"CONFIRMED"|"REJECTED"|"UNCONFIRMED";code:string}>;
+export const motionSpeedPending=(r:MotionSpeedResult|null|undefined)=>r?.phase==="SENDING"||r?.phase==="AWAITING_READBACK";
+export function formatMotionSpeed(mmps:number){return (mmps/1000).toFixed(mmps%10===0?2:3);}
+function parseMotionSpeed(raw:unknown):MotionSpeedProfile{
+  const p=raw as Record<string,unknown>,n=(x:unknown):x is number=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0&&x<2**32;
+  if(!p||typeof p.revision!=="number"||!Number.isSafeInteger(p.revision)||p.revision<1||
+      !Array.isArray(p.options_mmps)||!p.options_mmps.length||p.options_mmps.length>64||
+      !p.options_mmps.every((x,i,a)=>n(x)&&(i===0||a[i-1]<x))||
+      !(p.selected_mmps===0||(n(p.selected_mmps)&&p.options_mmps.includes(p.selected_mmps)))||!n(p.wheel_ceiling_rpm))
+    throw Error("Invalid Motion speed profile");
+  return Object.freeze({revision:p.revision,selected_mmps:p.selected_mmps,
+    options_mmps:Object.freeze([...p.options_mmps]),wheel_ceiling_rpm:p.wheel_ceiling_rpm});
+}
+export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];captureError?:string|null;power?:PowerResult|null;configuration?:ConfigurationResult|null;motionTest?:boolean;motionSpeedResult?:MotionSpeedResult|null}>;
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{32}$/.test(x);
 function parseView(p:Record<string,unknown>):ControlView {
   if(!["FREE","HELD","INHIBITED","TRANSFER_PENDING","RESERVED"].includes(String(p.state))||!validId(p.generation)||
@@ -78,7 +93,8 @@ function parseView(p:Record<string,unknown>):ControlView {
     throw Error("Invalid Control projection");
   if(p.power_available!==undefined&&(typeof p.power_available!=="boolean"||typeof p.power_block_reason!=="string"))
     throw Error("Invalid Power availability");
-  return Object.freeze({...p,...(p.power_operation?{power_operation:parsePower(p.power_operation)}:{})}) as ControlView;
+  return Object.freeze({...p,...(p.power_operation?{power_operation:parsePower(p.power_operation)}:{}),
+    ...(p.motion_speed!==undefined?{motion_speed:parseMotionSpeed(p.motion_speed)}:{})}) as ControlView;
 }
 type Options={origin:string;onChange:()=>void;createSocket?:(url:string)=>Socket;
   schedule?:(cb:()=>void,ms:number)=>ReturnType<typeof setTimeout>;cancel?:(id:ReturnType<typeof setTimeout>)=>void;now?:()=>number};
@@ -101,6 +117,8 @@ export class ControlChannel{
   #liveness:ReturnType<typeof setTimeout>|null=null;#livenessTag:object|null=null;#livenessDeadline=0;#requestDeadline=0;
   #countdown:ReturnType<typeof setTimeout>|null=null;#reservationDeadline:number|null=null;
   #motionTest=false;
+  #speed:MotionSpeedResult|null=null;
+  #speedTimer:ReturnType<typeof setTimeout>|null=null;
   #motion:ManualMotion;
   constructor(options:Options){
     this.#options=options;
@@ -117,10 +135,10 @@ export class ControlChannel{
   #now(){return (this.#options.now??(()=>performance.now()))();}
   get snapshot():ControlSnapshot{
     if(this.#view&&this.#now()>=this.#livenessDeadline)
-      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:false};
+      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:false,motionSpeedResult:this.#speed};
     const view=this.#view&&this.#reservationDeadline!==null?
     {...this.#view,reservation_seconds:Math.max(0,Math.ceil((this.#reservationDeadline-this.#now())/1000))}:this.#view;
-    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:this.#motionTest};}
+    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:this.#motionTest,motionSpeedResult:this.#speed};}
   #emit(){this.#options.onChange();}
   #captureClock(p:Record<string,unknown>){
     const c=p.capture_clock as Record<string,unknown>|undefined;
@@ -140,6 +158,44 @@ export class ControlChannel{
         this.#group?.results.some(r=>!captureSettled(r))||
         this.#configuration&&!configurationSettled(this.#configuration))))return null;
     return {generation:v.generation,lease_id:v.lease_id,sch:c.generation,deadline:c.ns+BigInt(Math.floor((this.#now()-c.at+3000)*1e6))};
+  }
+  #clearSpeedTimer(){if(this.#speedTimer!==null){(this.#options.cancel??clearTimeout)(this.#speedTimer);this.#speedTimer=null;}}
+  #finishSpeed(phase:MotionSpeedResult["phase"],code:string){
+    if(this.#speed)this.#speed={...this.#speed,phase,code};
+    this.#clearSpeedTimer();
+  }
+  #reconcileSpeed(v:ControlView){
+    const r=this.#speed,p=v.motion_speed;
+    if(!motionSpeedPending(r)||!r)return;
+    if(!v.owned||v.link_warning||v.protection_active||!p||!this.#clock||
+        r.request_id.split(":")[0]!==this.#clock.generation||
+        (this.#view&&v.generation!==this.#view.generation)){
+      this.#finishSpeed("UNCONFIRMED","MOTION_UNCONFIRMED");return;
+    }
+    if(r.phase==="AWAITING_READBACK"&&p.revision>r.revision){
+      const confirmed=p.revision===r.revision+1&&p.selected_mmps===r.mmps;
+      this.#finishSpeed(confirmed?"CONFIRMED":"UNCONFIRMED",
+        confirmed?"OK":"MOTION_SPEED_REVISION_CHANGED");
+    }
+  }
+  selectMotionSpeed(mmps:number,revision:number):boolean{
+    const c=this.#captureContext(),p=this.#view?.motion_speed;
+    if(!c||!p||motionSpeedPending(this.#speed)||revision!==p.revision||
+        !p.options_mmps.includes(mmps))return false;
+    if(mmps===p.selected_mmps){this.#speed=null;this.#emit();return true;} // already confirmed, no mutation
+    let rid:string;try{rid=c.sch+":"+c.deadline+":"+captureNonce();}catch{return false;}
+    this.#motion.invalidate();
+    this.#speed={request_id:rid,revision,mmps,phase:"SENDING",code:"AWAITING_SCH"};
+    this.#clearSpeedTimer();
+    this.#speedTimer=(this.#options.schedule??setTimeout)(()=>{
+      if(this.#speed?.request_id===rid&&motionSpeedPending(this.#speed)){
+        this.#finishSpeed("UNCONFIRMED","MOTION_UNCONFIRMED");this.#emit();
+      }
+    },3000);
+    this.#emit();
+    if(this.#captureSend("control.motion.speed.select",{request_id:rid,generation:c.generation,
+      lease_id:c.lease_id,expected_revision:revision,max_translation_mmps:mmps}))return true;
+    this.#finishSpeed("UNCONFIRMED","MOTION_UNCONFIRMED");this.#emit();return false;
   }
   selectPreset(preset:CapturePreset,expected_revision:number):boolean{
     const c=this.#captureContext();
@@ -238,13 +294,15 @@ export class ControlChannel{
     if(v.power_operation)this.#applyPower(v.power_operation);
     if(this.#power&&!powerTerminal(this.#power)&&this.#clock&&this.#power.request_id.split(":")[0]!==this.#clock.generation)
       this.#power={...this.#power,state:"OUTCOME_UNKNOWN",reason:"GENERATION_CHANGED"};
-    this.#view=v;this.#motion.reconcile();
+    this.#reconcileSpeed(v);this.#view=v;this.#motion.reconcile();
   }
   #scheduleOwner(){this.#cancel();if(this.#view?.owned&&this.#view.lease_id)this.#arm(500,()=>this.#tick());}
   start(stateStream:string){if(this.#stateStream===stateStream)return;this.stop();this.#stateStream=stateStream;this.#connect();}
   stop(){this.#stateStream=null;this.#result=null;this.#lost=false;this.#failure=null;this.#disconnect();}
   #disconnect(code?:number){
     this.#motion.invalidate();this.#motionTest=false;
+    if(motionSpeedPending(this.#speed))this.#finishSpeed("UNCONFIRMED","MOTION_UNCONFIRMED");
+    else this.#clearSpeedTimer();
     this.#clock=null;this.#presets=[];
     if(this.#configuration&&!configurationSettled(this.#configuration)){
       this.#configuration={...this.#configuration,state:"OUTCOME_UNKNOWN",reason:"SCH_UNCONFIRMED"};this.#configurationSync=true;
@@ -280,6 +338,23 @@ export class ControlChannel{
           if(m.type==="control.motion.clock"||m.type==="control.motion.receipt"){
             if(!this.#motionTest)throw Error("Unexpected Motion test receipt");
             this.#seq=m.seq;this.#motion.receive(m.type,m.payload);return;
+          }
+          if(m.type==="control.motion.speed.receipt"){
+            const r=this.#speed,p=m.payload;
+            if(typeof p.request_id!=="string"||typeof p.code!=="string"||Object.keys(p).length!==2||
+                !["OK","MOTION_CONTEXT_FENCE","MOTION_SPEED_NOT_READY","MOTION_SPEED_REVISION_CHANGED",
+                  "INVALID_MOTION_SPEED","MOTION_SPEED_REVISION_EXHAUSTED","MOTION_NOT_CONFIGURED",
+                  "MOTION_TIME_FENCE","MOTION_UNAVAILABLE","MOTION_BUSY","GENERATION_CHANGED","MOTION_UNCONFIRMED"].includes(p.code))
+              throw Error("Invalid Motion speed receipt");
+            this.#seq=m.seq;
+            // A late response can never mutate the projection or confirm a
+            // different request. Reconnect also never reissues the old choice.
+            if(!r||p.request_id!==r.request_id||r.phase!=="SENDING")return;
+            if(p.code==="OK"){
+              this.#speed={...r,phase:"AWAITING_READBACK",code:"AWAITING_READBACK"};
+              if(this.#view)this.#reconcileSpeed(this.#view);
+            }else this.#finishSpeed(p.code==="MOTION_UNCONFIRMED"||p.code==="GENERATION_CHANGED"?"UNCONFIRMED":"REJECTED",p.code);
+            this.#emit();return;
           }
           if(m.type==="control.liveness"){
             if(!this.#view||Object.keys(m.payload).length!==0)throw Error("Invalid Control liveness");

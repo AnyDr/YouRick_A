@@ -60,15 +60,14 @@ function App() {
   const [modeRequest,setModeRequest]=useState<{mode:ProgramMode;instance:string;revision:number;status:string}|null>(null);
   const modeBusy=useRef(false);
   const requestPending=modeRequest?.status==="SENDING"||modeRequest?.status==="ADMITTED";
-  // Bench-only editing draft. Live program, position and applied limits retain
-  // their existing owner; these values are never sent through setMission.
+  // Start Offset remains a bench-only draft. Max Speed is owned by SCH.
   const [parameterDraft,setParameterDraft]=useState(emptyParameterDraft);
   const mission:ProgramView={mode:program?.mode??null,program:program?.program??null,
     ...parameterDraft,requestStatus:modeRequest?.status??null,requestPending};
   function editTestParameter(parameter:Parameter,value:number) {
     if(!workAllowed||!controlAllowed||!operatorView||!program||
-       (parameter==="startOffset"&&program.program!=="IDLE")||!validDraftParameter(parameter,value))return;
-    setParameterDraft(prev=>({...prev,[parameter]:value}));
+       parameter!=="startOffset"||program.program!=="IDLE"||!validDraftParameter(parameter,value))return;
+    setParameterDraft(prev=>({...prev,startOffset:value}));
   }
   useEffect(()=>{
     if(!modeRequest)return;

@@ -357,3 +357,42 @@ test("LIVE and unadvertised channels cannot emit MAN input",()=>{
   f.channel.motionInput("motion","down");f.channel.motionInput("motion","move",0,-1);
   assert.equal(f.sockets.at(-1).sent.length,1);f.channel.stop();
 });
+
+const speedClock={sch_generation:"8ad21a9c-8260-4b89-8fba-4cfd4dad39c2",monotonic_ns:"1234567890000"};
+const speedProfile={revision:1,selected_mmps:0,options_mmps:[250,500,4974],wheel_ceiling_rpm:950};
+test("Max Speed is a single revision-fenced mutation confirmed only by authoritative readback",()=>{
+  const f=fixture(),{channel,msg,view,sockets}=f;
+  const state=(p)=>view(true,{capture_clock:speedClock,motion_speed:p});
+  msg("control.snapshot",2,state(speedProfile));
+  assert.equal(channel.selectMotionSpeed(4999,1),false);
+  assert.equal(channel.selectMotionSpeed(4974,2),false);
+  assert.equal(channel.selectMotionSpeed(4974,1),true);
+  assert.equal(channel.selectMotionSpeed(250,1),false);
+  const sent=sockets[0].sent.at(-1);
+  assert.equal(sent.type,"control.motion.speed.select");
+  assert.equal(sent.payload.expected_revision,1);
+  assert.equal(sent.payload.max_translation_mmps,4974);
+  assert.equal(channel.snapshot.view.motion_speed.selected_mmps,0);
+  msg("control.motion.speed.receipt",3,{request_id:sent.payload.request_id,code:"OK"});
+  assert.equal(channel.snapshot.motionSpeedResult.phase,"AWAITING_READBACK");
+  assert.equal(channel.snapshot.view.motion_speed.selected_mmps,0);
+  msg("control.update",4,state({...speedProfile,revision:2,selected_mmps:4974}));
+  assert.equal(channel.snapshot.motionSpeedResult.phase,"CONFIRMED");
+  assert.equal(channel.snapshot.view.motion_speed.selected_mmps,4974);
+  channel.stop();
+});
+test("Max Speed rejection and disconnect do not replay or create local selection",()=>{
+  const f=fixture(),{channel,msg,view,sockets}=f;
+  const state=view(true,{capture_clock:speedClock,motion_speed:speedProfile});
+  msg("control.snapshot",2,state);
+  assert.equal(channel.selectMotionSpeed(250,1),true);
+  msg("control.motion.speed.receipt",3,{request_id:sockets[0].sent.at(-1).payload.request_id,code:"MOTION_SPEED_NOT_READY"});
+  assert.equal(channel.snapshot.motionSpeedResult.phase,"REJECTED");
+  assert.equal(channel.snapshot.view.motion_speed.selected_mmps,0);
+  assert.equal(channel.selectMotionSpeed(500,1),true);
+  sockets[0].onclose();
+  assert.equal(channel.snapshot.motionSpeedResult.phase,"UNCONFIRMED");
+  f.fire();msg("control.hello",1,{hardware_dispatch:false});msg("control.snapshot",2,state);
+  assert.equal(sockets.at(-1).sent.some(x=>x.type==="control.motion.speed.select"),false);
+  channel.stop();
+});

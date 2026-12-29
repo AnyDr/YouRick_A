@@ -357,6 +357,21 @@ class ControlConnections:
                         await send("control.motion.receipt", receipt)
                     continue
                 requests.admit(asyncio.get_running_loop().time())
+                if kind=="control.motion.speed.select":
+                    if (not peer.bound or not self.ready(session) or
+                            session.role not in ("INSPECTOR","DEVELOPER") or
+                            set(p)!={"request_id","generation","lease_id","expected_revision","max_translation_mmps"} or
+                            not sch_request_id(p["request_id"]) or type(p["expected_revision"]) is not int or
+                            not 1<=p["expected_revision"]<=9007199254740991 or
+                            type(p["max_translation_mmps"]) is not int or not 0<p["max_translation_mmps"]<2**32):
+                        break
+                    context=canonical(p["generation"]),canonical(p["lease_id"])
+                    code=await access.native.select_motion_speed(session,(peer.state_stream,stream),context,
+                        p["request_id"],p["expected_revision"],p["max_translation_mmps"])
+                    if not current() or not self.ready(session) or peer.lost:
+                        break
+                    await send("control.motion.speed.receipt",{"request_id":p["request_id"],"code":code})
+                    continue
                 if kind in ("control.configuration.select","control.configuration.status") and self.ready(session):
                     rid=p.get("request_id")
                     if session.role not in ("INSPECTOR","DEVELOPER") or not sch_request_id(rid):

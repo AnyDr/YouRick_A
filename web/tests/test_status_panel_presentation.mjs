@@ -56,12 +56,16 @@ test("mode popup uses the original hold gate, cancels other gestures, and keeps 
   assert.match(main,/label=\{action\} duration=\{400\} tone=\{action==="PAUSE"\?"pause":"start"\} disabled/);
   assert.match(controls,/owner.current !== e.pointerId/);
 });
-test("restored parameter editors update only an explicitly TEST draft, not live program or limits",()=>{
+test("Max Speed uses SCH readback; Start Offset remains a TEST draft",()=>{
   const main=read("screens/main_hud/MainHUD.tsx"),app=read("app/main.tsx"),popup=read("screens/main_hud/ParameterPopup.tsx");
+  assert.match(main,/disabled=\{!speedAllowed\|\|gesturesDisabled\}/);
+  assert.match(main,/control.view\?\.motion_speed/);
+  assert.match(main,/selectMotionSpeed\(value,speedProfile.revision\)/);
+  assert.doesNotMatch(main,/mission\.maxSpeed/);
+  assert.match(popup,/speedProfile\?\.options_mmps/);
   assert.match(main,/disabled=\{!parameterAllowed\|\|mission.program!=="IDLE"\|\|gesturesDisabled\}/);
-  assert.match(main,/disabled=\{!parameterAllowed\|\|gesturesDisabled\}/);
   assert.match(main,/onParameter\(parameter,value\)/);
-  assert.match(main,/TEST · Not applied/);
+  assert.match(main,/mission.startOffset/);
   const draftHandler=app.slice(app.indexOf("function editTestParameter("),app.indexOf("useEffect(()=>",app.indexOf("function editTestParameter(")));
   assert.match(draftHandler,/!workAllowed\|\|!controlAllowed\|\|!operatorView\|\|!program/);
   assert.match(draftHandler,/!validDraftParameter\(parameter,value\)/);

@@ -178,6 +178,16 @@ class NativeOwnership:
         except Exception:
             return "MOTION_UNCONFIRMED"
 
+    async def select_motion_speed(self, session, pair, context, request_id, revision, mmps):
+        if not self.available or self.namespace!="LIVE":
+            return "MOTION_UNAVAILABLE"
+        try:
+            return await self.client.select_motion_speed(canonical(session.session_id),
+                canonical(session.credential_epoch),tuple(map(canonical,pair)),
+                tuple(map(canonical,context)),request_id,revision,mmps)
+        except Exception:
+            return "MOTION_UNCONFIRMED"
+
     async def capture(self, session, generation, lease, request_id,
                       camera_id="CAM01", preset_id="L09_DIAGNOSTIC", preset_revision=1):
         from libraries.sch.client import capture_unknown
@@ -289,6 +299,21 @@ class NativeOwnership:
         return power_public(v.power_operation) if v.HasField("power_operation") else None
 
     @staticmethod
+    def _motion_speed_view(v):
+        # The catalogue and selection originate solely in the correlated SCH
+        # snapshot. Missing capability is not a default speed.
+        if not v.HasField("motion_speed"):
+            return None
+        speed=v.motion_speed
+        options=list(speed.options_mmps)
+        if (not 1<=speed.revision<=9007199254740991 or not 1<=len(options)<=64 or
+                any(x<=0 for x in options) or options!=sorted(set(options)) or
+                speed.selected_translation_mmps not in (0,*options) or not speed.wheel_ceiling_rpm):
+            raise NativeUnavailable("Invalid Motion speed readback")
+        return {"revision":speed.revision,"selected_mmps":speed.selected_translation_mmps,
+                "options_mmps":options,"wheel_ceiling_rpm":speed.wheel_ceiling_rpm}
+
+    @staticmethod
     def public(v, session, accepted):
         import sch_command_v1_pb2 as wire
         held = v.state == wire.HELD
@@ -305,4 +330,6 @@ class NativeOwnership:
                 if v.state == wire.RESERVED else None, "hardware_dispatch": False,
                 "power_available":v.power_available,
                 "power_block_reason":v.power_block_reason,
-                "power_operation":NativeOwnership._power_view(v)}
+                "power_operation":NativeOwnership._power_view(v),
+                **({"motion_speed":speed} if (speed:=NativeOwnership._motion_speed_view(v)) is not None
+                    and session.role in ("INSPECTOR","DEVELOPER") else {})}

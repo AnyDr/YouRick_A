@@ -82,3 +82,13 @@ new presentation/contract checks. Target TypeScript/Vite build and real
 tablet layout/telemetry acceptance remain pending (frontend dependencies
 not installed in the source-check environment). Deployment remains fenced
 until the coordinated Registry 11 upgrade and recovery qualification.
+
+29 December 2026 — IDLE Max Speed HUD contract (source slice).
+The former local Max Speed TEST draft now uses the native SCH catalogue and
+revisioned selection via the existing Control WebSocket; Start Offset remains
+a local TEST draft. The UI displays only SCH readback, requires an OK receipt
+and the matching next revision for confirmation, and never retries a lost
+selection. No default, implicit selection, heartbeat change or motion
+enablement. 53 targeted JavaScript checks PASS; Python syntax PASS. Added
+adapter acceptance scenario (target Python bindings/dependencies required).
+Full regression, generated-wire build and target UI/runtime acceptance pending.

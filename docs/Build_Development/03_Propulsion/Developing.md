@@ -510,3 +510,15 @@ Ownership (10 groups, including ON_CHANGE revision) PASS locally, no CAN.
 Generated IPC/service build, Web adapter and HUD readback/selection, turn/ramp
 limits, Program START/Network transition fencing, paired runtime and target
 acceptance remain pending. Do not deploy the partial wire change.
+
+29 December 2026 — Max Speed operator path (source slice).
+Existing Control WebSocket and Web SCH adapter now carry a one-shot, bounded,
+revision-fenced speed selection; ownership readback carries the native catalogue
+and confirmed value. HUD removes the local speed draft, retains the separate
+TEST Start Offset and inhibits gestures during selection. No selection is
+inferred from a receipt, no replay after loss. Target speed catalogue remains
+native and ends at 4974 mm/s (950 RPM theoretical straight-line ceiling with
+100 mm wheels); no operational yaw qualification or live actuation change.
+53 targeted JavaScript checks PASS, Python syntax PASS; new Python adapter
+test awaits generated bindings/dependencies. Full coupled build, target
+qualification and activation remain pending. Do not deploy this partial slice.

@@ -11,13 +11,14 @@ import { WorkInputBlocked } from "../../components/controls/WorkInputContext";
 import type { StatusTab } from "../system_status/StatusWidgets";
 import type { SetupDraft } from "../inspection_setup/InspectionSetup";
 import { ParameterPopup, type Parameter } from "./ParameterPopup";
+import {formatMotionSpeed,motionSpeedPending} from "../../services/controlChannel";
 import backdrop from "../../assets/test-camera.svg";
 
 export function PhotoIcon(){return <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h5l2-3h8l2 3h5a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z"/><circle cx="16" cy="18" r="7"/><path d="M24 12h2"/></svg>;}
 
 export type ProgramView = {
   mode: "MAN"|"AUTO"|null; program:"IDLE"|"RUN"|"PAUSE"|null;
-  maxSpeed:number|null; startOffset:number|null; requestStatus:string|null; requestPending:boolean;
+  startOffset:number|null; requestStatus:string|null; requestPending:boolean;
 };
 
 export function MissionBar({mission,onChange,blocked=false,compact=false,onModeDialog}:{
@@ -106,7 +107,7 @@ function CoursePlaceholder({reticle=true}:{reticle?:boolean}) {
 type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; showReticle:boolean; onSetup?:()=>void; mission:ProgramView; onChange:(m:ProgramView)=>void; onParameter:(parameter:Parameter,value:number)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
 export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onParameter,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
-  const {sessionState,control,link,motionInput}=useDataRuntime();
+  const {sessionState,control,link,motionInput,selectMotionSpeed}=useDataRuntime();
   const [audioOpen,setAudioOpen]=useState(false);
   const [object,setObject]=useState(false);
   const [parameter,setParameter]=useState<Parameter|null>(null);
@@ -118,8 +119,16 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
   const authorityAllowed=sessionState.state==="LOCAL_PREVIEW"||!!control.view?.owned&&!control.view.link_warning;
   useLayoutEffect(()=>{setParameter(null);setObject(false);},[generation,authorityAllowed,sessionState.workAllowed,recoveryBlocked]);
   const parameterAllowed=authorityAllowed&&sessionState.workAllowed&&!recoveryBlocked&&!!mission.program;
-  useLayoutEffect(()=>{if(parameter==="startOffset"&&mission.program!=="IDLE")setParameter(null);},[mission.program,parameter]);
-  const barBlocked=menu||object||parameter!==null||audioOpen||!authorityAllowed;
+  const speedProfile=control.view?.motion_speed;
+  const speedResult=control.motionSpeedResult;
+  const speedPending=motionSpeedPending(speedResult);
+  const speedAllowed=parameterAllowed&&mission.program==="IDLE"&&!!speedProfile&&
+    !!control.view?.owned&&!control.view.protection_active&&!speedPending;
+  useLayoutEffect(()=>{if(mission.program!=="IDLE")setParameter(null);},[mission.program]);
+  // Any changed or retired catalogue closes the editor rather than applying a
+  // stale selection under another revision.
+  useLayoutEffect(()=>{setParameter(p=>p==="maxSpeed"?null:p);},[speedProfile?.revision]);
+  const barBlocked=menu||object||parameter!==null||audioOpen||!authorityAllowed||speedPending;
   const gesturesDisabled=barBlocked||modeOpen;
   const testMAN=!!control.motionTest&&mission.mode==="MAN"&&mission.program==="IDLE"&&!gesturesDisabled&&!recoveryBlocked;
   useLayoutEffect(()=>{if(!testMAN)motionInput("motion","cancel");return ()=>motionInput("motion","cancel");},[testMAN,generation]);
@@ -163,11 +172,18 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
     <div className="slide-anchor"><GesturePad key={(generation??"")+mission.program+mission.mode} kind="slide" onInput={testMAN?(phase,x,y)=>motionInput("slide",phase,x,y):undefined} disabled={gesturesDisabled||mission.mode!=="MAN"||!mission.program||mission.program==="PAUSE"}/></div>
     <div className="main-readings">
       <button type="button" disabled={!parameterAllowed||mission.program!=="IDLE"||gesturesDisabled} onClick={()=>setParameter("startOffset")} aria-label="Edit test start offset"><small>BLADE STATION{station!==null?" · TEST":""}</small><strong>{station===null?"— m":formatTestNumber("motion.blade_station",station)}</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m · TEST</small></button>
-      <button type="button" disabled={!parameterAllowed||gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit test max speed"><small>MAX SPEED</small><strong>{mission.maxSpeed===null?"—":mission.maxSpeed.toFixed(2)} m/s</strong><small className="parameter-draft-status">TEST · Not applied</small></button>
+      <button type="button" disabled={!speedAllowed||gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit max speed"><small>MAX SPEED</small><strong>{speedProfile?.selected_mmps?formatMotionSpeed(speedProfile.selected_mmps):"—"} m/s</strong><small className="parameter-draft-status" title={speedResult?.code}>{!speedProfile?"Unavailable":speedPending?"Pending":speedResult?.phase==="UNCONFIRMED"?"Unconfirmed":speedResult?.phase==="REJECTED"?"Rejected":speedProfile.selected_mmps?"Selected":"Not selected"}</small></button>
       <div className="actual-speed"><small>ACTUAL X</small><strong>{speed.value}</strong><small className="actual-speed-status">{speed.status||" "}</small></div>
     </div>
-    {parameter&&parameterAllowed&&<ParameterPopup key={parameter} parameter={parameter} value={mission[parameter]} onClose={()=>setParameter(null)}
-      onApply={value=>{if(parameterAllowed&&(parameter==="maxSpeed"||mission.program==="IDLE"))onParameter(parameter,value);setParameter(null);}}/>}
+    {parameter&&parameterAllowed&&mission.program==="IDLE"&&(parameter==="startOffset"||speedAllowed)&&
+      <ParameterPopup key={parameter} parameter={parameter} value={parameter==="startOffset"?mission.startOffset:null}
+        speedProfile={parameter==="maxSpeed"?speedProfile:undefined} onClose={()=>setParameter(null)}
+        onApply={value=>{
+          if(parameter==="maxSpeed"&&speedAllowed&&speedProfile){
+            if(!selectMotionSpeed(value,speedProfile.revision))setNotice("Max Speed request not sent");
+          }else if(parameter==="startOffset"&&parameterAllowed&&mission.program==="IDLE")onParameter(parameter,value);
+          setParameter(null);
+        }}/>}
     {notice&&<div className="main-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")}>×</button></div>}
     {object&&<div className="object-overlay" onClick={()=>setObject(false)}><section className="dialog inspection-identity-dialog" role="dialog" aria-modal="true" aria-label="Inspection identity" onClick={e=>e.stopPropagation()}><header><h2>Inspection identity</h2><button type="button" aria-label="Close inspection identity" onClick={()=>setObject(false)}>×</button></header><p>No registered mission</p><dl>{[["Wind Farm",identity?.farm],["Turbine Number",identity?.number],["Turbine Name",identity?.name],["Turbine Type",identity?.turbineType],["Blade",identity?.blade],["Blade Serial",identity?.serial],["Blade Type",identity?.bladeType],["Chamber",identity?.chamber],["Inspection Date",identity?.date],["Inspector",identity?.operator]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"—"}</dd></div>)}</dl></section></div>}
     {menu&&<WorkingMenu current="main" onDeveloper={()=>leave(onDeveloper)} onSettings={()=>leave(onSettings)} onArchive={()=>leave(onArchive)} onSetup={onSetup&&mission.program==="IDLE"?()=>leave(onSetup):undefined} onClose={()=>setMenu(false)} onMain={()=>setMenu(false)} onLighting={()=>leave(onLighting)} onStatus={()=>leave(()=>onStatus("Overview"))} onStartup={()=>leave(onStartup)} onLogout={onLogout}/>}
