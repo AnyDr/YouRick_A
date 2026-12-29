@@ -1,5 +1,7 @@
 #include "sdh_motion_port.hpp"
 #include "registry.hpp"
+#include "wire_value.hpp"
+#include "telemetry_samples.hpp"
 #include "sdh_state_v1.pb.h"
 #include <utility>
 
@@ -21,12 +23,14 @@ std::uint64_t measured(Clock::time_point at) {
     const auto age=std::chrono::duration_cast<std::chrono::nanoseconds>(after-at).count();
     return age<0 || static_cast<std::uint64_t>(age)>=ns?0:ns-static_cast<std::uint64_t>(age);
 }
-void sample(sw::Publication& p,const char* id,std::optional<double> value,
-            std::uint64_t stamp,sw::Provenance provenance) {
-    auto* s=p.add_samples();s->set_id(id);
-    if (value && stamp) {
-        s->set_validity(sw::VALID);s->set_provenance(provenance);
-        s->mutable_value()->set_real(*value);s->set_measurement_monotonic_ns(stamp);
+void sample(sw::Publication& p,const telemetry::PublicationSample& input) {
+    auto* s=p.add_samples();s->set_id(input.id);
+    const auto stamp=measured(input.measured);
+    if (!input.value.absent() && stamp && input.provenance) {
+        s->set_validity(sw::VALID);
+        s->set_provenance(*input.provenance==sdh::Provenance::Calculated?sw::CALCULATED:sw::REPORTED);
+        sdh::encode_wire_value(input.value,s->mutable_value());
+        s->set_measurement_monotonic_ns(stamp);
     } else s->set_validity(sw::UNAVAILABLE);
 }
 class Port final:public TelemetryPort {
@@ -59,16 +63,11 @@ public:
             battery?grant_.battery_epoch:grant_.velocity_epoch,timeout,grant_.generation);
         auto* p=request.mutable_publication();p->set_registry_revision(registry_.revision());
         p->set_sequence(++seq);
-        if (battery) {
-            sample(*p,telemetry::battery_id,t.battery?std::optional<double>(t.battery->value.soc_percent):std::nullopt,
-                t.battery?measured(t.battery->measured):0,sw::REPORTED);
-        } else {
-            const auto stamp=t.velocity?measured(t.velocity->measured):0;
-            const auto v=t.velocity?std::optional<Twist>(t.velocity->value):std::nullopt;
-            sample(*p,telemetry::velocity_ids[0],v?std::optional<double>(v->vx):std::nullopt,stamp,sw::CALCULATED);
-            sample(*p,telemetry::velocity_ids[1],v?std::optional<double>(v->vy):std::nullopt,stamp,sw::CALCULATED);
-            sample(*p,telemetry::velocity_ids[2],v?std::optional<double>(v->yaw):std::nullopt,stamp,sw::CALCULATED);
-        }
+        // Registry 10 has exactly these four active IDs. The full payload
+        // is assembled by the shared serializer, but activation requires
+        // coordinated grants, registry, consumers and installed migration.
+        const auto samples=battery?telemetry::battery_samples(t,false):telemetry::velocity_samples(t,false);
+        for (const auto& entry:samples) sample(*p,entry);
         std::string bytes;
         if(!request.SerializeToString(&bytes)||bytes.size()>ycl::max_message_bytes)
             throw ycl::Error("MOTION_SDH_ENCODING");

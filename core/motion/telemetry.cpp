@@ -16,6 +16,7 @@ template<typename T> bool fresh(const std::optional<TimedMeasurement<T>>& sample
 }
 }
 MotionTelemetry current_telemetry(MotionTelemetry t,Clock::time_point now) {
+    if (!fresh(t.observation,now,FeedbackTracker::battery_age)) t.observation.reset();
     if (!fresh(t.battery,now,FeedbackTracker::battery_age)) t.battery.reset();
     if (!fresh(t.velocity,now,FeedbackTracker::esc_age)) t.velocity.reset();
     if (!fresh(t.wheels,now,FeedbackTracker::esc_age)) t.wheels.reset();
@@ -27,7 +28,11 @@ MotionTelemetry current_telemetry(MotionTelemetry t,Clock::time_point now) {
 MotionTelemetry project_telemetry(const MotionStatus& s,Clock::time_point now) {
     MotionTelemetry result;
     const auto& a=s.adapter; const auto& f=a.feedback;
-    if (!a.running) return result;
+    result.observation=TimedMeasurement<MotionObservation>{
+        {s.phase,s.fault,a.running,a.ready,f.esc_fresh,f.battery_fresh,
+         f.imu_fresh,f.attitude_fresh,f.encoder_valid,f.odometry_valid,
+         a.standstill_after_stop,a.transport},now};
+    if (!a.running) return current_telemetry(std::move(result),now);
     // Driver field units: mV, mA and tenths of a degree. Preserve the signed
     // current and signed V*I product; do not infer charge/discharge direction
     // or combine DJI energy with YBMS. Physical scale/sign acceptance pending.

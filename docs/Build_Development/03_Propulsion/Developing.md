@@ -158,3 +158,26 @@ not run (protoc unavailable). Next: coordinated complete Registry change,
 publisher grants/validated publication, Web projections and deployment
 qualification in one versioned migration, rather than a separate registry
 migration for each sensor. Recovery and physical acceptance remain open.
+
+**SDH publication preparation (source):** one typed assembler uses the existing
+SDH Value model for 24 fields: five DJI battery fields; three body velocity
+fields, four normalized wheel RPM fields, coherent raw ESC diagnostics
+(FR/FL/RL/RR) and local encoder pose; six DJI IMU axes and three DJI attitude
+axes; one local Motion observation with phase, fault, feedback flags and
+transport counters. Raw device stamps are not SDH measurement timestamps.
+Signed power and encoder-derived values are CALCULATED, DJI values REPORTED;
+each source retains its own original receipt time. The owner observation has
+its own time and remains available when the transport is offline; its flags
+describe that observation, not current actuation authority. Counters outside
+the SDH safe-integer range are omitted rather than truncated. Absent source
+measurements have no value, provenance or measurement time.
+
+The Registry 10 port uses the same assembler for its four existing IDs only,
+without constructing extended payloads. The additional IDs are candidate
+contract names, not active Registry entries or grants. No new polling,
+authority or timing changes. Native tests verify typed fields, signs, wheel
+mapping, independent stamps, source absence, offline owner diagnostics and
+safe integer bounds. GCC direct test PASS; generated protobuf IPC build and
+installed qualification not run. Next activate the extended groups together
+with the Registry revision and all affected consumers in the coordinated
+installed upgrade (not the initial Motion installation script).

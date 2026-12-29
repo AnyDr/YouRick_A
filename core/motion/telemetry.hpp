@@ -28,7 +28,16 @@ struct ImuMeasurement {
     std::array<double,3> angular_velocity_degps;
 };
 struct AttitudeMeasurement { double roll_deg, pitch_deg, yaw_deg; };
+struct MotionObservation {
+    MotionPhase phase;
+    MotionFault fault;
+    bool running, feedback_ready, esc_fresh, battery_fresh, imu_fresh,
+         attitude_fresh, encoder_valid, odometry_valid, stop_observed;
+    robomaster_can_controller::TransportDiagnostics transport;
+};
 struct MotionTelemetry {
+    // Local owner observation, independent of successful DJI communication.
+    std::optional<TimedMeasurement<MotionObservation>> observation;
     std::optional<TimedMeasurement<BatteryMeasurement>> battery;
     // x/y in m/s; yaw in deg/s for the existing Registry only. The internal
     // kinematic and command contracts continue to use radians.

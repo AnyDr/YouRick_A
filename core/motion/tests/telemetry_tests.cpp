@@ -1,4 +1,6 @@
 #include "telemetry.hpp"
+#include "ipc/telemetry_samples.hpp"
+#include <set>
 #include <cmath>
 #include <iostream>
 #include <cstdlib>
@@ -56,6 +58,38 @@ int main(){
     CHECK(p.velocity && std::abs(p.velocity->value.vx-0.0785398163)<1e-8 &&
           std::abs(p.velocity->value.vy)<1e-9 && std::abs(p.velocity->value.yaw)<1e-9);
     CHECK(p.velocity->measured==t-10ms);
+    using namespace yorik::sdh;
+    using namespace yorik::motion::telemetry;
+    auto b=battery_samples(p),v=velocity_samples(p),i=imu_samples(p),d=diagnostic_samples(p);
+    CHECK(b.size()==5 && v.size()==9 && i.size()==9 && d.size()==1);
+    CHECK(battery_samples(p,false).size()==1 && velocity_samples(p,false).size()==3);
+    std::set<std::string> ids;
+    for (const auto* group:{&b,&v,&i,&d})
+        for (const auto& item:*group)
+            CHECK(ids.insert(item.id).second && !item.value.absent() && item.provenance && item.measured!=Clock::time_point{});
+    CHECK(std::get<double>(b[2].value.data)==-0.254 && b[4].provenance==Provenance::Calculated);
+    CHECK(b[4].measured==t-40ms && v[3].measured==t-10ms);
+    const auto& raw=std::get<Value::Object>(v[7].value.data);
+    CHECK(std::get<std::int64_t>(std::get<Value::Object>(raw.at("FL").data).at("rpm_raw").data)==-14);
+    CHECK(std::get<double>(v[4].value.data)==15);
+    CHECK(std::get<double>(std::get<Value::Object>(v[8].value.data).at("yaw_rad").data)==0.3);
+    CHECK(i[0].measured==t-15ms && i[6].measured==t-20ms);
+    auto absent=current_telemetry(p,t+3s);
+    for (const auto& group:{battery_samples(absent),velocity_samples(absent),imu_samples(absent),diagnostic_samples(absent)})
+        for (const auto& item:group)
+            CHECK(item.value.absent() && !item.provenance && item.measured==Clock::time_point{});
+    MotionStatus offline;
+    offline.phase=MotionPhase::Fault;offline.fault=MotionFault::Transport;
+    offline.adapter.transport.tx_failures=2;
+    offline.adapter.transport.tx_packets=max_safe_integer+1;
+    auto unavailable=project_telemetry(offline,t);
+    CHECK(!unavailable.battery && !unavailable.wheels && unavailable.observation);
+    auto diagnostics=diagnostic_samples(unavailable);
+    const auto& info=std::get<Value::Object>(diagnostics[0].value.data);
+    CHECK(std::get<std::string>(info.at("fault").data)=="TRANSPORT");
+    CHECK(!std::get<bool>(info.at("running").data));
+    const auto& counts=std::get<Value::Object>(info.at("transport").data);
+    CHECK(std::get<std::int64_t>(counts.at("tx_failures").data)==2 && !counts.count("tx_packets"));
     auto stale=current_telemetry(p,t+100ms);
     CHECK(stale.battery && !stale.velocity && !stale.wheels && !stale.encoder_pose && !stale.imu && !stale.attitude);
     CHECK(!current_telemetry(p,t+3s).battery);
