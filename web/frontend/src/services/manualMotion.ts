@@ -131,7 +131,15 @@ export class ManualMotion {
       }
       this.#anchor=p.anchor;this.#anchoredAt=now;this.#dispatch(true);return;
     }
-    if(p.code!=="ADMITTED"||pending.zero){this.invalidate();return;}
+    if(p.code!=="ADMITTED"){this.invalidate();return;}
+    if(pending.zero){
+      this.invalidate();
+      // An acknowledged intentional neutral is not a link failure. Discard
+      // any displacement buffered while stopping; ONLY a later fresh move
+      // may request a new gesture. SCH still requires measured standstill.
+      if(p.next_anchor===null)this.#blocked=false;
+      return;
+    }
     if(!anchorId(p.next_anchor)){this.invalidate();return;}
     this.#anchor=p.next_anchor;this.#anchoredAt=now;
     if(pending.begin)this.#armed=true;

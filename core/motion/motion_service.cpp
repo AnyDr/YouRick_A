@@ -169,8 +169,15 @@ bool MotionService::submit(const MotionRequest& r,Clock::time_point now,bool per
     if (mode_==MotionMode::TelemetryOnly || !permitted || phase_!=MotionPhase::Armed) return false;
     if (r.deadline<=now || r.deadline-now>100ms) { fail(MotionFault::Deadline,now); return false; }
     auto wheel=model_.inverse(r.target,r.limits);
-    if (!wheel || wheel->below_working_minimum) { stop(now); return false; }
-    if (wheel->raw==CommandRpm{}) { stop(now); return phase_==MotionPhase::Stopping; }
+    if (!wheel) { stop(now); return false; }
+    // A genuine neutral input terminates permission. A nonzero request
+    // inside the physical wheel deadband instead transmits a zero setpoint
+    // with its original deadline, keeping only the CURRENT gesture alive.
+    // This lets a slowly displaced joystick cross the working threshold
+    // without requiring a new pointer-down; no nonzero target is replayed.
+    if (r.target.vx==0 && r.target.vy==0 && r.target.yaw==0) {
+        stop(now); return phase_==MotionPhase::Stopping;
+    }
     if (!port_->commandWheels(wheel->raw,r.deadline)) { fail(MotionFault::Admission,now); return false; }
     target_=wheel; command_until_=r.deadline;
     return true;

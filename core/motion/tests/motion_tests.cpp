@@ -32,7 +32,23 @@ int main() {
     auto capped=k.inverse({3,0,5},{3,5,50.9});
     CHECK(capped && capped->limited);
     for(int rpm:capped->raw) CHECK(std::abs(rpm)<=50);
-    CHECK(k.inverse({0.01,0,0},l)->below_working_minimum);
+    auto low=k.inverse({0.01,0,0},l);
+    CHECK(low && low->below_working_minimum && low->raw==CommandRpm{});
+    auto cancellation=k.inverse({0.2,0.19,0},l);
+    CHECK(cancellation && cancellation->below_working_minimum &&
+          cancellation->raw==CommandRpm{74,0,-74,0});
+    Mecanum original(original_mecanum);
+    const double vmax=950*3.14159265358979323846*original_mecanum.diameter_m/60;
+    CHECK(original.inverse({vmax,0,0},{vmax,1,950})->raw==CommandRpm{950,-950,-950,950});
+    CHECK(original.inverse({-vmax,0,0},{vmax,1,950})->raw==CommandRpm{-950,950,950,-950});
+    // Exercise simultaneous body axes, signs and sub-minimum cancellation.
+    for (double cap:{10.,15.,25.,50.,100.,250.,500.,950.})
+        for (int x=-10;x<=10;++x) for (int y=-10;y<=10;++y) for (int z=-10;z<=10;++z) {
+            auto w=original.inverse({vmax*x/10,vmax*y/20,z/10.},{vmax,1,cap});
+            CHECK(w);
+            for (int rpm:w->raw)
+                CHECK(std::abs(rpm)<=cap && (rpm==0||std::abs(rpm)>=Mecanum::min_working_rpm));
+        }
     CHECK(!k.inverse({0,0,0},l)->below_working_minimum);
     CHECK(!k.inverse({0,0,0},{3,5,951}));
     CHECK(!k.inverse({NAN,0,0},l));

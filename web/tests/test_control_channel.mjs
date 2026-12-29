@@ -329,6 +329,29 @@ test("isolated MAN: stale clock/receipt never sends BEGIN; context loss needs ne
   f.channel.stop();
 });
 
+test("intentional neutral may request a fresh gesture, never replay a buffered displacement",()=>{
+  const f=fixture();f.channel.stop();f.channel.start("4".repeat(32));
+  f.msg("control.hello",1,{hardware_dispatch:false,motion_test:true});
+  f.msg("control.snapshot",2,f.view());
+  const sent=()=>f.sockets.at(-1).sent.at(-1);
+  const a=n=>String(n).padStart(32,"0");
+  const input=(x,y)=>f.channel.motionInput("motion","move",x,y);
+  f.channel.motionInput("motion","down");input(0,-.8);
+  const first=sent().payload.request_id;
+  f.msg("control.motion.clock",3,{request_id:first,code:"CLOCK",anchor:a(1)});
+  f.msg("control.motion.receipt",4,{anchor:a(1),code:"ADMITTED",next_anchor:a(2)});
+  input(0,0);
+  f.msg("control.motion.receipt",5,{anchor:a(2),code:"ADMITTED",next_anchor:a(3)});
+  assert.equal(sent().payload.drive,0);
+  input(0,.8); // buffered during STOP, never sent or restored
+  const count=f.sockets.at(-1).sent.length;
+  f.msg("control.motion.receipt",6,{anchor:a(3),code:"ADMITTED",next_anchor:null});
+  f.advance(40);assert.equal(f.sockets.at(-1).sent.length,count);
+  input(0,.8);assert.equal(sent().type,"control.motion.clock.request");
+  assert.notEqual(sent().payload.request_id,first);
+  f.channel.stop();
+});
+
 test("LIVE and unadvertised channels cannot emit MAN input",()=>{
   const f=fixture();f.msg("control.snapshot",2,f.view());
   f.channel.motionInput("motion","down");f.channel.motionInput("motion","move",0,-1);

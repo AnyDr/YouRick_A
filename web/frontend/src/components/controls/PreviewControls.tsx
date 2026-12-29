@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 
 import type {MotionPhase} from "../../services/manualMotion";
+import {SteeringCurve,shapeSlide} from "../../services/motionInputProfile";
 import { WorkInputBlocked } from "./WorkInputContext";
 
 type Point = { x: number; y: number };
@@ -29,6 +30,7 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
   const slide = kind === "slide";
   const owner = useRef<{ id: number; start: Point; offset: Point; limit: number } | null>(null);
   const target = useRef<HTMLDivElement>(null);
+  const curve = useRef(new SteeringCurve());
   const latestInput=useRef(onInput);latestInput.current=onInput;
   const dismiss = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [origin, setOrigin] = useState<Point>(zero);
@@ -38,6 +40,7 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
   function release(immediate = false) {
     const previous = owner.current;
     owner.current = null;
+    curve.current.reset();
     if(previous)latestInput.current?.(immediate?"cancel":"up");
     if (previous && target.current?.hasPointerCapture(previous.id)) target.current.releasePointerCapture(previous.id);
     setActive(false);
@@ -55,6 +58,7 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
     const rect = e.currentTarget.getBoundingClientRect();
     const offset = { x: e.clientX - rect.left - rect.width / 2, y: slide ? 0 : e.clientY - rect.top - rect.height / 2 };
     const scale = Math.max(1, Math.min(1.5, window.innerWidth / 800, window.innerHeight / 600));
+    curve.current.reset();
     owner.current = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, offset, limit: 40 * scale };
     e.currentTarget.setPointerCapture(e.pointerId);
     setOrigin(offset); setGrip(offset); setActive(true); setRing(true);
@@ -67,7 +71,11 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
     const dx = e.clientX - o.start.x, dy = slide ? 0 : e.clientY - o.start.y;
     const divisor = Math.max(1, Math.hypot(dx, dy) / o.limit);
     setGrip({ x: o.offset.x + dx / divisor, y: o.offset.y + dy / divisor });
-    latestInput.current?.("move",dx/divisor/o.limit,dy/divisor/o.limit);
+    // The visual grip saturates independently; shape original displacement
+    // before unit-disc normalization, then preserve the existing sign mapping.
+    const shaped=kind==="motion"?curve.current.sample(dx/o.limit,dy/o.limit):
+      slide?{x:shapeSlide(dx/o.limit),y:0}:{x:dx/divisor/o.limit,y:dy/divisor/o.limit};
+    latestInput.current?.("move",shaped.x,shaped.y);
   }
   function up(e: PointerEvent<HTMLDivElement>) { if (owner.current?.id === e.pointerId) release(); }
   function interrupted(e: PointerEvent<HTMLDivElement>) { if (owner.current?.id === e.pointerId) release(true); }

@@ -48,9 +48,13 @@ std::optional<WheelTarget> Mecanum::inverse(Twist b, MotionLimits l) const {
         // Quantization must not round above a fractional limit.
         const int cap=static_cast<int>(std::floor(l.wheel_rpm));
         const int rpm=std::clamp(static_cast<int>(std::round(wheel[i])), -cap, cap);
-        out.raw[i]=static_cast<int16_t>(rpm*polarity[i]);
-        if (std::abs(wheel[i]) > 1e-9 &&
-            std::abs(rpm)<min_working_rpm) out.below_working_minimum=true;
+        // Below the measured working threshold a wheel is commanded to zero,
+        // not boosted to 15 RPM. A cancelling wheel component must not
+        // reject all the other wheels in a combined body-axis gesture.
+        const bool subminimum=std::abs(wheel[i]) > 1e-9 &&
+            std::abs(rpm)<min_working_rpm;
+        out.below_working_minimum |= subminimum;
+        out.raw[i]=static_cast<int16_t>(subminimum ? 0 : rpm*polarity[i]);
     }
     return out;
 }

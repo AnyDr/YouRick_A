@@ -35,7 +35,7 @@ public:
     static constexpr std::array<int,4> polarity{1,-1,-1,1};
     explicit Mecanum(MecanumProfile profile);
     // Inputs already in SI units. Slide is limited to 50% of translation limit.
-    // A sub-minimum wheel component is flagged, not raised independently.
+    // A sub-minimum wheel component is flagged and zeroed, never boosted.
     std::optional<WheelTarget> inverse(Twist body, MotionLimits limits) const;
     std::optional<Twist> forward(const WheelRpm& normalized_rpm) const;
 private:

@@ -64,8 +64,19 @@ int main() {
     port3->v.standstill_after_stop=true; s3.tick(t+300ms,false);
     CHECK(s3.arm(t+310ms,true)); port3->v.enable_sent=true; s3.tick(t+320ms,true);
     MotionRequest low{1,t+380ms,{0.001,0,0},{1,1,950}};
-    CHECK(!s3.submit(low,t+330ms,true) && port3->drives==0 && s3.status().phase==MotionPhase::Stopping);
-    port3->v.ready=false; s3.tick(t+350ms,true);
+    CHECK(s3.submit(low,t+330ms,true) && port3->drives==1 &&
+          port3->raw==CommandRpm{} && port3->deadline==low.deadline &&
+          s3.status().phase==MotionPhase::Armed);
+    low.sequence=2; low.target={0.2,0,0}; low.deadline=t+410ms;
+    CHECK(s3.submit(low,t+340ms,true) && port3->drives==2 &&
+          port3->raw!=CommandRpm{} && s3.status().phase==MotionPhase::Armed);
+    low.sequence=3; low.target={0.001,0,0};
+    CHECK(s3.submit(low,t+350ms,true) && port3->raw==CommandRpm{} &&
+          s3.status().phase==MotionPhase::Armed);
+    low.sequence=4; low.target={};
+    CHECK(s3.submit(low,t+360ms,true) && port3->drives==3 &&
+          s3.status().phase==MotionPhase::Stopping);
+    port3->v.ready=false; s3.tick(t+370ms,true);
     CHECK(s3.status().fault==MotionFault::Feedback);
     auto p4=std::make_unique<TestPort>(); auto* port4=p4.get();
     MotionService s4(std::move(p4)); MotionExecutor executor(s4);
@@ -132,5 +143,5 @@ int main() {
     CHECK(port5->starts==5 && telemetry.status().phase==MotionPhase::Closed);
     std::cout << "Telemetry-only startup/loss retry, fresh STOP, immutable no-actuation and shutdown: PASS\n";
     std::cout << "Executor sequence/gesture fences, original Enable and setpoint deadlines, STOP and latched expiry: PASS\n";
-    std::cout << "Motion service boot/enable, replay, permission loss, expiry, low-speed rejection, stop timeout and latched fault: PASS\n";
+    std::cout << "Motion service boot/enable, replay, permission loss, expiry, low-speed zero/continuation, stop timeout and latched fault: PASS\n";
 }
