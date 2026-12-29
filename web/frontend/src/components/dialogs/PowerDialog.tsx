@@ -80,10 +80,10 @@ export function PowerDialog({onClose,onSubmitted}:{onClose:()=>void;onSubmitted:
       {confirm?<><p>Are you sure? Raspberry Pi will shut down. Remote access will be lost until it is powered on again.</p>
         <div className="actions"><button type="button" onClick={()=>setConfirm(false)}>Cancel</button><button type="button" className="power-confirm" disabled={!ready} onClick={()=>submit("shutdown")}>Shutdown</button></div></>:
         <><p className="power-scope">Isolated Pi · Control Lease required</p>
-        {ready?<div className="power-sliders">
+        <div className="power-sliders">
           <PowerSlide action="shutdown" disabled={!ready} onComplete={()=>setConfirm(true)}/>
           <PowerSlide action="reboot" disabled={!ready} onComplete={()=>submit("reboot")}/>
-        </div>:<p role="status">{pending||state==="CHECKING"?"Checking / sending request…":state==="POWER_ACCEPTED"?"Power request accepted by OS. Completion not confirmed.":state==="POWER_PENDING"?"Power request pending. Do not repeat.":state==="POWER_UNCONFIRMED"?"Power request unconfirmed. Do not repeat; check system status.":state==="DISABLED"?"Power maintenance disabled on robot.":state==="LEASE_REQUIRED"?"Current Control Lease required.":state==="READY"&&!progress.canStart?"Current synchronized Control Lease and Boot ID required.":message||"Power control unavailable."}</p>}
+        </div>{!ready&&<p role="status">{pending||state==="CHECKING"?"Checking / sending request…":state==="POWER_ACCEPTED"?"Power request accepted by OS. Completion not confirmed.":state==="POWER_PENDING"?"Power request pending. Do not repeat.":state==="POWER_UNCONFIRMED"?"Power request unconfirmed. Do not repeat; check system status.":state==="DISABLED"?"Power maintenance disabled on robot.":state==="LEASE_REQUIRED"?"Current Control Lease required.":state==="READY"&&!progress.canStart?"Current synchronized Control Lease and Boot ID required.":message||"Power control unavailable."}</p>}
 
         </>}
     </section>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { DJI_BATTERY_IDS, DJI_POWER_IDS, WHEEL_RPM_IDS, WHEEL_NAMES, MOTION_ESC_ID, MOTION_POSE_ID, MOTION_STATUS_ID, MOTION_FEEDBACK_IDS, DJI_NAVIGATION_IDS, DJI_ATTITUDE_IDS, DJI_IMU_IDS, propulsionNumber, wheelPresentation, encoderPose, motionDiagnostics, MOTION_VELOCITY_IDS, propulsionText, batteryTone, djiBatteryPresentation, mainSpeedPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
+import { overviewGroupHealth, DJI_BATTERY_IDS, DJI_POWER_IDS, WHEEL_RPM_IDS, WHEEL_NAMES, MOTION_ESC_ID, MOTION_POSE_ID, MOTION_STATUS_ID, MOTION_FEEDBACK_IDS, DJI_NAVIGATION_IDS, DJI_ATTITUDE_IDS, DJI_IMU_IDS, propulsionNumber, wheelPresentation, encoderPose, motionDiagnostics, MOTION_VELOCITY_IDS, propulsionText, batteryTone, djiBatteryPresentation, mainSpeedPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
   quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, webSessionLabel, authorityLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
 const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
 const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
@@ -243,4 +243,22 @@ test("existing screens subscribe to LIVE groups and keep DJI local pose separate
   assert.match(s,/not fused orientation or absolute heading/);
   assert.match(s,/Local encoder odometry/);
   assert.doesNotMatch(s,/TestReadout id="motion\.dji|TestReadout id="power\.battery\.dji/);
+});
+
+test("Overview health differentiates coverage, faults and link loss",()=>{
+  assert.equal(overviewGroupHealth(view(record(0)),true),"OK");
+  assert.equal(overviewGroupHealth(view(record(0),record(null,"UNAVAILABLE")),true),"PARTIAL");
+  assert.equal(overviewGroupHealth(view(record(null,"INVALID")),true),"FAULT");
+  assert.equal(overviewGroupHealth(view(record(null,"UNKNOWN")),true),"UNKNOWN");
+  assert.equal(overviewGroupHealth(view(record(null,"SIGNAL_LOST")),true),"OFFLINE");
+  assert.equal(overviewGroupHealth(view(record(0)),false),"OFFLINE");
+});
+test("Wheel zero deadband is visual only, IMU shows one decimal",()=>{
+  const id=WHEEL_RPM_IDS[0];
+  const r=motionRow(id,-.7,"velocity","CALCULATED");
+  assert.equal(propulsionNumber(id,r),-.7);
+  assert.equal(wheelPresentation("FR",r,null).text,"0.0 RPM");
+  assert.equal(wheelPresentation("FR",r,null).direction,"ZERO RPM");
+  assert.equal(wheelPresentation("FR",{...r,value:-1},null).direction,"REVERSE");
+  assert.equal(propulsionText(DJI_IMU_IDS[0],motionRow(DJI_IMU_IDS[0],1.234,"imu")),"1.2 m/s²");
 });

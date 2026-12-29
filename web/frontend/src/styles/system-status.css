@@ -151,3 +151,15 @@
 .battery-outline[data-battery-tone="orange"]{color:#fb923c;border-color:currentColor}
 .battery-outline[data-battery-tone="red"]{color:#f87171;border-color:currentColor}
 .battery-outline[data-battery-tone]::after{border-color:currentColor}
+
+/* Overview health is distinct from transport/source badges. */
+.system-screen [data-health="OK"]{color:#4ade80}
+.system-screen [data-health="PARTIAL"]{color:#fb923c}
+.system-screen [data-health="FAULT"]{color:#f87171}
+.system-screen [data-health="UNKNOWN"],.system-screen [data-health="OFFLINE"]{color:#94a3b8}
+.rover-top{grid-template-columns:minmax(0,1fr) minmax(90px,1.15fr) minmax(0,1fr);gap:5px;align-items:center}
+.rover-top .wheel-card{position:relative;min-height:75px;gap:4px;padding:8px 3px;font-variant-numeric:tabular-nums}
+.rover-top .wheel-card small{overflow-wrap:anywhere}
+.rover-top .rover-body{border:0;background:transparent;padding:0;gap:2px;align-self:stretch}
+.rover-body svg{width:100%;height:auto;max-height:240px}
+.artificial-horizon{width:min(100%,210px);height:auto;display:block}

@@ -36,7 +36,7 @@ const scalarFields:Record<PropulsionId,readonly [number,string]> = {
   "motion.velocity.x.measured":[2," m/s"],"motion.velocity.y.measured":[2," m/s"],"motion.yaw_rate.measured":[1," °/s"],
   "motion.wheel.fr.rpm.measured":[1," RPM"],"motion.wheel.fl.rpm.measured":[1," RPM"],
   "motion.wheel.rl.rpm.measured":[1," RPM"],"motion.wheel.rr.rpm.measured":[1," RPM"],
-  "motion.dji.imu.acceleration.x":[2," m/s²"],"motion.dji.imu.acceleration.y":[2," m/s²"],"motion.dji.imu.acceleration.z":[2," m/s²"],
+  "motion.dji.imu.acceleration.x":[1," m/s²"],"motion.dji.imu.acceleration.y":[1," m/s²"],"motion.dji.imu.acceleration.z":[1," m/s²"],
   "motion.dji.imu.angular_velocity.x":[1," °/s"],"motion.dji.imu.angular_velocity.y":[1," °/s"],"motion.dji.imu.angular_velocity.z":[1," °/s"],
   "motion.dji.attitude.roll":[1,"°"],"motion.dji.attitude.pitch":[1,"°"],"motion.dji.attitude.yaw":[1,"°"]
 };
@@ -62,7 +62,9 @@ export function propulsionText(id:PropulsionId,row:DataRecord|null|undefined,sho
   const n=propulsionNumber(id,row);
   if(n===null)return "—";
   const [decimals,unit]=scalarFields[id];
-  return unsignedZeroText(n,decimals)+(showUnit?unit:"");
+  // Presentation only; retain raw measurements in SDH and safety logic.
+  const display=WHEEL_RPM_IDS.some(w=>w===id)&&Math.abs(n)<1?0:n;
+  return unsignedZeroText(display,decimals)+(showUnit?unit:"");
 }
 function objectValue(value:unknown):Readonly<Record<string,unknown>>|null {
   return value!==null&&typeof value==="object"&&!Array.isArray(value)?value as Readonly<Record<string,unknown>>:null;
@@ -78,7 +80,7 @@ export function wheelPresentation(wheel:typeof WHEEL_NAMES[number],row:DataRecor
   const details=esc&&integer(esc.rpm_raw,-32768,32767)&&integer(esc.angle_counts,0,32767)&&
     integer(esc.device_stamp,0,4294967295)&&integer(esc.state_raw,0,255)?
     {rpm:esc.rpm_raw,angle:esc.angle_counts,stamp:esc.device_stamp,state:esc.state_raw}:null;
-  const displayed=rpm===null?null:Number(unsignedZeroText(rpm,1));
+  const displayed=rpm===null?null:Math.abs(rpm)<1?0:Number(unsignedZeroText(rpm,1));
   return {text:propulsionText(id,row),direction:displayed===null?"NO FEEDBACK":displayed>0?"FORWARD":displayed<0?"REVERSE":"ZERO RPM",details};
 }
 export function encoderPose(row:DataRecord|null|undefined) {
@@ -266,4 +268,15 @@ export function safetyTrayPresentation(record:DataRecord|null|undefined,ready:bo
   const acknowledged=liveObject(record)?.sch_ack===true;
   return {label:acknowledged?"RESTRICTED":"RESTRICTION UNCONFIRMED",
     detail:current.detail+" · SSM health unknown",tone:"yellow"};
+}
+
+// Coverage of the available LIVE observations, not a safety certification.
+export type OverviewHealth="OK"|"PARTIAL"|"FAULT"|"UNKNOWN"|"OFFLINE";
+export function overviewGroupHealth(view:LiveGroupView,connected:boolean):OverviewHealth {
+  if(!connected)return "OFFLINE";
+  const records=Object.values(view.records);
+  const valid=records.filter(r=>quality(r)==="VALID").length;
+  if(records.some(r=>r?.source==="LIVE"&&r.validity==="INVALID"))return "FAULT";
+  if(view.status==="READY"&&valid>0)return valid===records.length?"OK":"PARTIAL";
+  return records.some(r=>r?.source==="LIVE"&&r.validity==="SIGNAL_LOST")?"OFFLINE":"UNKNOWN";
 }

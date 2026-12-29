@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useId } from "react";
 import { CameraFeed } from "../../components/media/LivePreview";
 import { MediaViewer } from "../media_viewer/MediaViewer";
 import { PhotoIcon } from "../main_hud/MainHUD";
@@ -8,7 +8,7 @@ import { PROGRAM_IDS,readProgram } from "../../services/programState";
 import { LightingSchematic } from "../lighting_control/LightingControl";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { TestReadout } from "../../components/indicators/TestReadout";
-import { DJI_BATTERY_IDS, DJI_POWER_IDS, MOTION_VELOCITY_IDS, MOTION_FEEDBACK_IDS, MOTION_STATUS_ID, MOTION_ESC_ID, MOTION_POSE_ID, WHEEL_NAMES, WHEEL_RPM_IDS, DJI_NAVIGATION_IDS, DJI_IMU_IDS, DJI_ATTITUDE_IDS, propulsionNumber, motionDiagnostics, wheelPresentation, encoderPose, unsignedZeroText, propulsionText, type PropulsionId, djiBatteryPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "./livePresentation";
+import { DJI_BATTERY_IDS, DJI_POWER_IDS, MOTION_VELOCITY_IDS, MOTION_FEEDBACK_IDS, MOTION_STATUS_ID, MOTION_ESC_ID, MOTION_POSE_ID, WHEEL_NAMES, WHEEL_RPM_IDS, DJI_NAVIGATION_IDS, DJI_IMU_IDS, DJI_ATTITUDE_IDS, propulsionNumber, motionDiagnostics, wheelPresentation, encoderPose, unsignedZeroText, propulsionText, type PropulsionId, djiBatteryPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability, overviewGroupHealth, type OverviewHealth } from "./livePresentation";
 import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
 
 const diagnosticIcons:Record<string,string>={
@@ -47,30 +47,31 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
   const sys=safetyPresentation(safety.records[SAFETY_IDS[0]],safety.status==="READY");
   const c=computing.records,s=storage.records;
   const cpu=c["system.cpu.utilization"],temp=c["system.cpu.temperature"],free=s["system.storage.free"];
-  const osStatus=groupLabel(computing);
-  const cards: { title: string; tab: StatusTab; detail: string; status?: string }[] = [
-    { title:"Propulsion", tab:"Motion", detail:wheels+"/4 wheels · "+velocity, status:diagnostic&&diagnostic.fault!=="NONE"?"FAULT · "+diagnostic.fault:diagnostic?.running===false?"OFFLINE":diagnostic?.feedback&&wheels===4&&!velocity.startsWith("—")?"LIVE · FEEDBACK":wheels>0?"PARTIAL · FEEDBACK":"NO FEEDBACK" },
-    { title:"Autonomous Power", tab:"Power", detail:"Makita A / B · DJI "+dji.charge, status:dji.soc===null?"UNKNOWN":"PARTIAL · DJI" },
+  const connected=link.status==="CONNECTED";
+  const osStatus=overviewGroupHealth(computing,connected);
+  const cards: { title: string; tab: StatusTab; detail: string; status?: OverviewHealth }[] = [
+    { title:"Propulsion", tab:"Motion", detail:wheels+"/4 wheels · "+velocity, status:!connected?"OFFLINE":diagnostic&&diagnostic.fault!=="NONE"?"FAULT":diagnostic?.running===false?"OFFLINE":diagnostic?.feedback&&wheels===4&&!velocity.startsWith("—")?"OK":wheels>0?"PARTIAL":"UNKNOWN" },
+    { title:"Autonomous Power", tab:"Power", detail:"Makita A / B · DJI "+dji.charge, status:!connected?"OFFLINE":dji.soc===null?"UNKNOWN":"PARTIAL" },
     { title:"Computing", tab:"Computing", detail:fieldText(fmt(liveNumber(cpu),0,"%"),quality(cpu)) + " · " + fieldText(fmt(liveNumber(temp),1," °C"),quality(temp)), status:osStatus },
-    { title:"Vision", tab:"Vision", detail:"CAM "+(camera.ready??"—")+"/5", status:camera.state },
-    { title:"Navigation", tab:"Navigation", detail:"DJI IMU "+(imu?"LIVE":"—")+" · attitude "+(attitude?"LIVE":"—"), status:imu||attitude?"PARTIAL · DJI":"UNKNOWN" },
+    { title:"Vision", tab:"Vision", detail:"CAM "+(camera.ready??"—")+"/5", status:!connected?"OFFLINE":camera.state==="READY"?"OK":camera.state==="PARTIAL"?"PARTIAL":camera.fault>0?"FAULT":camera.state==="UNAVAILABLE"?"OFFLINE":"UNKNOWN" },
+    { title:"Navigation", tab:"Navigation", detail:"DJI IMU "+(imu?"LIVE":"—")+" · attitude "+(attitude?"LIVE":"—"), status:!connected?"OFFLINE":imu||attitude?"PARTIAL":"UNKNOWN" },
     { title:"Peripherals", tab:"Peripherals", detail:"ESP32 · PTZ · Lighting" },
-    { title:"Network", tab:"Network", detail:"Web connection", status:link.status },
-    { title:"Storage", tab:"Computing", detail:fieldText(gib(liveNumber(free))+" available",quality(free)), status:groupLabel(storage) },
+    { title:"Network", tab:"Network", detail:"Web connection", status:connected?"OK":"OFFLINE" },
+    { title:"Storage", tab:"Computing", detail:fieldText(gib(liveNumber(free))+" available",quality(free)), status:overviewGroupHealth(storage,connected) },
     { title:"YAS Audio", tab:"Peripherals", detail:"Playback service" },
   ];
   return <>
     <div className="status-banner"><strong><Unknown>SSM STATUS {sys.label}</Unknown></strong><span>{sys.detail}</span></div>
     <div className="overview-grid">
       {cards.map(card => <button key={card.title} type="button" className="overview-card" onClick={() => onTab(card.tab)}>
-        <DiagnosticIcon name={card.title}/><div><strong>{card.title}</strong><span>{card.detail}</span></div><small className={(card.status === "LIVE · OS" || card.status === "LIVE · FEEDBACK" || card.status === "READY" || card.status === "CONNECTED") ? "source-live" : "muted"}>{card.status ?? "UNKNOWN"}</small>
+        <DiagnosticIcon name={card.title}/><div><strong>{card.title}</strong><span>{card.detail}</span></div><small data-health={card.status??"UNKNOWN"}>{card.status ?? "UNKNOWN"}</small>
       </button>)}
     </div>
     <Card title="Operation permissions">
       <div className="permission-grid">{["MANUAL","AUTO","INSPECT","PTZ","LIGHT","EXPORT"].map(label =>
         <div key={label}><strong>{label}</strong>{sys.denied&&label!=="EXPORT"?<span>NOT QUALIFIED</span>:<Unknown/>}</div>)}</div>
     </Card>
-    <div className="system-source"><span>Control owner: {control.view?.owner_role??dash} · E-STOP: UNKNOWN · Uptime {fieldText(elapsed(liveNumber(c["system.uptime"])),quality(c["system.uptime"]))}</span><strong className={osStatus==="LIVE · OS"?"source-live":"source-stale"}>{osStatus}</strong></div>
+    <div className="system-source"><span>Control owner: {control.view?.owner_role??dash} · E-STOP: UNKNOWN · Uptime {fieldText(elapsed(liveNumber(c["system.uptime"])),quality(c["system.uptime"]))}</span><strong data-health={osStatus}>{osStatus}</strong></div>
   </>;
 }
 
@@ -127,17 +128,28 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
   const [picker,setPicker]=useState(initialPicker);
   const [candidate,setCandidate]=useState<string|null>(null);
   return <>
-    <div className="status-banner"><strong>Wheel profile · <Unknown/></strong><button type="button" onClick={()=>{setCandidate(null);setPicker(true);}}>View profiles</button></div>
+    <div className="status-banner"><strong>Wheel profile · DJI Mecanum <small className="muted">(configured)</small></strong><button type="button" onClick={()=>{setCandidate(null);setPicker(true);}}>View profiles</button></div>
     <div className="system-grid motion-grid">
       <div className="stack">
         <Card title="Chassis · encoder RPM">
           <div className="chassis-label">FRONT ↑</div>
-          <div className="chassis-grid">
+          <div className="chassis-grid rover-top">
             {(["FL","FR","RL","RR"] as const).map(w=>{
               const item=wheelPresentation(w,current?motion.records[WHEEL_RPM_IDS[WHEEL_NAMES.indexOf(w)]]:null,raw);
-              return <div className={"wheel-card wheel-"+w} key={w}><svg className="wheel-glyph" viewBox="0 0 64 64" aria-hidden="true"><rect x="17" y="6" width="30" height="52" rx="9" stroke="#64748b" strokeWidth="2" fill="none" strokeDasharray="4 3"/></svg><strong>{w}</strong><small>{item.text}</small><small>{item.direction}</small></div>;
+              return <div className={"wheel-card wheel-"+w} key={w}><strong>{w}</strong><small>{item.text}</small><small>{item.direction}</small></div>;
             })}
-            <div className="chassis-centre">DJI MC<br/><small>{diagnostic?.phase??"UNKNOWN"}</small><small>CAN</small></div>
+            <div className="chassis-centre rover-body"><svg viewBox="0 0 120 200" role="img" aria-label="Rover top view, front upwards">
+              <rect x="23" y="12" width="74" height="176" rx="14" fill="#233649" stroke="#91a5b8" strokeWidth="2"/>
+              <path d="M43 32h34l-17-12z" fill="#91a5b8"/>
+              <path d="M14 43h92M14 157h92" stroke="#7890a6" strokeWidth="4"/>
+              {[[4,22,1],[96,22,-1],[4,136,-1],[96,136,1]].map(([x,y,d],i)=><g key={i} transform={"translate("+x+" "+y+")"}>
+                <rect width="20" height="42" rx="5" fill="#364b5e" stroke="#a5b6c6"/>
+                {[7,17,27,37].map(v=><path key={v} d={"M3 "+(v+3*d)+"L17 "+(v-3*d)} stroke="#b3c5d6" strokeWidth="2.5"/>)}
+              </g>)}
+              <rect x="35" y="73" width="50" height="54" rx="6" fill="#121d29" stroke="#64748b"/>
+              <text x="60" y="96" textAnchor="middle" fill="#dbe6ef" fontSize="11">DJI MC</text>
+              <text x="60" y="109" textAnchor="middle" fill="#94a3b8" fontSize="8">CAN</text>
+            </svg><small>{diagnostic?.phase??"UNKNOWN"}</small></div>
           </div>
           <details><summary>Raw ESC feedback</summary>
             {WHEEL_NAMES.map(w=>{
@@ -148,7 +160,7 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
         </Card>
       </div>
       <div className="stack">
-        <Card title="Kinematics"><Metrics rows={["Wheel diameter (mm)","Requested speed (m/s)",["Actual longitudinal speed (m/s)",read(MOTION_VELOCITY_IDS[0])],["Lateral speed (m/s)",read(MOTION_VELOCITY_IDS[1])],["Yaw rate (°/s)",read(MOTION_VELOCITY_IDS[2])],["Blade Station (m)",<TestReadout id="motion.blade_station" showUnit={false}/>],"Start Offset (m)","Speed limit (m/s)"]}/></Card>
+        <Card title="Kinematics"><Metrics rows={[["Wheel diameter (mm)","100 · configured"],"Requested speed (m/s)",["Actual longitudinal speed (m/s)",read(MOTION_VELOCITY_IDS[0])],["Lateral speed (m/s)",read(MOTION_VELOCITY_IDS[1])],["Yaw rate (°/s)",read(MOTION_VELOCITY_IDS[2])],["Blade Station (m)",<TestReadout id="motion.blade_station" showUnit={false}/>],"Start Offset (m)","Speed limit (m/s)"]}/></Card>
         <Card title="CAN / Motion Controller"><Metrics rows={[
           ["Owner phase",diagnostic?.phase??dash],["Fault",diagnostic?.fault??dash],
           ["Driver transport",diagnostic?diagnostic.running?"RUNNING":"STOPPED":dash],
@@ -163,7 +175,7 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
       </div>
     </div>
     {picker&&<div className="overlay" onClick={()=>setPicker(false)}><section className="dialog wheel-picker" role="dialog" aria-modal="true" aria-label="Wheel profile preview" onClick={e=>e.stopPropagation()}>
-      <h2>Wheel Profile · TEST</h2><p className="muted">Current applied profile unknown. Illustrative wheel types.</p>
+      <h2>Wheel Profile · TEST</h2><p className="muted">Configured profile: DJI Mecanum · 100 mm. Other profiles are illustrative.</p>
       <div className="wheel-options">{wheelProfiles.map(w=><button type="button" key={w.name} aria-pressed={candidate===w.name} onClick={()=>setCandidate(w.name)}>
         <WheelGlyph mecanum={w.type==="Mecanum"}/><div><strong>{w.name}</strong><small>{w.type} · {w.type==="Mecanum"?"Forward / Turn / Slide":"Forward / Turn"}</small></div>
       </button>)}</div>
@@ -331,6 +343,8 @@ export function NavigationPanel() {
   const current=navigation.status==="READY"&&link.status==="CONNECTED";
   const read=(id:PropulsionId)=>propulsionText(id,current?navigation.records[id]:null,false);
   const attitude=DJI_ATTITUDE_IDS.map(id=>propulsionNumber(id,current?navigation.records[id]:null));
+  const horizonId=useId();
+  const [roll,pitch]=attitude;
   const pose=encoderPose(current?navigation.records[MOTION_POSE_ID]:null);
   return <div className="system-grid">
     <Card title="Clearance (m)">
@@ -339,7 +353,24 @@ export function NavigationPanel() {
       <p className="muted compact">Actual clearance unknown · No qualified clearance data</p>
     </Card>
     <Card title="Attitude · DJI MC">
-      <div className="attitude-placeholder"><div className="attitude-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><path d="M50 8v9M50 83v9M8 50h9M83 50h9M25 25l5 5M75 25l-5 5M25 75l5-5M75 75l-5-5"/><path d="M30 50h13l7 7 7-7h13" transform={attitude[0]===null?undefined:"rotate("+attitude[0]+" 50 50)"} strokeDasharray={attitude[0]===null?"3 4":undefined}/></svg><span>{attitude[0]===null?"?":unsignedZeroText(attitude[0],0)+"°"}</span></div><strong>{attitude.every(v=>v!==null)?"LIVE · DJI SOURCE":"NO COMPLETE DJI ATTITUDE"}</strong></div>
+      <div className="attitude-placeholder"><svg className="artificial-horizon" viewBox="0 0 200 200" role="img" aria-label="DJI local artificial horizon">
+        <defs><clipPath id={horizonId}><circle cx="100" cy="100" r="85"/></clipPath></defs>
+        <circle cx="100" cy="100" r="96" fill="#121d29" stroke="#64748b" strokeWidth="2"/>
+        <g clipPath={"url(#"+horizonId+")"}>
+          {roll!==null&&pitch!==null?<g transform={"rotate("+(-roll)+" 100 100)"}>
+            <g transform={"translate(0 "+(Math.max(-90,Math.min(90,pitch))*1.6)+")"}>
+              <rect x="-200" y="-300" width="600" height="400" fill="#3275a8"/>
+              <rect x="-200" y="100" width="600" height="400" fill="#94613d"/>
+              <path d="M-200 100H400" stroke="#fff" strokeWidth="2"/>
+              {[-30,-20,-10,10,20,30].map(v=><g key={v}><path d={"M"+(v%20===0?78:88)+" "+(100-v*1.6)+"H"+(v%20===0?122:112)} stroke="#fff" strokeWidth="1.5"/><text x="74" y={104-v*1.6} textAnchor="end" fill="#fff" fontSize="9">{Math.abs(v)}</text></g>)}
+            </g>
+          </g>:<text x="100" y="80" textAnchor="middle" fill="#94a3b8" fontSize="12">NO DATA</text>}
+          <path d="M43 100H80L100 112 120 100H157M100 92v5" fill="none" stroke="#facc15" strokeWidth="3" strokeLinejoin="round"/>
+        </g>
+        <circle cx="100" cy="100" r="85" fill="none" stroke="#94a3b8"/>
+        {[-60,-45,-30,-15,0,15,30,45,60].map(v=><path key={v} d="M100 7v9" stroke="#dbe6ef" strokeWidth="2" transform={"rotate("+v+" 100 100)"}/>)}
+        <path d="M94 3h12l-6 10z" fill="#facc15"/>
+      </svg><strong>{roll!==null&&pitch!==null?"LIVE · DJI SOURCE":"NO COMPLETE DJI ATTITUDE"}</strong></div>
       <Metrics rows={[["Roll (°)",read(DJI_ATTITUDE_IDS[0])],["Pitch (°)",read(DJI_ATTITUDE_IDS[1])],["Yaw (°)",read(DJI_ATTITUDE_IDS[2])]]}/>
       <p className="muted compact">DJI local frame · not fused orientation or absolute heading.</p>
     </Card>
