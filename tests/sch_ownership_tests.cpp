@@ -264,6 +264,15 @@ void visibility_revision() {
     check(observe(true, "new-adapter") == 8, "adapter instance change");
     f.own.inhibit();
     check(observe(true, "new-adapter") == 9, "protective inhibit");
+    auto view=f.view();
+    view.motion_speed_revision=1;
+    check(revision.observe(view,false,true,"new-adapter")==10,"initial speed catalogue");
+    view.motion_speed_mmps=250; view.motion_speed_revision=2;
+    check(revision.observe(view,false,true,"new-adapter")==11,"speed selection wakes existing notice");
+    check(revision.observe(view,false,true,"new-adapter")==11,"unchanged selection no extra wake");
+    view.motion_speed_revision=0; view.motion_speed_mmps=0;
+    check(revision.observe(view,false,true,"new-adapter")==12,"capability removed");
+
 }
 void command_fence() {
     Fixture f; f.initial(); f.add(f.dev, Role::Developer);

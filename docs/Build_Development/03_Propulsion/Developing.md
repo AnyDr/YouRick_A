@@ -481,3 +481,32 @@ Generated protobuf/service integration, separate-principal admission and
 revocation, target release and hardware behavior are not tested here.
 Next: authoritative speed profile/readback and native limits, including
 program-start/ownership transitions and subsequent control-capable launch.
+
+**Third source slice — authoritative Max Speed selection:** SCH owns one
+boot-local selected longitudinal limit. The previous five TEST choices
+(0.25–1.25 m/s) extend in 0.25 m/s increments through 4.75 m/s and a final
+4.974 m/s choice (floor of nominal 950 RPM × π × 0.100 m / 60, in mm/s);
+950 RPM remains the independent wheel command ceiling. Selection is initially
+unset (not zero measured speed or an implicit default); the 15 RPM working
+threshold does not restrict UI selection. The native `MotionSpeedSelect`
+uses the authenticated Web capability, exact lease/credential/bound pair,
+expected selection revision and immutable RPC deadline. Only a genuinely
+settled, fresh, unprotected IDLE control-capable binding admits change;
+pending normal operations and Network maintenance deny it. A repeated
+unchanged selection does not advance its revision. Stale revision rejects,
+not retries. The existing OwnershipSnapshot/semantic revision and notice
+provide initial and on-change profile readback (catalogue, selected mm/s,
+revision, wheel ceiling) without a new socket or poll. The profile is not
+measured speed or a hardware permit. The old telemetry-only launch and
+historic TEST probe do not offer the new capability. No persistence across
+SCH restart, and no movement solely from selecting speed.
+
+Native gesture limits derive from the selected longitudinal limit, independent
+qualified yaw limit and 950 RPM wheel ceiling. The yaw parameter is deliberately
+unset until qualified; all operational limits therefore remain zero in this
+slice. No changes to the existing isolated TEST motion policy. SCH core
+(16 scenarios, including selection range/CAS/authority/settled/no default) and
+Ownership (10 groups, including ON_CHANGE revision) PASS locally, no CAN.
+Generated IPC/service build, Web adapter and HUD readback/selection, turn/ramp
+limits, Program START/Network transition fencing, paired runtime and target
+acceptance remain pending. Do not deploy the partial wire change.

@@ -218,6 +218,23 @@ message MotionInput {
 }
 // Admission only, never execution, drive readiness or proof of stop.
 message MotionInputReceipt { string code = 1; }
+// Discrete, stopped-IDLE configuration. Same Web capability and exact
+// current bound pair as MotionInput; never a drive/arm request.
+message MotionSpeedSelect {
+  Context context = 1;
+  string credential_epoch = 2;
+  string state_stream_id = 3;
+  string control_stream_id = 4;
+  uint64 expected_revision = 5;
+  uint32 max_translation_mmps = 6;
+}
+message MotionSpeedReceipt { string code = 1; }
+message MotionSpeedProfile {
+  uint64 revision = 1;
+  uint32 selected_translation_mmps = 2; // zero = no selection
+  repeated uint32 options_mmps = 3;
+  uint32 wheel_ceiling_rpm = 4;
+}
 
 // The separate supervisor capability is the only activation/retirement writer.
 // The service allocates a fresh adapter instance; old instances cannot rejoin.
@@ -267,6 +284,7 @@ message OwnershipSnapshot {
   bool power_available = 16;
   string power_block_reason = 17;
   Operation power_operation = 18;
+  MotionSpeedProfile motion_speed = 19; // selection, not execution or readiness
 }
 // Read-only Web-capability PUB/SUB wake/announcement. No lease, session,
 // command or permission payload. Confirm via a correlated OwnershipQuery.
@@ -360,6 +378,7 @@ message Request {
     OperationRef configuration_begin = 23;
     ConfigurationReport configuration_report = 24;
     MotionInput motion_input = 25;
+    MotionSpeedSelect motion_speed_select = 26;
   }
 }
 message Operation {
@@ -471,5 +490,6 @@ message Reply {
     CaptureStatus capture_status = 15;
     ConfigurationObservation configuration_observation = 16;
     MotionInputReceipt motion_input_receipt = 17;
+    MotionSpeedReceipt motion_speed_receipt = 18;
   }
 }

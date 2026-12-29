@@ -35,6 +35,8 @@ struct OwnershipView {
     bool power_available=false;
     std::string power_block_reason, power_request_id, power_reason;
     State power_state=State::Rejected;
+    std::uint64_t motion_speed_revision=0; // 0 = not configured
+    std::uint32_t motion_speed_mmps=0; // selected, not measured/actuating
 };
 
 // Read-only semantic revision for the sole SCH owner's projection. Never

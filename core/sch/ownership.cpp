@@ -26,7 +26,8 @@ std::uint64_t OwnershipRevision::observe(const OwnershipView& v, bool logical,
     const auto key = [](const OwnershipView& x) {
         return std::tie(x.state, x.generation, x.lease, x.subject, x.role, x.reason,
                         x.warning, x.protection, x.adapter_fault, x.power_available,
-                        x.power_block_reason,x.power_request_id,x.power_state,x.power_reason);
+                        x.power_block_reason,x.power_request_id,x.power_state,x.power_reason,
+                        x.motion_speed_revision,x.motion_speed_mmps);
     };
     const bool deadline_changed = previous_ && v.state != OwnershipState::Held &&
                                   v.deadline != previous_->deadline;

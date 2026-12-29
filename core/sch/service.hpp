@@ -6,6 +6,7 @@
 #include "power.hpp"
 #include "network_maintenance.hpp"
 #include "motion_ingress.hpp"
+#include "motion_speed.hpp"
 #include "protocol.hpp"
 #include "sch_command_v1.pb.h"
 
@@ -80,6 +81,9 @@ private:
     std::unique_ptr<MotionOwner> motion_;
     bool motion_protection_latched_=false;
     bool motion_telemetry_only_=false;
+    MotionSpeed motion_speed_;
+    // Remains zero until a qualified control-capable launch provides yaw.
+    double qualified_yaw_radps_=0;
 #ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
     Ns qualification_until_=0;
 #endif

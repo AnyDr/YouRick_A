@@ -1,5 +1,6 @@
 #include "core.hpp"
 #include "safety_fence.hpp"
+#include "motion_speed.hpp"
 #include "power.hpp"
 #include "registry_generated.hpp"
 #include "../libraries/sch/request_id.hpp"
@@ -48,6 +49,33 @@ struct Fixture {
         return core.report(op.lane, op.request_id, op.operation_id, executor, outcome, now, all_targets);
     }
 };
+void speed_selection() {
+    MotionSpeed speed;
+    check(speed.revision()==1 && speed.selected_mmps()==0,"no implicit boot speed");
+    check(speed.limits(0.65).translation_mps==0,"unselected speed not a permit");
+    check(MotionSpeed::options.front()==250 && MotionSpeed::options.back()==4974 &&
+          MotionSpeed::options.size()==20,"nominal catalogue");
+    check(MotionSpeed::max_mmps/1000.0<=MotionSpeed::nominal_max_mps &&
+          MotionSpeed::nominal_max_mps-MotionSpeed::max_mmps/1000.0<0.001,"950 RPM upper conversion");
+    for (auto v: {0u,79u,249u,251u,4975u,5000u,4294967295u})
+        check(std::string(speed.select(v,1,true,true))=="INVALID_MOTION_SPEED","reject arbitrary limit");
+    check(std::string(speed.select(250,1,false,true))=="MOTION_CONTEXT_FENCE","wrong authority");
+    check(std::string(speed.select(250,1,true,false))=="MOTION_SPEED_NOT_READY","moving or unconfirmed idle");
+    check(std::string(speed.select(250,0,true,true))=="MOTION_SPEED_REVISION_CHANGED","missing revision");
+    for (auto v: MotionSpeed::options) {
+        const auto previous=speed.revision();
+        check(std::string(speed.select(v,previous,true,true))=="OK","catalogue accepted");
+        check(speed.selected_mmps()==v && speed.revision()==previous+1,"confirmed revision");
+        check(std::string(speed.select(v,previous,true,true))=="MOTION_SPEED_REVISION_CHANGED","no stale request replay");
+        check(std::string(speed.select(v,previous+1,true,true))=="OK" && speed.revision()==previous+1,"unchanged selection");
+        check(speed.limits(0).translation_mps==0,"unqualified yaw retains inhibit");
+        const auto limits=speed.limits(0.65); // synthetic source-test value only
+        check(limits.translation_mps==v/1000.0 && limits.wheel_rpm==950 && limits.yaw_radps==0.65,
+              "separate translation/turn/wheel bounds");
+    }
+    check(MotionSpeed{}.selected_mmps()==0,"restart has no implicit profile");
+    std::cout << "MOTION_SPEED_SELECTION_CAS_AND_LIMITS PASS\n";
+}
 void safety() {
     SafetyFence fence;
     check(std::string(fence.status(base))=="SSM_UNAVAILABLE","cold SSM");
@@ -652,6 +680,7 @@ int main() {
         program_test(); std::cout << "TEST_PROGRAM_AUTHORITY_AND_LEDGER PASS\n";
         operational_program_test(); std::cout << "OPERATIONAL_PROGRAM_DOMAIN_AND_LEDGER PASS\n";
         operational_capture_test(); std::cout << "OPERATIONAL_CAPTURE_PREPARE_BEGIN_DURABLE_RECEIPT PASS\n";
+        speed_selection();
         safety(); std::cout << "SSM_DENY_ONLY_FENCE PASS\n";
         request_identity_validation(); std::cout << "REQUEST_ID_CANONICAL_FORMAT PASS\n";
         validation(); std::cout << "REGISTRY_AUTHORITY_VALIDATION PASS\n";

@@ -214,6 +214,13 @@ void encode_ownership(const OwnershipView& v, const std::string& code, bool logi
     p->set_protection_active(v.protection); p->set_adapter_retired(v.adapter_fault);
     p->set_adapter_sequence(v.sequence); p->set_last_event_code(v.last_event_code);
     p->set_logical_authority(logical_authority);
+    if (v.motion_speed_revision) {
+        auto* profile=p->mutable_motion_speed();
+        profile->set_revision(v.motion_speed_revision);
+        profile->set_selected_translation_mmps(v.motion_speed_mmps);
+        for (auto speed:MotionSpeed::options) profile->add_options_mmps(speed);
+        profile->set_wheel_ceiling_rpm(motion::Mecanum::max_command_rpm);
+    }
 }
 } // namespace
 
@@ -308,6 +315,12 @@ Service::ObservedOwnership Service::observe_ownership(Ns now) {
     auto view = ownership_->view(now);
     view.power_available=power_executor_.has_value();
     view.power_block_reason=power_block(now);
+    // Installed telemetry-only owner and isolated historic TEST probe do
+    // not advertise a live configuration capability.
+    if (motion_ && !motion_telemetry_only_ && logic_config_) {
+        view.motion_speed_revision=motion_speed_.revision();
+        view.motion_speed_mmps=motion_speed_.selected_mmps();
+    }
     if (const auto& op=core_.power_operation()) {
         view.power_request_id=op->request_id; view.power_state=op->state; view.power_reason=op->reason;
     }
@@ -398,6 +411,7 @@ MotionPolicy Service::motion_policy(Ns now) const {
     // Only the fresh native Logic owner can assert this state.
     policy.manual=logic_ready(now) && program_idle_;
     policy.evidence_until=safety_.motion_deadline(now);
+    policy.limits=motion_speed_.limits(qualified_yaw_radps_);
     policy.inhibited=d.protective_latched || d.emergency_latched ||
         core_.power_fenced() || !safety_active_ || !adapter_active_;
 #ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
@@ -410,9 +424,9 @@ MotionPolicy Service::motion_policy(Ns now) const {
     policy.evidence_until=qualification_until_;
     policy.limits={0.25,0.65,30};
 #endif
-    // Scoped observation does not supply a selected speed, turn or actuator
-    // limit. Operational limits remain zero until the control profile is
-    // integrated; the existing telemetry-only pair also denies independently.
+    // Selection alone is not a drive permit: operational limits remain zero
+    // until the independent turn profile is qualified; the existing
+    // telemetry-only pair also denies independently.
     if (motion_telemetry_only_) {
         policy.inhibited=true;
         policy.evidence_until=0;
@@ -663,7 +677,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     // implemented executors and applicable restrictions, never a fixture.
     if (supervisor_) {
         const bool cmd_ok=ch==Channel::Cmd && (req.has_ownership_event() || req.has_ownership_query() ||
-            req.has_registry() || req.has_diagnostics() || req.has_motion_input() ||
+            req.has_registry() || req.has_diagnostics() || req.has_motion_input() || req.has_motion_speed_select() ||
             (logic_config_ && ((req.has_submit() && (req.submit().has_program() ||
                 (capture_config_ && (req.submit().has_capture() || req.submit().has_configuration())) || (power_executor_ && req.submit().has_power()) || (network_ && req.submit().has_network()))) || req.has_lookup())));
         const bool logic_ok=ch==Channel::Logic && (req.has_program_guard() || req.has_claim() ||
@@ -698,6 +712,31 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             v1::Result result; encode(core_.status(Lane::Normal,op->request_id),&result);
             *reply.mutable_ownership()->mutable_power_operation()=result.operation();
         }
+    } else if (ch == Channel::Cmd && req.has_motion_speed_select()) {
+        const auto& m=req.motion_speed_select();
+        if (!m.has_context() || !ycl::valid_id(m.context().session_id()) ||
+            !ycl::valid_id(m.context().lease_id()) || !ycl::valid_id(m.context().epoch()) ||
+            !ycl::valid_id(m.credential_epoch()) || !ycl::valid_id(m.state_stream_id()) ||
+            !ycl::valid_id(m.control_stream_id()))
+            return finish(ycl::v1::INVALID_REQUEST,"INVALID_MOTION_SPEED_INPUT");
+        if (!supervisor_ || !ownership_ || !motion_ || !logic_config_ || motion_telemetry_only_)
+            return finish(ycl::v1::INVALID_REQUEST,"MOTION_NOT_CONFIGURED");
+        const Context context{m.context().session_id(),m.context().lease_id(),m.context().epoch()};
+        const SessionRef ref{context.session,m.credential_epoch(),m.state_stream_id(),m.control_stream_id()};
+        const bool current=ownership_->matches_motion_source(ref,context,now) &&
+            authority.context==context && authority.expires>now &&
+            (authority.role==Role::Inspector || authority.role==Role::Developer);
+        const auto policy=motion_policy(now);
+        const bool settled=current && policy.manual && !policy.inhibited && policy.evidence_until>now &&
+            !core_.unsettled_normal() && !(network_ && network_->fenced()) && motion_->settled(now);
+        // Recheck the immutable time fence after reading readiness. No
+        // resend/queue/automatic arm; subsequent notice carries selection.
+        const auto checked=ycl::monotonic_ns();
+        if (checked>=h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
+        reply.mutable_motion_speed_receipt()->set_code(motion_speed_.select(
+            m.max_translation_mmps(),m.expected_revision(),current && authority.expires>checked &&
+                ownership_->matches_motion_source(ref,context,checked),
+            settled && logic_ready(checked) && safety_.motion_deadline(checked)>checked && motion_->settled(checked)));
     } else if (ch == Channel::Cmd && req.has_motion_input()) {
         // This is the existing Web capability, not a new socket or command
         // registry entry. No authority or policy fields are accepted here.
