@@ -1,0 +1,4 @@
+# Optional telemetry-only owner; command group is assigned only to SCH unit.
+g yorik-sdh-motion -
+g yorik-motion-command -
+u yorik-motion -:yorik-sdh-motion "YORIK Motion" /nonexistent /usr/sbin/nologin

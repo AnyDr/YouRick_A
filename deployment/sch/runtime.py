@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import pwd
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -213,15 +214,43 @@ class Runtime:
         require(isinstance(record, dict) and set(record) == {"generation", "instance"}, "Invalid grant")
         return {k: ident(v) for k, v in record.items()}
 
+    def motion_grant(self):
+        record = self.read("motion.json", self.ids.sch_gid)
+        require(isinstance(record, dict) and set(record) == {"sch", "motion", "uid", "gid"},
+                "Invalid SCH Motion grant")
+        ident(record["sch"])
+        ident(record["motion"])
+        require(record["sch"] != record["motion"] and type(record["uid"]) is int
+                and type(record["gid"]) is int and record["uid"] > 0
+                and record["uid"] not in (self.ids.sch_uid, self.ids.web_uid, self.ids.sdh_uid)
+                and record["gid"] > 0 and record["gid"] not in
+                (self.ids.sch_gid, self.ids.web_gid, self.ids.admin_gid, self.ids.reader_gid,
+                 self.ids.safety_gid, self.ids.logic_gid, self.ids.capture_gid)
+                and record["uid"] == pwd.getpwnam("yorik-motion").pw_uid
+                and record["gid"] == grp.getgrnam("yorik-motion-command").gr_gid,
+                "Invalid SCH Motion capability")
+        return record
+
+    @staticmethod
+    def motion_enabled():
+        return os.environ.get("YORIK_MOTION_ENABLED") == "1"
+
     def sch_prepare(self):
         self.root()
         no_process(self.ids.sch_uid)
+        if self.motion_enabled():
+            subprocess.run(["/usr/bin/python3", "-I", "-B",
+                            "/usr/local/libexec/yorik-core/motion_runtime.py", "reserve-sch"],
+                           check=True, timeout=5)
         self.write("admin.json", str(uuid4()), self.ids.sch_gid)
 
     def sch(self):
         groups = {self.ids.sch_gid}
         if os.environ.get("YORIK_LOGGER_ENABLED") == "1":
             groups.add(grp.getgrnam("yorik-logger-sch").gr_gid)
+        motion = self.motion_grant() if self.motion_enabled() else None
+        if motion:
+            groups.add(motion["gid"])
         self.actor(self.ids.sch_uid, self.ids.sch_gid, groups)
         from libraries.ycl.transport import reconcile_stale_endpoint, SharedAccess
         for name in ("protect.sock", "exec.sock", "protect-exec.sock"):
@@ -234,18 +263,29 @@ class Runtime:
         instance = ident(self.read("admin.json", self.ids.sch_gid))
         binary = self.install/"bin/yorik_sch"
         require(self.ids.capture_gid > 0, "Vision capability not configured")
-        os.execv(binary, [str(binary), "--operational-camera-power", str(self.run), str(self.ids.web_gid),
-                         str(self.ids.admin_gid), instance, str(self.ids.safety_gid), str(self.ids.logic_gid), str(self.ids.capture_gid)])
+        mode = "--operational-camera-power"
+        extra = []
+        if motion:
+            mode += "-motion"
+            extra = ["/run/yorik-motion/command/motion.sock", str(motion["uid"]),
+                     str(motion["gid"]), motion["sch"], motion["motion"]]
+        os.execv(binary, [str(binary), mode, str(self.run), str(self.ids.web_gid),
+                         str(self.ids.admin_gid), instance, str(self.ids.safety_gid), str(self.ids.logic_gid), str(self.ids.capture_gid), *extra])
 
     def sch_ready(self):
         self.root()
         state = self.status()
+        if self.motion_enabled():
+            require(state.generation == self.motion_grant()["sch"], "SCH Motion generation mismatch")
         safety = self.safety_admin().status(state.generation)
         logic = self.logic_admin().status(state.generation)
         camera = self.capture_admin().status(state.generation)
         require(not camera.active and not camera.instance and not logic.active and not logic.ready and not logic.instance
                 and not state.active and not state.instance and not state.fault
                 and not safety.active and not safety.instance, "SCH cold start not empty")
+        if self.motion_enabled():
+            # Native SCH already holds the pinned pair. No reusable launch ticket.
+            (self.run / "motion.json").unlink()
         print("SCH_SERVICE_READY", state.generation, flush=True)
 
     def web_prepare(self):

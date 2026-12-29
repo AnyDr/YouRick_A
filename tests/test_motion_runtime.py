@@ -1,0 +1,139 @@
+"""Finite paired grant decisions; no real service identities, wire or CAN."""
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+import time
+import sys
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+from deployment.core import core_runtime as core
+from deployment.core.motion_runtime import Identity, IDS, Pair, Runtime
+
+
+def state(active=False, generation=None, epochs=None):
+    return SimpleNamespace(principal="motion", active=active,
+                           sdh_generation=generation or str(uuid4()),
+                           epochs=epochs or tuple((p, str(uuid4())) for p in core.MOTION_PRODUCERS))
+
+
+class PairTests(unittest.TestCase):
+    def setUp(self):
+        self.base = Mock()
+        self.base.ipc = Path("/run/test/core/ipc")
+        self.base.install = Path("/test/install")
+        self.base.ids.sdh_uid = 22
+        self.runtime = Runtime(self.base, Identity(31, 32, 33, 41, 42),
+                               Path("/run/test/motion"), Path("/run/test/sch"))
+        self.old = state(True)
+        self.grant = core.Grant.from_state(self.old, "motion")
+        self.pair = Pair(str(uuid4()), str(uuid4()), self.grant, "MOTION_READY")
+        self.client = self.base.admin.return_value
+        self.runtime.load = Mock(return_value=self.pair)
+        self.runtime.save = Mock()
+        self.runtime.socket_ready = Mock()
+        self.runtime.status = Mock(return_value=self.old)
+
+    def test_pair_parse_strict(self):
+        # The existing grant parser supplies the wire-independent ID check;
+        # mock its generated-module import in this source-only suite.
+        from deployment.core.motion_runtime import ident
+        def valid(value):
+            try:
+                ident(value)
+                return True
+            except (ValueError, RuntimeError, TypeError):
+                return False
+        with patch.dict(sys.modules, {"libraries.ycl.protocol": SimpleNamespace(_valid_id=valid)}):
+            self.assertEqual(Pair.parse(self.pair.as_dict()), self.pair)
+            for bad in (dict(self.pair.as_dict(), phase="BAD"),
+                        dict(self.pair.as_dict(), motion=self.pair.sch)):
+                with self.assertRaises(RuntimeError):
+                    Pair.parse(bad)
+
+    def test_refuse_unknown_active_epoch(self):
+        for pair in (None, Pair(self.pair.sch, self.pair.motion,
+                               core.Grant.from_state(state(True), "motion"), "RETIRED")):
+            with self.assertRaises(RuntimeError):
+                self.runtime.retire_current(pair, self.old)
+        self.client.lost.assert_not_called()
+
+    def test_retire_lost_ack_status_only(self):
+        inactive = state(False, self.old.sdh_generation, self.old.epochs)
+        self.client.lost.side_effect = TimeoutError
+        self.client.status.return_value = inactive
+        self.assertIs(self.runtime.retire_current(self.pair, self.old), inactive)
+        self.client.lost.assert_called_once_with(self.old)
+        self.client.status.assert_called_once_with("motion")
+
+    def test_prepare_refuses_old_process(self):
+        with patch.object(core, "no_process", side_effect=[None, RuntimeError("SCH live")]):
+            with self.assertRaises(RuntimeError):
+                self.runtime.prepare()
+        self.runtime.status.assert_not_called()
+        self.client.activate.assert_not_called()
+
+    def test_prepare_fresh_pair(self):
+        inactive = state(False, self.old.sdh_generation, self.old.epochs)
+        new = state(True, self.old.sdh_generation)
+        self.client.lost.return_value = inactive
+        self.client.activate.return_value = new
+        with patch.object(core, "no_process") as fence, patch.object(core, "write_grant") as write:
+            self.runtime.prepare()
+        self.assertEqual([x.args[0] for x in fence.call_args_list], [31, 41])
+        pair = self.runtime.save.call_args.args[0]
+        self.assertEqual(pair.phase, "PREPARED")
+        self.assertNotEqual(pair.sch, self.pair.sch)
+        self.assertNotEqual(pair.motion, self.pair.motion)
+        self.assertEqual(pair.grant, core.Grant.from_state(new, "motion"))
+        write.assert_called_once_with(self.runtime.launch_path, 32, pair.as_dict())
+
+    def test_reserve_consumes_pair_before_publishing(self):
+        order = []
+        self.runtime.save.side_effect = lambda p: order.append(p.phase)
+        with patch.object(core, "no_process"), patch.object(core, "directory"), \
+             patch.object(core, "write_grant", side_effect=lambda *a: order.append("write")) as write:
+            self.runtime.reserve_sch()
+            self.assertEqual(order, ["SCH_RESERVED", "write"])
+            self.assertEqual(write.call_args.args[2]["sch"], self.pair.sch)
+            self.runtime.load.return_value = self.pair.advance("SCH_RESERVED")
+            with self.assertRaises(RuntimeError):
+                self.runtime.reserve_sch()
+            write.assert_called_once()
+
+    def test_reserve_rejects_replaced_epoch(self):
+        self.runtime.status.return_value = state(True)
+        with patch.object(core, "no_process"), patch.object(core, "directory"), patch.object(core, "write_grant") as write:
+            with self.assertRaises(RuntimeError):
+                self.runtime.reserve_sch()
+        write.assert_not_called()
+        self.runtime.save.assert_not_called()
+
+    def test_readiness_uses_receipts_not_zero_or_actuation(self):
+        wire = SimpleNamespace(VALID=1, UNAVAILABLE=2, LIVE=3)
+        records = []
+        for key, (producer, _) in IDS.items():
+            r = Mock(id=key, producer=producer, producer_generation=dict(self.grant.epochs)[producer],
+                     source=wire.LIVE, validity=wire.UNAVAILABLE, producer_sequence=1, received_age_ms=10)
+            r.HasField.return_value = True
+            records.append(r)
+        snapshot = SimpleNamespace(generation=self.grant.generation, records=records,
+                                   publication_monotonic_ns=time.monotonic_ns())
+        self.assertTrue(Runtime.received(snapshot, self.grant, wire))
+        records[1].received_age_ms = 501
+        self.assertFalse(Runtime.received(snapshot, self.grant, wire))
+        records[1].received_age_ms = 10
+        records[0].producer_generation = str(uuid4())
+        self.assertFalse(Runtime.received(snapshot, self.grant, wire))
+
+    def test_no_retire_replacement_on_stop(self):
+        self.runtime.status.return_value = state(True)
+        with patch.object(core, "no_process"):
+            with self.assertRaises(RuntimeError):
+                self.runtime.stopped()
+        self.client.lost.assert_not_called()
+        self.runtime.save.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

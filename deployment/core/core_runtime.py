@@ -23,8 +23,9 @@ SAFETY_PRODUCERS = ("system.safety.monitor",)
 LOGIC_PRODUCERS = ("robot.logic.program",)
 VISION_PRODUCERS = ("vision.camera.cam01", "vision.configuration")
 STORAGE_PRODUCERS = ("storage.service.status", "storage.service.capacity")
+MOTION_PRODUCERS = ("motion.propulsion.battery", "motion.propulsion.velocity")
 PRINCIPAL_PRODUCERS = {"system": PRODUCERS, "safety": SAFETY_PRODUCERS, "logic": LOGIC_PRODUCERS,
-                       "vision": VISION_PRODUCERS, "storage": STORAGE_PRODUCERS}
+                       "vision": VISION_PRODUCERS, "storage": STORAGE_PRODUCERS, "motion": MOTION_PRODUCERS}
 USERS = ("yorik-sdh", "yorik-monitor", "yorik-ssm", "yorik-logic", "yorik-vision", "yorik-storage")
 GROUPS = ("yorik-sdh", "yorik-sdh-read", "yorik-sdh-admin", "yorik-sdh-system",
           "yorik-sdh-safety", "yorik-sdh-logic", "yorik-sdh-vision", "yorik-sdh-storage")
@@ -88,6 +89,20 @@ class Identities:
                 (ipc / "logic/receiver.sock", self.logic_gid),
                 (ipc / "vision/receiver.sock", self.vision_gid),
                 (ipc / "storage/receiver.sock", self.storage_gid))
+
+
+def motion_enabled():
+    return os.environ.get("YORIK_MOTION_ENABLED") == "1"
+
+
+def motion_writer_gid():
+    group = grp.getgrnam("yorik-sdh-motion")
+    user = pwd.getpwnam("yorik-motion")
+    require(group.gr_gid > 0 and group.gr_gid not in {grp.getgrnam(n).gr_gid for n in GROUPS}
+            and not group.gr_mem and user.pw_gid == group.gr_gid and user.pw_uid > 0
+            and all(p.pw_name == user.pw_name for p in pwd.getpwall() if p.pw_gid == group.gr_gid),
+            "Invalid Motion writer identity")
+    return group.gr_gid
 
 
 def directory(path, uid, gid, mode):
@@ -268,17 +283,25 @@ class Runtime:
     def sdh(self):
         self.actor(self.ids.sdh_uid, self.ids.sdh_gid)
         from libraries.ycl.transport import SharedAccess, reconcile_stale_endpoint
-        for path, group in self.ids.endpoints(self.ipc):
+        endpoints = self.ids.endpoints(self.ipc)
+        extra = []
+        if motion_enabled():
+            gid = motion_writer_gid()
+            directory(self.ipc / "motion", self.ids.sdh_uid, gid, 0o2750)
+            endpoints += ((self.ipc / "motion/receiver.sock", gid),)
+            extra.append(str(gid))
+        for path, group in endpoints:
             outcome = reconcile_stale_endpoint(path, access=SharedAccess(self.ids.sdh_uid, group))
             print("SDH_ENDPOINT", path.name, outcome, flush=True)
         binary = self.install / "bin/yorik_sdh"
         os.execv(binary, [str(binary), "--local", str(self.ipc), str(self.ids.reader_gid),
                          str(self.ids.admin_gid), str(self.ids.writer_gid), str(self.ids.safety_gid), str(self.ids.logic_gid),
-                         str(self.ids.vision_gid), str(self.ids.storage_gid)])
+                         str(self.ids.vision_gid), str(self.ids.storage_gid), *extra])
 
     def sdh_ready(self):
         self.root()
-        states = [self.status(principal=p) for p in PRINCIPAL_PRODUCERS]
+        states = [self.status(principal=p) for p in PRINCIPAL_PRODUCERS
+                  if p != "motion" or motion_enabled()]
         require(all(not state.active for state in states)
                 and len({state.sdh_generation for state in states}) == 1,
                 "New SDH must start with inactive producer epochs")

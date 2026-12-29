@@ -1,0 +1,4 @@
+d /run/yorik-motion 0755 root root -
+d /run/yorik-motion/private 0700 root root -
+d /run/yorik-motion/command 2750 yorik-motion yorik-motion-command -
+d /run/yorik-core/ipc/motion 2750 yorik-sdh yorik-sdh-motion -
