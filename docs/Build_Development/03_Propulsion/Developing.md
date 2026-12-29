@@ -522,3 +522,26 @@ native and ends at 4974 mm/s (950 RPM theoretical straight-line ceiling with
 53 targeted JavaScript checks PASS, Python syntax PASS; new Python adapter
 test awaits generated bindings/dependencies. Full coupled build, target
 qualification and activation remain pending. Do not deploy this partial slice.
+
+29 December 2026 — initial command dynamics (source slice).
+The single Motion Service now shapes the already-limited continuous Mecanum
+wheel vector at 300 RPM/s in both directions, with a common interpolation
+factor and a maximum 100 ms elapsed step. This is a conservative command
+profile relative to the prior unloaded ~333 RPM/s ramp attempt, not a measured
+acceleration capability or loaded stopping-distance estimate. Nominal
+0–950 RPM continuous ramp time is 3.17 s. Integer quantization and the
+existing 15 RPM deadband are applied after shaping; actual integer command
+steps can exceed the continuous per-tick increment at the deadband boundary.
+No lower-speed boost, wheel ceiling change or repeated setpoint on tick.
+Limits are immutable during each gesture; changes require STOP and fresh
+standstill. Neutral, revocation, expiry, faults and teardown bypass the normal
+slew; all previous deadlines and recovery fences remain active.
+
+Initial pure-turn commissioning candidate is 30 deg/s (0.5236 rad/s,
+equivalent to 20 RPM at nominal 200 x 200 mm geometry and 100 mm wheels;
+the earlier raised-wheel direction/turn test exercised this magnitude).
+This is independent of Max Speed and is not established under load.
+The SCH live yaw enable remains zero until paired runtime qualification.
+Source-only C++17 motion core, fake-port service/executor and telemetry
+regression checks PASS (no CAN; no hardware acceptance). Generated IPC
+build, coupled runtime and actual loaded response remain pending.

@@ -7,6 +7,21 @@ namespace yorik::motion {
 namespace {
 constexpr double pi = 3.14159265358979323846;
 bool positive(double v) { return std::isfinite(v) && v > 0; }
+void quantize(WheelTarget& out,double wheel_cap) {
+    out.below_working_minimum=false;
+    for (size_t i=0;i<4;++i) {
+        // Quantization must not round above a fractional limit.
+        const int cap=static_cast<int>(std::floor(wheel_cap));
+        const int rpm=std::clamp(static_cast<int>(std::round(out.ideal_normalized[i])), -cap, cap);
+        // Below the measured working threshold a wheel is commanded to zero,
+        // not boosted to 15 RPM. A cancelling wheel component must not
+        // reject all the other wheels in a combined body-axis gesture.
+        const bool subminimum=std::abs(out.ideal_normalized[i]) > 1e-9 &&
+            std::abs(rpm)<Mecanum::min_working_rpm;
+        out.below_working_minimum |= subminimum;
+        out.raw[i]=static_cast<int16_t>(subminimum ? 0 : rpm*Mecanum::polarity[i]);
+    }
+}
 }
 Mecanum::Mecanum(MecanumProfile p) : profile_(p) {
     if (!positive(p.wheelbase_m) || !positive(p.track_m) || !positive(p.diameter_m) ||
@@ -44,19 +59,31 @@ std::optional<WheelTarget> Mecanum::inverse(Twist b, MotionLimits l) const {
         out.limited = true;
     }
     out.ideal_normalized = wheel;
-    for (size_t i=0;i<4;++i) {
-        // Quantization must not round above a fractional limit.
-        const int cap=static_cast<int>(std::floor(l.wheel_rpm));
-        const int rpm=std::clamp(static_cast<int>(std::round(wheel[i])), -cap, cap);
-        // Below the measured working threshold a wheel is commanded to zero,
-        // not boosted to 15 RPM. A cancelling wheel component must not
-        // reject all the other wheels in a combined body-axis gesture.
-        const bool subminimum=std::abs(wheel[i]) > 1e-9 &&
-            std::abs(rpm)<min_working_rpm;
-        out.below_working_minimum |= subminimum;
-        out.raw[i]=static_cast<int16_t>(subminimum ? 0 : rpm*polarity[i]);
-    }
+    quantize(out,l.wheel_rpm);
     return out;
+}
+std::optional<WheelTarget> Mecanum::slew(const WheelRpm& previous,WheelTarget desired,
+                                           double elapsed_s,double wheel_cap) {
+    if (!std::isfinite(elapsed_s) || elapsed_s<0 || !positive(wheel_cap) ||
+        wheel_cap>max_command_rpm) return {};
+    double peak_delta=0;
+    for (size_t i=0;i<4;++i) {
+        if (!std::isfinite(previous[i]) || !std::isfinite(desired.ideal_normalized[i]) ||
+            std::abs(previous[i])>wheel_cap+1e-8 ||
+            std::abs(desired.ideal_normalized[i])>wheel_cap+1e-8) return {};
+        peak_delta=std::max(peak_delta,std::abs(desired.ideal_normalized[i]-previous[i]));
+    }
+    // A delayed caller cannot accumulate an arbitrary command jump. Source
+    // deadline enforcement remains independent and always takes priority.
+    const double step=command_slew_rpm_s*std::min(elapsed_s,0.1);
+    if (peak_delta>step) {
+        const double fraction=step/peak_delta;
+        for (size_t i=0;i<4;++i)
+            desired.ideal_normalized[i]=previous[i]+fraction*(desired.ideal_normalized[i]-previous[i]);
+        desired.limited=true;
+    }
+    quantize(desired,wheel_cap);
+    return desired;
 }
 std::optional<Twist> Mecanum::forward(const WheelRpm& w) const {
     for (double v:w) if (!std::isfinite(v)) return {};

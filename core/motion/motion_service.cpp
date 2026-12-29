@@ -81,7 +81,7 @@ bool MotionService::start(Clock::time_point now) {
     return true;
 }
 void MotionService::fail(MotionFault f,Clock::time_point now) {
-    target_.reset(); command_until_={};
+    target_.reset(); command_limits_.reset(); slew_at_={}; command_until_={};
     if (phase_==MotionPhase::Fault || phase_==MotionPhase::Closed) return;
     fault_=f;
     if (mode_==MotionMode::TelemetryOnly) {
@@ -97,7 +97,7 @@ void MotionService::fail(MotionFault f,Clock::time_point now) {
     transition(MotionPhase::Fault,now);
 }
 void MotionService::stop(Clock::time_point now) {
-    target_.reset(); command_until_={};
+    target_.reset(); command_limits_.reset(); slew_at_={}; command_until_={};
     if (phase_==MotionPhase::Offline || phase_==MotionPhase::Closed ||
         phase_==MotionPhase::Fault || phase_==MotionPhase::Stopping) return;
     if (mode_==MotionMode::TelemetryOnly && phase_==MotionPhase::WaitingFeedback && !port_->view().ready) return;
@@ -140,7 +140,10 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
     if (!permitted) { stop(now); return; }
     if (phase_==MotionPhase::Enabling) {
         if (now>=command_until_) { fail(MotionFault::Deadline,now); return; }
-        if (v.enable_sent && v.enable_requested) transition(MotionPhase::Armed,now);
+        if (v.enable_sent && v.enable_requested) {
+            slew_at_=now;
+            transition(MotionPhase::Armed,now);
+        }
         return;
     }
     if (phase_==MotionPhase::Armed) {
@@ -178,8 +181,17 @@ bool MotionService::submit(const MotionRequest& r,Clock::time_point now,bool per
     if (r.target.vx==0 && r.target.vy==0 && r.target.yaw==0) {
         stop(now); return phase_==MotionPhase::Stopping;
     }
+    // Limits are immutable over one gesture. Never slew a prior vector
+    // under a changed cap; require an observed STOP and a new gesture.
+    if (command_limits_ && (command_limits_->translation_mps!=r.limits.translation_mps ||
+        command_limits_->yaw_radps!=r.limits.yaw_radps || command_limits_->wheel_rpm!=r.limits.wheel_rpm)) {
+        stop(now); return false;
+    }
+    wheel=Mecanum::slew(target_?target_->ideal_normalized:WheelRpm{},*wheel,
+                        std::chrono::duration<double>(now-slew_at_).count(),r.limits.wheel_rpm);
+    if (!wheel) { stop(now); return false; }
     if (!port_->commandWheels(wheel->raw,r.deadline)) { fail(MotionFault::Admission,now); return false; }
-    target_=wheel; command_until_=r.deadline;
+    target_=wheel; command_limits_=r.limits; slew_at_=now; command_until_=r.deadline;
     return true;
 }
 void MotionService::close() {
@@ -190,7 +202,7 @@ void MotionService::close() {
     }
     // Shutdown of communication is not proof of protective packet dispatch.
     // Normal coordinated shutdown must first obtain post-STOP evidence.
-    port_->close(); target_.reset(); phase_=MotionPhase::Closed;
+    port_->close(); target_.reset(); command_limits_.reset(); slew_at_={}; phase_=MotionPhase::Closed;
 }
 MotionStatus MotionService::status() const {
     return {phase_,fault_,port_->view(),target_};

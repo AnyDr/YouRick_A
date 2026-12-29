@@ -49,6 +49,37 @@ int main() {
             for (int rpm:w->raw)
                 CHECK(std::abs(rpm)<=cap && (rpm==0||std::abs(rpm)>=Mecanum::min_working_rpm));
         }
+    // Continuous command shaping is distinct from measured speed/acceleration.
+    const MotionLimits dynamic_limits{vmax,Mecanum::initial_yaw_radps,950};
+    const auto full=*original.inverse({vmax,0,0},dynamic_limits);
+    auto step1=Mecanum::slew({},full,0.02,950);
+    CHECK(step1 && step1->raw==CommandRpm{} && step1->limited);
+    CHECK(std::abs(step1->ideal_normalized[0]-6)<1e-9);
+    auto step2=Mecanum::slew(step1->ideal_normalized,full,0.04,950);
+    CHECK(step2 && step2->raw==CommandRpm{18,-18,-18,18});
+    auto delayed=Mecanum::slew({},full,2.0,950);
+    CHECK(delayed && delayed->raw==CommandRpm{30,-30,-30,30});
+    auto current=WheelRpm{};
+    for (int i=0;i<160;++i) {
+        const auto next=Mecanum::slew(current,full,0.02,950);
+        CHECK(next && std::abs(next->ideal_normalized[0]-current[0])<=6.00000001);
+        current=next->ideal_normalized;
+    }
+    CHECK(Mecanum::slew(current,full,0.02,950)->raw==full.raw);
+    const auto reverse=*original.inverse({-vmax,0,0},dynamic_limits);
+    auto reversal=Mecanum::slew(current,reverse,0.02,950);
+    CHECK(reversal && reversal->raw==CommandRpm{944,-944,-944,944});
+    const auto combination=*original.inverse({1,0.5,0.4},dynamic_limits);
+    const auto mixed_ramp=Mecanum::slew({},combination,0.02,950);
+    CHECK(mixed_ramp && mixed_ramp->limited);
+    for (size_t i=0;i<4;++i)
+        CHECK(std::abs(mixed_ramp->ideal_normalized[i]*combination.ideal_normalized[0]-
+                       mixed_ramp->ideal_normalized[0]*combination.ideal_normalized[i])<1e-9);
+    CHECK(original.inverse({0,0,10},dynamic_limits)->raw==CommandRpm{20,20,20,20});
+    CHECK(!Mecanum::slew({},full,-0.01,950));
+    CHECK(!Mecanum::slew({},full,NAN,950));
+    CHECK(!Mecanum::slew(current,full,0.02,30));
+    std::cout << "Mecanum command slew, reversal, elapsed cap and nominal turn profile: PASS\n";
     CHECK(!k.inverse({0,0,0},l)->below_working_minimum);
     CHECK(!k.inverse({0,0,0},{3,5,951}));
     CHECK(!k.inverse({NAN,0,0},l));

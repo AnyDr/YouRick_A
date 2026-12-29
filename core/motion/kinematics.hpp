@@ -32,11 +32,20 @@ public:
     static constexpr int max_command_rpm = 950;
     static constexpr int min_working_rpm = 15;
     static constexpr int encoder_counts = 32768;
+    // Initial command-shaping profile, pending loaded physical qualification.
+    // 20 RPM pure turn at the measured geometry is 30 deg/s nominal.
+    static constexpr double initial_yaw_radps = 3.14159265358979323846/6;
+    static constexpr double command_slew_rpm_s = 300;
     static constexpr std::array<int,4> polarity{1,-1,-1,1};
     explicit Mecanum(MecanumProfile profile);
     // Inputs already in SI units. Slide is limited to 50% of translation limit.
     // A sub-minimum wheel component is flagged and zeroed, never boosted.
     std::optional<WheelTarget> inverse(Twist body, MotionLimits limits) const;
+    // Interpolate the continuous, already-limited wheel vector with a common
+    // factor. Requires unchanged limits within a gesture; quantization and
+    // the measured deadband are applied once, after interpolation.
+    static std::optional<WheelTarget> slew(const WheelRpm& previous, WheelTarget desired,
+                                          double elapsed_s, double wheel_cap);
     std::optional<Twist> forward(const WheelRpm& normalized_rpm) const;
 private:
     MecanumProfile profile_;

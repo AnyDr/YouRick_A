@@ -61,6 +61,8 @@ private:
     Clock::time_point phase_at_{}, command_until_{};
     uint64_t last_sequence_=0;
     std::optional<WheelTarget> target_;
+    std::optional<MotionLimits> command_limits_;
+    Clock::time_point slew_at_{};
     void transition(MotionPhase,Clock::time_point);
     void fail(MotionFault,Clock::time_point);
 };

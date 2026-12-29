@@ -63,21 +63,38 @@ int main() {
     port3->v.ready=true; s3.tick(t+20ms,false);
     port3->v.standstill_after_stop=true; s3.tick(t+300ms,false);
     CHECK(s3.arm(t+310ms,true)); port3->v.enable_sent=true; s3.tick(t+320ms,true);
-    MotionRequest low{1,t+380ms,{0.001,0,0},{1,1,950}};
+    MotionRequest low{1,t+420ms,{0.001,0,0},{1,1,950}};
     CHECK(s3.submit(low,t+330ms,true) && port3->drives==1 &&
           port3->raw==CommandRpm{} && port3->deadline==low.deadline &&
           s3.status().phase==MotionPhase::Armed);
-    low.sequence=2; low.target={0.2,0,0}; low.deadline=t+410ms;
-    CHECK(s3.submit(low,t+340ms,true) && port3->drives==2 &&
-          port3->raw!=CommandRpm{} && s3.status().phase==MotionPhase::Armed);
+    low.sequence=2; low.target={0.2,0,0}; low.deadline=t+470ms;
+    CHECK(s3.submit(low,t+390ms,true) && port3->drives==2 &&
+          port3->raw==CommandRpm{18,-18,-18,18} && s3.status().phase==MotionPhase::Armed);
     low.sequence=3; low.target={0.001,0,0};
-    CHECK(s3.submit(low,t+350ms,true) && port3->raw==CommandRpm{} &&
+    CHECK(s3.submit(low,t+450ms,true) && port3->raw==CommandRpm{} &&
           s3.status().phase==MotionPhase::Armed);
     low.sequence=4; low.target={};
-    CHECK(s3.submit(low,t+360ms,true) && port3->drives==3 &&
+    CHECK(s3.submit(low,t+460ms,true) && port3->drives==3 &&
           s3.status().phase==MotionPhase::Stopping);
-    port3->v.ready=false; s3.tick(t+370ms,true);
+    port3->v.ready=false; s3.tick(t+470ms,true);
     CHECK(s3.status().fault==MotionFault::Feedback);
+    auto pr=std::make_unique<TestPort>(); auto* ramp_port=pr.get();
+    MotionService ramp(std::move(pr)); CHECK(ramp.start(t));
+    ramp_port->v.ready=true; ramp.tick(t+20ms,false);
+    ramp_port->v.standstill_after_stop=true; ramp.tick(t+300ms,false);
+    CHECK(ramp.arm(t+310ms,true)); ramp_port->v.enable_sent=true; ramp.tick(t+320ms,true);
+    MotionRequest high{1,t+410ms,{4,0,0},{4,1,950}};
+    CHECK(ramp.submit(high,t+380ms,true) && ramp_port->raw==CommandRpm{18,-18,-18,18});
+    high.sequence=2; high.deadline=t+450ms; high.limits.translation_mps=2;
+    CHECK(!ramp.submit(high,t+400ms,true) && ramp.status().phase==MotionPhase::Stopping);
+    CHECK(ramp_port->drives==1 && ramp_port->stops==2 && !ramp.status().admitted_target);
+    ramp_port->v.standstill_after_stop=true; ramp.tick(t+700ms,false);
+    CHECK(ramp.arm(t+710ms,true)); ramp_port->v.enable_sent=true; ramp.tick(t+720ms,true);
+    high.sequence=3; high.deadline=t+800ms;
+    CHECK(ramp.submit(high,t+740ms,true) && ramp_port->raw==CommandRpm{});
+    ramp.stop(t+741ms);
+    CHECK(ramp.status().phase==MotionPhase::Stopping && ramp_port->stops==3);
+    std::cout << "Motion service command slew reset, limit fence and immediate STOP: PASS\n";
     auto p4=std::make_unique<TestPort>(); auto* port4=p4.get();
     MotionService s4(std::move(p4)); MotionExecutor executor(s4);
     CHECK(s4.start(t)); port4->v.ready=true; executor.tick(t+20ms);
