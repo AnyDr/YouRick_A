@@ -33,7 +33,9 @@ done
 for suite in motion core sch logic; do
     /usr/bin/python3 -B -m unittest discover -s tests -p "test_${suite}_runtime.py"
 done
-/usr/bin/python3 -B -m unittest discover -s tests -p test_motion_stage.py
+for suite in stage cutover; do
+    /usr/bin/python3 -B -m unittest discover -s tests -p "test_motion_${suite}.py"
+done
 [[ $(git rev-parse HEAD) == "$HEAD" ]]
 git diff --quiet HEAD -- .
 # This marker is only a build receipt, NOT cross-principal or target readiness.

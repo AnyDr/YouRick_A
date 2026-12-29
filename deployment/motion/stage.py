@@ -107,12 +107,17 @@ def read_small(path, limit=16384):
     return data.decode("utf-8")
 
 
-def build_head(build):
+def checkout_head():
     head = command("git", "-c", "safe.directory=" + str(ROOT), "-C", str(ROOT), "rev-parse", "HEAD")
-    require(read_small(build / "source-head").strip() == head, "Build HEAD differs from checkout")
     require(command("git", "-c", "safe.directory=" + str(ROOT), "-C", str(ROOT),
                     "branch", "--show-current") == "main", "Only main is supported")
     command("git", "-c", "safe.directory=" + str(ROOT), "-C", str(ROOT), "diff", "--quiet", "HEAD", "--", ".")
+    return head
+
+
+def build_head(build):
+    head = checkout_head()
+    require(read_small(build / "source-head").strip() == head, "Build HEAD differs from checkout")
     return head
 
 
@@ -126,7 +131,7 @@ def build_inventory(build):
     return observed
 
 
-def inspect(build):
+def installed_inventory():
     # Reuse the accepted read-only operational checks. This is logical IDLE
     # and deny-only SSM, not physical standstill proof.
     sys.path[:0] = [str(ROOT / "deployment/core"), str(ROOT / "deployment/sch")]
@@ -159,8 +164,12 @@ def inspect(build):
         raise RuntimeError("Pre-existing Motion identity: " + name)
     require(not os.path.lexists(Path("/run/yorik-motion")) and
             not os.path.lexists(Path("/run/yorik-core/ipc/motion")), "Motion runtime path already exists")
-    return {"head": build_head(build), "units": units, "identities": operational(),
-            "unit_files": unit_files, "build": build_inventory(build), "files": file_inventory(items(build))}
+    return {"units": units, "identities": operational(), "unit_files": unit_files}
+
+
+def inspect(build):
+    return {**installed_inventory(), "head": build_head(build),
+            "build": build_inventory(build), "files": file_inventory(items(build))}
 
 
 def copy_verified(src, dst, mode, expected):

@@ -126,6 +126,37 @@ class PairTests(unittest.TestCase):
         records[0].producer_generation = str(uuid4())
         self.assertFalse(Runtime.received(snapshot, self.grant, wire))
 
+    def test_inspect_reports_only_current_paired_receipts(self):
+        wire = SimpleNamespace(VALID=1, UNAVAILABLE=2, LIVE=3,
+                               Validity=SimpleNamespace(Name=lambda v: {1: "VALID", 2: "UNAVAILABLE"}[v]))
+        self.runtime.load.return_value = self.pair.advance("SCH_RESERVED")
+        records = []
+        for key, (producer, _) in IDS.items():
+            r = Mock(id=key, producer=producer, producer_generation=dict(self.grant.epochs)[producer],
+                     source=wire.LIVE, validity=wire.UNAVAILABLE, producer_sequence=2, received_age_ms=10)
+            r.HasField.return_value = True
+            records.append(r)
+        snapshot = SimpleNamespace(generation=self.grant.generation, records=records,
+                                   publication_monotonic_ns=time.monotonic_ns())
+        self.base.snapshot_client.return_value = context = Mock()
+        context.__enter__ = Mock(return_value=Mock(sync=Mock(return_value=snapshot)))
+        context.__exit__ = Mock(return_value=False)
+        with patch.dict(sys.modules, {"sdh_state_v1_pb2": wire}):
+            result = self.runtime.inspect()
+            self.assertEqual(result["sch"], self.pair.sch)
+            self.assertEqual(set(result["validity"].values()), {"UNAVAILABLE"})
+            self.assertEqual(set(result["producer_sequence"]), set(IDS))
+            records[0].received_age_ms = 3000
+            with self.assertRaisesRegex(RuntimeError, "receipts not current"):
+                self.runtime.inspect()
+        self.runtime.save.assert_not_called()
+
+    def test_inspect_refuses_unreserved_pair(self):
+        with patch.dict(sys.modules, {"sdh_state_v1_pb2": SimpleNamespace()}):
+            with self.assertRaisesRegex(RuntimeError, "pair not reserved"):
+                self.runtime.inspect()
+        self.base.snapshot_client.assert_not_called()
+
     def test_no_retire_replacement_on_stop(self):
         self.runtime.status.return_value = state(True)
         with patch.object(core, "no_process"):

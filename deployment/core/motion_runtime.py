@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import fcntl
 import grp
+import json
 import os
 from pathlib import Path
 import pwd
@@ -188,6 +189,23 @@ class Runtime:
             time.sleep(.15)
         raise RuntimeError("Motion initial receipts unconfirmed") from last
 
+    def inspect(self):
+        """Current paired receipts only; no physical readiness assertion."""
+        import sdh_state_v1_pb2 as wire
+        pair = self.load()
+        require(pair.phase == "SCH_RESERVED", "SCH pair not reserved")
+        self.current(pair)
+        self.socket_ready()
+        with self.base.snapshot_client() as client:
+            snapshot = client.sync()
+        require(self.received(snapshot, pair.grant, wire), "Motion receipts not current")
+        self.current(pair)
+        records = {r.id: r for r in snapshot.records if r.id in IDS}
+        return {"sch": pair.sch, "motion": pair.motion, "generation": pair.grant.generation,
+                "epochs": dict(pair.grant.epochs),
+                "validity": {key: wire.Validity.Name(r.validity) for key, r in records.items()},
+                "producer_sequence": {key: r.producer_sequence for key, r in records.items()}}
+
     def reserve_sch(self):
         core.no_process(self.ids.sch_uid)
         core.directory(self.sch, 0, 0, 0o755)
@@ -228,7 +246,8 @@ def main():
     require(core.motion_enabled(), "Motion lifecycle opt-in required")
     runtime = Runtime(core.Runtime(core.Identities.load()), Identity.load())
     actions = {"prepare": runtime.prepare, "ready": runtime.ready,
-               "reserve-sch": runtime.reserve_sch, "stopped": runtime.stopped}
+               "reserve-sch": runtime.reserve_sch, "stopped": runtime.stopped,
+               "inspect": lambda: print(json.dumps(runtime.inspect()), flush=True)}
     require(len(sys.argv) == 2, "One Motion action required")
     if sys.argv[1] == "launch":
         runtime.launch()
