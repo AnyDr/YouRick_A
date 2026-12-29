@@ -124,6 +124,25 @@ class PairTests(unittest.TestCase):
                 self.runtime.launch()
             self.assertEqual(launch.call_args.args[1][1], flag)
 
+    def test_logger_capability_is_exact_and_optional(self):
+        pair = Pair(self.pair.sch, self.pair.motion, self.grant, "PREPARED")
+        transport = SimpleNamespace(SharedAccess=Mock(), reconcile_stale_endpoint=Mock())
+        with patch.dict(os.environ, {"YORIK_LOGGER_ENABLED": "1"}), \
+             patch("deployment.core.motion_runtime.grp.getgrnam",
+                   return_value=SimpleNamespace(gr_gid=55)), \
+             patch.dict(sys.modules, {"libraries.ycl.transport": transport}), \
+             patch.object(self.runtime, "layout"), patch.object(core, "read_grant"), \
+             patch.object(Pair, "parse", return_value=pair), patch("os.execv"):
+            self.runtime.launch()
+        self.base.actor.assert_called_once_with(31, 32, {32, 55})
+        self.base.actor.reset_mock()
+        with patch.dict(os.environ, {"YORIK_LOGGER_ENABLED": "1"}), \
+             patch("deployment.core.motion_runtime.grp.getgrnam",
+                   return_value=SimpleNamespace(gr_gid=33)):
+            with self.assertRaises(RuntimeError):
+                self.runtime.launch()
+        self.base.actor.assert_not_called()
+
     def test_invalid_mode_has_no_side_effect(self):
         with patch.dict(os.environ, {"YORIK_MOTION_CONTROL": "yes"}), \
              patch.object(core, "no_process") as fence:

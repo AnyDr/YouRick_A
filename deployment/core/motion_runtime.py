@@ -145,7 +145,15 @@ class Runtime:
         print("MOTION_PAIR_PREPARED", pair.motion, pair.mode, flush=True)
 
     def launch(self):
-        self.base.actor(self.ids.uid, self.ids.writer)
+        groups = {self.ids.writer}
+        logging = os.environ.get("YORIK_LOGGER_ENABLED", "0")
+        require(logging in ("0", "1"), "Invalid Motion Logger configuration")
+        if logging == "1":
+            gid = grp.getgrnam("yorik-logger-motion").gr_gid
+            require(gid > 0 and gid not in (self.ids.writer, self.ids.command),
+                    "Invalid Motion Logger capability")
+            groups.add(gid)
+        self.base.actor(self.ids.uid, self.ids.writer, groups)
         self.layout()
         pair = Pair.parse(core.read_grant(self.launch_path, self.ids.writer))
         require(pair.phase == "PREPARED", "Invalid Motion launch phase")

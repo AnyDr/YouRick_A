@@ -2,6 +2,8 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+import os
+import sys
 import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -122,6 +124,41 @@ class ProcessFenceTests(unittest.TestCase):
                 runtime.web_stopped()
             admin.assert_not_called()
 
+
+
+class WebLoggerGrantTests(unittest.TestCase):
+    def test_writer_is_added_to_exact_credentials_and_sanitized_environment(self):
+        from deployment.sch import runtime
+        service = Runtime(SimpleNamespace(web_uid=20, web_gid=21, reader_gid=22,
+                                          sch_uid=23, sdh_uid=24))
+        service.actor = Mock()
+        service.grant = Mock(return_value={"generation": "G", "instance": "I"})
+        group = {"yorik-vision-preview": 25, "yorik-storage-media": 26,
+                 "yorik-logger-read": 27, "yorik-logger-web": 28}
+        def run(read, write):
+            return patch.dict(os.environ, {"YORIK_LOGGER_READ_ENABLED": read,
+                "YORIK_LOGGER_WEB_ENABLED": write,
+                "CREDENTIALS_DIRECTORY": str(runtime.SERVICE_CREDENTIALS)}, clear=True)
+        main = Mock()
+        with patch.object(runtime.grp, "getgrnam", side_effect=lambda n: SimpleNamespace(gr_gid=group[n])), \
+             patch.object(runtime.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=42)), \
+             patch.object(runtime.Endpoint, "parse", return_value=SimpleNamespace(
+                 host="192.168.1.2", origin="https://192.168.1.2:8000", network="192.168.1.0/24")), \
+             patch.object(Path, "is_file", return_value=True), patch("os.access", return_value=True), \
+             patch.dict(sys.modules, {"app.serve": SimpleNamespace(main=main)}), \
+             patch.object(sys, "path", list(sys.path)), patch.object(sys, "argv", list(sys.argv)):
+            with run("1", "1"):
+                service.web()
+                service.actor.assert_called_with(20, 21, {21, 22, 25, 26, 27, 28})
+                self.assertEqual(os.environ["YORIK_LOGGER_WEB_ENABLED"], "1")
+            with run("1", "0"):
+                service.web()
+                service.actor.assert_called_with(20, 21, {21, 22, 25, 26, 27})
+                self.assertNotIn("YORIK_LOGGER_WEB_ENABLED", os.environ)
+            with run("0", "1"):
+                with self.assertRaises(RuntimeError):
+                    service.web()
+            self.assertEqual(main.call_count, 2)
 
 if __name__ == "__main__":
     unittest.main()

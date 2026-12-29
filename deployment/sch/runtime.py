@@ -313,6 +313,14 @@ class Runtime:
             require(logger_gid > 0 and logger_uid > 0 and logger_gid not in groups,
                     "Invalid Logger read capability")
             groups.add(logger_gid)
+        writer = os.environ.get("YORIK_LOGGER_WEB_ENABLED", "0")
+        require(writer in ("0", "1"), "Invalid WEB Logger configuration")
+        if writer == "1":
+            require(logger_read, "WEB Logger writer requires existing read configuration")
+            writer_gid = grp.getgrnam("yorik-logger-web").gr_gid
+            require(writer_gid > 0 and writer_gid not in groups,
+                    "Invalid WEB Logger write capability")
+            groups.add(writer_gid)
         self.actor(self.ids.web_uid, self.ids.web_gid, groups)
         grant = self.grant()
         endpoint = Endpoint.parse(os.environ)
@@ -342,13 +350,17 @@ class Runtime:
         })
         os.environ.update({"YORIK_SCH_REQUIRED": "1", "YORIK_SCH_NAMESPACE": "LIVE", "CREDENTIALS_DIRECTORY": str(credential_dir)})
         sys.path[:0] = [str(self.install/"deps"), str(self.install/"web/backend")]
+        if writer == "1":
+            os.environ["YORIK_LOGGER_WEB_ENABLED"] = "1"
         if logger_read:
             os.environ.update({"YORIK_LOGGER_OWNER_UID": str(logger_uid),
                                "YORIK_LOGGER_READ_GID": str(logger_gid)})
             # Reuse the installed root-owned Logger contract/validator without
-            # a duplicate writer, database permission or source-specific grant.
-            sys.path.extend(["/usr/local/libexec/yorik-logger",
-                             "/usr/local/libexec/yorik-logger/generated"])
+            # a duplicate wire implementation or database permission.
+            sys.path.extend(["/usr/local/libexec/yorik-logger"])
+            # Resolve the shared Logger wire from its owner; staging verifies the
+            # common YCL binding is identical to the existing SCH binding.
+            sys.path.insert(0, "/usr/local/libexec/yorik-logger/generated")
         from app.serve import main
         sys.argv = ["app.serve", "--host", endpoint.host, "--port", "8000",
                     "--ssl-certfile", str(credential_dir/"server.pem"),
