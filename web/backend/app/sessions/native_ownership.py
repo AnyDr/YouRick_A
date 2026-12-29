@@ -167,6 +167,17 @@ class NativeOwnership:
         finally:
             self.program_pending = False
 
+    async def motion(self, session, pair, context, gesture, sequence, issued, deadline, axes):
+        # This source slice is TEST only; no physical permission comes from Web.
+        if not self.available or self.namespace != "TEST":
+            return "MOTION_UNAVAILABLE"
+        try:
+            return await self.client.motion(canonical(session.session_id),
+                canonical(session.credential_epoch), tuple(map(canonical, pair)),
+                tuple(map(canonical, context)), gesture, sequence, issued, deadline, axes)
+        except Exception:
+            return "MOTION_UNCONFIRMED"
+
     async def capture(self, session, generation, lease, request_id,
                       camera_id="CAM01", preset_id="L09_DIAGNOSTIC", preset_revision=1):
         from libraries.sch.client import capture_unknown

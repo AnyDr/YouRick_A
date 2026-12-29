@@ -1,5 +1,6 @@
 // Independent Preview lease transport. No robot commands or State subscriptions.
 import {decodeControlMessage,PROTOCOL_VERSION,ProtocolError} from "./stateProtocol";
+import {ManualMotion,type MotionPad,type MotionPhase} from "./manualMotion";
 type Socket=Pick<WebSocket,"readyState"|"onopen"|"onmessage"|"onerror"|"onclose"|"send"|"close">;
 export type ControlView=Readonly<{state:"FREE"|"HELD"|"INHIBITED"|"TRANSFER_PENDING"|"RESERVED";generation:string;
   lease_id:string|null;owner_role:"INSPECTOR"|"DEVELOPER"|null;owned:boolean;link_warning:boolean;
@@ -63,7 +64,7 @@ function parseConfiguration(p:Record<string,unknown>,rid:string):ConfigurationRe
     throw Error("Invalid configuration readback");
   return {request_id:rid,state:p.state as ConfigurationResult["state"],reason:p.reason,...(a?{active:a}:{})};
 }
-export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];captureError?:string|null;power?:PowerResult|null;configuration?:ConfigurationResult|null}>;
+export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];captureError?:string|null;power?:PowerResult|null;configuration?:ConfigurationResult|null;motionTest?:boolean}>;
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{32}$/.test(x);
 function parseView(p:Record<string,unknown>):ControlView {
   if(!["FREE","HELD","INHIBITED","TRANSFER_PENDING","RESERVED"].includes(String(p.state))||!validId(p.generation)||
@@ -99,14 +100,27 @@ export class ControlChannel{
   #timer:ReturnType<typeof setTimeout>|null=null;#timerTag:object|null=null;#view:ControlView|null=null;#busy=false;
   #liveness:ReturnType<typeof setTimeout>|null=null;#livenessTag:object|null=null;#livenessDeadline=0;#requestDeadline=0;
   #countdown:ReturnType<typeof setTimeout>|null=null;#reservationDeadline:number|null=null;
-  constructor(options:Options){this.#options=options;}
+  #motionTest=false;
+  #motion:ManualMotion;
+  constructor(options:Options){
+    this.#options=options;
+    this.#motion=new ManualMotion({context:()=>{
+      const v=this.#view;
+      return this.#motionTest&&v?.owned&&v.lease_id&&!v.link_warning&&!v.protection_active&&
+        this.#now()<this.#livenessDeadline?{generation:v.generation,lease_id:v.lease_id}:null;
+    },send:(type,payload)=>this.#captureSend(type,payload),now:()=>this.#now(),
+      schedule:(cb,ms)=>(options.schedule??setTimeout)(cb,ms),
+      cancel:id=>(options.cancel??clearTimeout)(id),nonce:captureNonce});
+  }
+  motionInput(pad:MotionPad,phase:MotionPhase,x=0,y=0){this.#motion.input(pad,phase,x,y);}
+
   #now(){return (this.#options.now??(()=>performance.now()))();}
   get snapshot():ControlSnapshot{
     if(this.#view&&this.#now()>=this.#livenessDeadline)
-      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration};
+      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:false};
     const view=this.#view&&this.#reservationDeadline!==null?
     {...this.#view,reservation_seconds:Math.max(0,Math.ceil((this.#reservationDeadline-this.#now())/1000))}:this.#view;
-    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration};}
+    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:this.#motionTest};}
   #emit(){this.#options.onChange();}
   #captureClock(p:Record<string,unknown>){
     const c=p.capture_clock as Record<string,unknown>|undefined;
@@ -224,12 +238,13 @@ export class ControlChannel{
     if(v.power_operation)this.#applyPower(v.power_operation);
     if(this.#power&&!powerTerminal(this.#power)&&this.#clock&&this.#power.request_id.split(":")[0]!==this.#clock.generation)
       this.#power={...this.#power,state:"OUTCOME_UNKNOWN",reason:"GENERATION_CHANGED"};
-    this.#view=v;
+    this.#view=v;this.#motion.reconcile();
   }
   #scheduleOwner(){this.#cancel();if(this.#view?.owned&&this.#view.lease_id)this.#arm(500,()=>this.#tick());}
   start(stateStream:string){if(this.#stateStream===stateStream)return;this.stop();this.#stateStream=stateStream;this.#connect();}
   stop(){this.#stateStream=null;this.#result=null;this.#lost=false;this.#failure=null;this.#disconnect();}
   #disconnect(){
+    this.#motion.invalidate();this.#motionTest=false;
     this.#clock=null;this.#presets=[];
     if(this.#configuration&&!configurationSettled(this.#configuration)){
       this.#configuration={...this.#configuration,state:"OUTCOME_UNKNOWN",reason:"SCH_UNCONFIRMED"};this.#configurationSync=true;
@@ -257,11 +272,15 @@ export class ControlChannel{
           const m=decodeControlMessage(e.data);
           if(this.#stream===null){
             if(m.type!=="control.hello"||m.seq!==1||m.payload.hardware_dispatch!==false)throw Error("Invalid Control hello");
-            this.#presets=parsePresets(m.payload.capture_presets);this.#stream=m.stream_id;this.#seq=1;this.#send("control.bind",{state_stream:this.#stateStream});return;
+            this.#presets=parsePresets(m.payload.capture_presets);this.#motionTest=m.payload.motion_test===true;this.#stream=m.stream_id;this.#seq=1;this.#send("control.bind",{state_stream:this.#stateStream});return;
           }
           if(m.stream_id!==this.#stream||m.seq!==this.#seq+1)throw Error("Invalid Control stream");
           if((this.#view&&this.#now()>=this.#livenessDeadline)||
             (this.#busy&&this.#now()>=this.#requestDeadline)){this.#retry("TIMEOUT");return;}
+          if(m.type==="control.motion.clock"||m.type==="control.motion.receipt"){
+            if(!this.#motionTest)throw Error("Unexpected Motion test receipt");
+            this.#seq=m.seq;this.#motion.receive(m.type,m.payload);return;
+          }
           if(m.type==="control.liveness"){
             if(!this.#view||Object.keys(m.payload).length!==0)throw Error("Invalid Control liveness");
             this.#seq=m.seq;this.#fresh();return;
@@ -336,6 +355,7 @@ export class ControlChannel{
   #action(type:"control.take"|"control.release",payload:Record<string,unknown>,generation:string):boolean{
     if(this.#view&&this.#now()>=this.#livenessDeadline){this.#retry("TIMEOUT");return false;}
     if(this.#queued||this.#actionPending)return false;
+    this.#motion.invalidate();
     this.#result={kind:type==="control.take"?"take":"release",phase:"pending"};
     if(this.#busy){this.#queued={type,payload,generation};this.#emit();return true;}
     if(this.#send(type,payload))return true;

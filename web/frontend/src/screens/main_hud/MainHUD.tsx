@@ -67,7 +67,7 @@ function MenuIcon({page}:{page:MenuPage}) {
 }
 export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
   const [powerOpen,setPowerOpen]=useState(false);
-  const {sessionState,control}=useDataRuntime();
+  const {sessionState,control,motionInput}=useDataRuntime();
   const role=sessionState.role;
   const eligible=role==="INSPECTOR"||role==="DEVELOPER";
   const view=control.view;
@@ -121,6 +121,8 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
   useLayoutEffect(()=>{if(parameter==="startOffset"&&mission.program!=="IDLE")setParameter(null);},[mission.program,parameter]);
   const barBlocked=menu||object||parameter!==null||audioOpen||!authorityAllowed;
   const gesturesDisabled=barBlocked||modeOpen;
+  const testMAN=!!control.motionTest&&mission.mode==="MAN"&&mission.program==="IDLE"&&!gesturesDisabled&&!recoveryBlocked;
+  useLayoutEffect(()=>{if(!testMAN)motionInput("motion","cancel");return ()=>motionInput("motion","cancel");},[testMAN,generation]);
   const station=useTestNumber("motion.blade_station");
   const motion=useLiveGroup(MOTION_VELOCITY_IDS,sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
   const speed=propulsionText(MOTION_VELOCITY_IDS[0],motion.status==="READY"?motion.records[MOTION_VELOCITY_IDS[0]]:null);
@@ -156,9 +158,9 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
         <div className="ptz-readout" aria-label={pan===null&&tilt===null?"Pan and tilt orientation unknown":"TEST pan and tilt orientation"}><span>PAN {pan===null?"—°":formatTestNumber("peripherals.ptz.pan.measured",pan)}</span><span>TILT {tilt===null?"—°":formatTestNumber("peripherals.ptz.tilt.measured",tilt)}</span></div>
         <HoldButton key={generation} label="HOME" duration={400} disabled={gesturesDisabled} onComplete={()=>setNotice("HOME hold completed · local test only")}/>
     </div>
-    <div className="motion-anchor"><GesturePad key={(generation??"")+mission.program+mission.mode} kind="motion" disabled={gesturesDisabled||mission.mode!=="MAN"||!mission.program||mission.program==="PAUSE"}/></div>
+    <div className="motion-anchor"><GesturePad key={(generation??"")+mission.program+mission.mode} kind="motion" onInput={testMAN?(phase,x,y)=>motionInput("motion",phase,x,y):undefined} disabled={gesturesDisabled||mission.mode!=="MAN"||!mission.program||mission.program==="PAUSE"}/></div>
     <div className="ptz-anchor"><GesturePad key={generation} kind="ptz" disabled={gesturesDisabled}/></div>
-    <div className="slide-anchor"><GesturePad key={(generation??"")+mission.program+mission.mode} kind="slide" disabled={gesturesDisabled||mission.mode!=="MAN"||!mission.program||mission.program==="PAUSE"}/></div>
+    <div className="slide-anchor"><GesturePad key={(generation??"")+mission.program+mission.mode} kind="slide" onInput={testMAN?(phase,x,y)=>motionInput("slide",phase,x,y):undefined} disabled={gesturesDisabled||mission.mode!=="MAN"||!mission.program||mission.program==="PAUSE"}/></div>
     <div className="main-readings">
       <button type="button" disabled={!parameterAllowed||mission.program!=="IDLE"||gesturesDisabled} onClick={()=>setParameter("startOffset")} aria-label="Edit test start offset"><small>BLADE STATION{station!==null?" · TEST":""}</small><strong>{station===null?"— m":formatTestNumber("motion.blade_station",station)}</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m · TEST</small></button>
       <button type="button" disabled={!parameterAllowed||gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit test max speed"><small>MAX SPEED</small><strong>{mission.maxSpeed===null?"—":mission.maxSpeed.toFixed(2)} m/s</strong><small className="parameter-draft-status">TEST · Not applied</small></button>

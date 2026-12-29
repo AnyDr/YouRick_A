@@ -11,6 +11,7 @@ from app.protocol import CONTROL_CLIENT_TYPES, ProtocolError, decode_message, en
 from app.gateways.capture_gateway import CaptureView
 from vision.capture_authority import uuid4_id, sch_request_id
 from app.sessions.native_ownership import NativeUnavailable, canonical
+from app.sessions.motion import MotionIngress, MAX_MOTION_REQUESTS
 from app.sessions.preview import COOKIE, PreviewAccess, Session
 from app.sessions.state import StateConnections, StateRequestWindow, IO_TIMEOUT_SECONDS
 
@@ -30,6 +31,7 @@ class ControlPeer:
     configuration: dict | None = None
     configuration_revision: int = -1
     wake: asyncio.Event = field(default_factory=asyncio.Event)
+    motion: MotionIngress = field(default_factory=MotionIngress)
 
 
 # Unknown and UNCERTAIN are not successful or confirmed-unstarted outcomes.
@@ -92,6 +94,7 @@ class ControlConnections:
     def source_lost(self):
         self._view = None
         for peer in self._active.values():
+            peer.motion.reset()
             peer.wake.set()
 
     async def notice(self, view, access):
@@ -120,6 +123,7 @@ class ControlConnections:
                     break
         self._view = view
         for peer in self._active.values():
+            peer.motion.reconcile(view, peer.session.session_id)
             if peer.bound:
                 peer.wake.set()
 
@@ -131,6 +135,7 @@ class ControlConnections:
     async def _native_loss(self, peer, access):
         if access.native is None or peer.lost or peer.state_stream is None:
             return
+        peer.motion.reset()
         peer.lost = True  # deduplicate State and Control closes before awaiting
         peer.wake.set()
         try:
@@ -214,6 +219,7 @@ class ControlConnections:
         stream = uuid4().hex
         seq = 0
         requests = StateRequestWindow()
+        motion_requests = StateRequestWindow(MAX_MOTION_REQUESTS)
 
         def current() -> bool:
             return access.session(socket) is session
@@ -235,7 +241,8 @@ class ControlConnections:
         try:
             await asyncio.wait_for(socket.accept(), IO_TIMEOUT_SECONDS)
             await send("control.hello", {"hardware_dispatch": False, **(
-                {"capture_presets":capture_catalog()} if getattr(access.native,"namespace",None)=="LIVE" else {})})
+                {"capture_presets":capture_catalog()} if getattr(access.native,"namespace",None)=="LIVE" else {}), **(
+                {"motion_test":True} if getattr(access.native,"namespace",None)=="TEST" else {})})
             while current() and not peer.lost:
                 if receive_task is None:
                     receive_task = asyncio.create_task(socket.receive())
@@ -301,11 +308,36 @@ class ControlConnections:
                     return
                 if not current():
                     break
-                requests.admit(asyncio.get_running_loop().time())
                 raw = decode_message(event.get("text"), allowed_types=CONTROL_CLIENT_TYPES)
                 if raw["stream_id"] != stream:
                     break
                 kind, p = raw["type"], raw["payload"]
+                if kind in ("control.motion.clock.request", "control.motion.input"):
+                    # Independent bounded budget; ownership heartbeat/control
+                    # retains its existing limit. No second transport or queue.
+                    motion_requests.admit(asyncio.get_running_loop().time())
+                    if not peer.bound or not self.ready(session):
+                        break
+                    # Source qualification only. Existing LIVE deployment and
+                    # telemetry-only endpoint are deliberately not activated.
+                    if getattr(access.native, "namespace", None) != "TEST":
+                        peer.motion.reset()
+                        await send("control.motion.clock" if kind.endswith(".request") else "control.motion.receipt",
+                                   {"code":"MOTION_UNAVAILABLE","request_id":p.get("request_id"),"anchor":None} if kind.endswith(".request")
+                                   else {"code":"MOTION_UNAVAILABLE","anchor":p.get("anchor"),"next_anchor":None})
+                        continue
+                    if kind.endswith(".request"):
+                        await send("control.motion.clock", peer.motion.open(p))
+                    else:
+                        async def submit(context, gesture, sequence, issued, deadline, axes):
+                            return await access.native.motion(session,(peer.state_stream,stream),
+                                context,gesture,sequence,issued,deadline,axes)
+                        receipt = await peer.motion.input(p, submit)
+                        if not current() or not self.ready(session) or peer.lost:
+                            break
+                        await send("control.motion.receipt", receipt)
+                    continue
+                requests.admit(asyncio.get_running_loop().time())
                 if kind in ("control.configuration.select","control.configuration.status") and self.ready(session):
                     rid=p.get("request_id")
                     if session.role not in ("INSPECTOR","DEVELOPER") or not sch_request_id(rid):
@@ -412,6 +444,7 @@ class ControlConnections:
                 if result is None or not self.ready(session) or not current():
                     break
                 view, accepted = result
+                peer.motion.reconcile(view, session.session_id)
                 if view.ownership_revision < peer.delivered_revision:
                     access.native.retire()
                     raise NativeUnavailable("Ownership response regressed")

@@ -6,7 +6,7 @@ import {registerHooks} from "node:module";
 import {DataSynchronization,parseRegistry} from "../frontend/src/services/dataSynchronization.ts";
 import {WebStateStore} from "../frontend/src/store/webStateStore.ts";
 const hook=registerHooks({resolve(specifier,context,next){
-  return next(context.parentURL?.endsWith("/controlChannel.ts")&&specifier==="./stateProtocol"?"./stateProtocol.ts":specifier,context);
+  return next(context.parentURL?.endsWith("/controlChannel.ts")&&["./stateProtocol","./manualMotion"].includes(specifier)?specifier+".ts":specifier,context);
 }});
 const {ControlChannel}=await import("../frontend/src/services/controlChannel.ts");
 hook.deregister();

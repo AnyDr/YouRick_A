@@ -55,6 +55,45 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((hello["type"],hello["seq"]),("control.hello",1))
         peer.stream=hello["stream_id"]
 
+    async def test_motion_test_clock_input_and_live_denial(self):
+        token=self.token(Role.INSPECTOR)
+        session=self.access.sessions[token]
+        self.state.synchronized=Mock(return_value=True)
+        native=self.access.native
+        native.namespace="TEST"
+        generation,lease=str(uuid4()),str(uuid4())
+        native.event.return_value=SimpleNamespace(code="OK",generation=generation,
+            lease_id=lease, ownership_revision=1,logical_authority=True,
+            subject_session_id=str(uuid4()))
+        native.public=Mock(return_value={})
+        native.motion=AsyncMock(return_value="ADMITTED")
+        peer=self.control(token)
+        await self.hello(peer)
+        async def send(kind,payload):
+            await peer.incoming.put({"type":"websocket.receive","text":encode_message(
+                kind,payload,stream_id=peer.stream)})
+            return await self.message(peer)
+        await send("control.bind",{"state_stream":uuid4().hex})
+        context={"generation":generation,"lease_id":lease}
+        clock=await send("control.motion.clock.request",{**context,"request_id":str(uuid4())})
+        self.assertEqual(clock["type"],"control.motion.clock")
+        self.assertEqual(clock["payload"]["code"],"CLOCK")
+        anchor=clock["payload"]["anchor"]
+        receipt=await send("control.motion.input",{**context,"anchor":anchor,"kind":"BEGIN"})
+        self.assertEqual(receipt["type"],"control.motion.receipt")
+        self.assertEqual(receipt["payload"]["code"],"ADMITTED")
+        _, pair, ctx, gesture, sequence, issued, deadline, axes=native.motion.await_args.args
+        self.assertEqual(ctx,(generation,lease))
+        self.assertEqual((gesture,sequence,deadline-issued,axes),(issued,0,100_000_000,None))
+        self.assertEqual(pair[1],peer.stream)
+        # LIVE must not forward a Motion request even across a test capability change.
+        native.namespace="LIVE"
+        denied=await send("control.motion.input",{**context,
+            "anchor":receipt["payload"]["next_anchor"],"kind":"AXES","sequence":1,
+            "drive":1,"slide":0,"turn":0})
+        self.assertEqual(denied["payload"]["code"],"MOTION_UNAVAILABLE")
+        self.assertEqual(native.motion.await_count,1)
+
     async def test_unbound_observer_wrong_origin_and_forged_stream_denied(self):
         observer=self.control(self.token(Role.OBSERVER))
         self.assertEqual(await observer.closed(),1008)

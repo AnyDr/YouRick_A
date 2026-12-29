@@ -25,13 +25,13 @@ SAMPLE_WAIT_SECONDS = 2.5  # Existing Preview request timeout; not a physical de
 class StateRequestWindow:
     """Bounded receive-attempt timestamps, not a queue of messages."""
 
-    def __init__(self) -> None:
-        self._received: deque[float] = deque(maxlen=MAX_STATE_REQUESTS_PER_SECOND)
+    def __init__(self, limit: int = MAX_STATE_REQUESTS_PER_SECOND) -> None:
+        self._received: deque[float] = deque(maxlen=limit)
 
     def admit(self, now: float) -> None:
         while self._received and now - self._received[0] >= 1.0:
             self._received.popleft()
-        if len(self._received) >= MAX_STATE_REQUESTS_PER_SECOND:
+        if len(self._received) >= self._received.maxlen:
             raise ProtocolError(ErrorCode.RATE_LIMITED)
         self._received.append(now)
 

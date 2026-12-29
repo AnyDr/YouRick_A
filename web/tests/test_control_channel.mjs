@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
-const hook=registerHooks({resolve(specifier,context,next){return next(context.parentURL?.endsWith("/controlChannel.ts")&&specifier==="./stateProtocol"?"./stateProtocol.ts":specifier,context);}});
+const hook=registerHooks({resolve(specifier,context,next){return next(context.parentURL?.endsWith("/controlChannel.ts")&&["./stateProtocol","./manualMotion"].includes(specifier)?specifier+".ts":specifier,context);}});
 const {ControlChannel}=await import("../frontend/src/services/controlChannel.ts");hook.deregister();
 
 const groupPreset={preset_id:"L09_FAST",preset_revision:1,camera_ids:["CAM01"],resolution:[4608,2592],exposure_us:50000,analogue_gain:1.123,colour_gains:[2.30,1.35]};
@@ -273,4 +273,64 @@ test("configuration CAS sends one intent; reconnect only queries status",()=>{
   f.msg("control.configuration.receipt",3,{request_id:mutation.payload.request_id,state:"COMPLETED",reason:"CONFIGURATION_COMMITTED",active:{preset_id:groupPreset.preset_id,preset_revision:1,revision:4}});
   assert.equal(f.channel.snapshot.configuration.active.revision,4);
   f.channel.stop();
+});
+
+test("isolated MAN: neutral touch, combined axes, independent release, no old gesture replay",()=>{
+  const f=fixture();f.channel.stop();f.channel.start("4".repeat(32));
+  f.msg("control.hello",1,{hardware_dispatch:false,motion_test:true});
+  f.msg("control.snapshot",2,f.view());
+  assert.equal(f.channel.snapshot.motionTest,true);
+  const sent=()=>f.sockets.at(-1).sent.at(-1);
+  const input=(pad,phase,x,y)=>f.channel.motionInput(pad,phase,x,y);
+  const anchor=n=>String(n).padStart(32,"0");
+  input("motion","down");assert.equal(sent().type,"control.bind");
+  input("motion","move",0.25,-0.5);
+  assert.equal(sent().type,"control.motion.clock.request");
+  const rid=sent().payload.request_id;
+  f.msg("control.motion.clock",3,{request_id:rid,code:"CLOCK",anchor:anchor(1)});
+  assert.equal(sent().payload.kind,"BEGIN");
+  input("slide","down");input("slide","move",-0.75,0);
+  f.msg("control.motion.receipt",4,{anchor:anchor(1),code:"ADMITTED",next_anchor:anchor(2)});
+  assert.deepEqual([sent().payload.drive,sent().payload.slide,sent().payload.turn],[0.5,0.75,-0.25]);
+  input("motion","up"); // in-flight: only latest vector retained
+  f.msg("control.motion.receipt",5,{anchor:anchor(2),code:"ADMITTED",next_anchor:anchor(3)});
+  f.advance(40);
+  assert.deepEqual([sent().payload.drive,sent().payload.slide,sent().payload.turn],[0,0.75,0]);
+  input("slide","up");
+  f.msg("control.motion.receipt",6,{anchor:anchor(3),code:"ADMITTED",next_anchor:anchor(4)});
+  assert.deepEqual([sent().payload.drive,sent().payload.slide,sent().payload.turn],[0,0,0]);
+  f.msg("control.motion.receipt",7,{anchor:anchor(4),code:"ADMITTED",next_anchor:null});
+  const count=f.sockets.at(-1).sent.length;
+  f.advance(120);input("slide","move",1,0);
+  assert.equal(f.sockets.at(-1).sent.length,count);
+  f.channel.stop();
+});
+
+test("isolated MAN: stale clock/receipt never sends BEGIN; context loss needs new touch",()=>{
+  const f=fixture();f.channel.stop();f.channel.start("4".repeat(32));
+  f.msg("control.hello",1,{hardware_dispatch:false,motion_test:true});
+  f.msg("control.snapshot",2,f.view());
+  const sent=()=>f.sockets.at(-1).sent.at(-1);
+  f.channel.motionInput("motion","down");f.channel.motionInput("motion","move",0,-1);
+  const first=sent().payload.request_id;
+  f.advance(101);f.msg("control.motion.clock",3,{request_id:first,code:"CLOCK",anchor:"1".repeat(32)});
+  const count=f.sockets.at(-1).sent.length;
+  f.channel.motionInput("motion","move",0,-1);assert.equal(f.sockets.at(-1).sent.length,count);
+  f.channel.motionInput("motion","up");f.channel.motionInput("motion","down");
+  f.channel.motionInput("motion","move",0,-1);
+  const second=sent().payload.request_id;assert.notEqual(first,second);
+  f.msg("control.motion.clock",4,{request_id:first,code:"CLOCK",anchor:"1".repeat(32)});
+  assert.equal(sent().type,"control.motion.clock.request");
+  f.msg("control.motion.clock",5,{request_id:second,code:"CLOCK",anchor:"2".repeat(32)});
+  assert.equal(sent().payload.kind,"BEGIN");
+  f.msg("control.update",6,f.view(false,{generation:"5".repeat(32)}));
+  f.msg("control.motion.receipt",7,{anchor:"2".repeat(32),code:"ADMITTED",next_anchor:"3".repeat(32)});
+  assert.equal(sent().payload.kind,"BEGIN");
+  f.channel.stop();
+});
+
+test("LIVE and unadvertised channels cannot emit MAN input",()=>{
+  const f=fixture();f.msg("control.snapshot",2,f.view());
+  f.channel.motionInput("motion","down");f.channel.motionInput("motion","move",0,-1);
+  assert.equal(f.sockets.at(-1).sent.length,1);f.channel.stop();
 });

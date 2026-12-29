@@ -113,12 +113,19 @@ class _Peer:
         getattr(req, field).CopyFrom(payload)
         return req
 
-    def exchange(self, field, payload, reply_field, generation):
+    def exchange(self, field, payload, reply_field, generation, *, deadline_ns=None):
         req = self.request(field, payload, generation)
+        timeout_ms = RPC_MS
+        if deadline_ns is not None:
+            remaining = deadline_ns - monotonic_ns()
+            if not 0 < remaining <= 100_000_000:
+                raise ProtocolError("DEADLINE_EXPIRED")
+            req.header.deadline_monotonic_ns = deadline_ns
+            timeout_ms = min(RPC_MS, (remaining + 999_999) // 1_000_000)
         # One complete exchange per socket, on its creating thread. A timeout
         # leaves no outstanding reply on the next (status-only) exchange.
         with LocalDealer(self.path, access=self.access) as dealer:
-            reply = parse_message(wire.Reply, dealer.exchange(req.SerializeToString(), RPC_MS),
+            reply = parse_message(wire.Reply, dealer.exchange(req.SerializeToString(), timeout_ms),
                                   max_message_bytes=WIRE_LIMIT)
         if not reply.HasField("header"):
             raise ProtocolError("MISSING_HEADER")
@@ -377,6 +384,52 @@ class AsyncOwnershipClient:
         except BaseException:
             self._failed = True
             raise
+        finally:
+            self._pending -= 1
+
+    async def motion(self, session_id, credential, pair, context, gesture, sequence, issued, deadline, axes):
+        """One immutable TEST motion request; busy owner is not a motion queue."""
+        if self._peer.namespace != "TEST" or not all(_valid_id(x) for x in
+                (session_id, credential, *pair, *context)):
+            return "MOTION_UNAVAILABLE"
+        if not self._ready or self._failed:
+            return "MOTION_UNAVAILABLE"
+        if not 0 < issued <= monotonic_ns() < deadline or deadline-issued > 100_000_000:
+            return "MOTION_TIME_FENCE"
+        if self._pending or self._lock.locked():
+            return "MOTION_BUSY"
+        self._admit()
+        try:
+            async with self._lock:
+                self._check()
+                if monotonic_ns() >= deadline:
+                    return "MOTION_TIME_FENCE"
+                value = wire.MotionInput(
+                    context=wire.Context(session_id=session_id, lease_id=context[1], epoch=context[0]),
+                    credential_epoch=credential, state_stream_id=pair[0], control_stream_id=pair[1],
+                    gesture=gesture, issued_monotonic_ns=issued)
+                if axes is None:
+                    value.begin.SetInParent()
+                else:
+                    value.axes.sequence = sequence
+                    value.axes.drive, value.axes.slide, value.axes.turn = axes
+                try:
+                    r = await asyncio.to_thread(self._peer.exchange, "motion_input", value,
+                        "motion_input_receipt", self._generation, deadline_ns=deadline)
+                    self._check()
+                    if monotonic_ns() >= deadline:
+                        return "MOTION_UNCONFIRMED"
+                    code = r.motion_input_receipt.code
+                    return code if code in ("ADMITTED","MOTION_DENIED","MOTION_CONTEXT_FENCE",
+                        "MOTION_TIME_FENCE","INVALID_MOTION_BEGIN","INVALID_MOTION_SEQUENCE") else "MOTION_UNCONFIRMED"
+                except ProtocolError as error:
+                    if error.code == "MOTION_NOT_CONFIGURED":
+                        return error.code
+                    if error.code == "DEADLINE_EXPIRED":
+                        return "MOTION_TIME_FENCE"
+                    return "MOTION_UNCONFIRMED"
+                except Exception:
+                    return "MOTION_UNCONFIRMED"
         finally:
             self._pending -= 1
 
