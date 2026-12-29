@@ -23,9 +23,9 @@ RoboMaster::~RoboMaster()
     stopTransport();
 }
 
-void RoboMaster::stopTransport()
+void RoboMaster::stopTransport(bool drain_protection)
 {
-    handler_.stop();
+    handler_.stop(drain_protection);
 }
 
 void RoboMaster::bindCallbackDataRobotMasterState(std::function<void(const DataRoboMasterState&)> func)

@@ -110,3 +110,10 @@ path remains latched. Counters describe the current/latest retired transport
 instance; they are not lifetime or kernel CAN statistics. Driver and native
 service regressions PASS locally without CAN hardware; passive startup and
 real controller resubscription require target verification.
+
+**Controlled owner shutdown:** `stopTransport(true)` allows at most 100 ms
+for retained STOP/DISABLE packets to leave the scheduler under the sender
+lock, then stops the transport. No controller ACK or physical standstill is
+inferred. Fault retirement and the default stop remain immediate. Distinguish
+`COMMAND_DEADLINE_EXPIRED`, `CAN_TX_FAILED` and queue overflow in the sender
+log; the existing counters and fail-closed deadline behavior are unchanged.

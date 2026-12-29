@@ -11,6 +11,12 @@
 
 extern char** environ;
 namespace yorik::sch {
+// Give the existing Motion STOP observation window a bounded opportunity.
+// Loss of evidence is not an OS power veto and is never reported as standstill.
+inline bool power_motion_wait_complete(Ns admitted, Ns now, bool evidence) noexcept {
+    constexpr Ns grace=2000000000ULL;
+    return now>=admitted && (evidence || now-admitted>=grace);
+}
 // Fixed, noninteractive login1 call. Never shell out, wait in the arbitration
 // loop, retry an uncertain request, or accept a caller-supplied executable.
 class PowerExecutor {

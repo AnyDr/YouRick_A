@@ -45,9 +45,20 @@ Handler::~Handler()
     stop();
 }
 
-void Handler::stop()
+void Handler::stop(bool drain_protection)
 {
-    flag_stop_ = true;
+    if (drain_protection) {
+        std::unique_lock<std::mutex> lock(cv_sender_mutex_);
+        // Exclusive explicit owner close, after STOP/DISABLE admission. The
+        // sender lock covers the actual send, not merely dequeue. Never wait
+        // for a controller ACK, failed transport or silent peer.
+        cv_sender_.wait_for(lock, std::chrono::milliseconds(100), [this] {
+            return flag_stop_ || !peer_seen_ || !queue_sender_.protectivePending();
+        });
+        if (queue_sender_.protectivePending())
+            std::cerr << "[Handler] shutdown protective dispatch unconfirmed" << std::endl;
+        flag_stop_ = true;
+    } else flag_stop_ = true;
     notifyAll();
     joinAll();
     flag_initialised_ = false;
@@ -182,7 +193,7 @@ void Handler::runSenderThread()
     uint16_t heartbeat_counter = 0;
     auto heartbeat = std::chrono::steady_clock::now();
     for (;;) {
-        bool fault = false;
+        const char* fault = nullptr;
         {
             // Serialize admission and dispatch: a protective request cannot be
             // overtaken by a previously queued drive packet. At most one packet
@@ -199,7 +210,7 @@ void Handler::runSenderThread()
             if (decision.action == TxAction::DeadlineFault) {
                 { std::lock_guard<std::mutex> d(diagnostics_mutex_); ++diagnostics_.tx_expired; }
                 flag_stop_ = true;
-                fault = true;
+                fault = "COMMAND_DEADLINE_EXPIRED";
             } else {
                 bool success;
                 if (decision.action == TxAction::Heartbeat) {
@@ -209,19 +220,21 @@ void Handler::runSenderThread()
                 } else {
                     success = sendMessage(decision.packet->message);
                     if (success) queue_sender_.sent(*decision.packet);
+                    if (decision.packet->kind==TxKind::Stop || decision.packet->kind==TxKind::Disable)
+                        cv_sender_.notify_all(); // wake bounded owner-close drain
                 }
                 std::lock_guard<std::mutex> d(diagnostics_mutex_);
                 if (success) ++diagnostics_.tx_packets;
                 else {
                     ++diagnostics_.tx_failures;
                     flag_stop_ = true;
-                    fault = true;
+                    fault = "CAN_TX_FAILED";
                 }
             }
         }
         if (fault) {
             notifyAll(); // Outside the sender mutex.
-            std::cerr << "[Handler] TX fault or expired motion command; transport stopped" << std::endl;
+            std::cerr << "[Handler] " << fault << "; transport stopped" << std::endl;
             break;
         }
     }

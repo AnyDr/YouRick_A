@@ -107,6 +107,11 @@ void safety() {
     check(f.begin(op,base,denied).code!="OK","deny begin");
 }
 void power_fences() {
+    check(power_motion_wait_complete(base,base,true),"power may proceed with evidence");
+    check(!power_motion_wait_complete(base,base,false),"allow protective stop observation");
+    check(!power_motion_wait_complete(base,base+2000*ms-1,false),"bounded wait before deadline");
+    check(power_motion_wait_complete(base,base+2000*ms,false),"unknown motion cannot veto power forever");
+    check(!power_motion_wait_complete(base,base-1,true),"invalid observation time");
     Fixture f;
     auto ready=authority; ready.power_ready=true;
     auto submit=[&](const Authority& a, const std::string& id="power") {

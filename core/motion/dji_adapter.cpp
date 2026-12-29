@@ -20,9 +20,9 @@ bool DjiAdapter::start() {
     started_=true;
     return robot_.init("can0",passive_start_);
 }
-void DjiAdapter::close() {
+void DjiAdapter::close(bool drain_protection) {
     // Transport closure is not mechanical stop/hold confirmation.
-    robot_.stopTransport();
+    robot_.stopTransport(drain_protection);
     std::lock_guard<std::mutex> lock(mutex_);
     enable_requested_=false; stop_admitted_=false; stop_at_.reset();
 }

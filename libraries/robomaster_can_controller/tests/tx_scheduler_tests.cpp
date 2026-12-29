@@ -42,8 +42,11 @@ int main() {
         check(q.submit(wheel(4,0),TxKind::Stop,t+91ms)==TxAdmission::Accepted,"stop admission");
         check(q.submit(disable(),TxKind::Disable,t+92ms)==TxAdmission::Accepted,"disable admission");
         check(q.submit(wheel(5,15),TxKind::Nonzero,t+93ms)==TxAdmission::Rejected,"motion after inhibit");
+        check(q.protectivePending(),"shutdown sees queued protection");
         dispatch(q,t+93ms,TxKind::Stop,true);
+        check(q.protectivePending(),"disable retained after STOP");
         dispatch(q,t+94ms,TxKind::Disable,true);
+        check(!q.protectivePending(),"protective drain complete after both dispatches");
         check(q.next(t+120ms,true).action==TxAction::Heartbeat,"stop did not clear active deadline");
         check(q.next(t+120ms,false).action==TxAction::Idle,"old queue survived inhibit");
         check(q.submit(wheel(6,15),TxKind::Nonzero,t+121ms)==TxAdmission::Rejected,"automatic re-enable");

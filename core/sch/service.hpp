@@ -90,7 +90,7 @@ private:
     MotionPolicy motion_policy(Ns now);
     void advance_motion(Ns now);
     bool motion_settled(Ns now) const { return !motion_ || motion_->settled(now); }
-    bool power_motion_admissible(Ns now) const {
+    bool power_motion_evidence(Ns now) const {
         return !motion_ || (motion_telemetry_only_ ? motion_->telemetry_only_power_admissible(now) : motion_->settled(now));
     }
     std::string power_block(Ns now) const;

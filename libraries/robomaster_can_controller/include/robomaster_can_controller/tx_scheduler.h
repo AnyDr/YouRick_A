@@ -28,6 +28,7 @@ public:
     TxAdmission submit(const Message& message, TxKind kind, Clock::time_point now,
                        std::optional<Clock::time_point> source_deadline = {});
     bool enableSent() const { return enable_sent_ && !faulted_; }
+    bool protectivePending() const { return bool(stop_) || bool(disable_); }
     TxDecision next(Clock::time_point now, bool heartbeat_due);
     void sent(const TxPacket& packet); // successful SocketCAN send, not a controller ACK
     Clock::time_point wakeBy(Clock::time_point heartbeat) const;

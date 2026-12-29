@@ -662,3 +662,33 @@ for the Registry 10 -> 11 migration; IDLE has its own current-HEAD
 receipt and exchange scope. Isolate historical client tests with a
 temporary pinned fixture and explicitly test client mismatch rejection.
 Do not change the production migration pin. Target rebuild pending.
+
+### IDLE target follow-up — Power independence and transport diagnosis
+
+Owner reports the IDLE release APPLIED at `32cb523`: initial wheel twitch,
+subsequent active resistance/no drive, speed selection and Power rejected.
+Logs show transport fault at 23:01:43 and telemetry-only recovery with
+actuation fault retained at 23:01:45. Later capture was after DJI power
+removal; ENOBUFS/BUS-OFF/RX drops cannot establish the initial cause.
+
+Supersede the prior Motion precondition for OS Power only: admit authorized
+Power using the existing non-Motion readiness checks; preserve the boot-local
+Power fence, immediately revoke propulsion, and give STOP evidence up to
+2 s from admission. If evidence remains unavailable, emit a critical
+`POWER_MOTION_UNCONFIRMED` event and proceed to the existing normal login1
+shutdown/reboot once fresh Storage settlement and other existing conditions
+are satisfied. This is not a stop certificate, DJI power-off command or
+change to program/network/gesture admission. Normal systemd owner retirement
+remains mandatory; explicit Motion close permits up to 100 ms protective
+STOP/DISABLE TX drain before transport stop. Fault teardown remains immediate.
+Separate sender deadline and CAN TX errors; log transport counter snapshot
+at control fault. No deadline extension, automatic rearm or new permissions.
+
+Next: determine initial command failure and explicit recovery contract,
+then decouple idle speed selection, complete bench/HUD acceptance, diagnose
+intermittent HUD link, and only then investigate ESC temperature availability.
+Source changes only; neither target build nor installed exchange performed.
+Local GCC C++17 SCH Core (including power grace/fences), all three vendor
+tests and Motion service/executor tests PASS without CAN. Full generated
+SCH Service/Protobuf build, actual shutdown protective dispatch, power-cycle
+and control qualification remain pending on target.

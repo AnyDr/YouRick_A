@@ -26,7 +26,7 @@ public:
     DjiAdapter(const DjiAdapter&)=delete;
     DjiAdapter& operator=(const DjiAdapter&)=delete;
     bool start();
-    void close();
+    void close(bool drain_protection=false);
     AdapterView view() const;
     bool requestStop();
     bool requestDisable();

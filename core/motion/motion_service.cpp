@@ -34,7 +34,7 @@ public:
     }
     void close() override {
         if (adapter_) {
-            adapter_->close();
+            adapter_->close(true); // explicit owner close: bounded protective drain
             record_retired(adapter_->view());
             adapter_.reset(); // close the CAN socket as well as joining workers
         }
@@ -93,6 +93,9 @@ void MotionService::fail(MotionFault f,Clock::time_point now) {
         // Keep the actuation fault latched. Preserve an admitted protective
         // STOP on the original transport; closing immediately could cancel it.
         const auto v=port_->view();
+        std::clog<<"MOTION_CONTROL_FAULT fault="<<static_cast<int>(f)
+                 <<" tx_expired="<<v.transport.tx_expired<<" tx_failures="<<v.transport.tx_failures
+                 <<" rx_errors="<<v.transport.rx_read_errors<<" rx_overflows="<<v.transport.rx_overflows<<"\n";
         if (v.running && phase_!=MotionPhase::Offline &&
             (phase_!=MotionPhase::WaitingFeedback || v.ready) && port_->requestStop()) {
             recovery_=Recovery::Monitoring;
@@ -240,8 +243,9 @@ void MotionService::close() {
         port_->requestStop();
         port_->requestDisable();
     }
-    // Shutdown of communication is not proof of protective packet dispatch.
-    // Normal coordinated shutdown must first obtain post-STOP evidence.
+    // Retire communication even if stop evidence is unavailable. The real
+    // port gives queued STOP/DISABLE a bounded dispatch drain; neither local
+    // packet dispatch nor closure certifies mechanical stop.
     port_->close(); target_.reset(); command_limits_.reset(); slew_at_={}; phase_=MotionPhase::Closed;
 }
 MotionStatus MotionService::status() const {

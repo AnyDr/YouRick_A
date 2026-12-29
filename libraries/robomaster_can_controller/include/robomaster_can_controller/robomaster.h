@@ -69,7 +69,7 @@ public:
 
     // Join transport threads before releasing callback-owned state.
     // This stops communication, not verified physical movement.
-    void stopTransport();
+    void stopTransport(bool drain_protection=false);
     void bindCallbackReply(std::function<void(const Message&)> func) { handler_.bindCallbackReply(std::move(func)); }
     TransportDiagnostics diagnostics() const { return handler_.diagnostics(); }
 

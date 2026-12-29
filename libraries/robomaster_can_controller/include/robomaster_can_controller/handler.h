@@ -161,7 +161,7 @@ public:
 
     // Stop and join transport threads before callback owners are destroyed.
     // Single lifecycle; construct a new instance for a new connection.
-    void stop();
+    void stop(bool drain_protection=false);
 
     /**
      * @brief Init the can socket and start the threads.

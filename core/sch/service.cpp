@@ -452,7 +452,6 @@ std::string Service::power_block(Ns now) const {
     if (!power_executor_) return "POWER_DISABLED";
     if (core_.power_fenced()) return "POWER_FENCED";
     if (!logic_ready(now) || !program_idle_) return "PROGRAM_NOT_IDLE";
-    if (!power_motion_admissible(now)) return "MOTION_STOP_UNCONFIRMED";
     if (core_.unsettled_normal()) return "OPERATIONS_PENDING";
     if (!safety_.storage_settled(now)) return "STORAGE_UNSETTLED_OR_STALE";
     return {};
@@ -463,9 +462,18 @@ void Service::advance_power(Ns now) {
     const auto previous=op.state;
     if (op.state==State::Preparing) {
         if (now>=op.result_by) {
-            core_.power_result(State::Failed,power_motion_admissible(now)?"POWER_STORAGE_UNCONFIRMED":"POWER_MOTION_UNCONFIRMED",now);
+            core_.power_result(State::Failed,"POWER_STORAGE_UNCONFIRMED",now);
         } else if (logic_ready(now) && program_idle_ && !core_.unsettled_normal() &&
-                   safety_.storage_settled(now,op.admitted) && power_motion_admissible(now)) {
+                   safety_.storage_settled(now,op.admitted)) {
+            const bool evidence=power_motion_evidence(now);
+            if (!power_motion_wait_complete(op.admitted,now,evidence)) return;
+            if (!evidence) {
+                // Power admission already fenced motion. OS shutdown retires
+                // the CAN owner even when DJI cannot provide stop evidence.
+                std::cerr << "SCH_POWER " << op.request_id << " POWER_MOTION_UNCONFIRMED\n";
+                if (event_sink_) event_sink_->offer({now,logger::Severity::Critical,logger::Phase::Uncertain,
+                    logger::Role::System,"SCH_SYSTEM_POWER","POWER_MOTION_UNCONFIRMED",op.request_id,op.operation_id});
+            }
             if (power_executor_->start(*op.power)) core_.power_started(now);
             else core_.power_result(State::Failed,"OS_REQUEST_NOT_STARTED",now);
         }
@@ -853,6 +861,10 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             }
             if (result.operation && !result.replay && result.code=="OK") {
                 if (!power_executor_->mark()) core_.power_result(State::Failed,"POWER_FENCE_WRITE_FAILED",now);
+                // Revoke the gesture immediately, before any storage or STOP
+                // observation wait. No new arm can pass the core power fence.
+                if (motion_ && (!motion_telemetry_only_ || !power_motion_evidence(now)))
+                    motion_->protect(now);
                 reconcile_ownership();
                 result=core_.status(Lane::Normal,s.request_id());
                 std::cerr << "SCH_POWER " << s.request_id() << " " << result.operation->reason << '\n';
