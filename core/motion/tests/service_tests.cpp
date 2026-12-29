@@ -1,5 +1,6 @@
 #include "motion_service.hpp"
 #include "motion_executor.hpp"
+#include "telemetry.hpp"
 #include <iostream>
 #include <cstdlib>
 using namespace yorik::motion;
@@ -120,9 +121,62 @@ int main() {
     CHECK(executor.status().phase==MotionPhase::Fault);
     CHECK(executor.status().fault==MotionFault::Deadline);
     CHECK(executor.arm(10,4,t+720ms,t+680ms)==ExecutorResult::Denied);
-    // Existing actuation-capable mode never restarts after a fault.
+    // A healthy transport is retained after a deadline fault and admitted STOP.
     s4.tick(t+10s,false);
     CHECK(port4->starts==1 && s4.status().phase==MotionPhase::Fault);
+    // Loss after an actuation fault: retire stale measurements, preserve
+    // the original fault reason and sequence fences even on fresh feedback.
+    port4->v.ready=false; port4->v.running=false;
+    executor.tick(t+10020ms);
+    CHECK(port4->closes==1 && !executor.status().adapter.running);
+    executor.tick(t+12019ms); CHECK(port4->starts==1);
+    executor.tick(t+12020ms); CHECK(port4->starts==2);
+    CHECK(executor.status().phase==MotionPhase::Fault);
+    auto stops_before=port4->stops;
+    executor.tick(t+12100ms); CHECK(port4->stops==stops_before);
+    port4->v.ready=true; executor.tick(t+12120ms);
+    CHECK(port4->stops==stops_before+1);
+    port4->v.standstill_after_stop=true;
+    port4->v.feedback.battery_fresh=true;
+    port4->v.feedback.battery_measured_at=t+12140ms;
+    auto& b=port4->v.feedback.latest.battery;
+    b.has_data=true; b.percent=69; b.adc_value=11684;
+    executor.tick(t+12140ms);
+    const auto restored=project_telemetry(executor.status(),t+12140ms);
+    CHECK(restored.battery && restored.battery->value.soc_percent==69);
+    CHECK(executor.status().phase==MotionPhase::Fault &&
+          executor.status().fault==MotionFault::Deadline && !executor.status().admitted_target);
+    CHECK(executor.arm(11,3,t+12220ms,t+12150ms)==ExecutorResult::Stale);
+    CHECK(executor.arm(12,5,t+12220ms,t+12150ms)==ExecutorResult::Denied);
+    e.sequence=3; e.deadline=t+12220ms;
+    CHECK(executor.setpoint(13,3,e,t+12150ms)==ExecutorResult::Denied);
+    CHECK(port4->enables==2 && port4->drives==2);
+    // Cold start with DJI unpowered, followed by another missing-feedback
+    // retry: the owner stays alive, publishes unavailable, cannot arm.
+    auto pc=std::make_unique<TestPort>(); auto* cold=pc.get();
+    MotionService cs(std::move(pc)); MotionExecutor ce(cs);
+    cold->start_ok=false;
+    CHECK(cs.start(t) && cs.status().fault==MotionFault::Transport && cold->closes==1);
+    ce.tick(t+1999ms); CHECK(cold->starts==1);
+    ce.tick(t+2s); CHECK(cold->starts==2 && cold->closes==2);
+    cold->start_ok=true; ce.tick(t+4s); CHECK(cold->starts==3);
+    ce.tick(t+9s); CHECK(cold->closes==3);
+    ce.tick(t+11s); CHECK(cold->starts==4);
+    cold->v.ready=true; ce.tick(t+11020ms);
+    CHECK(cold->stops==1 && cs.status().phase==MotionPhase::Fault);
+    CHECK(ce.arm(1,1,t+11100ms,t+11040ms)==ExecutorResult::Denied);
+    CHECK(cold->enables==0 && cold->drives==0);
+    // Stale feedback on a still-running transport is also recoverable, but
+    // retain the protective STOP transport through its bounded grace period.
+    cold->v.ready=false; ce.tick(t+13039ms);
+    CHECK(cold->closes==3);
+    ce.tick(t+13040ms); CHECK(cold->closes==4);
+    ce.tick(t+15040ms); CHECK(cold->starts==5);
+    cold->v.ready=true; ce.tick(t+15060ms);
+    CHECK(cold->stops==2 && cs.status().fault==MotionFault::Transport);
+    cs.close(); ce.tick(t+20s);
+    CHECK(cold->starts==5 && cs.status().phase==MotionPhase::Closed);
+    std::cout << "Control fault telemetry recovery, cold-start retry and persistent actuation latch: PASS\n";
     auto p5=std::make_unique<TestPort>(); auto* port5=p5.get();
     MotionService telemetry(std::move(p5),MotionMode::TelemetryOnly);
     MotionExecutor telemetry_executor(telemetry);

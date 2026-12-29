@@ -5,7 +5,7 @@
 namespace yorik::motion {
 // Internal, single-thread owner contract. Future SCH/SSM binding must provide
 // real permission and source identity. Neither this nor CAN success is a grant.
-// Recovery is available only in the immutable non-actuating runtime.
+// Latched mode can recover measurements after a fault, never actuation.
 enum class MotionMode { Latched, TelemetryOnly };
 enum class MotionPhase { Offline, WaitingFeedback, Stopping, Idle, Enabling, Armed, Fault, Closed };
 enum class MotionFault { None, Transport, Feedback, Deadline, Admission, StopTimeout };
@@ -27,7 +27,7 @@ public:
     virtual ~MotionPort()=default;
     virtual bool start()=0;
     virtual void close()=0;
-    // Fault teardown may finish asynchronously in telemetry-only production
+    // Fault teardown may finish asynchronously in the production
     // port; start must refuse until the previous transport is fully retired.
     virtual void retire() { close(); }
     virtual AdapterView view() const=0;
@@ -54,6 +54,8 @@ public:
 private:
     std::unique_ptr<MotionPort> port_;
     const MotionMode mode_;
+    enum class Recovery { Backoff, AwaitFeedback, Monitoring };
+    Recovery recovery_=Recovery::Backoff; // only used while control remains Fault
     Clock::time_point retry_at_{};
     Mecanum model_{original_mecanum};
     MotionPhase phase_=MotionPhase::Offline;
@@ -65,5 +67,7 @@ private:
     Clock::time_point slew_at_{};
     void transition(MotionPhase,Clock::time_point);
     void fail(MotionFault,Clock::time_point);
+    void retire_for_retry(Clock::time_point);
+    void recover_latched_telemetry(Clock::time_point);
 };
 }

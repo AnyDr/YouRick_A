@@ -29,7 +29,7 @@ public:
     bool start() override {
         // Never overlap CAN owners. A failed/recovering Handler is single-use.
         if (adapter_ || !collect_retired(false)) return false;
-        adapter_=std::make_unique<DjiAdapter>(telemetry_only_,!origin_lost_);
+        adapter_=std::make_unique<DjiAdapter>(true,!origin_lost_);
         return adapter_->start();
     }
     void close() override {
@@ -41,7 +41,6 @@ public:
         collect_retired(true);
     }
     void retire() override {
-        if (!telemetry_only_) { close(); return; }
         if (!adapter_) return;
         record_retired(adapter_->view());
         // Joining a receiver waiting in read() can exceed the 20 ms SCH RPC
@@ -75,7 +74,7 @@ bool MotionService::start(Clock::time_point now) {
     if (phase_!=MotionPhase::Offline) return false;
     if (!port_->start()) {
         fail(MotionFault::Transport,now);
-        return mode_==MotionMode::TelemetryOnly; // runtime alive, transport offline
+        return true; // runtime alive with unavailable telemetry and fault latch
     }
     transition(MotionPhase::WaitingFeedback,now);
     return true;
@@ -91,23 +90,64 @@ void MotionService::fail(MotionFault f,Clock::time_point now) {
         retry_at_=now+2s;
         std::clog<<"MOTION_TELEMETRY_TRANSPORT_LOST fault="<<static_cast<int>(f)<<"\n";
     } else {
-        // Preserve the existing actuation fault latch.
-        if (!port_->requestStop()) port_->close();
+        // Keep the actuation fault latched. Preserve an admitted protective
+        // STOP on the original transport; closing immediately could cancel it.
+        const auto v=port_->view();
+        if (v.running && phase_!=MotionPhase::Offline &&
+            (phase_!=MotionPhase::WaitingFeedback || v.ready) && port_->requestStop()) {
+            recovery_=Recovery::Monitoring;
+            retry_at_=now+2s;
+        } else retire_for_retry(now);
     }
     transition(MotionPhase::Fault,now);
+}
+void MotionService::retire_for_retry(Clock::time_point now) {
+    port_->retire();
+    recovery_=Recovery::Backoff;
+    retry_at_=now+2s;
+}
+void MotionService::recover_latched_telemetry(Clock::time_point now) {
+    // Fault is intentionally the externally visible phase throughout. Fresh
+    // measurements may return, but neither an old nor a new arm can succeed.
+    if (recovery_==Recovery::Backoff) {
+        if (now<retry_at_) return;
+        if (!port_->start()) { retire_for_retry(now); return; }
+        recovery_=Recovery::AwaitFeedback;
+        retry_at_=now+5s;
+        return;
+    }
+    const auto v=port_->view();
+    if (!v.running) { retire_for_retry(now); return; }
+    if (recovery_==Recovery::AwaitFeedback) {
+        if (v.ready) {
+            // New handler has no prior command state. Only STOP is permitted
+            // upon fresh feedback; no subscription flush before peer traffic.
+            if (!port_->requestStop()) { retire_for_retry(now); return; }
+            recovery_=Recovery::Monitoring;
+            retry_at_=now+2s;
+            std::clog<<"MOTION_TELEMETRY_RECOVERED (actuation fault remains latched)\n";
+        } else if (now>=retry_at_) retire_for_retry(now);
+        return;
+    }
+    // A healthy original transport may continue publishing after a command
+    // fault. Only actual feedback loss triggers replacement, with bounded
+    // grace for the protective STOP. Never clear the original fault reason.
+    if (v.ready) retry_at_=now+2s;
+    else if (now>=retry_at_) retire_for_retry(now);
 }
 void MotionService::stop(Clock::time_point now) {
     target_.reset(); command_limits_.reset(); slew_at_={}; command_until_={};
     if (phase_==MotionPhase::Offline || phase_==MotionPhase::Closed ||
         phase_==MotionPhase::Fault || phase_==MotionPhase::Stopping) return;
-    if (mode_==MotionMode::TelemetryOnly && phase_==MotionPhase::WaitingFeedback && !port_->view().ready) return;
+    if (phase_==MotionPhase::WaitingFeedback && !port_->view().ready) return;
     if (!port_->requestStop()) { fail(MotionFault::Admission,now); return; }
     transition(MotionPhase::Stopping,now);
 }
 void MotionService::tick(Clock::time_point now,bool permitted) {
     if (phase_==MotionPhase::Offline || phase_==MotionPhase::Closed) return;
     if (phase_==MotionPhase::Fault) {
-        if (mode_!=MotionMode::TelemetryOnly || now<retry_at_) return;
+        if (mode_==MotionMode::Latched) { recover_latched_telemetry(now); return; }
+        if (now<retry_at_) return;
         if (!port_->start()) {
             port_->retire(); retry_at_=now+2s;
             std::clog<<"MOTION_TELEMETRY_RETRY_FAILED\n";

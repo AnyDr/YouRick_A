@@ -588,3 +588,30 @@ telemetry pair under the new supervisor before legacy rollback tooling is
 used; legacy cutovers intentionally recognize only the old telemetry ticket.
 Next: recovery behavior, coordinated release/rollback and protected-stand
 acceptance, including independent SSM/Logic authorization and physical stop.
+
+29 December 2026 — telemetry recovery with actuation fault retained.
+The control-capable service now stays present on a failed cold start and
+after transport loss; CAN acquisition is passive until a CRC-valid peer
+packet, including on initial control startup. The existing transport owner
+retires its single-use handler asynchronously, waits for full retirement
+before replacement, and retries with the existing 2 s backoff/5 s feedback
+deadline. If a protective STOP was admitted on the original still-running
+handler, preserve that transport instead of cancelling its queued STOP;
+monitor fresh feedback with a bounded 2 s stale-feedback grace. A healthy
+handler need not be replaced just because a command fault was latched.
+A replacement handler starts clean, requests STOP only after ready feedback,
+publishes fresh measurements and retains the original fault reason. No
+automatic arm, gesture replay, fault clearance, reset of a previously
+established pose origin or physical standstill assertion follows recovery. The existing phase remains FAULT
+throughout, so both SCH and Motion independently deny actuation, including
+a new gesture, until explicit coordinated owner reconciliation/restart.
+The telemetry-only behavior remains unchanged. This source slice does not
+introduce a fourth Robot Logic mode or change service deployment.
+Source-only C++17 core, fake-port service/executor and telemetry suites PASS
+against current driver sources (no CAN; checks include restoration of a fresh
+battery sample while faulted, cold start, repeat peer loss, stale-running
+transport, retry timing, shutdown and rejected old/new gestures). Target
+generated IPC build, real hot-swap in control-capable mode, and coordinated
+control release/rollback remain pending. A faulted pair must not be used to
+drive; even after DJI power is restored, explicit owner reconciliation is
+required.
