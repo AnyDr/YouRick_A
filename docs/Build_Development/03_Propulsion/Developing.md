@@ -304,3 +304,26 @@ only if it occurs; do not deliberately induce electrical faults. H01-F02
 remains open until target acceptance. Next: coordinated Registry 11
 upgrade with CAN0 restart policy, source/build/inventory/rollback and
 short target acceptance. H01-F04 unrelated transient HUD loss still open.
+
+**Registry 11 pre-cutover build/inventory (29 December 2026):**
+[build_registry11.sh](../../../deployment/motion/build_registry11.sh) builds the
+six native Registry consumers (including the existing Motion/SCH/SDH
+qualification targets), the complete tracked Web application and frontend
+assets, and all required generated Protobuf bindings, as the normal user.
+It retains a separate content-hash receipt for the coordinated candidate.
+The historical installer remains Registry 10-only; the old Web-only
+installer must not be used for this transition.
+
+[registry11_inventory.py](../../../deployment/motion/registry11_inventory.py)
+checks the exact pinned Registry 10 and 11 blobs and the additive 50 -> 70 ID
+contract, verifies the candidate receipt, and observes both installed Registry
+copies, native binaries, launchers, Web trees, installed bindings, unit/drop-in
+hashes, current paired generations and telemetry-only process credentials,
+and current CAN0 netlink configuration. No authority, account, installed
+artifact, service or CAN setting is changed. The inventory, not the historical
+install receipts, is the input for the next root-private stage and rollback
+design; the CAN0 restart policy remains unchanged until fenced cutover.
+Offline validation: 8/8 inventory tests, pinned transition verified against
+the actual historical Git blob, shell syntax PASS. Full candidate build and
+installed inspection are pending on the Pi; this step does not authorize an
+upgrade or certify target readiness.

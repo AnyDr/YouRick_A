@@ -1,0 +1,74 @@
+"""Offline release inventory contracts; no installed runtime or CAN."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from deployment.motion import registry11_inventory as release
+
+
+class InventoryTests(unittest.TestCase):
+    def revisions(self):
+        old = {"schema_version": 1, "registry_revision": 10,
+               "parameters": [{"id": f"old.{i}", "unit": "s"} for i in range(50)]}
+        new = {"schema_version": 1, "registry_revision": 11,
+               "parameters": old["parameters"] + [{"id": f"new.{i}"} for i in range(20)]}
+        return old, new
+
+    def transition(self, old, new):
+        a, b = json.dumps(old).encode(), json.dumps(new).encode()
+        with patch.object(release, "OLD_BLOB", release.blob(a)), \
+             patch.object(release, "NEW_BLOB", release.blob(b)):
+            release.policy_transition(a, b)
+
+    def test_exact_candidate_registry(self):
+        self.assertEqual(release.blob(release.REGISTRY.read_bytes()), release.NEW_BLOB)
+
+    def test_additive_transition(self):
+        self.transition(*self.revisions())
+
+    def test_modified_old_field_rejected(self):
+        old, new = self.revisions()
+        new["parameters"][0] = {"id": "old.0", "unit": "m"}
+        with self.assertRaisesRegex(RuntimeError, "definitions changed"):
+            self.transition(old, new)
+
+    def test_removed_id_rejected(self):
+        old, new = self.revisions()
+        new["parameters"][0] = {"id": "other"}
+        with self.assertRaisesRegex(RuntimeError, "ID removed"):
+            self.transition(old, new)
+
+    def test_duplicate_id_rejected(self):
+        old, new = self.revisions()
+        new["parameters"][-1] = new["parameters"][-2]
+        with self.assertRaisesRegex(RuntimeError, "cardinality"):
+            self.transition(old, new)
+
+    def test_wrong_blob_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "revision content"):
+            release.policy_transition(b"{}", b"{}")
+
+    def test_candidate_fixed_scope(self):
+        build = Path("/candidate")
+        entries = release.files(build)
+        executable = {p.name for p, (_, mode) in entries.items() if mode == 0o755}
+        self.assertEqual(executable, {"yorik_motion", "yorik_sdh", "yorik_system_monitor",
+                                     "yorik_ssm", "yorik_robot_logic", "yorik_sch"})
+        self.assertEqual({p for p in entries if p.name == "data_registry.json"},
+                         set(release.REGISTRIES))
+        self.assertFalse(any(str(p).startswith("/etc/") for p in entries))
+
+    def test_stale_receipt_refused_before_operational_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / release.RECEIPT).write_text('{"head": "old"}')
+            with patch.object(release.os, "getresuid", return_value=(0, 0, 0)), \
+                 patch.object(release, "candidate", return_value={"head": "new"}):
+                with self.assertRaisesRegex(RuntimeError, "Candidate changed"):
+                    release.installed(root)
+
+
+if __name__ == "__main__":
+    unittest.main()
