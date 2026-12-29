@@ -30,6 +30,8 @@ const groups = [
   {id:"computing",mode:"PERIODIC",interval_ms:1000,data_ids:registry.parameters.filter(e => assignments[e.id]==="LIVE" && e.id.startsWith("system.") && !e.id.startsWith("system.storage.")).map(e=>e.id)},
   {id:"storage",mode:"PERIODIC",interval_ms:5000,data_ids:registry.parameters.filter(e=>e.id.startsWith("system.storage.")).map(e=>e.id)},
   {id:"network",mode:"PERIODIC",interval_ms:1000,data_ids:["network.interfaces","network.profile"]},
+  {id:"dji_battery",mode:"PERIODIC",interval_ms:1000,data_ids:["power.battery.dji.soc"]},
+  {id:"motion_velocity",mode:"PERIODIC",interval_ms:100,data_ids:["motion.velocity.x.measured","motion.velocity.y.measured","motion.yaw_rate.measured"]},
   {id:"test",mode:"STATIC",interval_ms:null,data_ids:Object.keys(fixtures)}
 ];
 const CPU = "system.cpu.temperature", TEST = Object.keys(fixtures)[0];
@@ -85,7 +87,7 @@ test("explicit sync loads 50 IDs and static fixture only; no LIVE requests witho
   const s=setup();assert.equal(s.calls.length,0);await s.start();
   assert.equal(s.transport.status,"READY");
   assert.deepEqual(s.calls.map(c=>c.name),["registry","test"]);
-  assert.equal(s.store.getStats().registered,50);assert.equal(s.store.getStats().records,24);
+  assert.equal(s.store.getStats().registered,50);assert.equal(s.store.getStats().records,20);
   assert.equal(s.store.getData(TEST).source,"TEST");
   for(const {init} of s.calls)assert.deepEqual([init.method,init.cache,init.credentials],["GET","no-store","same-origin"]);
   await s.timers.advance(60000);assert.equal(s.calls.length,2);
@@ -205,7 +207,7 @@ test("invalid registry membership fails closed and retries; no partial fixture",
 test("repeated subscribe/release cycles keep records, requests and timers bounded",async()=>{
   const s=await ready();
   for(let i=0;i<100;i++){demand(s).release();await s.timers.advance(3000);}
-  assert.equal(s.store.getStats().records,36);assert.equal(s.transport.getStats().activeGroups,0);
+  assert.equal(s.store.getStats().records,32);assert.equal(s.transport.getStats().activeGroups,0);
   assert.ok(s.transport.getStats().freshnessDeadlines<=12);assert.ok(s.timers.count()<=1);
   s.transport.stop();assert.equal(s.timers.count(),0);
 });

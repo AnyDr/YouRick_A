@@ -59,13 +59,33 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(payload["assignments"],
                          {i: "LIVE" if i in LIVE_IDS else None for i in gateway.registry.entries})
         self.assertEqual({group["id"] for group in payload["groups"]},
-                         {"computing","identity","safety","storage","storage_capacity","network","network_profile","program","vision","vision_configuration","storage_service","storage_service_capacity"})
+                         {"computing","identity","safety","storage","storage_capacity","network","network_profile","program","vision","vision_configuration","storage_service","storage_service_capacity","dji_battery","motion_velocity"})
         for available in (True, False):
             self.source.available = available
             with self.assertRaises(UnknownGroup):
                 gateway.snapshot("test")
             self.assertTrue(all(r["source"] != "TEST"
                                 for r in gateway.snapshot("computing")["records"]))
+
+    def test_motion_groups_use_real_source_contract_and_no_fixture_fallback(self):
+        from app.sessions.permissions import observer_group_allowed
+        for group, producer, provenance, keys in (
+            ("dji_battery", "motion.propulsion.battery", "REPORTED", ["power.battery.dji.soc"]),
+            ("motion_velocity", "motion.propulsion.velocity", "CALCULATED",
+             ["motion.velocity.x.measured", "motion.velocity.y.measured", "motion.yaw_rate.measured"]),
+        ):
+            self.assertFalse(observer_group_allowed(group))
+            records = self.gateway.snapshot(group)["records"]
+            self.assertEqual([r["id"] for r in records], keys)
+            self.assertTrue(all(r["source"] == "LIVE" and r["producer"] == producer
+                                and r["provenance"] == provenance for r in records))
+            self.source.available = False
+            self.assertTrue(all(r["validity"] == "SIGNAL_LOST"
+                                for r in self.gateway.snapshot(group)["records"]))
+            self.source.available = True
+        self.assertTrue(set(by_id(self.gateway.snapshot("test"))).isdisjoint(
+            {"power.battery.dji.soc", "motion.velocity.x.measured",
+             "motion.velocity.y.measured", "motion.yaw_rate.measured"}))
 
     def test_explicit_source_required(self):
         with self.assertRaisesRegex(ValueError, "Explicit SDH"):
@@ -92,7 +112,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual({k for k,v in payload["assignments"].items() if v == "LIVE"}, LIVE_IDS)
         self.assertEqual(payload["assignments"]["robot.program.status"],"LIVE")
         self.assertEqual([(g["id"],g["interval_ms"],len(g["data_ids"])) for g in payload["groups"]],
-                         [("computing",1000,8),("identity",None,3),("safety",None,1),("storage",5000,2),("storage_capacity",None,1),("network",None,1),("network_profile",None,1),("program",None,1),("vision",None,5),("vision_configuration",None,1),("storage_service",None,1),("storage_service_capacity",5000,1),("test",None,24)])
+                         [("computing",1000,8),("identity",None,3),("safety",None,1),("storage",5000,2),("storage_capacity",None,1),("network",None,1),("network_profile",None,1),("program",None,1),("vision",None,5),("vision_configuration",None,1),("storage_service",None,1),("storage_service_capacity",5000,1),("dji_battery",1000,1),("motion_velocity",100,3),("test",None,20)])
         self.assertEqual(self.gateway.snapshot("test")["preview_generation"], payload["preview_generation"])
         self.assertEqual(self.gateway.snapshot("test")["registry_revision"], payload["registry"]["registry_revision"])
         self.assertNotEqual(fixture_gateway().generation, self.gateway.generation)
@@ -232,9 +252,9 @@ class GatewayHTTPTests(unittest.TestCase):
         self.assertEqual(legacy_status, 200)
         self.assertEqual(raw["payload"], legacy)
         self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 50)
-        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 26)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 30)
         self.assertEqual(list(raw["payload"]["assignments"].values()).count("TEST"), 0)
-        self.assertEqual(list(raw["payload"]["assignments"].values()).count(None), 24)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count(None), 20)
 
     def test_versioned_routes_require_authorized_transport(self):
         access = self.main.access

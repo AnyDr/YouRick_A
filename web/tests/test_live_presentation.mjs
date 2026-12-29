@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
+import { DJI_BATTERY_IDS, MOTION_VELOCITY_IDS, propulsionText, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
   quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, webSessionLabel, authorityLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
 const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
 const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
@@ -142,4 +142,17 @@ test("Safety tray displays a restricted/unknown-health observation without claim
   }
   assert.equal(safetyTrayPresentation(r,false).tone,"gray");
   assert.deepEqual(["gray","yellow","red","green"].map(safetyTrayMark),["question","alert","alert","check"]);
+});
+
+test("propulsion presentation accepts only valid actual source and provenance",()=>{
+  const battery=DJI_BATTERY_IDS[0], x=MOTION_VELOCITY_IDS[0];
+  const b={id:battery,value:69,source:"LIVE",validity:"VALID",provenance:"REPORTED",producer:"motion.propulsion.battery"};
+  const m={id:x,value:0,source:"LIVE",validity:"VALID",provenance:"CALCULATED",producer:"motion.propulsion.velocity"};
+  assert.equal(propulsionText(battery,b),"69%");
+  assert.equal(propulsionText(x,m),"0.00 m/s");
+  assert.equal(propulsionText(x,{...m,value:-0.18},false),"-0.18");
+  assert.equal(propulsionText(x,{...m,validity:"STALE"}),"— · STALE");
+  assert.equal(propulsionText(battery,{...b,validity:"UNAVAILABLE",value:null}),"— · UNAVAILABLE");
+  for(const r of [{...b,source:"TEST"},{...b,value:101},{...b,producer:"wrong"},null])assert.equal(propulsionText(battery,r),"—");
+  assert.equal(propulsionText(x,{...m,provenance:"REPORTED"}),"—");
 });

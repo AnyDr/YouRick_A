@@ -181,10 +181,10 @@ print(json.dumps({
   assert.ok(errors.every(code=>code!==null));
   const registry=decode(raw.registry).payload;
   assert.equal(registry.registry.parameters.length,50);
-  assert.equal(Object.values(registry.assignments).filter(x=>x==="LIVE").length,26);
-  assert.equal(Object.values(registry.assignments).filter(x=>x==="TEST").length,24);
+  assert.equal(Object.values(registry.assignments).filter(x=>x==="LIVE").length,30);
+  assert.equal(Object.values(registry.assignments).filter(x=>x==="TEST").length,20);
   assert.equal(decodeStateMessage(raw.ack).payload.request_id,"a");
   const snapshot=decodeStateMessage(raw.snapshot).payload;
-  assert.equal(snapshot.records.length,24);
+  assert.equal(snapshot.records.length,20);
   assert.ok(snapshot.records.every(r=>r.source==="TEST"));
 });

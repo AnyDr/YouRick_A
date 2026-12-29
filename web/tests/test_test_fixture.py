@@ -18,10 +18,6 @@ APPROVED_VALUES = {
     "power.battery.b.current": 0.0,
     "power.battery.b.soc": 46,
     "power.battery.b.temperature": 25.2,
-    "power.battery.dji.soc": 74,
-    "motion.velocity.x.measured": 0.18,
-    "motion.velocity.y.measured": 0.0,
-    "motion.yaw_rate.measured": 0.0,
     "motion.blade_station": 12.5,
     "navigation.clearance.front": 1.25,
     "navigation.clearance.rear": 0.85,
@@ -52,7 +48,7 @@ class TestFixtureTests(unittest.TestCase):
 
     def test_approved_values_registered_and_separate(self):
         records = load_test_fixture(self.registry, live_ids=LIVE_IDS)
-        self.assertEqual(len(records), 24)
+        self.assertEqual(len(records), 20)
         self.assertEqual({key: record.value for key, record in records.items()}, APPROVED_VALUES)
         self.assertTrue(set(records).isdisjoint(LIVE_IDS))
         self.assertGreaterEqual(self.registry.revision, 2)

@@ -9,6 +9,10 @@ from static_fixture import load_test_fixture
 
 VALUES = {
     "system.safety.status": None,
+    "power.battery.dji.soc": 69,
+    "motion.velocity.x.measured": 0.18,
+    "motion.velocity.y.measured": 0.0,
+    "motion.yaw_rate.measured": 0.0,
     "robot.program.status": None,
     "system.identity.model": "Isolated SDH test",
     "system.uptime": 10.1,
@@ -81,7 +85,7 @@ class FixtureSdh:
                 continue
             value = self.values[data_id]
             provenance = (
-                "CALCULATED" if data_id in ("system.cpu.utilization", "system.cpu.cores") else
+                "CALCULATED" if data_id in ("system.cpu.utilization", "system.cpu.cores") or producer == "motion.propulsion.velocity" else
                 "MEASURED" if data_id in ("system.cpu.temperature", "system.cooling.fan_speed") else
                 "REPORTED"
             )

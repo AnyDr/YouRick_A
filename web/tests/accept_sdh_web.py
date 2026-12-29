@@ -153,7 +153,7 @@ async def reader():
 
         async def synchronize(peer, token, role):
             groups = registry_view(registry, role)["groups"]
-            expected = 10 if role == Role.OBSERVER else 11
+            expected = 11 if role == Role.OBSERVER else 14
             check(len(groups) == expected, "Unexpected authorized group count")
             check(("program" in {g["id"] for g in groups}) == (role != Role.OBSERVER),
                   "Program role scope")

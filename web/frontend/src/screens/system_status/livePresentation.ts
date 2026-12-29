@@ -10,6 +10,21 @@ export const COMPUTING_IDS = [
 ] as const;
 export const STORAGE_IDS = ["system.storage.total","system.storage.free","system.storage.used"] as const;
 export const NETWORK_IDS = ["network.interfaces","network.profile"] as const;
+export const DJI_BATTERY_IDS = ["power.battery.dji.soc"] as const;
+export const MOTION_VELOCITY_IDS = ["motion.velocity.x.measured","motion.velocity.y.measured","motion.yaw_rate.measured"] as const;
+export type PropulsionId = typeof DJI_BATTERY_IDS[number] | typeof MOTION_VELOCITY_IDS[number];
+
+export function propulsionText(id:PropulsionId,row:DataRecord|null|undefined,showUnit=true):string {
+  const battery=id===DJI_BATTERY_IDS[0];
+  const yaw=id===MOTION_VELOCITY_IDS[2];
+  if(row?.id!==id||row.source!=="LIVE"||
+     row.producer!==(battery?"motion.propulsion.battery":"motion.propulsion.velocity"))return "—";
+  if(row.validity!=="VALID")return "— · "+row.validity;
+  if(row.provenance!==(battery?"REPORTED":"CALCULATED"))return "—";
+  const n=row.value;
+  if(typeof n!=="number"||!Number.isFinite(n)||(battery&&(n<0||n>100)))return "—";
+  return n.toFixed(battery?0:yaw?1:2)+(showUnit?(battery?"%":yaw?" °/s":" m/s"):"");
+}
 
 export const CAMERA_STATUS_IDS = ["camera.cam01.status","camera.cam02.status","camera.cam03.status","camera.cam04.status","camera.cam05.status"] as const;
 export type CameraAvailability = "UNKNOWN"|"PARTIAL"|"READY"|"UNAVAILABLE";

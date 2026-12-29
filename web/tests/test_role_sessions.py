@@ -149,7 +149,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(snapshot["preview_generation"],view["preview_generation"])
                 self.assertEqual(len(snapshot["records"]),count)
                 self.assertTrue(all(r["source"]=="LIVE" for r in snapshot["records"]))
-            for path in (main.MAINTENANCE_PATH,"/api/v1/development/data/snapshot/test","/api/v1/development/computing","/api/v1/unknown"):
+            for path in (main.MAINTENANCE_PATH,"/api/v1/development/data/snapshot/test","/api/v1/development/data/snapshot/dji_battery","/api/v1/development/data/snapshot/motion_velocity","/api/v1/development/computing","/api/v1/unknown"):
                 self.assertEqual((await call(path))[0],403)
             status, full = await call(main.REGISTRY_PATH,inspector)
             self.assertEqual(status,200)
@@ -205,7 +205,7 @@ class RoleSessionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(new_hello["payload"]["preview_generation"],gateway.generation)
                 ack=await new.reply(encode_message("state.subscribe",{"group":"test","interval_ms":None},stream_id=new_hello["stream_id"]))
                 self.assertEqual(ack["type"],"state.subscription")
-                self.assertEqual(len((await new.next_message())["payload"]["records"]),24)
+                self.assertEqual(len((await new.next_message())["payload"]["records"]),20)
             finally:
                 await new.disconnect()
         finally:

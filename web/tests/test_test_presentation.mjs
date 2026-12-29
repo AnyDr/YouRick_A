@@ -9,8 +9,8 @@ const assignments=Object.fromEntries(registry.parameters.map(e=>[e.id,e.id==="ro
 const record=(id,value=fixtures[id],extra={})=>({id,value,validity:"VALID",source:"TEST",provenance:"FIXTURE",
   producer:"fixture.static",measurement_time:null,received_time:null,publication_time:null,age_ms:null,received_age_ms:null,...extra});
 
-test("presentation mappings exactly cover canonical 24 TEST fixture IDs and no LIVE IDs",()=>{
-  assert.equal(TEST_IDS.length,24);
+test("presentation mappings exactly cover canonical 20 TEST fixture IDs and no LIVE IDs",()=>{
+  assert.equal(TEST_IDS.length,20);
   assert.deepEqual([...TEST_IDS].sort(),Object.keys(fixtures).sort());
   assert.ok(TEST_IDS.every(id=>assignments[id]==="TEST"));
 });
@@ -23,7 +23,6 @@ test("all approved fixture values display explicit TEST source and preserve nume
   }
   assert.equal(testText("power.battery.b.current",record("power.battery.b.current")),"0.0 A · TEST");
   assert.equal(testText("navigation.attitude.roll",record("navigation.attitude.roll")),"-2.5° · TEST");
-  assert.equal(testText("motion.velocity.y.measured",record("motion.velocity.y.measured")),"0.00 m/s · TEST");
   assert.equal(testText("network.wifi.rssi",record("network.wifi.rssi")),"-58 dBm · TEST");
 });
 test("unknown, invalid, stale, wrong source/provenance or wrong ID never display TEST numeric values",()=>{

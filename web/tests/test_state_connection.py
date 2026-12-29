@@ -202,8 +202,8 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
             self.access.sessions[token] = Session(role, time.monotonic()+60)
             peer = self.peer(token=token, provider=lambda:gateway)
             groups = registry_view(gateway.registry_payload(), role)["groups"]
-            self.assertEqual(len(groups),11 if role == Role.OBSERVER else 12)
-            self.assertEqual(groups[-1]["id"],"storage_service_capacity")
+            self.assertEqual(len(groups),11 if role == Role.OBSERVER else 14)
+            self.assertEqual(groups[-1]["id"],"storage_service_capacity" if role == Role.OBSERVER else "motion_velocity")
             sessions.append((peer,token,groups))
 
         await asyncio.gather(*(peer.hello() for peer,_,_ in sessions))
@@ -359,7 +359,7 @@ class StateConnectionTests(unittest.IsolatedAsyncioTestCase):
         stream = (await peer.hello())["stream_id"]
         ids = set()
         for group, interval, count in (("computing",100,8),("identity",None,3),("safety",None,1),("storage",100,2),
-                                       ("storage_capacity",None,1),("network",None,1),("network_profile",None,1),("test",None,24)):
+                                       ("storage_capacity",None,1),("network",None,1),("network_profile",None,1),("dji_battery",1000,1),("motion_velocity",100,3),("test",None,20)):
             ack = await peer.reply(encode_message("state.subscribe", {"group": group, "interval_ms": interval},
                                                   stream_id=stream))
             self.assertEqual(ack["type"], "state.subscription")

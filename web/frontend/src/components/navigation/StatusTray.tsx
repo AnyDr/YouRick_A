@@ -5,7 +5,7 @@ import type { StatusTab } from "../../screens/system_status/StatusWidgets";
 import { useTestNumber } from "../indicators/TestReadout";
 import { formatTestNumber } from "../indicators/testPresentation";
 
-import { STORAGE_IDS, SAFETY_IDS, safetyTrayPresentation, safetyTrayMark, type SafetyTrayMark, CAMERA_STATUS_IDS, cameraAvailability } from "../../screens/system_status/livePresentation";
+import { DJI_BATTERY_IDS, propulsionText, STORAGE_IDS, SAFETY_IDS, safetyTrayPresentation, safetyTrayMark, type SafetyTrayMark, CAMERA_STATUS_IDS, cameraAvailability } from "../../screens/system_status/livePresentation";
 import { piTelemetry, STARTUP_COMPUTING_IDS } from "../../screens/startup/startupStatus";
 
 type Icon = "wifi" | "battery" | "safety" | "camera" | "compute" | "audio" | "menu";
@@ -23,7 +23,7 @@ function TrayIcon({kind,charge="—",mark="question"}: {kind:Icon;charge?:string
   </svg>;
 }
 
-type BatterySocId = "power.battery.a.soc"|"power.battery.b.soc"|"power.battery.dji.soc";
+type BatterySocId = "power.battery.a.soc"|"power.battery.b.soc";
 function BatteryTrayButton({label,id,onStatus}:{label:string;id:BatterySocId;onStatus:()=>void}) {
   const soc=useTestNumber(id);
   const charge=formatTestNumber(id,soc);
@@ -42,6 +42,8 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
   const {sessionState,link,control}=useDataRuntime();
   const role=sessionState.role;
   const safetyAllowed=sessionState.workAllowed&&(role==="INSPECTOR"||role==="DEVELOPER");
+  const dji=useLiveGroup(DJI_BATTERY_IDS,safetyAllowed);
+  const djiText=propulsionText(DJI_BATTERY_IDS[0],dji.status==="READY"?dji.records[DJI_BATTERY_IDS[0]]:null);
   const storage=useLiveGroup(STORAGE_IDS,sessionState.workAllowed);
   const computing=useLiveGroup(STARTUP_COMPUTING_IDS,sessionState.workAllowed);
   const safety=useLiveGroup(SAFETY_IDS,safetyAllowed);
@@ -68,7 +70,7 @@ export function StatusTray({ onStatus, onMenu, onAudioOpenChange }: {
       <div className="tray-group tray-power-group">
         <BatteryTrayButton label="Bat A" id="power.battery.a.soc" onStatus={()=>onStatus("Power")}/>
         <BatteryTrayButton label="Bat B" id="power.battery.b.soc" onStatus={()=>onStatus("Power")}/>
-        <BatteryTrayButton label="DJI" id="power.battery.dji.soc" onStatus={()=>onStatus("Power")}/>
+        <button onClick={()=>onStatus("Power")} type="button" aria-label={"DJI battery · "+djiText} title={"DJI battery · "+djiText}><TrayIcon kind="battery" charge={djiText.includes("·")?"—":djiText}/><span>DJI</span></button>
         <button onClick={()=>onStatus("Power")} type="button" aria-label="Remote battery charge unknown"><TrayIcon kind="battery"/><span>Remote</span></button>
       </div>
       <div className="tray-group tray-health-group">

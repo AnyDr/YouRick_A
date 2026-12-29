@@ -8,7 +8,7 @@ import { PROGRAM_IDS,readProgram } from "../../services/programState";
 import { LightingSchematic } from "../lighting_control/LightingControl";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { TestReadout } from "../../components/indicators/TestReadout";
-import { COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "./livePresentation";
+import { DJI_BATTERY_IDS, MOTION_VELOCITY_IDS, propulsionText, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "./livePresentation";
 import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
 
 const diagnosticIcons:Record<string,string>={
@@ -61,8 +61,10 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
 }
 
 function BatteryCard({ title, battery, cells }: { title: string; battery:"a"|"b"|"dji"; cells?: boolean }) {
+  const {sessionState}=useDataRuntime();
+  const dji=useLiveGroup(DJI_BATTERY_IDS,battery==="dji"&&sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
   return <Card title={title}>
-    <div className="battery-readout"><div className="battery-outline"><span><TestReadout id={`power.battery.${battery}.soc`}/></span></div><Unknown/></div>
+    <div className="battery-readout"><div className="battery-outline"><span>{battery==="dji"?propulsionText(DJI_BATTERY_IDS[0],dji.status==="READY"?dji.records[DJI_BATTERY_IDS[0]]:null):<TestReadout id={`power.battery.${battery}.soc`}/>}</span></div><Unknown/></div>
     <Metrics rows={battery==="dji"?["Voltage (V)","Current (A)","Power (W)","Temperature (°C)"]:[
       ["Voltage (V)",<TestReadout id={`power.battery.${battery}.voltage`} showUnit={false}/>],
       ["Current (A)",<TestReadout id={`power.battery.${battery}.current`} showUnit={false}/>],
@@ -98,6 +100,8 @@ function WheelGlyph({mecanum}:{mecanum:boolean}) {
   </svg>;
 }
 export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
+  const {sessionState}=useDataRuntime();
+  const motion=useLiveGroup(MOTION_VELOCITY_IDS,sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
   const [picker,setPicker]=useState(initialPicker);
   const [candidate,setCandidate]=useState<string|null>(null);
   return <>
@@ -111,7 +115,7 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
         </div>
       </Card>
       <div className="stack">
-        <Card title="Kinematics"><Metrics rows={["Wheel diameter (mm)","Requested speed (m/s)",["Actual longitudinal speed (m/s)",<TestReadout id="motion.velocity.x.measured" showUnit={false}/>],["Lateral speed (m/s)",<TestReadout id="motion.velocity.y.measured" showUnit={false}/>],["Yaw rate (°/s)",<TestReadout id="motion.yaw_rate.measured" showUnit={false}/>],["Blade Station (m)",<TestReadout id="motion.blade_station" showUnit={false}/>],"Start Offset (m)","Speed limit (m/s)",["Motion watchdog",<Unknown/>]]}/></Card>
+        <Card title="Kinematics"><Metrics rows={["Wheel diameter (mm)","Requested speed (m/s)",["Actual longitudinal speed (m/s)",propulsionText("motion.velocity.x.measured",motion.status==="READY"?motion.records["motion.velocity.x.measured"]:null,false)],["Lateral speed (m/s)",propulsionText("motion.velocity.y.measured",motion.status==="READY"?motion.records["motion.velocity.y.measured"]:null,false)],["Yaw rate (°/s)",propulsionText("motion.yaw_rate.measured",motion.status==="READY"?motion.records["motion.yaw_rate.measured"]:null,false)],["Blade Station (m)",<TestReadout id="motion.blade_station" showUnit={false}/>],"Start Offset (m)","Speed limit (m/s)",["Motion watchdog",<Unknown/>]]}/></Card>
         <Card title="CAN / Motion Controller"><Metrics rows={[["Link",<Unknown/>],"Bus errors / timeout","Feedback age (ms)",["Stop request",<Unknown/>],["Actual motion",<Unknown/>]]}/></Card>
       </div>
     </div>

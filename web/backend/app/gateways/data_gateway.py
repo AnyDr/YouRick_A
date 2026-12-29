@@ -28,6 +28,8 @@ LIVE_GROUPS = MappingProxyType({
     "vision_configuration": ("vision.configuration.capture_preset",),
     "storage_service": ("storage.service.status",),
     "storage_service_capacity": ("storage.service.capacity",),
+    "dji_battery": ("power.battery.dji.soc",),
+    "motion_velocity": ("motion.velocity.x.measured", "motion.velocity.y.measured", "motion.yaw_rate.measured"),
 })
 LIVE_IDS = frozenset(data_id for ids in LIVE_GROUPS.values() for data_id in ids)
 _GROUP_PRODUCERS = {
@@ -38,6 +40,7 @@ _GROUP_PRODUCERS = {
     "vision_configuration": "vision.configuration",
     "storage_service": "storage.service.status",
     "storage_service_capacity": "storage.service.capacity",
+    "dji_battery": "motion.propulsion.battery", "motion_velocity": "motion.propulsion.velocity",
 }
 SDH_PRODUCERS = MappingProxyType({
     **{data_id: _GROUP_PRODUCERS[group]

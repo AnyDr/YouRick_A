@@ -1,7 +1,8 @@
 import { useContext, useLayoutEffect, useState } from "react";
 import { PowerDialog } from "../../components/dialogs/PowerDialog";
 import { usePowerProgress } from "../../components/dialogs/PowerProgressProvider";
-import { useDataRuntime } from "../../store/DataRuntimeProvider";
+import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
+import { MOTION_VELOCITY_IDS, propulsionText } from "../system_status/livePresentation";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { useTestNumber } from "../../components/indicators/TestReadout";
 import { formatTestNumber } from "../../components/indicators/testPresentation";
@@ -120,7 +121,9 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
   useLayoutEffect(()=>{if(parameter==="startOffset"&&mission.program!=="IDLE")setParameter(null);},[mission.program,parameter]);
   const barBlocked=menu||object||parameter!==null||audioOpen||!authorityAllowed;
   const gesturesDisabled=barBlocked||modeOpen;
-  const station=useTestNumber("motion.blade_station"),speed=useTestNumber("motion.velocity.x.measured");
+  const station=useTestNumber("motion.blade_station");
+  const motion=useLiveGroup(MOTION_VELOCITY_IDS,sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
+  const speed=propulsionText(MOTION_VELOCITY_IDS[0],motion.status==="READY"?motion.records[MOTION_VELOCITY_IDS[0]]:null);
   const pan=useTestNumber("peripherals.ptz.pan.measured"),tilt=useTestNumber("peripherals.ptz.tilt.measured");
   if(sessionState.role==="OBSERVER")return <main className="main-hud working-screen">
     <CoursePlaceholder reticle={false}/>
@@ -159,7 +162,7 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
     <div className="main-readings">
       <button type="button" disabled={!parameterAllowed||mission.program!=="IDLE"||gesturesDisabled} onClick={()=>setParameter("startOffset")} aria-label="Edit test start offset"><small>BLADE STATION{station!==null?" · TEST":""}</small><strong>{station===null?"— m":formatTestNumber("motion.blade_station",station)}</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m · TEST</small></button>
       <button type="button" disabled={!parameterAllowed||gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit test max speed"><small>MAX SPEED</small><strong>{mission.maxSpeed===null?"—":mission.maxSpeed.toFixed(2)} m/s</strong><small className="parameter-draft-status">TEST · Not applied</small></button>
-      <div><small>ACTUAL X{speed!==null?" · TEST":""}</small><strong>{speed===null?"— m/s":formatTestNumber("motion.velocity.x.measured",speed)}</strong></div>
+      <div><small>ACTUAL X</small><strong>{speed}</strong></div>
     </div>
     {parameter&&parameterAllowed&&<ParameterPopup key={parameter} parameter={parameter} value={mission[parameter]} onClose={()=>setParameter(null)}
       onApply={value=>{if(parameterAllowed&&(parameter==="maxSpeed"||mission.program==="IDLE"))onParameter(parameter,value);setParameter(null);}}/>}

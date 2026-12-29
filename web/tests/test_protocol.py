@@ -22,8 +22,8 @@ class ProtocolTests(unittest.TestCase):
         raw = decode_message(encode_message("rest.registry", payload), allowed_types=REST_TYPES)
         self.assertEqual(raw, {"version": "1.0", "type": "rest.registry", "payload": payload})
         self.assertEqual(len(raw["payload"]["registry"]["parameters"]), 50)
-        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 26)
-        self.assertEqual(list(raw["payload"]["assignments"].values()).count("TEST"), 24)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count("LIVE"), 30)
+        self.assertEqual(list(raw["payload"]["assignments"].values()).count("TEST"), 20)
 
     def test_state_server_and_client_framing(self):
         for kind in STATE_SERVER_TYPES:
