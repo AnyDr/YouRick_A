@@ -2,7 +2,7 @@ import { useContext, useLayoutEffect, useState } from "react";
 import { PowerDialog } from "../../components/dialogs/PowerDialog";
 import { usePowerProgress } from "../../components/dialogs/PowerProgressProvider";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
-import { MOTION_VELOCITY_IDS, propulsionText } from "../system_status/livePresentation";
+import { MOTION_VELOCITY_IDS, mainSpeedPresentation } from "../system_status/livePresentation";
 import { StatusTray } from "../../components/navigation/StatusTray";
 import { useTestNumber } from "../../components/indicators/TestReadout";
 import { formatTestNumber } from "../../components/indicators/testPresentation";
@@ -67,7 +67,7 @@ function MenuIcon({page}:{page:MenuPage}) {
 }
 export function WorkingMenu({ current,onSetup,onArchive,onSettings,onDeveloper, onClose, onMain, onLighting, onStatus, onStartup, onLogout }: MenuProps) {
   const [powerOpen,setPowerOpen]=useState(false);
-  const {sessionState,control,motionInput}=useDataRuntime();
+  const {sessionState,control}=useDataRuntime();
   const role=sessionState.role;
   const eligible=role==="INSPECTOR"||role==="DEVELOPER";
   const view=control.view;
@@ -106,7 +106,7 @@ function CoursePlaceholder({reticle=true}:{reticle?:boolean}) {
 type MainProps = { onDeveloper:()=>void; onSettings:()=>void; onArchive:()=>void; identity:SetupDraft|null; showReticle:boolean; onSetup?:()=>void; mission:ProgramView; onChange:(m:ProgramView)=>void; onParameter:(parameter:Parameter,value:number)=>void; onStatus:(tab:StatusTab)=>void; onLighting:()=>void; onInspect:()=>void; onStartup:()=>void; onLogout?:()=>void };
 export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDeveloper,mission,onChange,onParameter,onStatus,onLighting,onInspect,onStartup,onLogout }: MainProps) {
   const [menu,setMenu]=useState(false);
-  const {sessionState,control}=useDataRuntime();
+  const {sessionState,control,link,motionInput}=useDataRuntime();
   const [audioOpen,setAudioOpen]=useState(false);
   const [object,setObject]=useState(false);
   const [parameter,setParameter]=useState<Parameter|null>(null);
@@ -125,7 +125,7 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
   useLayoutEffect(()=>{if(!testMAN)motionInput("motion","cancel");return ()=>motionInput("motion","cancel");},[testMAN,generation]);
   const station=useTestNumber("motion.blade_station");
   const motion=useLiveGroup(MOTION_VELOCITY_IDS,sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
-  const speed=propulsionText(MOTION_VELOCITY_IDS[0],motion.status==="READY"?motion.records[MOTION_VELOCITY_IDS[0]]:null);
+  const speed=mainSpeedPresentation(motion.status==="READY"&&link.status==="CONNECTED"?motion.records[MOTION_VELOCITY_IDS[0]]:null);
   const pan=useTestNumber("peripherals.ptz.pan.measured"),tilt=useTestNumber("peripherals.ptz.tilt.measured");
   if(sessionState.role==="OBSERVER")return <main className="main-hud working-screen">
     <CoursePlaceholder reticle={false}/>
@@ -164,7 +164,7 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
     <div className="main-readings">
       <button type="button" disabled={!parameterAllowed||mission.program!=="IDLE"||gesturesDisabled} onClick={()=>setParameter("startOffset")} aria-label="Edit test start offset"><small>BLADE STATION{station!==null?" · TEST":""}</small><strong>{station===null?"— m":formatTestNumber("motion.blade_station",station)}</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m · TEST</small></button>
       <button type="button" disabled={!parameterAllowed||gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit test max speed"><small>MAX SPEED</small><strong>{mission.maxSpeed===null?"—":mission.maxSpeed.toFixed(2)} m/s</strong><small className="parameter-draft-status">TEST · Not applied</small></button>
-      <div><small>ACTUAL X</small><strong>{speed}</strong></div>
+      <div className="actual-speed"><small>ACTUAL X</small><strong>{speed.value}</strong><small className="actual-speed-status">{speed.status||" "}</small></div>
     </div>
     {parameter&&parameterAllowed&&<ParameterPopup key={parameter} parameter={parameter} value={mission[parameter]} onClose={()=>setParameter(null)}
       onApply={value=>{if(parameterAllowed&&(parameter==="maxSpeed"||mission.program==="IDLE"))onParameter(parameter,value);setParameter(null);}}/>}

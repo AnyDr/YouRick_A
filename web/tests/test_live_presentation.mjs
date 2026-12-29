@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { DJI_BATTERY_IDS, MOTION_VELOCITY_IDS, propulsionText, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
+import { DJI_BATTERY_IDS, MOTION_VELOCITY_IDS, propulsionText, batteryTone, djiBatteryPresentation, mainSpeedPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
   quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, webSessionLabel, authorityLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
 const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
 const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
@@ -155,4 +155,31 @@ test("propulsion presentation accepts only valid actual source and provenance",(
   assert.equal(propulsionText(battery,{...b,validity:"UNAVAILABLE",value:null}),"— · UNAVAILABLE");
   for(const r of [{...b,source:"TEST"},{...b,value:101},{...b,producer:"wrong"},null])assert.equal(propulsionText(battery,r),"—");
   assert.equal(propulsionText(x,{...m,provenance:"REPORTED"}),"—");
+});
+
+test("battery thresholds and live validity: 40 green, 20 orange, depleted red",()=>{
+  for(const [soc,tone] of [[100,"green"],[40,"green"],[39.9,"orange"],[20,"orange"],[19.9,"red"],[0,"red"],[null,"gray"],[-1,"gray"],[101,"gray"],[NaN,"gray"]])
+    assert.equal(batteryTone(soc),tone);
+  const b={id:DJI_BATTERY_IDS[0],value:0,source:"LIVE",validity:"VALID",provenance:"REPORTED",producer:"motion.propulsion.battery"};
+  assert.deepEqual(djiBatteryPresentation(b),{soc:0,tone:"red",text:"0%",charge:"0%"});
+  for(const row of [null,{...b,validity:"STALE"},{...b,validity:"UNAVAILABLE"},{...b,source:"TEST"},{...b,provenance:"FIXTURE"}]){
+    assert.equal(djiBatteryPresentation(row).tone,"gray");
+    assert.equal(djiBatteryPresentation(row).charge,"—");
+  }
+});
+test("main speed display removes signed zero; unavailability stays separate",()=>{
+  const m={id:MOTION_VELOCITY_IDS[0],value:0,source:"LIVE",validity:"VALID",provenance:"CALCULATED",producer:"motion.propulsion.velocity"};
+  for(const value of [-0,-0.004,0,0.004])
+    assert.deepEqual(mainSpeedPresentation({...m,value}),{value:"0.00 m/s",status:""});
+  assert.deepEqual(mainSpeedPresentation({...m,value:-0.08}),{value:"-0.08 m/s",status:""});
+  assert.deepEqual(mainSpeedPresentation({...m,validity:"UNAVAILABLE"}),{value:"—",status:"UNAVAILABLE"});
+  assert.deepEqual(mainSpeedPresentation(null),{value:"—",status:"NO DATA"});
+});
+
+test("main HUD binds local motion input and separates speed status from numeric text",()=>{
+  const main=readFileSync(new URL("../frontend/src/screens/main_hud/MainHUD.tsx",import.meta.url),"utf8").split("export function MainHUD")[1];
+  assert.match(main,/const \{sessionState,control,link,motionInput\}=useDataRuntime\(\)/);
+  assert.match(main,/mainSpeedPresentation\(motion.status==="READY"&&link.status==="CONNECTED"/);
+  assert.match(main,/<strong>\{speed.value\}<\/strong>/);
+  assert.match(main,/actual-speed-status/);
 });

@@ -110,7 +110,7 @@ System Status is one screen with nine tabs: Overview, Power, Computing, Motion, 
 
 [SVG · Power](../assets/20B_HUD_assets/20B_02_Power.svg)
 
-The DJI traction battery is visually separate from Makita A/B; two individual YBMS cards within the tab implement the chapter 15 requirement for a separate YBMS view. Developer may open all available parameters, including numeric measurement history. Do not combine remaining energy from independent domains.
+The primary Power block contains four separately identified batteries: Makita A and B (AUX/YBMS), DJI (traction) and Remote (operator terminal). Display the YBMS and YPS power management/distribution diagnostics together below; unsensed rails are not independent measured systems. Do not combine energy from independent domains. Developer may open all available parameters, including numeric measurement history. The tray and Power card charge indicators use green for valid 40–100%, orange for 20–<40%, red for 0–<20%, and gray for absent, invalid or stale live SOC. TEST values never establish an actual battery charge state.
 
 | Device | Complete list of target data |
 |---|---|

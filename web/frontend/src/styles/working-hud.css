@@ -345,3 +345,12 @@
   .main-hud .program-state strong{font-size:18px}
 }
 .compact-tray button[data-camera-state="READY"]{color:#4ade80}.compact-tray button[data-camera-state="PARTIAL"]{color:#facc15}.compact-tray button[data-camera-state="UNAVAILABLE"]{color:#f87171}
+
+/* The charge tone represents valid measured SoC, not assumed battery presence. */
+.compact-tray button[data-battery-tone="gray"]{color:#94a3b8}
+.compact-tray button[data-battery-tone="green"]{color:#4ade80}
+.compact-tray button[data-battery-tone="orange"]{color:#fb923c}
+.compact-tray button[data-battery-tone="red"]{color:#f87171}
+.main-hud .main-readings{grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr))}
+.main-hud .actual-speed{min-width:0}
+.main-hud .actual-speed-status{font-size:clamp(7px,1vw,9px);max-width:100%;overflow:hidden;text-overflow:ellipsis}

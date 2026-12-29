@@ -8,7 +8,7 @@ import { PROGRAM_IDS,readProgram } from "../../services/programState";
 import { LightingSchematic } from "../lighting_control/LightingControl";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
 import { TestReadout } from "../../components/indicators/TestReadout";
-import { DJI_BATTERY_IDS, MOTION_VELOCITY_IDS, propulsionText, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "./livePresentation";
+import { DJI_BATTERY_IDS, MOTION_VELOCITY_IDS, propulsionText, djiBatteryPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, liveNumber, quality, fieldText, groupLabel, interfaces, networkProfile, SAFETY_IDS, safetyPresentation, CAMERA_STATUS_IDS, cameraAvailability } from "./livePresentation";
 import { Card, Metric, Metrics, Unknown, Source, dash, fmt, gib, elapsed, type StatusTab } from "./StatusWidgets";
 
 const diagnosticIcons:Record<string,string>={
@@ -26,7 +26,14 @@ function DiagnosticIcon({name}:{name:string}) {
   return <svg className="diagnostic-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={diagnosticIcons[name]??diagnosticIcons.Vision}/></svg>;
 }
 export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
-  const {control}=useDataRuntime();
+  const {control,link,sessionState}=useDataRuntime();
+  const allowed=sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER");
+  const motion=useLiveGroup(MOTION_VELOCITY_IDS,allowed);
+  const battery=useLiveGroup(DJI_BATTERY_IDS,allowed);
+  const cameras=useLiveGroup(CAMERA_STATUS_IDS);
+  const camera=cameraAvailability(cameras.records,CAMERA_STATUS_IDS,cameras.status==="READY"&&link.status==="CONNECTED");
+  const dji=djiBatteryPresentation(battery.status==="READY"&&link.status==="CONNECTED"?battery.records[DJI_BATTERY_IDS[0]]:null);
+  const velocity=propulsionText(MOTION_VELOCITY_IDS[0],motion.status==="READY"&&link.status==="CONNECTED"?motion.records[MOTION_VELOCITY_IDS[0]]:null);
   const computing=useLiveGroup(COMPUTING_IDS);
   const storage=useLiveGroup(STORAGE_IDS);
   const safety=useLiveGroup(SAFETY_IDS);
@@ -35,13 +42,13 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
   const cpu=c["system.cpu.utilization"],temp=c["system.cpu.temperature"],free=s["system.storage.free"];
   const osStatus=groupLabel(computing);
   const cards: { title: string; tab: StatusTab; detail: string; status?: string }[] = [
-    { title:"Propulsion", tab:"Motion", detail:"4 motors · CAN" },
-    { title:"Autonomous Power", tab:"Power", detail:"Makita A / B" },
+    { title:"Propulsion", tab:"Motion", detail:"4 motors · "+velocity, status:velocity.startsWith("—")?"NO FEEDBACK":"LIVE · FEEDBACK" },
+    { title:"Autonomous Power", tab:"Power", detail:"Makita A / B · DJI "+dji.charge, status:dji.soc===null?"UNKNOWN":"PARTIAL · DJI" },
     { title:"Computing", tab:"Computing", detail:fieldText(fmt(liveNumber(cpu),0,"%"),quality(cpu)) + " · " + fieldText(fmt(liveNumber(temp),1," °C"),quality(temp)), status:osStatus },
-    { title:"Vision", tab:"Vision", detail:"CAM01–05" },
+    { title:"Vision", tab:"Vision", detail:"CAM "+(camera.ready??"—")+"/5", status:camera.state },
     { title:"Navigation", tab:"Navigation", detail:"LiDAR · IMU · Odometry" },
     { title:"Peripherals", tab:"Peripherals", detail:"ESP32 · PTZ · Lighting" },
-    { title:"Network", tab:"Network", detail:"Web connection" },
+    { title:"Network", tab:"Network", detail:"Web connection", status:link.status },
     { title:"Storage", tab:"Computing", detail:fieldText(gib(liveNumber(free))+" available",quality(free)), status:groupLabel(storage) },
     { title:"YAS Audio", tab:"Peripherals", detail:"Playback service" },
   ];
@@ -49,7 +56,7 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
     <div className="status-banner"><strong><Unknown>SSM STATUS {sys.label}</Unknown></strong><span>{sys.detail}</span></div>
     <div className="overview-grid">
       {cards.map(card => <button key={card.title} type="button" className="overview-card" onClick={() => onTab(card.tab)}>
-        <DiagnosticIcon name={card.title}/><div><strong>{card.title}</strong><span>{card.detail}</span></div><small className={card.status === "LIVE · OS" ? "source-live" : "muted"}>{card.status ?? "UNKNOWN"}</small>
+        <DiagnosticIcon name={card.title}/><div><strong>{card.title}</strong><span>{card.detail}</span></div><small className={(card.status === "LIVE · OS" || card.status === "LIVE · FEEDBACK" || card.status === "READY" || card.status === "CONNECTED") ? "source-live" : "muted"}>{card.status ?? "UNKNOWN"}</small>
       </button>)}
     </div>
     <Card title="Operation permissions">
@@ -61,10 +68,11 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
 }
 
 function BatteryCard({ title, battery, cells }: { title: string; battery:"a"|"b"|"dji"; cells?: boolean }) {
-  const {sessionState}=useDataRuntime();
+  const {sessionState,link}=useDataRuntime();
   const dji=useLiveGroup(DJI_BATTERY_IDS,battery==="dji"&&sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
+  const presentation=djiBatteryPresentation(dji.status==="READY"&&link.status==="CONNECTED"?dji.records[DJI_BATTERY_IDS[0]]:null);
   return <Card title={title}>
-    <div className="battery-readout"><div className="battery-outline"><span>{battery==="dji"?propulsionText(DJI_BATTERY_IDS[0],dji.status==="READY"?dji.records[DJI_BATTERY_IDS[0]]:null):<TestReadout id={`power.battery.${battery}.soc`}/>}</span></div><Unknown/></div>
+    <div className="battery-readout"><div className="battery-outline" data-battery-tone={battery==="dji"?presentation.tone:"gray"}><span>{battery==="dji"?presentation.charge:<TestReadout id={`power.battery.${battery}.soc`}/>}</span></div>{battery==="dji"&&presentation.soc!==null?<span className="source-live">LIVE</span>:<Unknown/>}</div>
     <Metrics rows={battery==="dji"?["Voltage (V)","Current (A)","Power (W)","Temperature (°C)"]:[
       ["Voltage (V)",<TestReadout id={`power.battery.${battery}.voltage`} showUnit={false}/>],
       ["Current (A)",<TestReadout id={`power.battery.${battery}.current`} showUnit={false}/>],
@@ -76,17 +84,18 @@ function BatteryCard({ title, battery, cells }: { title: string; battery:"a"|"b"
 }
 export function PowerPanel() {
   return <>
-    <section className="power-domain"><h2>Autonomous power · AUX</h2><div className="system-grid"><BatteryCard title="Makita A" battery="a" cells/><BatteryCard title="Makita B" battery="b" cells/></div>
-      <div className="system-grid"><Card title="YPS / AUX"><Metrics rows={["VBAT (V)","Pi 5 / Peripherals / 12 V","Source current / power","Estimated runtime"]}/></Card>
-      <Card title="YBMS Health"><Metrics rows={[["Diagnostic MCU",<Unknown/>],["A / B channels",<Unknown/>],["Hot-swap readiness",<Unknown/>],"Protection events"]}/></Card></div>
-    </section>
-    <div className="system-grid">
-      <section className="power-domain"><h2>Traction power</h2><BatteryCard title="DJI" battery="dji"/></section>
-      <section className="power-domain"><h2>Operator Terminal</h2><Card title="Remote · independent battery">
-        <div className="battery-readout"><div className="battery-outline"><span>— %</span></div><Unknown/></div>
+    <section className="power-domain"><h2>Batteries</h2><div className="system-grid">
+      <BatteryCard title="Makita A · AUX" battery="a" cells/>
+      <BatteryCard title="Makita B · AUX" battery="b" cells/>
+      <BatteryCard title="DJI · Traction" battery="dji"/>
+      <Card title="Remote · independent battery">
+        <div className="battery-readout"><div className="battery-outline" data-battery-tone="gray"><span>— %</span></div><Unknown/></div>
         <Metric label="Charge state">—</Metric><p className="muted compact">Battery data not available from terminal.</p>
-      </Card></section>
-    </div>
+      </Card>
+    </div></section>
+    <section className="power-domain"><h2>Power management / distribution</h2>
+      <Card title="YBMS / YPS · AUX"><Metrics rows={[[ "Diagnostic MCU",<Unknown/>],["A / B channels",<Unknown/>],["Hot-swap readiness",<Unknown/>],"Protection events","VBAT (V)","Source current / power","Estimated runtime","Pi 5 / Peripherals / 12 V"]}/></Card>
+    </section>
   </>;
 }
 const wheelProfiles=[

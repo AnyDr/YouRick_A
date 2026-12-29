@@ -23,7 +23,27 @@ export function propulsionText(id:PropulsionId,row:DataRecord|null|undefined,sho
   if(row.provenance!==(battery?"REPORTED":"CALCULATED"))return "—";
   const n=row.value;
   if(typeof n!=="number"||!Number.isFinite(n)||(battery&&(n<0||n>100)))return "—";
-  return n.toFixed(battery?0:yaw?1:2)+(showUnit?(battery?"%":yaw?" °/s":" m/s"):"");
+  const rounded=n.toFixed(battery?0:yaw?1:2);
+  // Preserve signed movement, but never render a signed display zero.
+  return (Number(rounded)===0?rounded.replace(/^-/,""):rounded)+(showUnit?(battery?"%":yaw?" °/s":" m/s"):"");
+}
+
+export function batteryTone(soc:number|null):"gray"|"green"|"orange"|"red" {
+  if(soc===null||!Number.isFinite(soc)||soc<0||soc>100)return "gray";
+  return soc>=40?"green":soc>=20?"orange":"red";
+}
+
+export function djiBatteryPresentation(row:DataRecord|null|undefined) {
+  const text=propulsionText(DJI_BATTERY_IDS[0],row);
+  // A valid 0% is a depleted battery, not a missing reading.
+  const soc=text.endsWith("%")?row!.value as number:null;
+  return {soc,tone:batteryTone(soc),text,charge:soc===null?"—":text};
+}
+
+export function mainSpeedPresentation(row:DataRecord|null|undefined) {
+  const text=propulsionText(MOTION_VELOCITY_IDS[0],row);
+  return text.startsWith("—")?{value:"—",status:text==="—"?"NO DATA":text.slice(4)}:
+    {value:text,status:""};
 }
 
 export const CAMERA_STATUS_IDS = ["camera.cam01.status","camera.cam02.status","camera.cam03.status","camera.cam04.status","camera.cam05.status"] as const;
