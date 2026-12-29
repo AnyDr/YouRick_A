@@ -30,6 +30,15 @@ class ScopeTests(TestCase):
         self.assertEqual(data["baseline"]["unit_files"], {})
         self.assertEqual(i.DROP_BYTES, b"[Service]\nEnvironment=YORIK_MOTION_CONTROL=1\n")
 
+    def test_view_of_control_baseline_does_not_duplicate_drop(self):
+        data = manifest()
+        with mock.patch.object(i.c, "exists", return_value=True), mock.patch.object(i.c, "exact_file"):
+            v = i.view(data)
+            self.assertEqual(i.view(v), v)
+            v["baseline"]["unit_files"][str(i.DROP)] = "unexpected"
+            with self.assertRaisesRegex(RuntimeError, "Control drop hash"):
+                i.view(v)
+
     def test_control_pair_retirement_is_only_explicit(self):
         body = {"sch": str(uuid4()), "motion": str(uuid4()), "phase": "RETIRED", "mode": "CONTROL",
                 "grant": {"generation": str(uuid4()), "epochs": {p: str(uuid4()) for p in i.r.NEW_GROUPS}}}
@@ -89,7 +98,7 @@ class TransactionTests(TestCase):
                     side_effect=lambda *a, n=name, **kw: self.calls.append(n)))
         i.view.side_effect = lambda d: deepcopy(d)
         i.checkout.side_effect = lambda: "head"
-        i.phase.side_effect = lambda d, p: d.update(phase=p)
+        i.phase.side_effect = lambda d, p, **kw: d.update(phase=p)
         i.f.current_units.side_effect = lambda: self.data["baseline"]["units"]
         i.c.exists.side_effect = lambda *_: False
         i.c.owner_checks.side_effect = lambda: (None, lambda: {}, None)
@@ -161,7 +170,15 @@ class TransactionTests(TestCase):
         self.assertEqual(i.r.stop.call_args.args[1], self.old)
         self.assertEqual(i.r.stop.call_args.kwargs, {"allow_control": True})
         self.assertEqual(i.r.start.call_args.kwargs, {"control": True})
-        i.finish.assert_called_once_with(self.data, "new")
+        i.finish.assert_called_once_with(self.data, "new", bundle=None)
+
+    def test_recovery_writes_only_selected_archive(self):
+        self.recovery_fixture()
+        from pathlib import Path
+        bundle = Path("/var/lib/test-new-archive")
+        i.recover(self.data, "approved", bundle=bundle)
+        i.phase.assert_called_once_with(self.data, "MAINTENANCE", bundle=bundle)
+        i.finish.assert_called_once_with(self.data, "new", bundle=bundle)
 
     def test_recovery_preflight_rejects_wrong_approval_layout_or_can(self):
         self.recovery_fixture()

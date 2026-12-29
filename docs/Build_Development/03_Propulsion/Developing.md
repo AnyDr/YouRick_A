@@ -749,3 +749,25 @@ IDLE manifest.
 Local transaction tests (15) PASS with mocked services and CAN; recovery
 tests now run in the target source build. No target execution, install,
 or physical recovery acceptance yet.
+
+### Consolidated IDLE stabilization release
+
+A separate immutable archive links to the exact APPLIED IDLE manifest
+(`32cb523`). The source scope is limited to the approved Power,
+command-timing, speed configuration, transport diagnosis and recovery
+changes. Only the Motion and SCH executables and frontend dist are
+exchanged; preserve installed SSM, runtime scripts, SCH bindings/client,
+backend app, registry, CAN0 configuration and CONTROL drop-in. The build
+also runs the three DJI vendor test executables and both release/recovery
+transaction suites. A fresh build receipt and isolated separate-principal
+no-CAN qualification precede explicit inventory approval and bench apply.
+
+Use `deployment/motion/stabilization_release.py` for stage/status/apply/
+rollback/recover. Unlike the historical IDLE exchange, both rollback and
+candidate remain CONTROL. Recovery uses the stabilization archive and not
+the superseded parent; no automatic recovery of authority or actuation.
+Rollback restores the exact former artifacts; failure leaves the existing
+maintenance fence, without automatically starting Mixed/unknown owners.
+Expected successful cutover result: `MOTION_STABILIZATION_RELEASE_READY`.
+This establishes a verified runtime exchange, not physical motion
+qualification. Target build, staging and bench acceptance remain pending.

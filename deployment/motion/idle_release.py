@@ -58,7 +58,10 @@ def checkout():
 
 
 def candidate(build):
-    head = checkout()
+    return read_candidate(build, checkout())
+
+
+def read_candidate(build, head):
     receipt = json.loads(stage.read_small(build / inv.RECEIPT, inv.LIMIT))
     require(receipt["head"] == head and inv.candidate(build) == receipt, "Build receipt changed")
     result = deepcopy(receipt)
@@ -73,8 +76,14 @@ def view(data):
     v = deepcopy(data)
     if c.exists(DROP):
         c.exact_file(DROP, DROP_BYTES)
-        v["baseline"]["units"][c.MOTION]["DropInPaths"] += " " + str(DROP)
-        v["baseline"]["unit_files"][str(DROP)] = DROP_HASH
+        row = v["baseline"]["units"][c.MOTION]
+        files = v["baseline"]["unit_files"]
+        # The stabilization baseline already contains the control drop-in.
+        # Historical IDLE staging starts without it.
+        if str(DROP) not in row["DropInPaths"].split():
+            row["DropInPaths"] += " " + str(DROP)
+        require(files.get(str(DROP), DROP_HASH) == DROP_HASH, "Control drop hash differs")
+        files[str(DROP)] = DROP_HASH
     return v
 
 
@@ -155,14 +164,17 @@ def verify_bundle(folder, data):
             require(release.digest(folder / key / "web" / name, 0) == web[name], "Archived Web differs")
 
 
-def prepare(build):
-    require(not c.exists(BUNDLE), "IDLE release archive already exists")
-    data, receipt = inspect(build)
-    with tempfile.TemporaryDirectory(prefix=".motion-idle-", dir=BUNDLE.parent) as tmp:
+def prepare(build, *, bundle=None, inspect_fn=None, sources_fn=None, label="MOTION_IDLE_RELEASE"):
+    bundle = BUNDLE if bundle is None else bundle
+    inspect_fn = inspect if inspect_fn is None else inspect_fn
+    sources_fn = sources if sources_fn is None else sources_fn
+    require(not c.exists(bundle), "IDLE release archive already exists")
+    data, receipt = inspect_fn(build)
+    with tempfile.TemporaryDirectory(prefix=".motion-idle-", dir=bundle.parent) as tmp:
         tmp = Path(tmp)
         # Reproduce generated schemas, run cross-principal disposable no-CAN test.
         release.freeze_qualification(build, {"candidate": receipt}, tmp, sch_blob=SCHEMA_BLOB)
-        require(inspect(build)[0] == data, "Baseline changed during qualification")
+        require(inspect_fn(build)[0] == data, "Baseline changed during qualification")
         folder = tmp / "bundle"
         folder.mkdir(mode=0o700)
         for key, wanted in (("previous", "old"), ("candidate", "new")):
@@ -171,7 +183,7 @@ def prepare(build):
             (dest / "web").mkdir(mode=0o700)
             files, web = r.hashes(data, wanted)
             for path, entry in data["archives"].items():
-                source = Path(path) if wanted == "old" else sources(build)[Path(path)][0]
+                source = Path(path) if wanted == "old" else sources_fn(build)[Path(path)][0]
                 stage.copy_verified(source, dest / entry["name"], entry["mode"], files[path])
             trees = release.WEB_PATHS if wanted == "old" else inv.web_trees(build)
             for name, src in trees.items():
@@ -180,24 +192,25 @@ def prepare(build):
             stage.sync_dir(dest)
         f.save_manifest(folder, data)
         verify_bundle(folder, data)
-        require(inspect(build)[0] == data and not c.exists(BUNDLE), "Baseline changed before staging")
-        os.rename(folder, BUNDLE)
-        stage.sync_dir(BUNDLE.parent)
-    print("MOTION_IDLE_RELEASE_STAGED (installed files, services and CAN unchanged)")
+        require(inspect_fn(build)[0] == data and not c.exists(bundle), "Baseline changed before staging")
+        os.rename(folder, bundle)
+        stage.sync_dir(bundle.parent)
+    print(label + "_STAGED (installed files, services and CAN unchanged)")
     print(json.dumps({"phase": "STAGED", "approval": data["approval"]}))
 
 
-def load():
-    stage.trusted(BUNDLE)
-    stage.sha(BUNDLE / "manifest.json", 0o600)
-    data = json.loads(stage.read_small(BUNDLE / "manifest.json", inv.LIMIT))
-    verify_bundle(BUNDLE, data)
+def load(bundle=None):
+    bundle = BUNDLE if bundle is None else bundle
+    stage.trusted(bundle)
+    stage.sha(bundle / "manifest.json", 0o600)
+    data = json.loads(stage.read_small(bundle / "manifest.json", inv.LIMIT))
+    verify_bundle(bundle, data)
     return data
 
 
-def phase(data, value):
+def phase(data, value, *, bundle=None):
     data["phase"] = value
-    f.save_manifest(BUNDLE, data)
+    f.save_manifest(BUNDLE if bundle is None else bundle, data)
     print("MOTION_IDLE_RELEASE_PHASE", value, flush=True)
 
 
@@ -227,8 +240,8 @@ def exchange(data, wanted):
     r.verify_blocked(view(data))
 
 
-def finish(data, wanted):
-    phase(data, "APPLIED" if wanted == "new" else "ROLLED_BACK")
+def finish(data, wanted, *, bundle=None):
+    phase(data, "APPLIED" if wanted == "new" else "ROLLED_BACK", bundle=bundle)
     c.remove_exact(r.MARK, r.marker(data))
     c.remove_exact(r.PERMIT, r.marker(data))
     for unit in r.STOP_ORDER:
@@ -286,7 +299,7 @@ def apply(data, approved, wanted):
         c.remove_exact(r.PERMIT, r.marker(data))
 
 
-def recover(data, approved):
+def recover(data, approved, *, bundle=None):
     """Restart only the already verified applied profile; never exchange files.
 
     This is explicit maintenance, not a fault-clear RPC. Operational owners
@@ -308,7 +321,7 @@ def recover(data, approved):
     identity = c.owner_checks()[1]()
     old = r.motion_evidence(identity, "new", control=True)
     c.ready_peripherals(identity)
-    phase(data, "MAINTENANCE")
+    phase(data, "MAINTENANCE", bundle=bundle)
     try:
         block(data)
         r.stop(view(data), old, allow_control=True)
@@ -316,13 +329,13 @@ def recover(data, approved):
         require(all(evidence[k] != old[k] for k in ("sch", "motion", "generation"))
                 and not set(evidence["epochs"].values()) & set(old["epochs"].values()),
                 "Recovered Motion pair reused an identity or producer epoch")
-        finish(data, "new")
+        finish(data, "new", bundle=bundle)
         print(json.dumps({"result": "MOTION_IDLE_RECOVERY_READY", "motion": evidence,
                           "actuation_qualified": False}))
     except BaseException:
         # Keep a failed restart fenced; do not loop, replay or clear a latch.
         try:
-            phase(data, "MAINTENANCE")
+            phase(data, "MAINTENANCE", bundle=bundle)
             block(data)
             r.stop(view(data), allow_control=True)
         except Exception as error:
