@@ -1,4 +1,4 @@
-#include "service.hpp"
+#include "../core/sch/service.hpp"  // Disambiguate from SDH service.hpp in probe include paths.
 
 #include <charconv>
 #include <csignal>
