@@ -167,6 +167,91 @@ async def scenario(req):
                   "owner lease changed")
             await asyncio.sleep(.5)
 
+    async def motion_scenario(token, state, control, held):
+        # Actual ASGI / NativeOwnership / AsyncOwnershipClient / generated
+        # native SCH wire. No monkeypatch of the Motion ingress or native call.
+        from accept_sch_ownership import WebPeer
+        from pathlib import Path
+        diagnostic = WebPeer(Path(req["cmd"]), grant["instance"], req["owner"], os.getgid())
+        timings = []
+        async def settled():
+            end = time.monotonic()+1
+            while time.monotonic()<end:
+                r = diagnostic.call("diagnostics", wire.DiagnosticsRequest())
+                m = r.diagnostics.motion
+                if m.settled and m.feedback_fresh and m.stop_observed and not m.enabled:
+                    return
+                await asyncio.sleep(.01)
+            raise AssertionError("fresh fake stop/standstill not confirmed")
+        async def clock():
+            rid = str(uuid4())
+            r = await exchange(control, "control.motion.clock.request",
+                {**lease(held), "request_id":rid}, "control.motion.clock")
+            check(r["code"]=="CLOCK" and r["anchor"] and r["request_id"]==rid, f"clock: {r}")
+            return r["anchor"]
+        async def send(anchor, kind, expected="ADMITTED", **extra):
+            started = time.monotonic_ns()
+            r = await exchange(control,"control.motion.input",
+                {**lease(held), "anchor":anchor, "kind":kind, **extra}, "control.motion.receipt")
+            dt = (time.monotonic_ns()-started)/1e6
+            timings.append(dt)
+            check(r["code"]==expected, f"{kind} expected {expected}: {r}")
+            return r["next_anchor"]
+        async def axes(anchor, seq, drive, slide, turn, expected="ADMITTED"):
+            return await send(anchor, "AXES", expected, sequence=seq, drive=drive, slide=slide, turn=turn)
+        try:
+            diagnostic.health()
+            await settled()
+            # Original clock deadline, not receive time.
+            expired = await clock()
+            await asyncio.sleep(.12)
+            check(await send(expired,"BEGIN","MOTION_TIME_FENCE") is None,"expired BEGIN")
+            a = await send(await clock(),"BEGIN")
+            a = await axes(a,1,.5,-.5,.25)
+            await asyncio.sleep(.04)
+            a = await axes(a,2,0,-.5,0)
+            await asyncio.sleep(.04)
+            check(await axes(a,3,0,0,0) is None,"zero ended gesture")
+            await settled()
+            check(await axes(a,4,1,0,0,"MOTION_CONTEXT_FENCE") is None,"retired token")
+            # No next sample, while the lease and Web connection still exist.
+            a = await send(await clock(),"BEGIN")
+            a = await axes(a,1,0,0,-.5)
+            await asyncio.sleep(.15)
+            await settled()
+            check(await axes(a,2,0,0,-.5,"MOTION_TIME_FENCE") is None,"late sample")
+            # Fresh gesture then State loss. Native STOP is independent of
+            # zero receipt or additional traffic from the disconnected client.
+            a = await send(await clock(),"BEGIN")
+            a = await axes(a,1,-.5,0,0)
+            await asyncio.sleep(.025)
+            old_pair = state.stream, control.stream
+            await state.disconnect()
+            await settled()
+            await control.disconnect()
+            state, control, held = await state_bind(token)
+            check(held["owned"],"fresh logical lease")
+            check(await axes(a,2,1,0,0,"MOTION_CONTEXT_FENCE") is None,"no old gesture after recovery")
+            # Exercise the native source fence, not only Web's retired anchor:
+            # even a freshly stamped BEGIN with the old stream pair is denied.
+            from app.sessions.native_ownership import canonical
+            session = access.sessions[token]
+            issued = time.monotonic_ns()
+            m = wire.MotionInput(context=wire.Context(session_id=canonical(session.session_id),
+                lease_id=canonical(held["lease_id"]),epoch=canonical(held["generation"])),
+                credential_epoch=canonical(session.credential_epoch),state_stream_id=canonical(old_pair[0]),
+                control_stream_id=canonical(old_pair[1]),gesture=issued,issued_monotonic_ns=issued,
+                begin=wire.MotionGestureBegin())
+            request = diagnostic.request("motion_input",m)
+            request.header.deadline_monotonic_ns = issued+100_000_000
+            reply = diagnostic.exchange(request)
+            check(reply.motion_input_receipt.code=="MOTION_CONTEXT_FENCE","native old pair denied")
+            await settled()
+            print("MAN_NATIVE_RECEIPT_MS "+json.dumps(timings),file=sys.stderr,flush=True)
+            return ["MAN_NATIVE_INGRESS_RELEASE_EXPIRY_RECOVERY"]
+        finally:
+            diagnostic.close()
+
     heartbeat = None
     stop = asyncio.Event()
     # Direct dispatch functions were removed. Fence any accidental async OS
@@ -178,6 +263,8 @@ async def scenario(req):
                 it = await admit("/login", "INSPECTOR", {"pin": "111111"})
                 ins_state, ins_control, held = await state_bind(it)
                 check(held["owned"] and held["owner_role"] == "INSPECTOR", "initial lease")
+                if req.get("motion_only"):
+                    return await motion_scenario(it, ins_state, ins_control, held)
                 heartbeat = asyncio.create_task(pulse(ins_control, held, stop))
                 access.inspector_pin.next_attempt = 0
                 check((await http(main.SESSION_PATH + "/login", data={"pin": "111111"}))[0] == 409,
@@ -343,5 +430,7 @@ async def scenario(req):
                     if not p.task.done():
                         await p.incoming.put({"type": "websocket.disconnect", "code": 1000})
                 await asyncio.wait_for(asyncio.gather(*(p.task for p in peers)), 5)
+                if req.get("motion_only"):
+                    gateway.close()
     gateway.close()
     return results

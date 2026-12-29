@@ -78,6 +78,9 @@ private:
     std::optional<NetworkMaintenance> network_;
     std::unique_ptr<MotionOwner> motion_;
     bool motion_protection_latched_=false;
+#ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
+    Ns qualification_until_=0;
+#endif
     MotionPolicy motion_policy(Ns now) const;
     void advance_motion(Ns now);
     bool motion_settled(Ns now) const { return !motion_ || motion_->settled(now); }

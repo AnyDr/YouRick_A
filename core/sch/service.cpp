@@ -280,7 +280,19 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
     if (supervisor_)
         admin_ = std::make_unique<ycl::LocalRouter>(supervisor_->lifecycle_path, supervisor_->access);
     if (motion) {
+#ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
+        // This translation unit is separately compiled only for the disposable
+        // fake-port probe. It must not open production capability endpoints.
+        if (safety_config_ || logic_config_ || capture_config_ || power_marker ||
+            root.parent_path().parent_path()!="/run" ||
+            root.parent_path().filename().string().rfind("yr-sch-",0)!=0 ||
+            root.filename()!="sch-private")
+            throw std::invalid_argument("Isolated TEST Motion probe required");
+        qualification_until_=ycl::monotonic_ns()+60000000000ULL;
+        if (!supervisor_ || !native ||
+#else
         if (!supervisor_ || !native || !safety_config_ || !logic_config_ ||
+#endif
             !ycl::valid_id(generation_) || !ycl::valid_id(motion->motion_instance) ||
             generation_==motion->motion_instance || !motion->factory)
             throw std::invalid_argument("Invalid Motion binding");
@@ -384,6 +396,16 @@ MotionPolicy Service::motion_policy(Ns now) const {
     policy.manual=logic_ready(now) && diagnostic_manual_idle_;
     policy.inhibited=d.protective_latched || d.emergency_latched ||
         core_.power_fenced() || !safety_active_ || !adapter_active_;
+#ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
+    // Compiled exclusively into sch_motion_ingress_probe (no device library).
+    // Synthetic policy for testing the real owner/typed routing, not a SSM
+    // implementation or a hardware permit. Normal lease and stop fences apply.
+    policy.manual=true;
+    policy.inhibited=d.protective_latched || d.emergency_latched ||
+        core_.power_fenced() || !adapter_active_;
+    policy.evidence_until=qualification_until_;
+    policy.limits={0.25,0.65,30};
+#endif
     // Current SSM does not publish scoped Motion evidence. Zero deadline
     // and default limits are intentionally non-authorizing. No Web request
     // can supply or alter these facts.

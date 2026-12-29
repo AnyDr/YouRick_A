@@ -575,7 +575,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--probe', type=Path, required=True)
     parser.add_argument('--web-integration', action='store_true', help='also run actual Web ASGI with the Web venv')
+    parser.add_argument('--motion-only', action='store_true',
+                        help='run positive MAN wire acceptance with sch_motion_ingress_probe only')
     args = parser.parse_args()
+    if args.motion_only:
+        check(args.web_integration and args.probe.name == "sch_motion_ingress_probe",
+              "Motion-only requires --web-integration and isolated probe target")
     check(os.getuid() == os.geteuid() == 0, 'root supervisor required')
     owner, web, intruder, owner_gid, web_gid, intruder_gid, supervisor, admin_gid = identities(8)
     with tempfile.TemporaryDirectory(prefix='yr-sch-', dir='/run') as work, \
@@ -666,6 +671,29 @@ def main():
 
         def passed(label):
             checks.append(label); print(label + ' PASS', flush=True)
+
+        if args.motion_only:
+            child = start(supervised=True)
+            try:
+                run('supervised_intruder', (intruder, intruder_gid))
+                grant = run('supervised_admin', (supervisor, admin_gid), action='activate')
+                labels = run('actual_web', (web, web_gid), grant=grant, motion_only=True)
+                check(labels == ["MAN_NATIVE_INGRESS_RELEASE_EXPIRY_RECOVERY"], "MAN acceptance group")
+                run('supervised_admin', (supervisor, admin_gid), action='retire', grant=grant, expect_fault=False)
+            finally:
+                out = finish(child)
+            targets = [tuple(map(float, line.split()[1:])) for line in out.splitlines()
+                       if line.startswith("MOTION_FAKE_TARGET ")]
+            expected = [(0.125,-0.0625,0.1625), (0,-0.0625,0), (0,0,-0.325), (-0.125,0,0)]
+            check(len(targets)==len(expected) and all(
+                all(abs(x-y)<1e-6 for x,y in zip(actual,wanted))
+                for actual,wanted in zip(targets,expected)), f"actual fake port vectors {targets}")
+            counts = [tuple(map(int,line.split()[1:])) for line in out.splitlines()
+                      if line.startswith("MOTION_FAKE_COUNTS ")]
+            check(len(counts)==1 and counts[0][0]==3 and counts[0][1]>=3, f"fake arm/stop counts {counts}")
+            passed("MAN_NATIVE_INGRESS_RELEASE_EXPIRY_RECOVERY")
+            print("MOTION_MAN_GENERATED_IPC_PASS (fake port; no CAN)",flush=True)
+            return
 
         child = start()
         try:
