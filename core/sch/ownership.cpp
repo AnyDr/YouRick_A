@@ -252,6 +252,13 @@ OwnershipView Ownership::view(Ns now) {
     log_view(now);
     return v_;
 }
+bool Ownership::matches_motion_source(const SessionRef& ref,const Context& context,Ns now) {
+    const auto grant=authority(now);
+    const auto it=sessions_.find(ref.session);
+    return grant.role!=Role::None && grant.expires>now && grant.context==context &&
+        ref.session==context.session && it!=sessions_.end() &&
+        it->second.ref.credential==ref.credential && bound(it->second,ref);
+}
 Authority Ownership::authority(Ns now) {
     advance(now);
     auto it = sessions_.find(v_.subject);

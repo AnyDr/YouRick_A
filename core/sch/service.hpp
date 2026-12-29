@@ -5,7 +5,7 @@
 #include "ownership.hpp"
 #include "power.hpp"
 #include "network_maintenance.hpp"
-#include "motion_owner.hpp"
+#include "motion_ingress.hpp"
 #include "protocol.hpp"
 #include "sch_command_v1.pb.h"
 
@@ -78,6 +78,7 @@ private:
     std::optional<NetworkMaintenance> network_;
     std::unique_ptr<MotionOwner> motion_;
     bool motion_protection_latched_=false;
+    MotionPolicy motion_policy(Ns now) const;
     void advance_motion(Ns now);
     bool motion_settled(Ns now) const { return !motion_ || motion_->settled(now); }
     std::string power_block(Ns now) const;

@@ -378,19 +378,25 @@ bool Service::logic_ready(Ns now) const {
     return logic_active_ && logic_observed_ && now>=logic_observed_ && now-logic_observed_<3000000000ULL;
 }
 
+MotionPolicy Service::motion_policy(Ns now) const {
+    const auto d=core_.diagnostics();
+    MotionPolicy policy;
+    policy.manual=logic_ready(now) && diagnostic_manual_idle_;
+    policy.inhibited=d.protective_latched || d.emergency_latched ||
+        core_.power_fenced() || !safety_active_ || !adapter_active_;
+    // Current SSM does not publish scoped Motion evidence. Zero deadline
+    // and default limits are intentionally non-authorizing. No Web request
+    // can supply or alter these facts.
+    return policy;
+}
+
 void Service::advance_motion(Ns now) {
     if (!motion_) return;
     const auto d=core_.diagnostics();
     const bool protection=d.protective_latched || d.emergency_latched;
     if (protection && !motion_protection_latched_) motion_->protect(now);
     motion_protection_latched_=protection;
-    MotionPolicy policy;
-    policy.manual=logic_ready(now) && diagnostic_manual_idle_;
-    policy.inhibited=protection || core_.power_fenced() || !safety_active_ || !adapter_active_;
-    // Current SSM does not publish scoped Motion evidence. Zero deadline
-    // and default limits are intentionally non-authorizing. Future explicit
-    // motion evidence/limits and maintenance source fences must be wired here.
-    motion_->advance(read_authority(),policy,now);
+    motion_->advance(read_authority(),motion_policy(now),now);
 }
 
 std::string Service::power_block(Ns now) const {
@@ -626,7 +632,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     // implemented executors and applicable restrictions, never a fixture.
     if (supervisor_) {
         const bool cmd_ok=ch==Channel::Cmd && (req.has_ownership_event() || req.has_ownership_query() ||
-            req.has_registry() || req.has_diagnostics() ||
+            req.has_registry() || req.has_diagnostics() || req.has_motion_input() ||
             (logic_config_ && ((req.has_submit() && (req.submit().has_program() ||
                 (capture_config_ && (req.submit().has_capture() || req.submit().has_configuration())) || (power_executor_ && req.submit().has_power()) || (network_ && req.submit().has_network()))) || req.has_lookup())));
         const bool logic_ok=ch==Channel::Logic && (req.has_program_guard() || req.has_claim() ||
@@ -661,6 +667,29 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             v1::Result result; encode(core_.status(Lane::Normal,op->request_id),&result);
             *reply.mutable_ownership()->mutable_power_operation()=result.operation();
         }
+    } else if (ch == Channel::Cmd && req.has_motion_input()) {
+        // This is the existing Web capability, not a new socket or command
+        // registry entry. No authority or policy fields are accepted here.
+        const auto& m=req.motion_input();
+        if (!m.has_context() || !ycl::valid_id(m.context().session_id()) ||
+            !ycl::valid_id(m.context().lease_id()) || !ycl::valid_id(m.context().epoch()) ||
+            !ycl::valid_id(m.credential_epoch()) || !ycl::valid_id(m.state_stream_id()) ||
+            !ycl::valid_id(m.control_stream_id()) ||
+            (!m.has_begin() && !m.has_axes()) ||
+            (m.has_axes() && (!m.axes().has_drive() || !m.axes().has_slide() || !m.axes().has_turn())))
+            return finish(ycl::v1::INVALID_REQUEST,"INVALID_MOTION_INPUT");
+        if (!supervisor_ || !ownership_ || !motion_)
+            return finish(ycl::v1::INVALID_REQUEST,"MOTION_NOT_CONFIGURED");
+        const Context context{m.context().session_id(),m.context().lease_id(),m.context().epoch()};
+        const SessionRef ref{context.session,m.credential_epoch(),m.state_stream_id(),m.control_stream_id()};
+        const bool current=ownership_->matches_motion_source(ref,context,now);
+        MotionInput input{context,m.gesture(),0,m.issued_monotonic_ns(),h.deadline_monotonic_ns(),m.has_begin()};
+        if (m.has_axes()) {
+            input.sequence=m.axes().sequence();
+            input.drive=m.axes().drive(); input.slide=m.axes().slide(); input.turn=m.axes().turn();
+        }
+        reply.mutable_motion_input_receipt()->set_code(
+            admit_motion_input(*motion_,generation_,input,authority,motion_policy(now),current,now));
     } else if (ch == Channel::Cmd && req.has_registry()) {
         auto* r = reply.mutable_registry();
         r->set_revision(registry::revision); r->set_canonical_json(registry::json);

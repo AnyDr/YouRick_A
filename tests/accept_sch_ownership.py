@@ -422,6 +422,26 @@ async def async_web(req, gid):
         r = peer.exchange(peer.request('submit', wire.Submit()))
         check(r.header.result == transport_wire.INVALID_REQUEST and r.error_code == 'LOGICAL_ONLY',
               'logical mode cannot admit TEST commands')
+        # Actual typed wire ingress while Motion is unbound. The fixture
+        # must not accidentally admit an operation through the Web capability.
+        issued = time.monotonic_ns()
+        motion = wire.MotionInput(
+            context=wire.Context(session_id=session, lease_id=v.lease_id, epoch=v.generation),
+            credential_epoch=credential, state_stream_id=state, control_stream_id=control,
+            gesture=issued, issued_monotonic_ns=issued, begin=wire.MotionGestureBegin())
+        r = peer.exchange(peer.request('motion_input', motion))
+        check(r.header.result == transport_wire.INVALID_REQUEST and r.error_code == 'MOTION_NOT_CONFIGURED',
+              'unbound native Motion denied')
+        motion.ClearField('begin')
+        motion.axes.sequence = 1
+        motion.axes.drive = 0.0
+        motion.axes.turn = 0.0  # deliberately missing explicit slide
+        r = peer.exchange(peer.request('motion_input', motion))
+        check(r.header.result == transport_wire.INVALID_REQUEST and r.error_code == 'INVALID_MOTION_INPUT',
+              'partial axis vector denied')
+        motion.axes.slide = 0.0
+        r = peer.exchange(peer.request('motion_input', motion, source=uuid()))
+        check(r.error_code == 'INSTANCE_FENCE', 'foreign adapter cannot submit Motion')
         # Lose exactly one event ACK after commit; the client may query only.
         fields = []
         def lose_event(field, *args):

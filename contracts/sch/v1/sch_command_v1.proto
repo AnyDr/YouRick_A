@@ -192,6 +192,33 @@ message OwnershipEvent {
   uint64 heartbeat_sequence = 13;
 }
 message OwnershipQuery {}
+// Continuous MAN ingress, separate from the discrete command ledger.
+// Trusted Web adapter only. issued is a conservative lower bound in the
+// Pi monotonic domain; header.deadline is immutable, never receipt + TTL.
+// BEGIN gesture identity is its issued timestamp (strictly increasing in
+// this boot), including across adapter rotations. Each sample has its own seq.
+message MotionGestureBegin {}
+message MotionAxes {
+  uint64 sequence = 1;
+  optional double drive = 2;
+  optional double slide = 3;
+  optional double turn = 4;
+}
+message MotionInput {
+  Context context = 1;
+  string credential_epoch = 2;
+  string state_stream_id = 3;
+  string control_stream_id = 4;
+  uint64 gesture = 5;
+  uint64 issued_monotonic_ns = 6;
+  oneof input {
+    MotionGestureBegin begin = 7;
+    MotionAxes axes = 8; // explicit all-zero terminates the current gesture
+  }
+}
+// Admission only, never execution, drive readiness or proof of stop.
+message MotionInputReceipt { string code = 1; }
+
 // The separate supervisor capability is the only activation/retirement writer.
 // The service allocates a fresh adapter instance; old instances cannot rejoin.
 enum AdapterAction {
@@ -331,6 +358,7 @@ message Request {
     ConfigurationObservation configuration_observe = 22;
     OperationRef configuration_begin = 23;
     ConfigurationReport configuration_report = 24;
+    MotionInput motion_input = 25;
   }
 }
 message Operation {
@@ -441,5 +469,6 @@ message Reply {
     LogicReceipt logic_receipt = 14;
     CaptureStatus capture_status = 15;
     ConfigurationObservation configuration_observation = 16;
+    MotionInputReceipt motion_input_receipt = 17;
   }
 }

@@ -1,4 +1,5 @@
-#include "motion_owner.hpp"
+#include "motion_ingress.hpp"
+#include "ownership.hpp"
 #include <iostream>
 #include <cstdlib>
 using namespace yorik::sch;
@@ -77,5 +78,86 @@ int main(){
     {std::lock_guard<std::mutex> l(s.mutex);s.fresh=true;}
     wait([&]{return owner.settled(tick());});
     owner.close(tick());
+    // Typed ingress with actual Ownership and a separate fake port. No
+    // service/launcher override or real device in this fixture.
+    FixtureState ingress_state;
+    MotionOwner ingress("sch","target",[&]{return std::make_unique<Port>(ingress_state);});
+    unsigned id=0;
+    Ownership ownership([&]{return std::to_string(++id);});
+    SessionRef ref{"session","credential","state","control"};
+    OwnershipEvent event{};
+    event.ref=ref; event.role=Role::Inspector;
+    auto apply=[&](OwnershipAction action){
+        event.action=action; ++event.sequence; event.observed=tick();
+        event.generation=ownership.view(event.observed).generation;
+        return ownership.apply(event,event.observed);
+    };
+    event.expires=tick()+10000000000ULL;
+    CHECK(apply(OwnershipAction::Register)=="OK");
+    CHECK(apply(OwnershipAction::Bind)=="OK");
+    CHECK(apply(OwnershipAction::Synchronize)=="OK");
+    const auto grant=ownership.authority(tick());
+    CHECK(ownership.matches_motion_source(ref,grant.context,tick()));
+    MotionPolicy test_policy;
+    test_policy.manual=true; test_policy.inhibited=false; test_policy.limits={0.25,0.65,30};
+    auto await_ingress=[&](auto predicate){
+        const auto end=std::chrono::steady_clock::now()+500ms;
+        while(!predicate()){
+            CHECK(std::chrono::steady_clock::now()<end);
+            ingress.advance(ownership.authority(tick()),test_policy,tick());
+            std::this_thread::sleep_for(1ms);
+        }
+    };
+    await_ingress([&]{return ingress.settled(tick());});
+    auto send=[&](const MotionInput& input,const SessionRef& source){
+        const auto t=tick();
+        const auto current=ownership.authority(t);
+        return std::string(admit_motion_input(ingress,"sch",input,current,test_policy,
+            ownership.matches_motion_source(source,input.context,t),t));
+    };
+    auto begin=[&]{
+        const auto t=tick();
+        return MotionInput{grant.context,t,0,t,t+95000000ULL,true};
+    };
+    auto sample=[&](std::uint64_t g,std::uint64_t seq,double drive,double slide,double turn){
+        const auto t=tick();
+        return MotionInput{grant.context,g,seq,t,t+95000000ULL,false,drive,slide,turn};
+    };
+    auto first=begin();
+    CHECK(send(first,ref)=="MOTION_DENIED"); // no scoped evidence
+    test_policy.evidence_until=tick()+1000000000ULL; // TEST fact, not production
+    CHECK(send(first,ref)=="MOTION_DENIED"); // denied BEGIN consumed
+    auto g2=begin();
+    auto old_source=ref; old_source.control_stream="retired";
+    CHECK(send(g2,old_source)=="MOTION_CONTEXT_FENCE");
+    old_source=ref; old_source.credential="retired";
+    CHECK(send(g2,old_source)=="MOTION_CONTEXT_FENCE");
+    auto wrong=g2; wrong.context.epoch="old-generation";
+    CHECK(send(wrong,ref)=="MOTION_CONTEXT_FENCE");
+    auto expired=g2; expired.deadline=expired.issued;
+    CHECK(send(expired,ref)=="MOTION_TIME_FENCE");
+    auto future=g2; future.issued+=100000000ULL; future.gesture=future.issued;
+    future.deadline=future.issued+95000000ULL;
+    CHECK(send(future,ref)=="MOTION_TIME_FENCE");
+    auto oversized=g2; oversized.deadline=oversized.issued+MotionLane::ttl+1;
+    CHECK(send(oversized,ref)=="MOTION_TIME_FENCE");
+    CHECK(send(g2,ref)=="ADMITTED");
+    auto axes=sample(g2.gesture,1,0.5,-0.5,0.25);
+    CHECK(send(axes,ref)=="ADMITTED");
+    CHECK(send(axes,ref)=="MOTION_DENIED"); // sequence replay
+    await_ingress([&]{std::lock_guard<std::mutex> l(ingress_state.mutex);return ingress_state.drive==1;});
+    auto release=sample(g2.gesture,2,0,0,0);
+    CHECK(send(release,ref)=="ADMITTED");
+    CHECK(send(sample(g2.gesture,3,1,0,0),ref)=="MOTION_DENIED");
+    await_ingress([&]{return ingress.settled(tick());});
+    auto g3=begin(); CHECK(send(g3,ref)=="ADMITTED");
+    CHECK(send(sample(g3.gesture,1,0,0.5,0),ref)=="ADMITTED");
+    CHECK(apply(OwnershipAction::Lost)=="OK");
+    CHECK(!ownership.matches_motion_source(ref,grant.context,tick()));
+    ingress.advance(ownership.authority(tick()),test_policy,tick());
+    CHECK(send(sample(g3.gesture,2,1,0,0),ref)=="MOTION_CONTEXT_FENCE");
+    await_ingress([&]{return ingress.settled(tick());});
+    ingress.close(tick());
+    std::cout<<"SCH Motion typed ingress: real Ownership + fake port, context, expiry, replay, release/loss PASS\n";
     std::cout<<"SCH MotionOwner: deny-only current evidence, dispatch, ownership/SSM loss, fresh maintenance guard, no replay, idle protection PASS\n";
 }

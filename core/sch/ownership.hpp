@@ -59,6 +59,8 @@ public:
     std::string apply(const OwnershipEvent&, Ns now);
     OwnershipView view(Ns now);
     Authority authority(Ns now);
+    // Current bound pair and credential, in addition to the logical grant.
+    bool matches_motion_source(const SessionRef&, const Context&, Ns now);
     void inhibit();
 private:
     struct Session {
