@@ -144,6 +144,7 @@ export class ManualMotion {
     this.#anchor=p.next_anchor;this.#anchoredAt=now;
     if(pending.begin)this.#armed=true;
     if(this.#ending||pending.begin){this.#dispatch();return;}
-    this.#schedule(PERIOD,()=>this.#dispatch());
+    // Pace from transmission, not receipt; RTT consumes the existing TTL.
+    this.#schedule(Math.max(0,PERIOD-(now-pending.sent)),()=>this.#dispatch());
   }
 }

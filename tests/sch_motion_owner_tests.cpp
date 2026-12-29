@@ -41,6 +41,7 @@ int main(){
         }
     };
     wait([&]{return owner.settled(tick());});
+    CHECK(owner.configuration_idle(tick()));
     auto gesture=[&](unsigned seq){auto t=tick();return MotionGesture{"sch",a.context,seq,t,t+95000000ULL};};
     auto intent=[&](unsigned g,unsigned seq,double drive){auto t=tick();return MotionIntent{a.context,g,seq,t,t+95000000ULL,drive,0,0};};
     // Current SSM has no scoped evidence: positive readiness does not grant motion.
@@ -51,12 +52,14 @@ int main(){
     auto i=intent(2,1,1);CHECK(owner.offer(i,a,policy,tick()));
     wait([&]{std::lock_guard<std::mutex> l(s.mutex);return s.drive==1;});
     CHECK(!owner.settled(tick()));
+    CHECK(!owner.configuration_idle(tick()));
     CHECK(!owner.telemetry_only_power_admissible(tick())); // contradictory active evidence
     {std::lock_guard<std::mutex> l(s.mutex);s.confirm=false;}
     auto old=a;a={}; // ownership loss
     owner.advance(a,policy,tick());
     wait([&]{std::lock_guard<std::mutex> l(s.mutex);return s.stop==1;});
     CHECK(!owner.settled(tick()));
+    CHECK(owner.configuration_idle(tick())); // unresolved STOP does not block configuration
     a=old;
     g=gesture(3);CHECK(!owner.begin(g,a,policy,tick())); // old STOP unresolved
     {std::lock_guard<std::mutex> l(s.mutex);s.confirm=true;}
@@ -76,6 +79,7 @@ int main(){
     {std::lock_guard<std::mutex> l(s.mutex);s.fresh=false;}
     wait([&]{return !owner.settled(tick());});
     CHECK(!owner.snapshot(tick()).settled);
+    CHECK(owner.configuration_idle(tick())); // unavailable telemetry does not grant motion
     CHECK(owner.telemetry_only_power_admissible(tick())); // unavailable feedback alone is not actuation
     {std::lock_guard<std::mutex> l(s.mutex);s.fresh=true;}
     wait([&]{return owner.settled(tick());});

@@ -42,6 +42,12 @@ public:
         const auto v=read(now);
         return !lane_.active() && !lane_.stop_required() && settled(v,now);
     }
+    // Configuration does not dispatch motion or certify standstill.
+    // The active gesture retains its captured limits.
+    bool configuration_idle(Ns now) const {
+        const auto v=read(now);
+        return !lane_.active() && !v.active;
+    }
     // Pi-only power management for the immutable telemetry-only launch.
     // No motion can be admitted for this mode, even if feedback is lost.
     // Reject any contradictory observation of active/enabled propulsion.

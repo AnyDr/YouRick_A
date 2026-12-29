@@ -692,3 +692,32 @@ Local GCC C++17 SCH Core (including power grace/fences), all three vendor
 tests and Motion service/executor tests PASS without CAN. Full generated
 SCH Service/Protobuf build, actual shutdown protective dispatch, power-cycle
 and control qualification remain pending on target.
+
+### IDLE command continuity and configuration follow-up
+
+Two source-level timing defects were found during the incident review:
+HUD scheduled its 40 ms refresh after the receipt instead of the prior
+transmission; SCH compared an admitted replacement's receipt time to the
+previous command's expiry. Pace from transmission, retaining a single
+in-flight request; validate the admitted replacement against its own
+immutable deadline. The 100 ms TTL, no-replay rule, STOP fencing and
+fresh-evidence motion admission remain unchanged. These defects can
+explain false expiry, but the original combined transport log does not
+identify which failure occurred.
+
+Max Speed selection is a revision-fenced configuration mutation, not
+actuation. Allow it in authorized logical IDLE without an active gesture,
+even if STOP remains unresolved or Motion telemetry is unavailable.
+Retain existing protection, transitional, ownership and maintenance
+fences. Selection does not clear a fault, grant movement or change a
+captured gesture's limits. The tested 15 RPM working minimum and agreed
+950 RPM ceiling are unchanged.
+
+Local C++17 MotionBridge, MotionOwner/typed ingress and SCH Core tests
+and Node ControlChannel tests (27) PASS without CAN; delayed receipt
+regressions cover both timing changes. Full target build and physical
+acceptance remain pending. Explicit coordinated paired recovery is
+still required after a latched transport fault: retire the old owners,
+verify new identities and grants, never replay a gesture. Implement and
+qualify this through the next release transaction, not by clearing a
+live fault flag. Do not treat restored telemetry as re-armed control.

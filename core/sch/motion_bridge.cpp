@@ -128,9 +128,13 @@ void MotionBridge::run(Factory factory) {
                 continue;
             }
             if (view_.active && !arm_) {
+                // A successfully admitted replacement already carries its own
+                // immutable expiry; its ACK may cross the previous deadline.
+                const auto confirmed_until=call.kind==BridgeKind::Setpoint
+                    ? call.setpoint.deadline : permitted_until_;
                 if (!ready(view_.evidence,t) ||
                     (view_.evidence.phase!=BridgePhase::Enabling && view_.evidence.phase!=BridgePhase::Armed) ||
-                    t>=permitted_until_) {
+                    t>=confirmed_until) {
                     view_.fault=true; stop_locked(t); continue;
                 }
                 if (call.kind==BridgeKind::Arm) arm_sent_=true;

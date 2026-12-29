@@ -741,16 +741,16 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             authority.context==context && authority.expires>now &&
             (authority.role==Role::Inspector || authority.role==Role::Developer);
         const auto policy=motion_policy(now);
-        const bool settled=current && policy.manual && !policy.inhibited && policy.evidence_until>now &&
-            !core_.unsettled_normal() && !(network_ && network_->fenced()) && motion_->settled(now);
-        // Recheck the immutable time fence after reading readiness. No
-        // resend/queue/automatic arm; subsequent notice carries selection.
+        const bool configurable=current && policy.manual && !policy.inhibited &&
+            !core_.unsettled_normal() && !(network_ && network_->fenced()) && motion_->configuration_idle(now);
+        // This is configuration, not motion admission. No motion-specific
+        // readiness or STOP evidence required; retain all authority fences.
         const auto checked=ycl::monotonic_ns();
         if (checked>=h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
         reply.mutable_motion_speed_receipt()->set_code(motion_speed_.select(
             m.max_translation_mmps(),m.expected_revision(),current && authority.expires>checked &&
                 ownership_->matches_motion_source(ref,context,checked),
-            settled && logic_ready(checked) && safety_.motion_deadline(checked)>checked && motion_->settled(checked)));
+            configurable && logic_ready(checked) && program_idle_ && motion_->configuration_idle(checked)));
     } else if (ch == Channel::Cmd && req.has_motion_input()) {
         // This is the existing Web capability, not a new socket or command
         // registry entry. No authority or policy fields are accepted here.

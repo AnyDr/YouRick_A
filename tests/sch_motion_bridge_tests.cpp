@@ -89,5 +89,31 @@ int main() {
     CHECK(b.view().stop_required);
     CHECK(!b.post_arm({"motion",3,tick()+95000000ULL}));
     b.close();
+    // Replacement reaches the target before the old expiry, but its
+    // admitted receipt crosses that old deadline. The new deadline remains
+    // binding and expiry must still stop the gesture.
+    Fake delayed;
+    MotionBridge replacement("motion",[&]{return std::make_unique<Port>(delayed);});
+    await([&]{return replacement.view().evidence.stop_observed;});
+    CHECK(replacement.post_arm({"motion",1,tick()+95000000ULL}));
+    await([&]{return replacement.view().evidence.phase==BridgePhase::Armed;});
+    auto first=command(1,1); first.deadline=tick()+40000000ULL;
+    CHECK(replacement.post_setpoint(first));
+    await([&]{std::lock_guard<std::mutex> l(delayed.mutex);
+        for(auto& c:delayed.calls) if(c.kind==BridgeKind::Setpoint) return true;
+        return false;});
+    while(tick()+15000000ULL<first.deadline) std::this_thread::sleep_for(1ms);
+    {std::lock_guard<std::mutex> l(delayed.mutex); delayed.hold=true;}
+    auto second=command(2,1);
+    CHECK(replacement.post_setpoint(second));
+    await([&]{std::lock_guard<std::mutex> l(delayed.mutex);
+        for(auto& c:delayed.calls) if(c.kind==BridgeKind::Setpoint && c.setpoint.sequence==2) return true;
+        return false;});
+    await([&]{return replacement.view().evidence.measured>first.deadline;});
+    CHECK(replacement.view().active && !replacement.view().fault);
+    await([&]{return !replacement.view().active;});
+    CHECK(tick()>=second.deadline);
+    await([&]{return !replacement.view().stop_required;});
+    replacement.close();
     std::cout << "SCH motion bridge: latest slot, ordered arm, retained STOP, evidence fence, expiry, no retry PASS\n";
 }

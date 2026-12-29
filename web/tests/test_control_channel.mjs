@@ -306,6 +306,22 @@ test("isolated MAN: neutral touch, combined axes, independent release, no old ge
   f.channel.stop();
 });
 
+test("MAN pacing includes receipt delay within the existing send period",()=>{
+  const f=fixture();f.channel.stop();f.channel.start("4".repeat(32));
+  f.msg("control.hello",1,{hardware_dispatch:false,motion_test:true});
+  f.msg("control.snapshot",2,f.view());
+  const sent=()=>f.sockets.at(-1).sent.at(-1);
+  const a=n=>String(n).padStart(32,"0");
+  f.channel.motionInput("motion","down");f.channel.motionInput("motion","move",0,-1);
+  f.msg("control.motion.clock",3,{request_id:sent().payload.request_id,code:"CLOCK",anchor:a(1)});
+  f.msg("control.motion.receipt",4,{anchor:a(1),code:"ADMITTED",next_anchor:a(2)});
+  f.advance(30);
+  f.msg("control.motion.receipt",5,{anchor:a(2),code:"ADMITTED",next_anchor:a(3)});
+  f.advance(9);assert.equal(sent().payload.anchor,a(2));
+  f.advance(1);assert.equal(sent().payload.anchor,a(3));
+  f.channel.stop();
+});
+
 test("isolated MAN: stale clock/receipt never sends BEGIN; context loss needs new touch",()=>{
   const f=fixture();f.channel.stop();f.channel.start("4".repeat(32));
   f.msg("control.hello",1,{hardware_dispatch:false,motion_test:true});
