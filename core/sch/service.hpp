@@ -5,6 +5,7 @@
 #include "ownership.hpp"
 #include "power.hpp"
 #include "network_maintenance.hpp"
+#include "motion_owner.hpp"
 #include "protocol.hpp"
 #include "sch_command_v1.pb.h"
 
@@ -43,6 +44,12 @@ struct CaptureIngress {
     std::filesystem::path path;
     ycl::SharedAccess access;
 };
+// Explicit source-only supervisor binding: fresh pinned boot identities and
+// a dedicated port factory. No CLI, Web or default runtime activation.
+struct MotionBindingConfig {
+    std::string sch_instance, motion_instance;
+    MotionBridge::Factory factory;
+};
 class Service {
 public:
     // Nonblocking local snapshot only; no RPC, device I/O or waiting here.
@@ -54,7 +61,8 @@ public:
             std::optional<LogicIngress> logic = std::nullopt,
             std::optional<CaptureIngress> capture = std::nullopt,
             std::optional<std::filesystem::path> power_marker = std::nullopt,
-            logger::Sink* event_sink = nullptr);
+            logger::Sink* event_sink = nullptr,
+            std::optional<MotionBindingConfig> motion = std::nullopt);
     Service(const Service&) = delete;
     Service& operator=(const Service&) = delete;
     void step();
@@ -68,6 +76,10 @@ private:
     logger::Sink* event_sink_=nullptr;
     std::optional<PowerExecutor> power_executor_;
     std::optional<NetworkMaintenance> network_;
+    std::unique_ptr<MotionOwner> motion_;
+    bool motion_protection_latched_=false;
+    void advance_motion(Ns now);
+    bool motion_settled(Ns now) const { return !motion_ || motion_->settled(now); }
     std::string power_block(Ns now) const;
     void advance_power(Ns now);
     std::optional<Ownership> ownership_;

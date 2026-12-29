@@ -221,9 +221,9 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
                  std::uint32_t timeout, std::optional<NativeOwnershipConfig> native,
                  std::optional<SafetyIngress> safety, std::optional<LogicIngress> logic,
                  std::optional<CaptureIngress> capture, std::optional<std::filesystem::path> power_marker,
-                 logger::Sink* event_sink)
+                 logger::Sink* event_sink, std::optional<MotionBindingConfig> motion)
     : bindings_(validate(std::move(bindings))), authority_(std::move(reader)),
-      generation_(ycl::uuid4()), core_(generation_, ycl::uuid4, timeout), event_sink_(event_sink),
+      generation_(motion ? motion->sch_instance : ycl::uuid4()), core_(generation_, ycl::uuid4, timeout), event_sink_(event_sink),
       ownership_(native ? std::optional<Ownership>(std::in_place, ycl::uuid4, event_sink) : std::nullopt),
       supervisor_(validate_supervisor(native, bindings_)),
       safety_config_(std::move(safety)), logic_config_(std::move(logic)), capture_config_(std::move(capture)),
@@ -279,6 +279,13 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
     }
     if (supervisor_)
         admin_ = std::make_unique<ycl::LocalRouter>(supervisor_->lifecycle_path, supervisor_->access);
+    if (motion) {
+        if (!supervisor_ || !native || !safety_config_ || !logic_config_ ||
+            !ycl::valid_id(generation_) || !ycl::valid_id(motion->motion_instance) ||
+            generation_==motion->motion_instance || !motion->factory)
+            throw std::invalid_argument("Invalid Motion binding");
+        motion_=std::make_unique<MotionOwner>(generation_,motion->motion_instance,std::move(motion->factory));
+    }
     if (native)
         ownership_notice_ = std::make_unique<ycl::LocalPublisher>(
             native->command_path.parent_path() / "ownership.sock", native->web_access);
@@ -371,10 +378,26 @@ bool Service::logic_ready(Ns now) const {
     return logic_active_ && logic_observed_ && now>=logic_observed_ && now-logic_observed_<3000000000ULL;
 }
 
+void Service::advance_motion(Ns now) {
+    if (!motion_) return;
+    const auto d=core_.diagnostics();
+    const bool protection=d.protective_latched || d.emergency_latched;
+    if (protection && !motion_protection_latched_) motion_->protect(now);
+    motion_protection_latched_=protection;
+    MotionPolicy policy;
+    policy.manual=logic_ready(now) && diagnostic_manual_idle_;
+    policy.inhibited=protection || core_.power_fenced() || !safety_active_ || !adapter_active_;
+    // Current SSM does not publish scoped Motion evidence. Zero deadline
+    // and default limits are intentionally non-authorizing. Future explicit
+    // motion evidence/limits and maintenance source fences must be wired here.
+    motion_->advance(read_authority(),policy,now);
+}
+
 std::string Service::power_block(Ns now) const {
     if (!power_executor_) return "POWER_DISABLED";
     if (core_.power_fenced()) return "POWER_FENCED";
     if (!logic_ready(now) || !program_idle_) return "PROGRAM_NOT_IDLE";
+    if (!motion_settled(now)) return "MOTION_STOP_UNCONFIRMED";
     if (core_.unsettled_normal()) return "OPERATIONS_PENDING";
     if (!safety_.storage_settled(now)) return "STORAGE_UNSETTLED_OR_STALE";
     return {};
@@ -385,9 +408,9 @@ void Service::advance_power(Ns now) {
     const auto previous=op.state;
     if (op.state==State::Preparing) {
         if (now>=op.result_by) {
-            core_.power_result(State::Failed,"POWER_STORAGE_UNCONFIRMED",now);
+            core_.power_result(State::Failed,motion_settled(now)?"POWER_STORAGE_UNCONFIRMED":"POWER_MOTION_UNCONFIRMED",now);
         } else if (logic_ready(now) && program_idle_ && !core_.unsettled_normal() &&
-                   safety_.storage_settled(now,op.admitted)) {
+                   safety_.storage_settled(now,op.admitted) && motion_settled(now)) {
             if (power_executor_->start(*op.power)) core_.power_started(now);
             else core_.power_result(State::Failed,"OS_REQUEST_NOT_STARTED",now);
         }
@@ -652,6 +675,25 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         p->set_safety_restriction(safety_.status(now));
         p->set_normal_active(d.normal_active); p->set_malformed(malformed_);
         p->set_reply_unavailable(reply_unavailable_); p->set_protocol_rejected(protocol_rejected_);
+        if (motion_) {
+            const auto snapshot=motion_->snapshot(now);
+            const auto& v=snapshot.bridge;
+            const auto& e=v.evidence;
+            const auto observed=ycl::monotonic_ns();
+            const bool fresh=e.esc_fresh && e.measured && e.measured<=observed &&
+                observed-e.measured<MotionLane::ttl;
+            auto* m=p->mutable_motion();
+            m->set_target_instance(e.instance);
+            m->set_phase(bridge_phase_name(e.phase));
+            m->set_active(v.active); m->set_stop_required(v.stop_required);
+            m->set_bridge_fault(v.fault); m->set_target_healthy(e.healthy);
+            m->set_feedback_fresh(fresh); m->set_target_ready(e.ready && e.running && e.healthy && fresh && !v.fault);
+            m->set_enabled(e.enabled); m->set_stop_observed(e.stop_observed && fresh);
+            m->set_esc_measured_monotonic_ns(e.measured);
+            m->set_stationary_since_monotonic_ns(e.stationary_since);
+            m->set_stop_requested_monotonic_ns(e.stop_requested);
+            m->set_settled(snapshot.settled && fresh);
+        }
     } else if (ch == Channel::Cmd && req.has_submit()) {
         const auto& s = req.submit();
         if (s.registry_revision() != registry::revision)
@@ -675,6 +717,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
                !d.protective_latched && !d.emergency_latched && !core_.power_fenced()) {
                 if(!logic_ready(now)||!program_idle_||core_.unsettled_normal()||!safety_.storage_settled(now))
                     code="NETWORK_NOT_READY";
+                else if (!motion_settled(now)) code="MOTION_STOP_UNCONFIRMED";
                 else code=network_->start(s.network().action()==v1::NetworkMaintenanceRequest::CONFIRM,s.network().value(),
                     s.network().status_revision(),s.request_id(),identity->start_by,now);
             }
@@ -903,10 +946,13 @@ void Service::step() {
     serve(protect_, Channel::Protect, 2);
     serve(protect_exec_, Channel::ProtectExec, 0);
     core_.advance(read_authority(), ycl::monotonic_ns());
+    advance_motion(ycl::monotonic_ns());
     if (admin_) serve(*admin_, Channel::Admin, 0);
     serve(cmd_, Channel::Cmd, 0);
+    advance_motion(ycl::monotonic_ns());
     serve(exec_, Channel::Exec, 0);
     if (logic_router_) serve(*logic_router_,Channel::Logic,0);
+    advance_motion(ycl::monotonic_ns());
     // Last in the pass: visibility cannot precede command/protection arbitration.
     if (capture_router_) serve(*capture_router_,Channel::Camera,0);
     publish_ownership_if_due();
@@ -915,6 +961,7 @@ void Service::step() {
     advance_power(ycl::monotonic_ns());
 }
 void Service::close() {
+    if (motion_) motion_->close(ycl::monotonic_ns());
     if (capture_notice_) capture_notice_->close();
     if (capture_router_) capture_router_->close();
     if (ownership_notice_) ownership_notice_->close();

@@ -384,6 +384,24 @@ message Registry {
   uint32 revision = 1;
   string canonical_json = 2;
 }
+// Optional, explicitly bound source only. Raw observation timestamps are
+// independent of status publication; admission/enable send is not physical stop.
+message MotionDiagnostics {
+  string target_instance = 1;
+  string phase = 2;
+  bool active = 3;
+  bool stop_required = 4;
+  bool bridge_fault = 5;
+  bool target_healthy = 6;
+  bool target_ready = 7;
+  bool feedback_fresh = 8;
+  bool enabled = 9;
+  bool stop_observed = 10;
+  uint64 esc_measured_monotonic_ns = 11;
+  uint64 stationary_since_monotonic_ns = 12;
+  uint64 stop_requested_monotonic_ns = 13;
+  bool settled = 14;
+}
 message Diagnostics {
   uint64 admitted = 1;
   uint64 rejected = 2;
@@ -402,6 +420,7 @@ message Diagnostics {
   uint64 reply_unavailable = 15;
   uint64 protocol_rejected = 16;
   string safety_restriction = 17;
+  MotionDiagnostics motion = 18;
 }
 message Reply {
   yorik.ycl.v1.ReplyHeader header = 1;

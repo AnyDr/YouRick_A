@@ -35,6 +35,10 @@ add_executable(sch_motion_bridge_tests "${ROOT}/tests/sch_motion_bridge_tests.cp
 target_link_libraries(sch_motion_bridge_tests PRIVATE yorik_sch_core)
 set_target_properties(sch_motion_bridge_tests PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME sch_motion_bridge COMMAND sch_motion_bridge_tests)
+add_executable(sch_motion_owner_tests "${ROOT}/tests/sch_motion_owner_tests.cpp")
+target_link_libraries(sch_motion_owner_tests PRIVATE yorik_sch_core)
+set_target_properties(sch_motion_owner_tests PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME sch_motion_owner COMMAND sch_motion_owner_tests)
 
 option(YORIK_SCH_WITH_YCL "Build local SCH IPC and isolated TEST probe" ON)
 if(YORIK_SCH_WITH_YCL)

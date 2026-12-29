@@ -1,0 +1,138 @@
+#pragma once
+#include "motion_bridge.hpp"
+
+namespace yorik::sch {
+// Facts supplied by the existing SCH owner, not command payloads. The current
+// production SSM has no scoped motion evidence; the deadline is therefore zero.
+inline const char* bridge_phase_name(BridgePhase p) {
+    switch(p) {
+        case BridgePhase::Offline:return "OFFLINE";
+        case BridgePhase::WaitingFeedback:return "WAITING_FEEDBACK";
+        case BridgePhase::Stopping:return "STOPPING";
+        case BridgePhase::Idle:return "IDLE";
+        case BridgePhase::Enabling:return "ENABLING";
+        case BridgePhase::Armed:return "ARMED";
+        case BridgePhase::Fault:return "FAULT";
+        case BridgePhase::Closed:return "CLOSED";
+        default:return "UNKNOWN";
+    }
+}
+struct MotionPolicy {
+    bool manual=false, inhibited=true;
+    Ns evidence_until=0;
+    motion::MotionLimits limits{};
+};
+// One owner (SCH), not a new arbiter. The target generation and RPC worker
+// are fixed for this lifetime. Restart/replacement is explicit, never retry.
+class MotionOwner {
+public:
+    MotionOwner(std::string sch,std::string target,MotionBridge::Factory factory)
+        :lane_(std::move(sch)),bridge_(std::move(target),std::move(factory)) {}
+    struct Snapshot { BridgeView bridge; bool settled=false; };
+    Snapshot snapshot(Ns now) const {
+        auto v=read(now);
+        // Keep unresolved lane-side fences visible even if a bridge reply
+        // has completed its own (possibly earlier) stop fence.
+        v.active=v.active || lane_.active();
+        v.stop_required=v.stop_required || lane_.stop_required();
+        const bool still=settled(v,now);
+        return {std::move(v),still};
+    }
+    bool settled(Ns now) const {
+        const auto v=read(now);
+        return !lane_.active() && !lane_.stop_required() && settled(v,now);
+    }
+    bool begin(const MotionGesture& g,const Authority& a,const MotionPolicy& p,Ns now) {
+        advance(a,p,now);
+        const auto v=read(now);
+        if (!lane_.begin(g,a,conditions(p,v,now),now)) return false;
+        return dispatch(a,p,now);
+    }
+    bool offer(const MotionIntent& i,const Authority& a,const MotionPolicy& p,Ns now) {
+        advance(a,p,now);
+        const auto v=read(now);
+        if (!lane_.offer(i,a,conditions(p,v,now),now)) {
+            advance(a,p,now); return false;
+        }
+        // Zero/release is a revoke, never a setpoint.
+        return dispatch(a,p,now);
+    }
+    void protect(Ns now) {
+        lane_.revoke(now);
+        bridge_.post_stop();
+        stop_posted_=lane_.stop_required();
+    }
+    void advance(const Authority& a,const MotionPolicy& p,Ns now) {
+        // Internal measurement refresh, not a UI status subscription. Idle
+        // evidence is needed by admission and maintenance; slot capacity is 1.
+        if (now>=next_refresh_) {
+            const auto v=bridge_.view();
+            if (!v.active && !v.stop_required && !v.fault) bridge_.request_status();
+            next_refresh_=now+50000000ULL;
+        }
+        dispatch(a,p,now);
+    }
+    void close(Ns now) {
+        // Shutdown owner only. STOP submission is not proof of stopping.
+        lane_.revoke(now); bridge_.post_stop(); bridge_.close();
+    }
+private:
+    MotionLane lane_;
+    MotionBridge bridge_;
+    Ns next_refresh_=0;
+    bool stop_posted_=false;
+    BridgeView read(Ns& now) const {
+        auto v=bridge_.view();
+        // Worker can publish between owner clock sample and snapshot. Check
+        // actual measurement age against a clock sampled after the snapshot.
+        now=std::max(now,logger::observed_now());
+        return v;
+    }
+    static bool fresh(const BridgeEvidence& e,Ns now) {
+        return e.esc_fresh && e.measured && e.measured<=now && now-e.measured<MotionLane::ttl;
+    }
+    static bool ready(const BridgeEvidence& e,Ns now) {
+        return e.healthy && e.running && e.ready && fresh(e,now);
+    }
+    static bool settled(const BridgeView& v,Ns now) {
+        const auto& e=v.evidence;
+        return !v.active && !v.stop_required && !v.fault && ready(e,now) &&
+            e.phase==BridgePhase::Idle && !e.enabled && e.stop_observed &&
+            e.stop_requested && e.stationary_since>=e.stop_requested &&
+            e.measured>=e.stationary_since;
+    }
+    static MotionConditions conditions(const MotionPolicy& p,const BridgeView& v,Ns now) {
+        MotionConditions c;
+        c.instance=v.evidence.instance; c.manual=p.manual;
+        c.ready=ready(v.evidence,now);
+        c.inhibited=p.inhibited || v.fault || v.stop_required;
+        c.evidence_until=p.evidence_until; c.limits=p.limits;
+        c.standstill=settled(v,now);
+        return c;
+    }
+    bool dispatch(const Authority& a,const MotionPolicy& p,Ns now) {
+        auto v=read(now); auto c=conditions(p,v,now);
+        lane_.advance(a,c,now);
+        bool accepted=true;
+        if (auto arm=lane_.take_arm(a,c,now)) {
+            if (!bridge_.post_arm(std::move(*arm))) {lane_.revoke(now); accepted=false;}
+        }
+        if (auto setpoint=lane_.take(a,c,now)) {
+            if (!bridge_.post_setpoint(std::move(*setpoint))) {lane_.revoke(now); accepted=false;}
+        }
+        if (lane_.stop_required()) {
+            if (!stop_posted_) {
+                bridge_.post_stop(); stop_posted_=true;
+            }
+            v=read(now);
+            const auto& e=v.evidence;
+            // Do not convert a STOP admission, status receipt or an older
+            // stationary sample into a physical completion.
+            if (settled(v,now) &&
+                lane_.confirm_stop(e.instance,e.stop_observed,e.stationary_since,e.measured,now))
+                stop_posted_=false;
+        }
+        return accepted;
+    }
+};
+}
