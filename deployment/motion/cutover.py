@@ -408,7 +408,7 @@ def start(data, *, new):
     return identity
 
 
-def motion_evidence(identity):
+def motion_evidence(identity, motion_argv_size=13):
     evidence = json.loads(stage.command("/usr/bin/env", "YORIK_MOTION_ENABLED=1",
         "/usr/bin/python3", "-I", "-B", str(CORE / "motion_runtime.py"), "inspect"))
     require(evidence["generation"] == identity["monitor"]["generation"]
@@ -427,7 +427,7 @@ def motion_evidence(identity):
         require(effective & {command_gid, writer_gid} == expected
                 and 0 not in map(int, fields["Uid"].split())
                 and props(unit, "MainPID")["MainPID"] == pid, "Motion capability mismatch: " + unit)
-        binaries = {MOTION: (CORE / "bin/yorik_motion", b"--telemetry-only", 13),
+        binaries = {MOTION: (CORE / "bin/yorik_motion", b"--telemetry-only", motion_argv_size),
                     "yorik-sch.service": (SCH / "bin/yorik_sch", b"--operational-camera-power-motion", 15),
                     "yorik-sdh.service": (CORE / "bin/yorik_sdh", b"--local", 12)}
         if unit in binaries:

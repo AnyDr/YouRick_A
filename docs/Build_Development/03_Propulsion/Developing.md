@@ -370,3 +370,24 @@ its generated binding hashes, and the client is pinned to the original tested
 checkout blob. Independently regenerate the SCH binding before qualification;
 all other installed generated bindings still require exact equality.
 No target exchange was attempted. Offline inventory 14/14 and stage 9/9 PASS.
+
+**Registry 11 target staging accepted (29 December 2026):** owner reported
+MOTION_SEPARATE_PRINCIPAL_QUALIFICATION_PASS, MOTION_TEST_NO_ACTUATION PASS
+and REGISTRY11_RELEASE_STAGED. The approved root-owned bundle exists; no
+installed service, file or CAN change was made during qualification.
+
+**Coordinated cutover:** [registry11_cutover.py](../../../deployment/motion/registry11_cutover.py)
+requires explicit bench restraint and the inventory approval. It verifies
+the staged artifacts, installed owners and preserved dependencies; fences
+affected units across reboot, stops them and retires the old two-epoch
+Motion pair before exchanging the full archived release. The four-epoch
+pair is allocated fresh, never replayed. Only CAN0 restart-ms changes
+from 0 to 1000, with all managed owners stopped; this is a runtime
+telemetry-only policy, not persistent boot configuration. Rollback restores
+the exact previous files, Web trees and restart-ms 0 under the same fence.
+No automatic rollback, motion authority, or actuation is introduced.
+Coherent fresh owner generations and 24 telemetry receipts are required
+before completion (VALID or UNAVAILABLE; receipt is not hardware readiness).
+Old release verification still expects four receipts. Local cutover 14/14
+and historical cutover 12/12 offline tests PASS. Target apply, rollback,
+live telemetry and battery replacement acceptance remain pending.
