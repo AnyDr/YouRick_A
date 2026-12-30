@@ -112,7 +112,9 @@ B6 is the first planned live use, with the owner-qualified isolated build
 identified by `deployment/release_manifest.json`. Use that descriptor as-is
 with the actual build directory, not the example `describe` command.
 Source-level installer tests: `python3 -B -m unittest discover -s tests -p test_installer.py`.
-Target staging, apply/readiness, rollback and physical acceptance remain
-unperformed. The existing motion authority and physical bench procedures remain
+Owner reported B6 target staging and apply/readiness successful (YORIK_RELEASE_READY,
+actuation_qualified: false). Rollback and physical acceptance remain unperformed.
+For subsequent changes, generate a fresh descriptor from the qualified new build;
+never reuse the B6 descriptor. The existing motion authority and physical bench procedures remain
 mandatory. Future release profiles must earn target qualification proportional
 to their changes. Do not equate installer READY with physical motion PASS.

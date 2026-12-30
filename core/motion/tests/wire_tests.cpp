@@ -15,9 +15,10 @@ public:
     bool start() override {v.running=true;return true;}
     void close() override {v.running=false;}
     AdapterView view() const override {return v;}
-    bool requestStop() override {++stops;v.enable_requested=v.enable_sent=false;v.standstill_after_stop=false;return true;}
+    bool requestStop() override {++stops;v.enable_requested=v.enable_sent=false;v.standstill_after_stop=false;v.stop_admitted=true;v.stop_requested_at=Clock::now();v.stop_sent_at.reset();return true;}
+    void complete_stop(bool physical=false) {v.stop_sent_at=v.stop_requested_at;v.standstill_after_stop=physical;}
     bool requestNeutral() override {++neutrals;v.standstill_after_stop=false;return true;}
-    bool requestEnable(Clock::time_point d) override {++arms;deadline=d;v.enable_requested=true;return true;}
+    bool requestEnable(Clock::time_point d) override {++arms;deadline=d;v.enable_requested=true;v.stop_admitted=false;v.stop_sent_at.reset();return true;}
     bool requestDisable() override {return true;}
     bool commandWheels(const CommandRpm&,Clock::time_point d) override {++commands;deadline=d;return true;}
 };
@@ -31,7 +32,7 @@ int main() {
     MotionWire telemetry(executor,sch,target,EndpointMode::TelemetryOnly);
     CHECK(service.start(Clock::now()));
     p->v.ready=true; executor.tick(Clock::now());
-    p->v.standstill_after_stop=true; executor.tick(Clock::now());
+    p->complete_stop(); executor.tick(Clock::now());
     auto req=[&](const std::string& source,const std::string& generation) {
         v1::Request r; *r.mutable_header()=ycl::make_request_header(source,20,generation);
         return r;
@@ -91,7 +92,7 @@ int main() {
     r.mutable_reset_fault()->set_source_deadline_ns(ycl::monotonic_ns()+80000000ULL);
     CHECK(telemetry.respond(r).disposition()==v1::DENIED);
     CHECK(wire.respond(r).disposition()==v1::DENIED);
-    p->v.ready=true; p->v.standstill_after_stop=true;
+    p->v.ready=true; p->complete_stop();
     executor.tick(Clock::now());
     r=req(old,target); r.mutable_reset_fault()->set_control_sequence(8);
     r.mutable_reset_fault()->set_source_deadline_ns(ycl::monotonic_ns()+80000000ULL);
@@ -100,7 +101,8 @@ int main() {
     r.mutable_reset_fault()->set_source_deadline_ns(ycl::monotonic_ns()+80000000ULL);
     response=wire.respond(r);
     CHECK(response.disposition()==v1::ADMITTED && response.status().phase()==v1::IDLE &&
-          response.status().fault()==v1::NO_FAULT && !response.status().enable_requested());
+          response.status().fault()==v1::NO_FAULT && !response.status().enable_requested() &&
+          !response.status().stop_observed() && response.status().stop_sent_monotonic_ns()!=0);
     CHECK(wire.respond(r).disposition()==v1::STALE && p->arms==1 && p->commands==2);
     std::cout << "Motion wire pinned epochs, source deadline vs envelope, replay, STOP evidence separation PASS\n";
 }

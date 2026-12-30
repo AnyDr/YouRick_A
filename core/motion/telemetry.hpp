@@ -34,6 +34,7 @@ struct MotionObservation {
     bool running, feedback_ready, esc_fresh, battery_fresh, imu_fresh,
          attitude_fresh, encoder_valid, odometry_valid, stop_observed;
     robomaster_can_controller::TransportDiagnostics transport;
+    bool control_ready=false, stop_dispatched=false, fault_rearm_ready=false;
 };
 struct MotionTelemetry {
     // Local owner observation, independent of successful DJI communication.

@@ -35,7 +35,7 @@ public:
         v.running=running_; v.ready=running_ && !counts_.feedback_lost;
         v.enable_sent=v.enable_requested=enabled_;
         v.stop_admitted=v.standstill_after_stop=stopped_.has_value() && !enabled_;
-        v.stop_requested_at=stopped_;
+        v.stop_requested_at=stopped_; v.stop_sent_at=stopped_;
         v.feedback.esc_fresh=v.ready;
         v.feedback.esc_measured_at=motion::Clock::now();
         v.feedback.stationary_since=stopped_;

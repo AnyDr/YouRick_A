@@ -1,5 +1,6 @@
 #include "feedback.hpp"
 #include <cmath>
+#include <algorithm>
 #include <cstdlib>
 
 namespace yorik::motion {
@@ -66,7 +67,7 @@ void FeedbackTracker::ingest(const DjiState& s) {
     auto baseline=[&] {
         resetBaseline();
         odom_started_=true;
-        angles_=s.esc.angle; stamps_=s.esc.time_stamp; baseline_at_=t;
+        angles_=s.esc.angle; speeds_=s.esc.speed; stamps_=s.esc.time_stamp; baseline_at_=t;
         esc_baseline_=true;
     };
     if (!esc_baseline_) { baseline(); return; }
@@ -84,8 +85,7 @@ void FeedbackTracker::ingest(const DjiState& s) {
             baseline(); return;
         }
     }
-    // At 1000 RPM half of one revolution takes 30 ms; reject long/short host gaps
-    // rather than ambiguously unwrap. Not an absolute speed proof.
+    // Bound host intervals for diagnostic unwrapping, independently of command cap.
     if (dt<5ms || dt>25ms) {
         rejectEsc({FeedbackReject::Interval,t,-1,interval_us},false); baseline(); return;
     }
@@ -104,8 +104,11 @@ void FeedbackTracker::ingest(const DjiState& s) {
         }
         if (delta>Mecanum::encoder_counts/2) delta-=Mecanum::encoder_counts;
         if (delta<-Mecanum::encoder_counts/2) delta+=Mecanum::encoder_counts;
-        if (std::abs(delta)>Mecanum::encoder_counts*1000.0*seconds/60+2) {
-            rejectEsc({FeedbackReject::ImplausibleDelta,t,int(i),interval_us,delta,seq_delta},true);
+        // A sufficiently fast raw source may make the modulo angle ambiguous.
+        // This is a measurement-quality check, never a command/transport fence.
+        const auto reported=std::max(std::abs(int(s.esc.speed[i])),std::abs(int(speeds_[i])));
+        if (reported*seconds>=30.0) {
+            rejectEsc({FeedbackReject::AmbiguousDelta,t,int(i),interval_us,delta,seq_delta},true);
             baseline(); return;
         }
         step.absolute[i]=std::abs(delta);
@@ -114,7 +117,7 @@ void FeedbackTracker::ingest(const DjiState& s) {
     if (partial>=0) {
         rejectEsc({FeedbackReject::PartialStamp,t,partial,interval_us},false); baseline(); return;
     }
-    angles_=s.esc.angle; stamps_=s.esc.time_stamp; baseline_at_=esc_at_=t; rpm_=rpm; coherent_esc_=s.esc;
+    angles_=s.esc.angle; speeds_=s.esc.speed; stamps_=s.esc.time_stamp; baseline_at_=esc_at_=t; rpm_=rpm; coherent_esc_=s.esc;
     // Integrate each coherent interval at acquisition, not from a polled RPM.
     // SE(2) exponential: exact constant body twist over this interval.
     if (odom_continuous_) {

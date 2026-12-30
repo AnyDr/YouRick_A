@@ -36,7 +36,7 @@ public:
             CHECK(c.reset_deadline>tick());
             if (f_.deny_reset)
                 return {false,{"motion",BridgePhase::Fault,false,true,true,false,true,true,
-                    tick(),f_.stop_stamp,f_.stop_stamp,false,true}};
+                    tick(),f_.stop_stamp,f_.stop_stamp,false,true,f_.stop_stamp}};
             f_.persistent_fault=false; f_.phase=BridgePhase::Idle;
             if (f_.lose_reset_reply) {
                 f_.lose_reset_reply=false;
@@ -79,7 +79,7 @@ public:
         const bool observed=(idle || f_.persistent_fault) && !f_.enabled && f_.confirm;
         return {true,{"motion",f_.phase,!f_.persistent_fault,true,true,f_.enabled && f_.phase!=BridgePhase::Enabling,
             true,observed,tick(),observed?f_.stop_stamp:0,observed?f_.stop_stamp:0,
-            false,f_.persistent_fault&&observed}};
+            false,f_.persistent_fault&&observed,observed?f_.stop_stamp:0}};
     }
 };
 MotionDispatch command(unsigned n,unsigned g) {

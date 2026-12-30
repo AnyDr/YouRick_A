@@ -17,7 +17,7 @@ struct MotionConditions {
     bool manual=false, ready=false, inhibited=true;
     Ns evidence_until=0; // scoped SSM observation deadline, not a lease/grant
     motion::MotionLimits limits{};
-    bool standstill=false; // current target measurement, not logical IDLE
+    bool standstill=false; // manual command fence settled, not physical standstill
     bool reengage=false; // healthy scoped neutral path, never physical stop proof
 };
 struct MotionGesture {
@@ -181,13 +181,12 @@ public:
     // Neutral leaves the native enabled path retained. It still needs
     // continuous permission checks, unlike a fully revoked idle lane.
     bool requires_authority() const { return active_ || retained_; }
-    // Only the bridge supplies verified post-motion STOP evidence. A STOP
-    // ACK is not sufficient. The measurement must be newer than the lane
-    // fence; stopping may have started before this redundant local fence.
-    bool confirm_stop(const std::string& instance,bool post_stop_observed,
-                      Ns stationary_since,Ns measured,Ns now) {
-        if (!stop_required_ || !post_stop_observed || instance!=target_instance_ ||
-            !stationary_since || measured<stop_fence_ || measured<stationary_since || measured>now || now-measured>=ttl) return false;
+    // Only the bridge supplies verified post-intent zero transmission.
+    // This releases the manual fence, not a physical standstill claim.
+    bool confirm_stop(const std::string& instance,bool stop_dispatched,
+                      Ns sent,Ns observed,Ns now) {
+        if (!stop_required_ || !stop_dispatched || instance!=target_instance_ ||
+            !sent || observed<stop_fence_ || observed<sent || observed>now || now-observed>=ttl) return false;
         stop_required_=false;
         return true;
     }

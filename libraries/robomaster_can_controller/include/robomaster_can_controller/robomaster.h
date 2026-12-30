@@ -104,6 +104,8 @@ public:
     bool commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr,
                          std::optional<TxScheduler::Clock::time_point> source_deadline = {});
     bool enableSent() const { return handler_.enableSent(); }
+    bool commandReady() const { return handler_.commandReady(); }
+    std::optional<TxScheduler::Clock::time_point> stopSentAt() const { return handler_.stopSentAt(); }
 
     /**
      * @brief Stop the RoboMaster with zero velocities.

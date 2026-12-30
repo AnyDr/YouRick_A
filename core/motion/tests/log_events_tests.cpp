@@ -26,7 +26,7 @@ int main() {
     events.observe(s,1002);
     CHECK(sink.count==4 && sink.entries[3].code=="MOTION_CONTROL_FAULT");
     CHECK(sink.entries[3].reason=="FEEDBACK" && sink.entries[3].severity==logger::Severity::Critical);
-    s.adapter.running=s.adapter.ready=true; events.observe(s,1003);
+    s.adapter.running=s.adapter.ready=s.adapter.feedback.transport_feedback_ready=true; events.observe(s,1003);
     CHECK(sink.count==5 && sink.entries[4].reason=="READY_FAULT_RETAINED");
     events.observe(s,1004); CHECK(sink.count==5);
     // No invented STOP proof without a corresponding admitted request.
@@ -88,7 +88,7 @@ int main() {
           passive_outbox.counts(false).dropped==0);
     // Actual fresh feedback and fault clearance are still separate events.
     outage.phase=motion::MotionPhase::Stopping;
-    outage.adapter.running=outage.adapter.ready=true;
+    outage.adapter.running=outage.adapter.ready=outage.adapter.feedback.transport_feedback_ready=true;
     passive_events.observe(outage,2002);
     outage.phase=motion::MotionPhase::Idle;
     outage.fault=motion::MotionFault::None;

@@ -31,14 +31,16 @@ public:
     TxAdmission submit(const Message& message, TxKind kind, Clock::time_point now,
                        std::optional<Clock::time_point> source_deadline = {});
     bool enableSent() const { return enable_sent_ && !faulted_; }
+    bool normalPending() const { return !normal_.empty(); }
     bool protectivePending() const { return bool(stop_) || bool(disable_); }
     TxDecision next(Clock::time_point now, bool heartbeat_due);
-    void sent(const TxPacket& packet); // successful SocketCAN send, not a controller ACK
+    std::optional<Clock::time_point> stopSentAt() const { return last_stop_sent_; }
+    void sent(const TxPacket& packet, Clock::time_point at=Clock::now()); // successful SocketCAN send, not a controller ACK
     Clock::time_point wakeBy(Clock::time_point heartbeat) const;
 private:
     std::deque<TxPacket> normal_;
     std::optional<TxPacket> drive_, stop_, disable_;
-    std::optional<Clock::time_point> active_deadline_;
+    std::optional<Clock::time_point> active_deadline_, last_stop_sent_;
     bool enable_sent_ = false, faulted_ = false;
     void inhibit();
 };

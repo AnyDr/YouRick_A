@@ -9,13 +9,13 @@ constexpr Ns poll_ns=10000000ULL, stop_timeout=2000000000ULL;
 Ns now() { return logger::observed_now(); }
 bool valid_deadline(Ns d,Ns t) { return t && d>t && d-t<=MotionLane::ttl; }
 bool fresh(const BridgeEvidence& s,Ns t) {
-    return s.esc_fresh && s.measured && s.measured<=t && t-s.measured<MotionLane::ttl;
+    return s.observed && s.observed<=t && t-s.observed<MotionLane::ttl;
 }
 bool ready(const BridgeEvidence& s,Ns t) { return s.healthy && s.running && s.ready && fresh(s,t); }
 bool stop_proof(const BridgeEvidence& s,Ns fence,Ns t) {
-    return s.running && s.ready && fresh(s,t) && !s.enabled && s.stop_observed &&
+    return s.running && s.ready && fresh(s,t) && !s.enabled &&
         s.stop_requested && s.stop_requested>=fence &&
-        s.stationary_since>=s.stop_requested && s.measured>=s.stationary_since;
+        s.stop_sent>=s.stop_requested && s.stop_sent<=s.observed;
 }
 bool stopped(const BridgeEvidence& s,Ns fence,Ns t) {
     return s.phase==BridgePhase::Idle && s.healthy && stop_proof(s,fence,t);
@@ -217,6 +217,7 @@ void MotionBridge::run(Factory factory) {
                 reply_at_=t;
             if (reply.evidence.instance!=instance_) throw std::runtime_error("motion instance mismatch");
             view_.evidence=std::move(reply.evidence);
+            view_.evidence.observed=t; // verified current RPC reply, independent of telemetry
             // A prolonged unresolved stop remains fenced, not an extra
             // permanent fault. Slow status checks after the existing budget.
             next_status_=t+((view_.stop_required && t-view_.stop_fence>=stop_timeout)
@@ -254,12 +255,11 @@ void MotionBridge::run(Factory factory) {
             }
             if (view_.stop_required) {
                 // STOP may already be in progress when the RPC arrives.
-                // Require observed zero/disable after the last dispatched
-                // moving intent and fresh evidence after the local fence;
-                // do not require a second physical stop solely for the ACK.
+                // Require a protective zero actually sent after the last
+                // dispatched motion, with current RPC evidence. Not a physical stop claim.
                 if (!stop_pending_ &&
                     (stopped(e,last_motion_dispatch_,t) || rearm_stopped(e,last_motion_dispatch_,t)) &&
-                    e.measured>=view_.stop_fence) {
+                    e.observed>=view_.stop_fence) {
                     view_.stop_required=false;
                     if (view_.reset_pending) {
                         view_.reset_pending=false;

@@ -50,7 +50,7 @@ private:
     struct Step { Clock::time_point begin,end; std::array<int,4> absolute{}; };
     DjiState latest_{};
     std::optional<Clock::time_point> last_packet_, baseline_at_, esc_at_, battery_at_, imu_at_, attitude_at_;
-    std::array<int16_t,4> angles_{};
+    std::array<int16_t,4> angles_{}, speeds_{};
     std::array<uint32_t,4> stamps_{};
     std::optional<WheelRpm> rpm_;
     std::optional<robomaster_can_controller::DataEsc> coherent_esc_;

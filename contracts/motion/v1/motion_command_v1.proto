@@ -87,6 +87,7 @@ message Status {
   uint64 stationary_since_monotonic_ns = 12;
   uint64 stop_requested_monotonic_ns = 13;
   bool fault_rearm_ready = 14; // local Reset Fault eligibility, not permission
+  uint64 stop_sent_monotonic_ns = 15; // successful SocketCAN STOP write, not physical stop
 }
 message Reply {
   yorik.ycl.v1.ReplyHeader header = 1;

@@ -27,7 +27,7 @@ public:
             ++s_.arm;s_.enabled=true;s_.phase=BridgePhase::Armed;
         }
         if(c.kind==BridgeKind::ResetFault){
-            CHECK(s_.native_fault && s_.recovered && s_.confirm && s_.fresh && !s_.enabled);
+            CHECK(s_.native_fault && s_.recovered && s_.confirm && !s_.enabled);
             CHECK(c.reset_deadline>tick());
             ++s_.reset; s_.native_fault=false; s_.phase=BridgePhase::Idle;
         }
@@ -46,7 +46,7 @@ public:
         const bool observed=(idle || (s_.native_fault && s_.recovered)) && !s_.enabled && s_.confirm;
         return {true,{"target",s_.phase,!s_.native_fault,true,!s_.native_fault||s_.recovered,s_.enabled,s_.fresh,observed,
             s_.fresh?tick():tick()-200000000ULL,observed?s_.stopped:0,observed?s_.stopped:0,
-            false,s_.native_fault && s_.recovered && observed}};
+            false,s_.native_fault && s_.recovered && observed,observed?s_.stopped:0}};
 
     }
 };
@@ -309,11 +309,10 @@ int main(){
     recovery.advance(ra,rp,tick());
     std::this_thread::sleep_for(60ms);
     recovery.advance(ra,rp,tick());
-    CHECK(!recovery.snapshot(tick()).bridge.rearm_available);
-    CHECK(!try_axes(tick())); // stale otherwise stopped recovery is not admission
-    auto rt=tick(); CHECK(!recovery.reset_fault(ra.context,ra,rp,rt+95000000ULL,rt));
-    {std::lock_guard<std::mutex> l(fault_state.mutex);fault_state.fresh=true;}
+    // Current command receipt permits explicit reset despite stale encoder data.
     recovery_wait([&]{return recovery.snapshot(tick()).bridge.rearm_available;});
+    CHECK(!try_axes(tick())); // still fault latched until deliberate reset
+    auto rt=tick();
     recovery.advance(ra,rp,tick()); // reconcile lane STOP fence, no automatic Arm
     CHECK(!recovery.settled(tick()));
     CHECK(recovery.snapshot(tick()).bridge.fault);
@@ -328,7 +327,8 @@ int main(){
     CHECK(!try_axes(tick())); // genuine fault cannot be cleared by a gesture
     rt=tick(); CHECK(!recovery.reset_fault(ra.context,ra,rp,rt,rt));
     rt=tick(); CHECK(recovery.reset_fault(ra.context,ra,rp,rt+95000000ULL,rt));
-    recovery_wait([&]{return recovery.settled(tick());});
+    recovery_wait([&]{return !recovery.snapshot(tick()).bridge.fault;});
+    CHECK(!recovery.settled(tick())); // stale encoder diagnostic does not certify physical stop
     {std::lock_guard<std::mutex> l(fault_state.mutex);
         CHECK(fault_state.reset==1 && fault_state.arm==1 && fault_state.drive==0 && !fault_state.enabled);}
     CHECK(!recovery.axes({ra.context,rt-1,1,rt-1,rt+95000000ULL,0.5,0,0},ra,rp,tick()));
@@ -338,7 +338,10 @@ int main(){
     CHECK(try_axes(tick()));
     recovery_wait([&]{std::lock_guard<std::mutex> l(fault_state.mutex);return fault_state.arm==2 && fault_state.drive==1;});
     CHECK(!recovery.snapshot(tick()).bridge.fault);
-    recovery.protect(tick()); recovery_wait([&]{return recovery.settled(tick());});
+    recovery.protect(tick()); recovery_wait([&]{return !recovery.snapshot(tick()).bridge.stop_required;});
+    CHECK(!recovery.settled(tick()));
+    {std::lock_guard<std::mutex> l(fault_state.mutex);fault_state.fresh=true;}
+    recovery_wait([&]{return recovery.settled(tick());});
     recovery.close(tick());
     std::cout<<"SCH genuine fault: explicit authorised reset, fresh stopped proof, separate new gesture, no automatic Enable PASS\n";
     std::cout<<"SCH atomic first AXES / scoped RELEASE: 30 cycles, one Arm, no STOP between gestures; old release and release-before-AXES fenced PASS\n";

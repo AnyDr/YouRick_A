@@ -70,9 +70,22 @@ bool drive(MotionService& s,Twist target,Clock::duration duration,uint64_t& seq)
     }
     return !interrupted;
 }
+// Bench qualification explicitly observes encoder standstill; ordinary manual
+// admission no longer waits for it. Never report STOP=OBSERVED from IDLE alone.
+bool wait_observed_stop(MotionService& s,Clock::duration timeout) {
+    const auto until=Clock::now()+timeout;
+    while (!interrupted && Clock::now()<until) {
+        s.tick(Clock::now(),false);
+        const auto v=s.status();
+        if (v.phase==MotionPhase::Idle && v.adapter.standstill_after_stop) return true;
+        if (v.phase==MotionPhase::Fault) return false;
+        std::this_thread::sleep_for(10ms);
+    }
+    return false;
+}
 bool stop(MotionService& s) {
     s.stop(Clock::now());
-    return wait_phase(s,MotionPhase::Idle,false,2200ms);
+    return wait_observed_stop(s,2200ms);
 }
 bool axis(MotionService& s,const char* name,Twist target,int index,uint64_t& seq) {
     auto start=s.status().adapter.feedback;
@@ -106,7 +119,7 @@ int main() {
     if (!(std::cin>>answer) || answer!="GO" || interrupted) return 1;
     MotionService s;
     uint64_t seq=0;
-    bool ok=s.start(Clock::now()) && wait_phase(s,MotionPhase::Idle,false,7500ms);
+    bool ok=s.start(Clock::now()) && wait_observed_stop(s,7500ms);
     report(s.status());
     if (ok) ok=axis(s,"DRIVE",{wheel20,0,0},0,seq);
     if (ok) ok=axis(s,"SLIDE LEFT",{0,wheel20,0},1,seq);
@@ -157,3 +170,4 @@ int main() {
               << " (owner physical observation required)" << std::endl;
     return ok && !interrupted?0:2;
 }
+

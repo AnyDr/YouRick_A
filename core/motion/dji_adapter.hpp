@@ -15,7 +15,12 @@ struct AdapterView {
     std::optional<ReplyObservation> last_reply;
     bool running=false, ready=false, enable_requested=false, enable_sent=false;
     bool stop_admitted=false, standstill_after_stop=false;
-    std::optional<Clock::time_point> stop_requested_at;
+    std::optional<Clock::time_point> stop_requested_at, stop_sent_at;
+    // Protective zero actually sent, local enable gate closed; not physical stop.
+    bool stop_dispatched() const {
+        return running && ready && stop_admitted && !enable_requested && !enable_sent &&
+            stop_requested_at && stop_sent_at && *stop_sent_at>=*stop_requested_at;
+    }
 };
 // Single lifecycle and command owner (future Motion Service). Snapshot is
 // thread-safe. Admission is NOT a physical acknowledgement or an SSM grant.

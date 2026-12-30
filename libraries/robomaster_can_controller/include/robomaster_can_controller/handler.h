@@ -80,6 +80,7 @@ private:
     // before sending heartbeat or subscriptions. Transition and wake are
     // serialized by the sender mutex; atomic fast path avoids RX contention.
     std::atomic<bool> peer_seen_{true};
+    mutable bool command_ready_=false; // sender lock; single Handler lifetime
     /**
      * @brief callback function for the data of the robomaster motion controller.
      */
@@ -191,6 +192,8 @@ public:
     bool pushMessage(const Message &msg, TxKind kind = TxKind::Other,
                      std::optional<TxScheduler::Clock::time_point> source_deadline = {});
     bool enableSent() const;
+    bool commandReady() const;
+    std::optional<TxScheduler::Clock::time_point> stopSentAt() const;
 
     /**
      * @brief State if the handler is running or not.

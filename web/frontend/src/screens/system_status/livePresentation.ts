@@ -116,6 +116,7 @@ export function motionDiagnostics(row:DataRecord|null|undefined) {
   const counter=(name:string)=>{const n=transport?.[name];return integer(n,0,Number.MAX_SAFE_INTEGER)?n:null;};
   return {phase:v.phase,fault:v.fault,running:v.running,feedback:v.feedback_ready,esc:v.esc_fresh,
     encoder:v.encoder_valid,stop:v.stop_observed&&v.esc_fresh&&v.encoder_valid,
+    controlReady:v.control_ready===true,stopDispatched:v.stop_dispatched===true,faultRearmReady:v.fault_rearm_ready===true,
     txFailures:counter("tx_failures"),rxErrors:counter("rx_read_errors"),crcErrors:counter("invalid_crc"),
     rxOverflows:counter("rx_overflows"),txOverflows:counter("tx_overflows"),expired:counter("tx_expired")};
 }

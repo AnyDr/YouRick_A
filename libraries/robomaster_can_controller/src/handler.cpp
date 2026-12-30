@@ -325,6 +325,24 @@ bool Handler::enableSent() const
     return isRunning() && queue_sender_.enableSent();
 }
 
+bool Handler::commandReady() const
+{
+    std::lock_guard<std::mutex> lock(cv_sender_mutex_);
+    if (!isRunning() || !peer_seen_) return false;
+    // Called after RoboMaster::init queued the boot subscription packets.
+    // Wait for their successful writes, not successful telemetry acquisition.
+    // Once established, ordinary Enable/Other queue activity is not a loss of readiness.
+    if (!command_ready_ && !queue_sender_.normalPending()) command_ready_=true;
+    return command_ready_;
+}
+
+std::optional<TxScheduler::Clock::time_point> Handler::stopSentAt() const
+{
+    std::lock_guard<std::mutex> lock(cv_sender_mutex_);
+    if (!isRunning() || queue_sender_.protectivePending() || queue_sender_.enableSent()) return {};
+    return queue_sender_.stopSentAt();
+}
+
 TransportDiagnostics Handler::diagnostics() const
 {
     std::lock_guard<std::mutex> lock(diagnostics_mutex_);

@@ -17,9 +17,10 @@ public:
     bool start() override { ++starts; v.running=start_ok; return start_ok; }
     void close() override { v=AdapterView{}; ++closes; }
     AdapterView view() const override { return v; }
-    bool requestStop() override { ++stops; v.enable_sent=v.enable_requested=false; v.standstill_after_stop=false; return admission; }
+    bool requestStop() override { ++stops; v.enable_sent=v.enable_requested=false; v.standstill_after_stop=false; v.stop_admitted=admission; v.stop_requested_at=Clock::now(); v.stop_sent_at.reset(); return admission; }
+    void complete_stop(bool physical=true) { v.stop_sent_at=v.stop_requested_at; v.standstill_after_stop=physical; }
     bool requestNeutral() override { ++neutrals; raw={}; v.standstill_after_stop=false; return admission; }
-    bool requestEnable(Clock::time_point d) override { enable_deadline=d; ++enables; v.enable_requested=true; return admission; }
+    bool requestEnable(Clock::time_point d) override { enable_deadline=d; ++enables; v.enable_requested=true; v.stop_admitted=false; v.stop_sent_at.reset(); return admission; }
     bool requestDisable() override { v.enable_sent=v.enable_requested=false; return admission; }
     bool commandWheels(const CommandRpm& r,Clock::time_point d) override { ++drives; raw=r; deadline=d; return admission; }
 };
@@ -46,7 +47,7 @@ static void retry_reporting(MotionMode mode) {
     service.tick(t+71s,false);
     port->v.ready=true;
     service.tick(t+71020ms,false);
-    port->v.standstill_after_stop=true;
+    port->complete_stop();
     service.tick(t+71300ms,false);
     CHECK(port->starts==34 && port->enables==0 && port->drives==0);
     if(mode==MotionMode::Latched)
@@ -87,8 +88,8 @@ int main() {
     port->v.ready=true; s.tick(t+20ms,false);
     CHECK(s.status().phase==MotionPhase::Stopping && port->stops==1);
     CHECK(!s.arm(t+30ms,true));
-    port->v.standstill_after_stop=true;
-    s.tick(t+300ms,false); CHECK(s.status().phase==MotionPhase::Idle);
+    port->complete_stop(false);
+    s.tick(t+300ms,false); CHECK(s.status().phase==MotionPhase::Idle && !s.status().adapter.standstill_after_stop);
     CHECK(!s.arm(t+310ms,false));
     CHECK(s.arm(t+310ms,true));
     MotionRequest r{1,t+380ms,{0.2,0,0},{1,1,950}};
@@ -96,10 +97,11 @@ int main() {
     port->v.enable_sent=true; s.tick(t+330ms,true);
     CHECK(s.status().phase==MotionPhase::Armed);
     CHECK(!s.submit(r,t+340ms,true)); // no replay
-    r.sequence=2; CHECK(s.submit(r,t+340ms,true));
+    r.sequence=2; port->v.feedback={}; CHECK(s.submit(r,t+340ms,true));
+    CHECK(s.status().phase==MotionPhase::Armed && s.status().fault==MotionFault::None);
     CHECK(port->deadline==r.deadline && port->drives==1);
     s.tick(t+350ms,false); CHECK(s.status().phase==MotionPhase::Stopping);
-    port->v.standstill_after_stop=true; s.tick(t+600ms,true);
+    port->complete_stop(); s.tick(t+600ms,true);
     CHECK(s.status().phase==MotionPhase::Idle && port->drives==1);
     CHECK(!s.submit(r,t+600ms,true));
     CHECK(s.arm(t+610ms,true)); port->v.enable_sent=true; s.tick(t+620ms,true);
@@ -110,7 +112,7 @@ int main() {
     CHECK(!s.arm(t+680ms,true));
     r.sequence=4; r.deadline=t+710ms; CHECK(!s.submit(r,t+680ms,true));
     CHECK(port->drives==2);
-    port->v.standstill_after_stop=true; s.tick(t+950ms,false);
+    port->complete_stop(); s.tick(t+950ms,false);
     CHECK(s.status().phase==MotionPhase::Idle && !s.status().admitted_target);
     CHECK(!s.submit(r,t+950ms,true)); // the old request remains spent
     auto p2=std::make_unique<TestPort>(); auto* port2=p2.get();
@@ -121,7 +123,7 @@ int main() {
     auto p3=std::make_unique<TestPort>(); auto* port3=p3.get();
     MotionService s3(std::move(p3)); CHECK(s3.start(t));
     port3->v.ready=true; s3.tick(t+20ms,false);
-    port3->v.standstill_after_stop=true; s3.tick(t+300ms,false);
+    port3->complete_stop(); s3.tick(t+300ms,false);
     CHECK(s3.arm(t+310ms,true)); port3->v.enable_sent=true; s3.tick(t+320ms,true);
     MotionRequest low{1,t+420ms,{0.001,0,0},{1,1,950}};
     CHECK(s3.submit(low,t+330ms,true) && port3->drives==1 &&
@@ -141,14 +143,14 @@ int main() {
     auto pr=std::make_unique<TestPort>(); auto* ramp_port=pr.get();
     MotionService ramp(std::move(pr)); CHECK(ramp.start(t));
     ramp_port->v.ready=true; ramp.tick(t+20ms,false);
-    ramp_port->v.standstill_after_stop=true; ramp.tick(t+300ms,false);
+    ramp_port->complete_stop(); ramp.tick(t+300ms,false);
     CHECK(ramp.arm(t+310ms,true)); ramp_port->v.enable_sent=true; ramp.tick(t+320ms,true);
     MotionRequest high{1,t+410ms,{4,0,0},{4,1,950}};
     CHECK(ramp.submit(high,t+380ms,true) && ramp_port->raw==CommandRpm{18,-18,-18,18});
     high.sequence=2; high.deadline=t+450ms; high.limits.translation_mps=2;
     CHECK(!ramp.submit(high,t+400ms,true) && ramp.status().phase==MotionPhase::Stopping);
     CHECK(ramp_port->drives==1 && ramp_port->stops==2 && !ramp.status().admitted_target);
-    ramp_port->v.standstill_after_stop=true; ramp.tick(t+700ms,false);
+    ramp_port->complete_stop(); ramp.tick(t+700ms,false);
     CHECK(ramp.arm(t+710ms,true)); ramp_port->v.enable_sent=true; ramp.tick(t+720ms,true);
     high.sequence=3; high.deadline=t+800ms;
     CHECK(ramp.submit(high,t+740ms,true) && ramp_port->raw==CommandRpm{});
@@ -158,7 +160,7 @@ int main() {
     auto p4=std::make_unique<TestPort>(); auto* port4=p4.get();
     MotionService s4(std::move(p4)); MotionExecutor executor(s4);
     CHECK(s4.start(t)); port4->v.ready=true; executor.tick(t+20ms);
-    port4->v.standstill_after_stop=true; executor.tick(t+300ms);
+    port4->complete_stop(); executor.tick(t+300ms);
     CHECK(executor.arm(1,1,t+300ms,t+300ms)==ExecutorResult::Invalid);
     CHECK(executor.arm(2,1,t+380ms,t+310ms)==ExecutorResult::Stale);
     CHECK(executor.arm(3,2,t+370ms,t+310ms)==ExecutorResult::Accepted);
@@ -171,7 +173,7 @@ int main() {
     CHECK(executor.setpoint(5,2,e,t+330ms)==ExecutorResult::Stale);
     CHECK(executor.stop(6,t+340ms)==ExecutorResult::Accepted);
     CHECK(executor.setpoint(7,2,e,t+350ms)==ExecutorResult::Denied);
-    port4->v.standstill_after_stop=true; executor.tick(t+600ms);
+    port4->complete_stop(); executor.tick(t+600ms);
     CHECK(executor.arm(8,3,t+680ms,t+610ms)==ExecutorResult::Accepted);
     port4->v.enable_sent=true; executor.tick(t+620ms);
     e.sequence=2; e.deadline=t+670ms;
@@ -196,7 +198,7 @@ int main() {
     executor.tick(t+12100ms); CHECK(port4->stops==stops_before);
     port4->v.ready=true; executor.tick(t+12120ms);
     CHECK(port4->stops==stops_before+1);
-    port4->v.standstill_after_stop=true;
+    port4->complete_stop(false);
     port4->v.feedback.battery_fresh=true;
     port4->v.feedback.battery_measured_at=t+12140ms;
     auto& b=port4->v.feedback.latest.battery;
@@ -246,7 +248,7 @@ int main() {
     ce.tick(t+15040ms); CHECK(cold->starts==5);
     cold->v.ready=true; ce.tick(t+15060ms);
     CHECK(cold->stops==2 && cs.status().fault==MotionFault::Transport);
-    cold->v.standstill_after_stop=true; ce.tick(t+15350ms);
+    cold->complete_stop(); ce.tick(t+15350ms);
     CHECK(cs.status().phase==MotionPhase::Fault && cold->enables==0 && cs.status().fault_rearm_ready);
     CHECK(ce.arm(2,2,t+15400ms,t+15350ms)==ExecutorResult::Denied);
     CHECK(ce.reset_fault(3,t+15400ms,t+15350ms)==ExecutorResult::Accepted);
@@ -261,7 +263,7 @@ int main() {
     auto pn=std::make_unique<TestPort>(); auto* n=pn.get();
     MotionService ns(std::move(pn)); MotionExecutor ne(ns);
     CHECK(ns.start(t)); n->v.ready=true; ne.tick(t+20ms);
-    n->v.standstill_after_stop=true; ne.tick(t+300ms);
+    n->complete_stop(); ne.tick(t+300ms);
     auto now=t+310ms; uint64_t control=1,dispatch=0;
     CHECK(ne.arm(control++,1,now+90ms,now)==ExecutorResult::Accepted);
     n->v.enable_sent=true; now+=10ms; ne.tick(now);
@@ -295,7 +297,7 @@ int main() {
     auto pe=std::make_unique<TestPort>(); auto* ep=pe.get();
     MotionService es(std::move(pe)); MotionExecutor ee(es);
     CHECK(es.start(t)); ep->v.ready=true; ee.tick(t+20ms);
-    ep->v.standstill_after_stop=true; ee.tick(t+300ms);
+    ep->complete_stop(); ee.tick(t+300ms);
     CHECK(ee.arm(1,1,t+390ms,t+310ms)==ExecutorResult::Accepted);
     CHECK(ee.neutral(2,1,1,t+311ms)==ExecutorResult::Accepted);
     CHECK(es.status().phase==MotionPhase::Stopping && !ep->v.enable_requested && ep->neutrals==0);
@@ -305,7 +307,7 @@ int main() {
     auto pd=std::make_unique<TestPort>(); auto* dp=pd.get();
     MotionService ds(std::move(pd)); MotionExecutor de(ds);
     CHECK(ds.start(t)); dp->v.ready=true; de.tick(t+20ms);
-    dp->v.standstill_after_stop=true; de.tick(t+300ms);
+    dp->complete_stop(); de.tick(t+300ms);
     CHECK(de.arm(1,1,t+390ms,t+310ms)==ExecutorResult::Accepted);
     dp->v.enable_sent=true; de.tick(t+320ms);
     MotionRequest dr{1,t+400ms,{0.3,0,0},{1,1,950}};
@@ -330,7 +332,7 @@ int main() {
     de.tick(t+2400ms); CHECK(dp->starts==2);
     dp->v.ready=true; de.tick(t+2420ms);
     CHECK(ds.status().phase==MotionPhase::Fault && dp->enables==1);
-    dp->v.standstill_after_stop=true; de.tick(t+2700ms);
+    dp->complete_stop(); de.tick(t+2700ms);
     CHECK(ds.status().phase==MotionPhase::Idle && ds.status().fault==MotionFault::None);
     CHECK(dp->enables==1 && dp->drives==1);
     dr.deadline=t+2790ms;
@@ -354,7 +356,7 @@ int main() {
     telemetry_executor.tick(t+11s); CHECK(port5->starts==4);
     port5->v.ready=true; telemetry_executor.tick(t+11020ms);
     CHECK(telemetry.status().phase==MotionPhase::Stopping && port5->stops==1);
-    port5->v.standstill_after_stop=true; telemetry_executor.tick(t+11300ms);
+    port5->complete_stop(); telemetry_executor.tick(t+11300ms);
     CHECK(telemetry.status().phase==MotionPhase::Idle && telemetry.status().fault==MotionFault::None);
     CHECK(telemetry_executor.arm(2,1,t+11380ms,t+11310ms)==ExecutorResult::Denied);
     CHECK(!telemetry.arm(t+11310ms,true));
@@ -365,7 +367,7 @@ int main() {
     telemetry_executor.tick(t+13320ms); CHECK(port5->starts==5);
     port5->v.ready=true; telemetry_executor.tick(t+13340ms);
     CHECK(telemetry.status().phase==MotionPhase::Stopping && !telemetry.status().adapter.standstill_after_stop);
-    port5->v.standstill_after_stop=true; telemetry_executor.tick(t+13620ms);
+    port5->complete_stop(); telemetry_executor.tick(t+13620ms);
     CHECK(telemetry.status().phase==MotionPhase::Idle && !telemetry.status().admitted_target);
     CHECK(telemetry_executor.arm(3,1,t+13700ms,t+13630ms)==ExecutorResult::Stale);
     CHECK(telemetry_executor.arm(4,2,t+13700ms,t+13630ms)==ExecutorResult::Denied);

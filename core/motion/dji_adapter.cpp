@@ -39,8 +39,10 @@ AdapterView DjiAdapter::view() const {
     v.running=robot_.isRunning();
     v.enable_sent=robot_.enableSent();
     v.transport=robot_.diagnostics();
-    v.ready=v.running && v.feedback.transport_feedback_ready;
-    v.standstill_after_stop=v.ready && v.stop_admitted && v.stop_requested_at &&
+    v.ready=robot_.commandReady();
+    v.stop_sent_at=robot_.stopSentAt();
+    // Physical observation remains a diagnostic/maintenance fact, not a manual gate.
+    v.standstill_after_stop=v.running && v.feedback.transport_feedback_ready && v.stop_admitted && v.stop_requested_at &&
         v.feedback.stationary_since && *v.feedback.stationary_since>=*v.stop_requested_at;
     return v;
 }
@@ -75,7 +77,7 @@ bool DjiAdapter::requestDisable() {
 }
 bool DjiAdapter::requestEnable(std::optional<Clock::time_point> deadline) {
     const auto v=view();
-    if (!v.ready || !v.standstill_after_stop || v.enable_requested) return false;
+    if (!v.stop_dispatched()) return false;
     const bool admitted=robot_.commandEnable(deadline);
     std::lock_guard<std::mutex> lock(mutex_);
     enable_requested_=admitted;

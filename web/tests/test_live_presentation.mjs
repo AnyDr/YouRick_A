@@ -231,6 +231,10 @@ test("diagnostics represent observations only, never infer stop or fabricate abs
   const r=motionRow(MOTION_STATUS_ID,value,"diagnostics");
   const d=motionDiagnostics(r);
   assert.equal(d.phase,"FAULT");assert.equal(d.fault,"TRANSPORT");assert.equal(d.stop,false);
+  assert.equal(d.controlReady,false);assert.equal(d.stopDispatched,false);assert.equal(d.faultRearmReady,false);
+  const recovered=motionDiagnostics({...r,value:{...value,running:true,control_ready:true,stop_dispatched:true,fault_rearm_ready:true}});
+  assert.equal(recovered.feedback,false);assert.equal(recovered.stop,false);
+  assert.equal(recovered.controlReady,true);assert.equal(recovered.stopDispatched,true);assert.equal(recovered.faultRearmReady,true);
   assert.equal(d.txFailures,7);assert.equal(d.crcErrors,0);assert.equal(d.rxErrors,null);assert.equal(d.expired,null);
   for(const bad of [{...r,source:"TEST"},{...r,validity:"STALE"},{...r,value:{...value,running:"false"}},{...r,value:{...value,phase:"READY"}}])
     assert.equal(motionDiagnostics(bad),null);
@@ -315,3 +319,4 @@ test("Logger severity selection is session-local UI state; no request on toggle"
   assert.match(events,/rows\.filter\(r=>eventSeverityMatches\(severity,r\.severity\)&&/);
   assert.match(css,/\.event-filters button\[aria-pressed=true\]\{/);
 });
+

@@ -63,7 +63,10 @@ public:
         });
     }
     AdapterView view() const override {
-        return adapter_?adapter_->view():closed_;
+        auto v=adapter_?adapter_->view():closed_;
+        // Passive telemetry-only mode keeps its existing acquisition recovery.
+        if (telemetry_only_) v.ready=v.ready && v.feedback.transport_feedback_ready;
+        return v;
     }
     bool requestStop() override { return adapter_ && adapter_->requestStop(); }
     bool requestNeutral() override { return !telemetry_only_ && adapter_ && adapter_->requestNeutral(); }
@@ -175,7 +178,7 @@ void MotionService::finish_retries(const char* outcome) {
 }
 void MotionService::recover_latched_telemetry(Clock::time_point now) {
     // Fault remains visible while data recovers. Genuine faults need a new
-    // explicit Reset Fault plus fresh protective-stop evidence; a telemetry tick
+    // explicit Reset Fault plus successful protective STOP transmission; a telemetry tick
     // never enables motion. Isolated input expiry may recover readiness.
     if (recovery_==Recovery::Backoff) {
         if (now<retry_at_) return;
@@ -196,7 +199,7 @@ void MotionService::recover_latched_telemetry(Clock::time_point now) {
     if (recovery_==Recovery::AwaitFeedback) {
         if (v.ready) {
             // New handler has no prior command state. Only STOP is permitted
-            // upon fresh feedback; no subscription flush before peer traffic.
+            // after peer/command setup; no subscription flush before peer traffic.
             if (!port_->requestStop()) {
                 retire_for_retry(now); note_retry_failure(now,MotionFault::Admission); return;
             }
@@ -210,14 +213,14 @@ void MotionService::recover_latched_telemetry(Clock::time_point now) {
         return;
     }
     // A healthy original transport may continue publishing after a command
-    // fault. Only actual feedback loss triggers replacement, with bounded
+    // fault. Only command transport/setup loss triggers replacement, with bounded
     // grace for the protective STOP. Preserve genuine fault reasons until explicit reset.
     if (v.ready) {
         retry_at_=now+2s;
-        if (fault_==MotionFault::Deadline && v.standstill_after_stop &&
+        if (fault_==MotionFault::Deadline && v.stop_dispatched() &&
             !v.enable_requested && !v.enable_sent) {
             // The local watchdog stopped communication, not an operator
-            // hardware fault. Recover readiness only after fresh STOP evidence.
+            // hardware fault. Recover readiness only after protective STOP transmission.
             fault_=MotionFault::None;
             transition(MotionPhase::Idle,now);
             std::clog<<"MOTION_INPUT_EXPIRY_RECOVERED (new gesture required)\n";
@@ -263,14 +266,14 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
         return;
     }
     if (phase_==MotionPhase::WaitingFeedback) {
-        // Do not flush queued boot subscriptions before the first genuine feedback.
+        // Do not flush queued boot subscriptions before peer/transport readiness.
         if (v.ready) stop(now);
         else if (now-phase_at_>=5s) fail(MotionFault::Feedback,now);
         return;
     }
     if (!v.ready) { fail(MotionFault::Feedback,now); return; }
     if (phase_==MotionPhase::Stopping) {
-        if (v.standstill_after_stop) {
+        if (mode_==MotionMode::TelemetryOnly ? v.standstill_after_stop : v.stop_dispatched()) {
             if (mode_==MotionMode::TelemetryOnly && fault_!=MotionFault::None) {
                 finish_retries("STOP_OBSERVED");
                 std::clog<<"MOTION_TELEMETRY_RECOVERED (not actuation ready)\n";
@@ -299,7 +302,7 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
 bool MotionService::fault_rearm_ready(const AdapterView& v) const noexcept {
     return mode_==MotionMode::Latched && phase_==MotionPhase::Fault &&
         recovery_==Recovery::Monitoring && v.running && v.ready &&
-        v.standstill_after_stop && !v.enable_requested && !v.enable_sent;
+        v.stop_dispatched();
 }
 bool MotionService::reset_fault(Clock::time_point now) {
     // Fault recovery is not Arm. Do not send Enable, Neutral or a wheel
@@ -327,7 +330,7 @@ bool MotionService::arm(Clock::time_point now,bool permitted,
         transition(MotionPhase::Armed,now);
         return true;
     }
-    if (!v.standstill_after_stop || v.enable_requested || v.enable_sent) return false;
+    if (!v.stop_dispatched()) return false;
     if (!port_->requestEnable(until)) { fail(MotionFault::Admission,now,until); return false; }
     command_until_=until;
     transition(MotionPhase::Enabling,now);

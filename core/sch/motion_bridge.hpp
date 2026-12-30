@@ -22,6 +22,7 @@ struct BridgeEvidence {
     bool healthy=false, running=false, ready=false, enabled=false, esc_fresh=false, stop_observed=false;
     Ns measured=0, stationary_since=0, stop_requested=0;
     bool input_expired=false, fault_rearm_ready=false;
+    Ns stop_sent=0, observed=0; // command write and verified RPC observation, not encoder data
 };
 struct BridgeReply { bool admitted=false; BridgeEvidence evidence; };
 // Worker-only port. Implementation must bound every exchange, never retry,

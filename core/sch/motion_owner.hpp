@@ -157,15 +157,21 @@ private:
         return v;
     }
     static bool fresh(const BridgeEvidence& e,Ns now) {
-        return e.esc_fresh && e.measured && e.measured<=now && now-e.measured<MotionLane::ttl;
+        return e.observed && e.observed<=now && now-e.observed<MotionLane::ttl;
     }
     static bool ready(const BridgeEvidence& e,Ns now) {
         return e.healthy && e.running && e.ready && fresh(e,now);
     }
-    static bool settled(const BridgeView& v,Ns now) {
+    static bool command_settled(const BridgeView& v,Ns now) {
         const auto& e=v.evidence;
         return !v.active && !v.stop_required && !v.fault && ready(e,now) &&
-            e.phase==BridgePhase::Idle && !e.enabled && e.stop_observed &&
+            e.phase==BridgePhase::Idle && !e.enabled && e.stop_requested &&
+            e.stop_sent>=e.stop_requested && e.stop_sent<=e.observed;
+    }
+    static bool settled(const BridgeView& v,Ns now) {
+        const auto& e=v.evidence;
+        return command_settled(v,now) && e.esc_fresh && e.measured && e.measured<=now &&
+            now-e.measured<MotionLane::ttl && e.stop_observed &&
             e.stop_requested && e.stationary_since>=e.stop_requested &&
             e.measured>=e.stationary_since;
     }
@@ -177,7 +183,7 @@ private:
         c.ready=ready(v.evidence,now);
         c.inhibited=p.inhibited || v.fault || v.reset_pending || v.stop_required;
         c.evidence_until=p.evidence_until; c.limits=p.limits;
-        c.standstill=settled(v,now);
+        c.standstill=command_settled(v,now);
         c.reengage=v.neutral_path && c.ready && !v.stop_required && !v.fault;
         return c;
     }
@@ -202,10 +208,10 @@ private:
             }
             v=read(now);
             const auto& e=v.evidence;
-            // Do not convert a STOP admission, status receipt or an older
-            // stationary sample into a physical completion.
-            if ((settled(v,now) || v.rearm_available) &&
-                lane_.confirm_stop(e.instance,e.stop_observed,e.stationary_since,e.measured,now))
+            // Retire the manual lane only with verified post-intent zero transmission.
+            // The physical settled() predicate remains independent for maintenance.
+            if ((command_settled(v,now) || v.rearm_available) &&
+                lane_.confirm_stop(e.instance,e.stop_sent!=0,e.stop_sent,e.observed,now))
                 stop_posted_=false;
         }
         return accepted;

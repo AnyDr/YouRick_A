@@ -163,3 +163,18 @@
 .rover-top .rover-body{border:0;background:transparent;padding:0;gap:2px;align-self:stretch}
 .rover-body svg{width:100%;height:auto;max-height:240px}
 .artificial-horizon{width:min(100%,210px);height:auto;display:block}
+
+/* Motion fault control: readback, not optimistic reset success. */
+.motion-reset-area{display:grid;gap:6px;margin:6px 0 12px}
+.motion-reset-button{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;border:1px solid #64748b;border-radius:8px;font-weight:650;color:#e2e8f0;background:#334155;transition:background-color .24s,border-color .24s,color .24s,box-shadow .24s,transform .15s}
+.motion-reset-button[data-tone="green"]{color:#d1fae5;background:#14532d;border-color:#34d399}
+.motion-reset-button[data-tone="red"]{color:#fee2e2;background:#991b1b;border-color:#f87171;box-shadow:0 0 12px #ef44442b}
+.motion-reset-button:disabled{cursor:default;opacity:1}
+.motion-reset-button[data-tone="red"]:disabled:not([data-pending="true"]){opacity:.7}
+.motion-reset-button:not(:disabled):active{transform:scale(.985)}
+.motion-reset-indicator{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+.motion-reset-button[data-pending="true"] .motion-reset-indicator{animation:motion-reset-pending .8s ease-in-out infinite alternate}
+@keyframes motion-reset-pending{from{opacity:.35;transform:scale(.8)}to{opacity:1;transform:scale(1.25)}}
+@media(prefers-reduced-motion:reduce){.motion-reset-button{transition:none}.motion-reset-button .motion-reset-indicator{animation:none}}
+
+.motion-feedback-warning{color:#fbbf24}

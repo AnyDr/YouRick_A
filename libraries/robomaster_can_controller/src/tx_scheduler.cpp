@@ -109,7 +109,8 @@ TxDecision TxScheduler::next(Clock::time_point now, bool heartbeat_due) {
     if (drive_) return take(drive_);
     return {};
 }
-void TxScheduler::sent(const TxPacket& packet) {
+void TxScheduler::sent(const TxPacket& packet, Clock::time_point at) {
+    if (packet.kind == TxKind::Stop) last_stop_sent_=at;
     if (packet.kind == TxKind::Enable) enable_sent_ = true;
     if (packet.kind == TxKind::Nonzero) active_deadline_ = packet.deadline;
     if (packet.kind == TxKind::Zero || packet.kind == TxKind::Neutral ||

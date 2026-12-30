@@ -34,7 +34,7 @@ public:
         if (call.kind==BridgeKind::Stop) { ++log_.stops; enabled_=false; active_=false; stopped_=yorik::ycl::monotonic_ns(); }
         return {true,{instance_,active_?BridgePhase::Armed:BridgePhase::Idle,
             true,true,true,enabled_,true,!enabled_,yorik::ycl::monotonic_ns(),
-            enabled_?0:stopped_,enabled_?0:stopped_}};
+            enabled_?0:stopped_,enabled_?0:stopped_,false,false,enabled_?0:stopped_}};
     }
 };
 #endif

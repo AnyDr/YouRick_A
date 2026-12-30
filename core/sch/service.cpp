@@ -832,7 +832,8 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             m->set_phase(bridge_phase_name(e.phase));
             m->set_active(v.active); m->set_stop_required(v.stop_required);
             m->set_bridge_fault(v.fault); m->set_target_healthy(e.healthy);
-            m->set_feedback_fresh(fresh); m->set_target_ready(e.ready && e.running && e.healthy && fresh && !v.fault);
+            const bool control_fresh=e.observed && e.observed<=observed && observed-e.observed<MotionLane::ttl;
+            m->set_feedback_fresh(fresh); m->set_target_ready(e.ready && e.running && e.healthy && control_fresh && !v.fault);
             m->set_enabled(e.enabled); m->set_stop_observed(e.stop_observed && fresh);
             m->set_esc_measured_monotonic_ns(e.measured);
             m->set_stationary_since_monotonic_ns(e.stationary_since);

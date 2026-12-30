@@ -116,7 +116,8 @@ inline Samples diagnostic_samples(const MotionTelemetry& t) {
                {"esc_fresh",{o.esc_fresh}},{"battery_fresh",{o.battery_fresh}},
                {"imu_fresh",{o.imu_fresh}},{"attitude_fresh",{o.attitude_fresh}},
                {"encoder_valid",{o.encoder_valid}},{"odometry_valid",{o.odometry_valid}},
-               {"stop_observed",{o.stop_observed}}};
+               {"stop_observed",{o.stop_observed}},{"control_ready",{o.control_ready}},
+               {"stop_dispatched",{o.stop_dispatched}},{"fault_rearm_ready",{o.fault_rearm_ready}}};
         sdh::Value::Object counters;
         auto counter=[&](const char* name,std::uint64_t n) {
             // SDH integers must be exactly representable by Web clients.

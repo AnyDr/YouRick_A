@@ -29,9 +29,9 @@ MotionTelemetry project_telemetry(const MotionStatus& s,Clock::time_point now) {
     MotionTelemetry result;
     const auto& a=s.adapter; const auto& f=a.feedback;
     result.observation=TimedMeasurement<MotionObservation>{
-        {s.phase,s.fault,a.running,a.ready,f.esc_fresh,f.battery_fresh,
+        {s.phase,s.fault,a.running,f.transport_feedback_ready,f.esc_fresh,f.battery_fresh,
          f.imu_fresh,f.attitude_fresh,f.encoder_valid,f.odometry_valid,
-         a.standstill_after_stop,a.transport},now};
+         a.standstill_after_stop,a.transport,a.ready,a.stop_dispatched(),s.fault_rearm_ready},now};
     if (!a.running) return current_telemetry(std::move(result),now);
     // Driver field units: mV, mA and tenths of a degree. Preserve the signed
     // current and signed V*I product; do not infer charge/discharge direction

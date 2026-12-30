@@ -19,11 +19,19 @@ static TxPacket dispatch(TxScheduler& q, TxScheduler::Clock::time_point t, TxKin
     auto decision=q.next(t,hb);
     check(decision.action==TxAction::Packet && decision.packet && decision.packet->kind==kind,
           "unexpected packet/order");
-    auto result=*decision.packet; q.sent(result); return result;
+    auto result=*decision.packet; q.sent(result,t); return result;
 }
 int main() {
     try {
         auto t=TxScheduler::Clock::time_point{}+1s;
+        TxScheduler stop_evidence;
+        check(!stop_evidence.stopSentAt(),"unstarted STOP evidence");
+        check(stop_evidence.submit(wheel(0,0),TxKind::Stop,t)==TxAdmission::Accepted,"STOP admission");
+        check(!stop_evidence.stopSentAt(),"admission falsely certifies transmission");
+        auto stop_packet=stop_evidence.next(t+1ms,false);
+        check(stop_packet.packet && !stop_evidence.stopSentAt(),"selection falsely certifies transmission");
+        stop_evidence.sent(*stop_packet.packet,t+2ms);
+        check(stop_evidence.stopSentAt()==t+2ms,"missing actual STOP write evidence");
         TxScheduler q;
         check(q.submit(wheel(1,15),TxKind::Nonzero,t)==TxAdmission::Rejected,"motion before enable");
         check(q.submit(wheel(1,15),TxKind::Other,t)==TxAdmission::Rejected,"raw FIFO bypass");

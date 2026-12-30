@@ -154,9 +154,13 @@ int main() {
     v=tracker.view(s.received_at);
     CHECK(!v.encoder_valid && v.last_rejection->reason==FeedbackReject::StampReset);
     step(); CHECK(tracker.view(s.received_at).encoder_valid);
-    step(14000); v=tracker.view(s.received_at);
-    CHECK(!v.encoder_valid && v.last_rejection->reason==FeedbackReject::ImplausibleDelta);
-    step(); CHECK(tracker.view(s.received_at).encoder_valid);
+    s.esc.speed={1026,-1026,-1026,1026};
+    step(11312); v=tracker.view(s.received_at);
+    CHECK(v.encoder_valid && !v.stationary);
+    for(double rpm:*v.encoder_rpm) CHECK(rpm>1000);
+    s.esc.speed={1600,-1600,-1600,1600}; step(14000); v=tracker.view(s.received_at);
+    CHECK(!v.encoder_valid && v.last_rejection->reason==FeedbackReject::AmbiguousDelta);
+    s.esc.speed={0,0,0,0}; step(); step(); CHECK(tracker.view(s.received_at).encoder_valid);
     s.esc.state[1]=1; step(); v=tracker.view(s.received_at);
     CHECK(!v.encoder_valid && v.last_rejection->reason==FeedbackReject::EscState &&
           v.last_rejection->wheel==1 && v.last_rejection->detail==1);

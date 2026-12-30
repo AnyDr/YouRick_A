@@ -159,10 +159,14 @@ test("Motion reset uses existing LIVE diagnosis and ownership; receipt is not cl
   const motion=panel.slice(panel.indexOf("export function MotionPanel"),panel.indexOf("const VISION_CAMERAS"));
   assert.match(motion,/motionDiagnostics\(current\?motion.records\[MOTION_STATUS_ID\]:null\)/);
   assert.match(motion,/diagnostic\?\.phase==="FAULT"&&diagnostic.fault!=="NONE"/);
-  assert.match(motion,/diagnostic.running&&diagnostic.feedback&&diagnostic.stop/);
+  assert.match(motion,/diagnostic.running&&diagnostic.controlReady&&diagnostic.faultRearmReady/);
   assert.match(motion,/control.connected&&!!control.view\?\.owned/);
   assert.match(motion,/disabled=\{!resetAllowed\|\|reset\?\.phase==="SENDING"\}/);
-  assert.match(motion,/Current Fault above is authoritative/);
+  assert.match(motion,/data-tone=\{resetTone\}/);
+  assert.match(motion,/"Resetting…":fault\?"Reset":resetTone==="green"\?"No faults"/);
+  assert.ok(motion.indexOf('className="motion-reset-button"')>motion.indexOf('className="chassis-grid rover-top"'));
+  assert.ok(motion.indexOf('className="motion-reset-button"')<motion.indexOf("Raw ESC feedback"));
+  assert.match(motion,/Current LIVE fault is authoritative/);
   assert.match(runtime,/resetMotionFault:\(\)=>sessionState.workAllowed&&!!controlStream/);
   assert.doesNotMatch(motion,/setInterval|fetch\(/);
 });

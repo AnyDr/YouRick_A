@@ -50,7 +50,7 @@ export function OverviewPanel({ onTab }: { onTab: (tab: StatusTab) => void }) {
   const connected=link.status==="CONNECTED";
   const osStatus=overviewGroupHealth(computing,connected);
   const cards: { title: string; tab: StatusTab; detail: string; status?: OverviewHealth }[] = [
-    { title:"Propulsion", tab:"Motion", detail:wheels+"/4 wheels · "+velocity, status:!connected?"OFFLINE":diagnostic&&diagnostic.fault!=="NONE"?"FAULT":diagnostic?.running===false?"OFFLINE":diagnostic?.feedback&&wheels===4&&!velocity.startsWith("—")?"OK":wheels>0?"PARTIAL":"UNKNOWN" },
+    { title:"Propulsion", tab:"Motion", detail:wheels+"/4 wheels · "+velocity, status:!connected?"OFFLINE":diagnostic&&diagnostic.fault!=="NONE"?"FAULT":diagnostic?.running===false?"OFFLINE":diagnostic?.feedback&&wheels===4&&!velocity.startsWith("—")?"OK":diagnostic?.controlReady||wheels>0?"PARTIAL":"UNKNOWN" },
     { title:"Autonomous Power", tab:"Power", detail:"Makita A / B · DJI "+dji.charge, status:!connected?"OFFLINE":dji.soc===null?"UNKNOWN":"PARTIAL" },
     { title:"Computing", tab:"Computing", detail:fieldText(fmt(liveNumber(cpu),0,"%"),quality(cpu)) + " · " + fieldText(fmt(liveNumber(temp),1," °C"),quality(temp)), status:osStatus },
     { title:"Vision", tab:"Vision", detail:"CAM "+(camera.ready??"—")+"/5", status:!connected?"OFFLINE":camera.state==="READY"?"OK":camera.state==="PARTIAL"?"PARTIAL":camera.fault>0?"FAULT":camera.state==="UNAVAILABLE"?"OFFLINE":"UNKNOWN" },
@@ -128,10 +128,12 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
   const raw=current?motion.records[MOTION_ESC_ID]:null;
   const fault=diagnostic?.phase==="FAULT"&&diagnostic.fault!=="NONE";
   const reset=control.motionFaultReset;
-  const resetReady=!!diagnostic&&fault&&diagnostic.running&&diagnostic.feedback&&diagnostic.stop;
+  const resetReady=!!diagnostic&&fault&&diagnostic.running&&diagnostic.controlReady&&diagnostic.faultRearmReady;
   const resetAllowed=allowed&&current&&control.connected&&!!control.view?.owned&&
     !control.view.link_warning&&!control.view.protection_active&&!!control.view.motion_speed&&resetReady;
   const [resetNotSent,setResetNotSent]=useState(false);
+  const resetPending=fault&&reset?.phase==="SENDING";
+  const resetTone=fault?"red":diagnostic&&diagnostic.fault==="NONE"?"green":"gray";
   const [picker,setPicker]=useState(initialPicker);
   const [candidate,setCandidate]=useState<string|null>(null);
   return <>
@@ -158,6 +160,21 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
               <text x="60" y="109" textAnchor="middle" fill="#94a3b8" fontSize="8">CAN</text>
             </svg><small>{diagnostic?.phase??"UNKNOWN"}</small></div>
           </div>
+          <div className="motion-reset-area">
+            <button type="button" className="motion-reset-button" data-tone={resetTone}
+              data-pending={!!resetPending} disabled={!resetAllowed||reset?.phase==="SENDING"}
+              aria-busy={!!resetPending} onClick={()=>setResetNotSent(!resetMotionFault())}>
+              <span className="motion-reset-indicator" aria-hidden="true"/>
+              {resetPending?"Resetting…":fault?"Reset":resetTone==="green"?"No faults":"Status unavailable"}
+            </button>
+            {allowed&&fault&&!resetReady&&<p className="muted compact">Waiting for the command transport and protective STOP transmission.</p>}
+            {allowed&&fault&&resetNotSent&&<p role="status" className="muted compact">Reset not confirmed. Check control connection and pending operations.</p>}
+            {allowed&&fault&&reset&&!resetNotSent&&<p role="status" className="muted compact">{reset.phase==="ADMITTED"?
+              "Reset request admitted. Current LIVE fault is authoritative.":
+              reset.phase==="SENDING"?"Awaiting SCH admission…":
+              reset.phase==="UNCONFIRMED"?"Reset outcome unconfirmed. Check current LIVE fault.":
+              "Reset rejected: "+reset.code}</p>}
+          </div>
           <details><summary>Raw ESC feedback</summary>
             {WHEEL_NAMES.map(w=>{
               const item=wheelPresentation(w,null,raw).details;
@@ -171,26 +188,17 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
         <Card title="CAN / Motion Controller"><Metrics rows={[
           ["Owner phase",diagnostic?.phase??dash],["Fault",diagnostic?.fault??dash],
           ["Driver transport",diagnostic?diagnostic.running?"RUNNING":"STOPPED":dash],
-          ["Feedback",diagnostic?diagnostic.feedback?"CURRENT":"NOT READY":dash],
+          ["Command readiness",diagnostic?diagnostic.controlReady?"READY":"NOT READY":dash],
+          ["Feedback",diagnostic?<span className={diagnostic.feedback?undefined:"motion-feedback-warning"}>{diagnostic.feedback?"CURRENT":"DEGRADED"}</span>:dash],
           ["ESC feedback",diagnostic?diagnostic.esc?"CURRENT":"NOT CURRENT":dash],
           ["Encoder estimate",diagnostic?diagnostic.encoder?"VALID":"NOT VALID":dash],
+          ["Protective STOP transmission",diagnostic?.stopDispatched?"SENT":"UNCONFIRMED"],
           ["Encoder stop evidence",diagnostic?.stop?"OBSERVED":"UNCONFIRMED"],
           ["TX failures",diagnostic?.txFailures??dash],["RX read errors",diagnostic?.rxErrors??dash],
           ["Invalid CRC",diagnostic?.crcErrors??dash],["RX / TX overflows",diagnostic?(diagnostic.rxOverflows??dash)+" / "+(diagnostic.txOverflows??dash):dash],
           ["Expired TX",diagnostic?.expired??dash]
         ]}/>
-          {allowed&&(fault||reset?.phase==="SENDING")&&<div className="actions">
-            <button type="button" disabled={!resetAllowed||reset?.phase==="SENDING"} onClick={()=>setResetNotSent(!resetMotionFault())}>
-              {reset?.phase==="SENDING"?"Reset requested…":"Reset Fault"}
-            </button>
-          </div>}
-          {allowed&&fault&&!resetReady&&<p className="muted compact">Waiting for current feedback and observed stop.</p>}
-          {allowed&&fault&&resetNotSent&&<p role="status" className="muted compact">Reset not confirmed. Check control connection and pending operations.</p>}
-          {allowed&&reset&&!resetNotSent&&<p role="status" className="muted compact">{reset.phase==="ADMITTED"?
-            "Last reset request admitted. Current Fault above is authoritative.":
-            reset.phase==="SENDING"?"Awaiting SCH admission…":
-            reset.phase==="UNCONFIRMED"?"Last reset outcome unconfirmed. Check current Fault above.":
-            "Last reset rejected: "+reset.code}</p>}
+
         </Card>
       </div>
     </div>

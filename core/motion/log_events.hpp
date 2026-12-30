@@ -13,7 +13,7 @@ public:
         if (!sink_) return;
         using logger::Severity;
         const bool first = !seen_;
-        const bool ready = s.adapter.running && s.adapter.ready;
+        const bool ready = s.adapter.running && s.adapter.feedback.transport_feedback_ready;
         // A passive retry without fresh feedback is still the same outage.
         // Do not publish the temporary WaitingFeedback as a recovery. Report
         // each distinct failure reason once while feedback remains unavailable.
