@@ -140,7 +140,7 @@ private:
     std::uint64_t malformed_ = 0, reply_unavailable_ = 0, protocol_rejected_ = 0;
     Authority read_authority();
     void reconcile_ownership();
-    void serve(ycl::LocalRouter&, Channel, int timeout_ms);
+    bool serve(ycl::LocalRouter&, Channel, int timeout_ms);
     v1::Reply respond(const v1::Request&, Channel, Ns now);
 };
 } // namespace yorik::sch

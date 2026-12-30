@@ -445,7 +445,10 @@ void Service::advance_motion(Ns now) {
     const bool protection=d.protective_latched || d.emergency_latched;
     if (protection && !motion_protection_latched_) motion_->protect(now);
     motion_protection_latched_=protection;
-    motion_->advance(read_authority(),motion_policy(now),now);
+    motion_->advance_background(now,[&] {
+        auto authority=read_authority();
+        return std::pair{std::move(authority),motion_policy(now)};
+    });
 }
 
 std::string Service::power_block(Ns now) const {
@@ -1031,7 +1034,9 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     } else return finish(ycl::v1::INVALID_REQUEST, "ENDPOINT_PAYLOAD_DENIED");
     return finish(ycl::v1::OK);
 }
-void Service::serve(ycl::LocalRouter& router, Channel ch, int timeout_ms) {
+// Returns whether respond ran, including a committed mutation whose reply
+// was unavailable. Empty or malformed frames have no policy side effects.
+bool Service::serve(ycl::LocalRouter& router, Channel ch, int timeout_ms) {
     std::optional<ycl::RoutedMessage> routed;
     try { routed = router.receive(timeout_ms); }
     catch (const ycl::Error& e) {
@@ -1039,15 +1044,15 @@ void Service::serve(ycl::LocalRouter& router, Channel ch, int timeout_ms) {
         if (std::string(e.what()) != "INVALID_FRAMING" && std::string(e.what()) != "INVALID_SIZE"
             && std::string(e.what()) != "INVALID_ROUTE") throw;
         ++malformed_;
-        return;
+        return false;
     }
-    if (!routed) return;
+    if (!routed) return false;
     v1::Request req;
     if (routed->payload.size() > command_wire_limit || !req.ParseFromString(routed->payload)
         || !req.has_header() || !ycl::valid_id(req.header().correlation_id())
         || !ycl::valid_id(req.header().source_instance_id())) {
         ++malformed_;
-        return; // Cannot safely correlate.
+        return false; // Cannot safely correlate.
     }
     auto reply = respond(req, ch, ycl::monotonic_ns());
     std::string bytes;
@@ -1058,6 +1063,7 @@ void Service::serve(ycl::LocalRouter& router, Channel ch, int timeout_ms) {
         if (std::string(e.what()) != "ROUTE_UNAVAILABLE") throw;
         ++reply_unavailable_; // no rollback/reissue of a committed dispatch or Begin
     }
+    return true;
 }
 void Service::step() {
     // Sole arbitration owner. No blocking on executor activity or transport
@@ -1068,12 +1074,15 @@ void Service::step() {
     serve(protect_exec_, Channel::ProtectExec, 0);
     core_.advance(read_authority(), ycl::monotonic_ns());
     advance_motion(ycl::monotonic_ns());
-    if (admin_) serve(*admin_, Channel::Admin, 0);
-    serve(cmd_, Channel::Cmd, 0);
-    advance_motion(ycl::monotonic_ns());
-    serve(exec_, Channel::Exec, 0);
-    if (logic_router_) serve(*logic_router_,Channel::Logic,0);
-    advance_motion(ycl::monotonic_ns());
+    // The first pass always refreshes deadlines, policy and STOP handling.
+    // Reconcile again at the existing channel boundaries only if a request
+    // actually ran. Do not short-circuit either receive, even after mutation.
+    const bool admin_served=admin_ && serve(*admin_, Channel::Admin,0);
+    const bool cmd_served=serve(cmd_, Channel::Cmd,0);
+    if (admin_served || cmd_served) advance_motion(ycl::monotonic_ns());
+    const bool exec_served=serve(exec_, Channel::Exec,0);
+    const bool logic_served=logic_router_ && serve(*logic_router_,Channel::Logic,0);
+    if (exec_served || logic_served) advance_motion(ycl::monotonic_ns());
     // Last in the pass: visibility cannot precede command/protection arbitration.
     if (capture_router_) serve(*capture_router_,Channel::Camera,0);
     publish_ownership_if_due();

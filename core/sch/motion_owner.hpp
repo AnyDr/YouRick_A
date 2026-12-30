@@ -90,6 +90,17 @@ public:
         bridge_.post_stop();
         stop_posted_=lane_.stop_required();
     }
+    // Background work only. New input always supplies current authority
+    // and policy, even when the previous gesture has been fully retired.
+    // No drive can be pending without an active/retained lane. With neither,
+    // a deny-by-default snapshot still services status and STOP evidence.
+    template<class ReadFacts>
+    void advance_background(Ns now,ReadFacts&& read_facts) {
+        if (lane_.requires_authority()) {
+            const auto facts=read_facts();
+            advance(facts.first,facts.second,now);
+        } else advance(Authority{},MotionPolicy{},now);
+    }
     void advance(const Authority& a,const MotionPolicy& p,Ns now) {
         // Internal measurement refresh, not a UI status subscription. Idle
         // evidence is needed by admission and maintenance; slot capacity is 1.

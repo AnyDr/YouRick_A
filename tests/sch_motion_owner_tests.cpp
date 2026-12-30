@@ -11,7 +11,7 @@ struct FixtureState {
     BridgePhase phase=BridgePhase::Idle;
     bool confirm=true,fresh=true;
     Ns stopped=tick();
-    unsigned arm=0,drive=0,stop=0,neutral=0;
+    unsigned arm=0,drive=0,stop=0,neutral=0,status=0;
     bool enabled=false, fail_drive=false, native_fault=false, recovered=false;
 };
 class Port final:public MotionBridgePort {
@@ -21,6 +21,7 @@ public:
     BridgeReply exchange(const BridgeCall& c,int timeout) override {
         CHECK(timeout==20);
         std::lock_guard<std::mutex> l(s_.mutex);
+        if(c.kind==BridgeKind::Status) ++s_.status;
         if(c.kind==BridgeKind::Arm){
             CHECK(!s_.native_fault || (s_.recovered && s_.confirm && s_.fresh));
             s_.native_fault=false; ++s_.arm;s_.enabled=true;s_.phase=BridgePhase::Armed;
@@ -187,11 +188,16 @@ int main(){
     MotionPolicy repeat_policy=policy;
     repeat_policy.evidence_until=tick()+10000000000ULL;
     auto repeat_authority=old;
+    unsigned fact_reads=0;
+    auto read_repeat_facts=[&] {
+        ++fact_reads;
+        return std::pair{repeat_authority,repeat_policy};
+    };
     auto repeat_wait=[&](auto predicate) {
         auto end=std::chrono::steady_clock::now()+500ms;
         while(!predicate()) {
             CHECK(std::chrono::steady_clock::now()<end);
-            repeat.advance(repeat_authority,repeat_policy,tick());
+            repeat.advance_background(tick(),read_repeat_facts);
             std::this_thread::sleep_for(1ms);
         }
     };
@@ -202,6 +208,20 @@ int main(){
             release?0.0:0.5,release?0.0:-0.5,release?0.0:0.25,release};
         return std::string(admit_motion_input(repeat,request,old,repeat_policy,current,t));
     };
+    // Fully idle ticks must retain status refresh without reading authority.
+    unsigned initial_status;
+    {std::lock_guard<std::mutex> l(repeat_state.mutex);initial_status=repeat_state.status;}
+    repeat_wait([&]{std::lock_guard<std::mutex> l(repeat_state.mutex);return repeat_state.status>initial_status;});
+    for (unsigned n=0;n<1000;++n) repeat.advance_background(tick(),read_repeat_facts);
+    CHECK(fact_reads==0);
+    {
+        std::lock_guard<std::mutex> l(repeat_state.mutex);
+        CHECK(repeat_state.arm==0 && repeat_state.drive==0 && repeat_state.stop==0);
+    }
+    // Idle background optimisation cannot bypass fresh admission policy.
+    repeat_policy.inhibited=true;
+    CHECK(send_new(tick(),1,false)=="MOTION_DENIED");
+    repeat_policy.inhibited=false;
     auto canceled=tick();
     CHECK(send_new(canceled,2,true)=="ADMITTED");
     CHECK(send_new(canceled,1,false)=="MOTION_DENIED");
@@ -212,10 +232,16 @@ int main(){
         if(previous) CHECK(send_new(previous,99,true)=="ADMITTED");
         CHECK(send_new(g,2,true,false)=="MOTION_CONTEXT_FENCE");
         repeat_wait([&]{std::lock_guard<std::mutex> l(repeat_state.mutex);return repeat_state.drive==n;});
+        auto before=fact_reads;
+        repeat.advance_background(tick(),read_repeat_facts);
+        CHECK(fact_reads==before+1);
         CHECK(send_new(g,2,true)=="ADMITTED");
         CHECK(send_new(g,3,false)=="MOTION_DENIED");
         repeat_wait([&]{std::lock_guard<std::mutex> l(repeat_state.mutex);return repeat_state.neutral==n;});
         CHECK(!repeat.settled(tick())); // zero admission is not disabled standstill
+        before=fact_reads;
+        repeat.advance_background(tick(),read_repeat_facts);
+        CHECK(fact_reads==before+1); // retained Neutral still requires fresh policy
         previous=g;
     }
     {
@@ -223,11 +249,33 @@ int main(){
         CHECK(repeat_state.arm==1 && repeat_state.drive==30 && repeat_state.stop==0);
     }
     // Authority loss even after neutral must disarm the retained enabled path.
+    {std::lock_guard<std::mutex> l(repeat_state.mutex);repeat_state.confirm=false;}
     repeat_authority={};
-    repeat.advance(repeat_authority,repeat_policy,tick());
+    auto before=fact_reads;
+    repeat.advance_background(tick(),read_repeat_facts);
+    CHECK(fact_reads==before+1);
+    repeat_wait([&]{std::lock_guard<std::mutex> l(repeat_state.mutex);return repeat_state.stop>=1;});
+    CHECK(!repeat.settled(tick()));
+    for (unsigned n=0;n<1000;++n) repeat.advance_background(tick(),read_repeat_facts);
+    CHECK(fact_reads==before+1); // unresolved STOP does not need permission to finish
+    {std::lock_guard<std::mutex> l(repeat_state.mutex);repeat_state.confirm=true;}
     repeat_wait([&]{return repeat.settled(tick());});
-    {std::lock_guard<std::mutex> l(repeat_state.mutex);CHECK(repeat_state.stop==1 && !repeat_state.enabled);}
+    CHECK(fact_reads==before+1);
+    {std::lock_guard<std::mutex> l(repeat_state.mutex);CHECK(repeat_state.stop>=1 && !repeat_state.enabled);}
+    repeat_authority=old;
+    auto next=tick();
+    CHECK(send_new(next,1,false)=="ADMITTED");
+    repeat_wait([&]{std::lock_guard<std::mutex> l(repeat_state.mutex);return repeat_state.drive==31;});
+    // A changed maintenance/policy fence must still stop active motion.
+    before=fact_reads;
+    repeat_policy.inhibited=true;
+    repeat.advance_background(tick(),read_repeat_facts);
+    CHECK(fact_reads==before+1);
+    repeat_wait([&]{return repeat.settled(tick());});
+    repeat_policy.inhibited=false;
+    CHECK(send_new(next,2,false)=="MOTION_DENIED"); // no replay on fence clearance
     repeat.close(tick());
+    std::cout<<"SCH background: idle status and unresolved STOP without authority reads; active/retained policy fences PASS\n";
     // Actual fault remains visible until an authorised new gesture; native
     // stopped recovery can clear the STOP fence without claiming maintenance-ready.
     FixtureState fault_state;

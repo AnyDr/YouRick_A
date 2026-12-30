@@ -164,6 +164,9 @@ public:
     }
     bool stop_required() const { return stop_required_; }
     bool active() const { return active_; }
+    // Neutral leaves the native enabled path retained. It still needs
+    // continuous permission checks, unlike a fully revoked idle lane.
+    bool requires_authority() const { return active_ || retained_; }
     // Only the bridge supplies verified post-motion STOP evidence. A STOP
     // ACK is not sufficient. The measurement must be newer than the lane
     // fence; stopping may have started before this redundant local fence.
