@@ -799,3 +799,7 @@ Approved profiles are now SCH-owned wheel command ceilings (237/475/712/950 RPM)
 ### 30 December 2026 — KISS B4b source
 
 Independent input clock and latest-only HUD/WEB/SCH path implemented; normal release no longer waits for prior ACK. Retain 25 Hz initial admission cadence, 100 ms original deadline, separate protective STOP and existing native fences. Local 57 JS, 25 Python ingress/control and strict C++17 owner/fake-port checks PASS. Generated-wire and target qualification remain pending; no installation or physical test. See [root audit](../../../MOTION_KISS_AUDIT.md), §15. B5 diagnostics and efficiency next.
+
+### 30 December 2026 — KISS B5 stop-event source
+
+Use the existing adapter request timestamp to deduplicate observed standstill for the same admitted STOP/Neutral. Preserve fresh evidence and all native control behavior. Strict C++17 projection and outbox regression PASS; actual target durable receipts, remaining diagnostics and SCH resource analysis pending. See [root audit](../../../MOTION_KISS_AUDIT.md), §17. No CAN or installed changes.

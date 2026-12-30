@@ -29,14 +29,20 @@ public:
                  "MOTION_FEEDBACK", ready ? (s.fault == MotionFault::None ?
                  "READY" : "READY_FAULT_RETAINED") : "UNAVAILABLE");
         }
-        if (s.adapter.standstill_after_stop && (first || !stop_observed_))
+        // Feedback can lose and regain standstill evidence for the same
+        // admitted STOP/Neutral. Record the request once, not every edge.
+        const auto& stop=s.adapter.stop_requested_at;
+        if (s.adapter.standstill_after_stop && s.adapter.stop_admitted && stop &&
+            (!observed_stop_ || *stop > *observed_stop_)) {
             emit(now, Severity::Notice, "MOTION_STOP_OBSERVED", "ENCODER_FEEDBACK");
+            observed_stop_=stop;
+        }
         seen_=true; phase_=s.phase; fault_=s.fault; ready_=ready;
-        stop_observed_=s.adapter.standstill_after_stop;
     }
 private:
     logger::Sink* sink_;
-    bool control_, seen_=false, ready_=false, stop_observed_=false;
+    bool control_, seen_=false, ready_=false;
+    std::optional<Clock::time_point> observed_stop_;
     MotionPhase phase_=MotionPhase::Offline;
     MotionFault fault_=MotionFault::None;
     void emit(std::uint64_t now, logger::Severity severity, std::string_view code,
