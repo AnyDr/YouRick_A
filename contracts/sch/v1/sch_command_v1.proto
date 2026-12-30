@@ -233,6 +233,15 @@ message MotionSpeedSelect {
   uint32 max_speed_percent = 7;
 }
 message MotionSpeedReceipt { string code = 1; }
+// Explicit recovery of a genuine latched fault. Same current pair as motion
+// input; the envelope deadline applies. Admission is not fault clearance.
+message MotionFaultReset {
+  Context context = 1;
+  string credential_epoch = 2;
+  string state_stream_id = 3;
+  string control_stream_id = 4;
+}
+message MotionFaultResetReceipt { string code = 1; }
 message MotionSpeedProfile {
   uint64 revision = 1;
   reserved 2, 3;
@@ -385,6 +394,7 @@ message Request {
     ConfigurationReport configuration_report = 24;
     MotionInput motion_input = 25;
     MotionSpeedSelect motion_speed_select = 26;
+    MotionFaultReset motion_fault_reset = 27;
   }
 }
 message Operation {
@@ -497,5 +507,6 @@ message Reply {
     ConfigurationObservation configuration_observation = 16;
     MotionInputReceipt motion_input_receipt = 17;
     MotionSpeedReceipt motion_speed_receipt = 18;
+    MotionFaultResetReceipt motion_fault_reset_receipt = 19;
   }
 }

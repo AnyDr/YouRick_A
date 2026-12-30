@@ -278,6 +278,19 @@ async def scenario(req):
                   f"native old pair denied: result={reply.header.result} "
                   f"error={reply.error_code} receipt={reply.motion_input_receipt.code}")
             await settled()
+            # Exercise the typed native reset route with both obsolete and
+            # current pair. No genuine fault exists in this healthy fixture.
+            reset=wire.MotionFaultReset(context=m.context,credential_epoch=m.credential_epoch,
+                state_stream_id=m.state_stream_id,control_stream_id=m.control_stream_id)
+            for pair,expected in ((old_pair,"MOTION_CONTEXT_FENCE"),
+                                 ((state.stream,control.stream),"MOTION_RESET_NOT_READY")):
+                reset.state_stream_id,reset.control_stream_id=map(canonical,pair)
+                request=diagnostic.request("motion_fault_reset",reset)
+                request.header.deadline_monotonic_ns=time.monotonic_ns()+100_000_000
+                reply=diagnostic.exchange(request)
+                check(reply.HasField("motion_fault_reset_receipt") and
+                    reply.motion_fault_reset_receipt.code==expected,
+                    f"native reset fence: expected={expected} error={reply.error_code} receipt={reply.motion_fault_reset_receipt.code}")
             print("MAN_NATIVE_RECEIPT_MS "+json.dumps(timings),file=sys.stderr,flush=True)
             return ["MAN_NATIVE_INGRESS_RELEASE_EXPIRY_RECOVERY"]
         finally:

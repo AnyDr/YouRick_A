@@ -13,8 +13,8 @@ REST_TYPES = frozenset({"rest.info", "rest.registry"})
 STATE_CLIENT_TYPES = frozenset({"state.subscribe", "state.unsubscribe", "state.resync"})
 STATE_SERVER_TYPES = frozenset({"state.hello", "state.subscription", "state.snapshot", "state.delta",
                                 "state.event", "state.heartbeat", "state.error"})
-CONTROL_CLIENT_TYPES = frozenset({"control.bind", "control.heartbeat", "control.take", "control.release", "control.request", "control.capture.group", "control.capture.status", "control.configuration.select", "control.configuration.status", "control.power", "control.motion.clock.request", "control.motion.input", "control.motion.speed.select"})
-CONTROL_SERVER_TYPES = frozenset({"control.hello", "control.snapshot", "control.update", "control.liveness", "control.receipt", "control.configuration.receipt", "control.power.receipt", "control.motion.clock", "control.motion.receipt", "control.motion.speed.receipt"})
+CONTROL_CLIENT_TYPES = frozenset({"control.bind", "control.heartbeat", "control.take", "control.release", "control.request", "control.capture.group", "control.capture.status", "control.configuration.select", "control.configuration.status", "control.power", "control.motion.clock.request", "control.motion.input", "control.motion.speed.select", "control.motion.fault.reset"})
+CONTROL_SERVER_TYPES = frozenset({"control.hello", "control.snapshot", "control.update", "control.liveness", "control.receipt", "control.configuration.receipt", "control.power.receipt", "control.motion.clock", "control.motion.receipt", "control.motion.speed.receipt", "control.motion.fault.receipt"})
 MESSAGE_TYPES = REST_TYPES | STATE_CLIENT_TYPES | STATE_SERVER_TYPES | CONTROL_CLIENT_TYPES | CONTROL_SERVER_TYPES
 MAX_MESSAGE_BYTES = 512 * 1024
 MAX_DELTA_BYTES = 64 * 1024

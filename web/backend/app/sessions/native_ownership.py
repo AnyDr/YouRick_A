@@ -178,6 +178,16 @@ class NativeOwnership:
         except Exception:
             return "MOTION_UNCONFIRMED"
 
+    async def reset_motion_fault(self, session, pair, context, request_id):
+        if not self.available or self.namespace!="LIVE":
+            return "MOTION_UNAVAILABLE"
+        try:
+            return await self.client.reset_motion_fault(canonical(session.session_id),
+                canonical(session.credential_epoch),tuple(map(canonical,pair)),
+                tuple(map(canonical,context)),request_id)
+        except Exception:
+            return "MOTION_UNCONFIRMED"
+
     async def select_motion_speed(self, session, pair, context, request_id, revision, percent):
         if not self.available or self.namespace!="LIVE":
             return "MOTION_UNAVAILABLE"

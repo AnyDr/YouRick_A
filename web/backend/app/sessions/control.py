@@ -411,6 +411,24 @@ class ControlConnections:
                             await send("control.motion.receipt",receipt)
                     continue
                 requests.admit(asyncio.get_running_loop().time())
+                if kind=="control.motion.fault.reset":
+                    if (not peer.bound or not self.ready(session) or
+                            session.role not in ("INSPECTOR","DEVELOPER") or
+                            set(p)!={"request_id","generation","lease_id"} or
+                            not sch_request_id(p["request_id"])):
+                        break
+                    context=canonical(p["generation"]),canonical(p["lease_id"])
+                    if peer.motion.gesture or peer.motion.pending or peer.motion.release or peer.motion.inflight:
+                        # Let existing RELEASE/expiry settle. No extra STOP
+                        # or mutation of the current motion lane here.
+                        code="MOTION_BUSY"
+                    else:
+                        code=await access.native.reset_motion_fault(session,(peer.state_stream,stream),
+                            context,p["request_id"])
+                    if not current() or not self.ready(session) or peer.lost:
+                        break
+                    await send("control.motion.fault.receipt",{"request_id":p["request_id"],"code":code})
+                    continue
                 if kind=="control.motion.speed.select":
                     if (not peer.bound or not self.ready(session) or
                             session.role not in ("INSPECTOR","DEVELOPER") or

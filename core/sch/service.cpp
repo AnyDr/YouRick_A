@@ -694,7 +694,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
     // implemented executors and applicable restrictions, never a fixture.
     if (supervisor_) {
         const bool cmd_ok=ch==Channel::Cmd && (req.has_ownership_event() || req.has_ownership_query() ||
-            req.has_registry() || req.has_diagnostics() || req.has_motion_input() || req.has_motion_speed_select() ||
+            req.has_registry() || req.has_diagnostics() || req.has_motion_input() || req.has_motion_speed_select() || req.has_motion_fault_reset() ||
             (logic_config_ && ((req.has_submit() && (req.submit().has_program() ||
                 (capture_config_ && (req.submit().has_capture() || req.submit().has_configuration())) || (power_executor_ && req.submit().has_power()) || (network_ && req.submit().has_network()))) || req.has_lookup())));
         const bool logic_ok=ch==Channel::Logic && (req.has_program_guard() || req.has_claim() ||
@@ -754,6 +754,31 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             m.max_speed_percent(),m.expected_revision(),current && authority.expires>checked &&
                 ownership_->matches_motion_source(ref,context,checked),
             configurable && logic_ready(checked) && program_idle_ && motion_->configuration_idle(checked)));
+    } else if (ch == Channel::Cmd && req.has_motion_fault_reset()) {
+        const auto& m=req.motion_fault_reset();
+        if (!m.has_context() || !ycl::valid_id(m.context().session_id()) ||
+            !ycl::valid_id(m.context().lease_id()) || !ycl::valid_id(m.context().epoch()) ||
+            !ycl::valid_id(m.credential_epoch()) || !ycl::valid_id(m.state_stream_id()) ||
+            !ycl::valid_id(m.control_stream_id()))
+            return finish(ycl::v1::INVALID_REQUEST,"INVALID_MOTION_RESET_INPUT");
+        if (!supervisor_ || !ownership_ || !motion_ || motion_telemetry_only_)
+            return finish(ycl::v1::INVALID_REQUEST,"MOTION_NOT_CONFIGURED");
+        const Context context{m.context().session_id(),m.context().lease_id(),m.context().epoch()};
+        const SessionRef ref{context.session,m.credential_epoch(),m.state_stream_id(),m.control_stream_id()};
+        auto policy=motion_policy(now);
+        const auto checked=ycl::monotonic_ns();
+        if (checked>=h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
+        if (h.deadline_monotonic_ns()-checked>100000000ULL)
+            return finish(ycl::v1::INVALID_REQUEST,"INVALID_MOTION_RESET_INPUT");
+        const bool current=ownership_->matches_motion_source(ref,context,checked) &&
+            authority.context==context && authority.expires>checked &&
+            (authority.role==Role::Inspector || authority.role==Role::Developer);
+        // Owner and worker recheck stopped evidence; admission is not a
+        // physical outcome. Do not wait, retry, or Arm on this request.
+        const char* result=!current?"MOTION_CONTEXT_FENCE":
+            motion_->reset_fault(context,authority,policy,h.deadline_monotonic_ns(),checked)?
+                "ADMITTED":"MOTION_RESET_NOT_READY";
+        reply.mutable_motion_fault_reset_receipt()->set_code(result);
     } else if (ch == Channel::Cmd && req.has_motion_input()) {
         // This is the existing Web capability, not a new socket or command
         // registry entry. No authority or policy fields are accepted here.

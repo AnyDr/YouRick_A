@@ -189,6 +189,27 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await expect("control.motion.receipt"))["code"],"MOTION_DENIED")
         self.assertIsNone(lane.gesture)
 
+    async def test_fault_reset_is_discrete_bound_request_not_motion_or_retry(self):
+        native,view,send,expect,context,advance,lane=await self.motion_peer("LIVE")
+        native.reset_motion_fault=AsyncMock(return_value="ADMITTED")
+        rid=f"{native.grant.generation}:{time.monotonic_ns()+2_000_000_000}:{uuid4()}"
+        await send("control.motion.fault.reset",{**context,"request_id":rid})
+        self.assertEqual(await expect("control.motion.fault.receipt"),{"request_id":rid,"code":"ADMITTED"})
+        session,pair,ctx,request_id=native.reset_motion_fault.await_args.args
+        self.assertEqual(ctx,tuple(context.values()))
+        self.assertEqual(len(pair),2)
+        self.assertEqual(request_id,rid)
+        self.assertIsNone(lane.gesture)
+        native.motion.assert_not_awaited()
+        old_id=str(uuid4())
+        await send("control.motion.clock.request",{**context,"request_id":old_id})
+        self.assertEqual((await expect("control.motion.clock"))["code"],"CLOCK")
+        second=f"{native.grant.generation}:{time.monotonic_ns()+2_000_000_000}:{uuid4()}"
+        await send("control.motion.fault.reset",{**context,"request_id":second})
+        self.assertEqual((await expect("control.motion.fault.receipt"))["code"],"MOTION_BUSY")
+        native.reset_motion_fault.assert_awaited_once()
+        native.motion.assert_not_awaited()
+
     async def test_delayed_motion_rpc_does_not_block_heartbeat_and_release_dominates(self):
         native,view,send,expect,context,advance,lane=await self.motion_peer()
         started,unblock=asyncio.Event(),asyncio.Event()

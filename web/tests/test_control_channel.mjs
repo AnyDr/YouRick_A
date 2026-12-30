@@ -467,3 +467,50 @@ test("LIVE motion uses selected native capability, no rearm after profile loss",
   assert.notEqual(sent().payload.request_id,rid);
   channel.stop();
 });
+
+test("Fault reset is one explicit admission request; held gesture retired and no automatic restart",()=>{
+  const f=fixture(),{channel,msg,view,sockets}=f;
+  msg("control.snapshot",2,view(true,{capture_clock:speedClock,motion_speed:speedProfile}));
+  channel.motionInput("motion","down");channel.motionInput("motion","move",0,-1);
+  const old=sockets[0].sent.at(-1).payload.request_id;
+  assert.equal(channel.resetMotionFault(),true);
+  const reset=sockets[0].sent.at(-1);
+  assert.equal(reset.type,"control.motion.fault.reset");
+  assert.deepEqual(Object.keys(reset.payload).sort(),["generation","lease_id","request_id"]);
+  assert.equal(channel.resetMotionFault(),false);
+  assert.equal(channel.selectMotionSpeed(50,1),false);
+  const count=sockets[0].sent.length;
+  msg("control.motion.clock",3,{request_id:old,code:"CLOCK",anchor:"1".repeat(32)});
+  channel.motionInput("motion","move",0,-1);
+  assert.equal(sockets[0].sent.length,count);
+  msg("control.motion.fault.receipt",4,{request_id:reset.payload.request_id,code:"ADMITTED"});
+  assert.equal(channel.snapshot.motionFaultReset.phase,"ADMITTED"); // not confirmed clearance
+  channel.motionInput("motion","move",0,-1);
+  assert.equal(sockets[0].sent.length,count);
+  channel.motionInput("motion","up");channel.motionInput("motion","down");channel.motionInput("motion","move",0,-1);
+  assert.equal(sockets[0].sent.at(-1).type,"control.motion.clock.request");
+  assert.notEqual(sockets[0].sent.at(-1).payload.request_id,old);
+  channel.stop();
+});
+
+test("Fault reset denies standby, retains rejection and never retries after disconnect",()=>{
+  const f=fixture(),{channel,msg,view,sockets}=f;
+  const state=()=>view(true,{capture_clock:speedClock,motion_speed:speedProfile});
+  msg("control.snapshot",2,view(false,{capture_clock:speedClock,motion_speed:speedProfile}));
+  assert.equal(channel.resetMotionFault(),false);
+  msg("control.update",3,state());
+  assert.equal(channel.resetMotionFault(),true);
+  const first=sockets[0].sent.at(-1).payload.request_id;
+  msg("control.motion.fault.receipt",4,{request_id:first,code:"MOTION_RESET_NOT_READY"});
+  assert.equal(channel.snapshot.motionFaultReset.phase,"REJECTED");
+  assert.equal(channel.resetMotionFault(),true);
+  const second=sockets[0].sent.at(-1).payload.request_id;
+  msg("control.motion.fault.receipt",5,{request_id:first,code:"ADMITTED"});
+  assert.equal(channel.snapshot.motionFaultReset.request_id,second);
+  assert.equal(channel.snapshot.motionFaultReset.phase,"SENDING");
+  sockets[0].onclose();
+  assert.equal(channel.snapshot.motionFaultReset.phase,"UNCONFIRMED");
+  f.fire();msg("control.hello",1,{hardware_dispatch:false});msg("control.snapshot",2,state());
+  assert.equal(sockets.at(-1).sent.some(x=>x.type==="control.motion.fault.reset"),false);
+  channel.stop();
+});

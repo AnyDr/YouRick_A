@@ -11,7 +11,7 @@ import type { DataRecord } from "./webStateStore";
 type SyncFailure = Readonly<{stage:string;kind:string}>;
 type Runtime = { transport: WssStateRuntime; status: TransportStatus; revision: number;
   demandAvailable: boolean; syncFailure: SyncFailure | null; session: PreviewSession;
-  sessionState: SessionSnapshot; link: LinkSnapshot; control: ControlSnapshot; takeControl:()=>boolean; releaseControl:()=>boolean;capturePhoto:(camera:CaptureCamera,preset:CapturePreset)=>boolean;captureGroup:(cameras:readonly CaptureCamera[],preset:CapturePreset)=>boolean;selectCapturePreset:(preset:CapturePreset,expectedRevision:number)=>boolean;requestPower:(action:PowerAction)=>string|null;clearPower:()=>void;selectMotionSpeed:(percent:number,revision:number)=>boolean; motionInput:(pad:MotionPad,phase:MotionPhase,x?:number,y?:number)=>void };
+  sessionState: SessionSnapshot; link: LinkSnapshot; control: ControlSnapshot; takeControl:()=>boolean; releaseControl:()=>boolean;capturePhoto:(camera:CaptureCamera,preset:CapturePreset)=>boolean;captureGroup:(cameras:readonly CaptureCamera[],preset:CapturePreset)=>boolean;selectCapturePreset:(preset:CapturePreset,expectedRevision:number)=>boolean;requestPower:(action:PowerAction)=>string|null;clearPower:()=>void;selectMotionSpeed:(percent:number,revision:number)=>boolean; resetMotionFault:()=>boolean; motionInput:(pad:MotionPad,phase:MotionPhase,x?:number,y?:number)=>void };
 export function presentationStatus(status: RuntimeStatus): TransportStatus {
   switch(status) {
     case "CONNECTING": return "SYNCING";
@@ -51,6 +51,7 @@ export function WssDataRuntimeProvider({ children }: { children: ReactNode }) {
   const value:Runtime={transport,session,sessionState,link,control:controlStream&&controlState.stream===controlStream?controlState:{view:null,busy:false,connected:false,stream:null,action:null,lost:sessionState.confirmedAccess&&!sessionState.workAllowed,failure:null},
     takeControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.take(),releaseControl:()=>sessionState.role==="DEVELOPER"&&!!controlStream&&control.snapshot.stream===controlStream&&control.release(),
     clearPower:()=>control.clearPower(),
+    resetMotionFault:()=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream&&control.resetMotionFault(),
     selectMotionSpeed:(percent,revision)=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream&&control.selectMotionSpeed(percent,revision),
     motionInput:(pad,phase,x,y)=>{if(phase==="cancel"||phase==="up"||sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream)control.motionInput(pad,phase,x,y);},
     requestPower:action=>sessionState.workAllowed&&!!controlStream&&control.snapshot.stream===controlStream?control.requestPower(action):null,

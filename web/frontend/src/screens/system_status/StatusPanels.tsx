@@ -119,12 +119,19 @@ function WheelGlyph({mecanum}:{mecanum:boolean}) {
   </svg>;
 }
 export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
-  const {sessionState,link}=useDataRuntime();
-  const motion=useLiveGroup(MOTION_FEEDBACK_IDS,sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER"));
+  const {sessionState,link,control,resetMotionFault}=useDataRuntime();
+  const allowed=sessionState.workAllowed&&(sessionState.role==="INSPECTOR"||sessionState.role==="DEVELOPER");
+  const motion=useLiveGroup(MOTION_FEEDBACK_IDS,allowed);
   const current=motion.status==="READY"&&link.status==="CONNECTED";
   const read=(id:PropulsionId)=>propulsionText(id,current?motion.records[id]:null,false);
   const diagnostic=motionDiagnostics(current?motion.records[MOTION_STATUS_ID]:null);
   const raw=current?motion.records[MOTION_ESC_ID]:null;
+  const fault=diagnostic?.phase==="FAULT"&&diagnostic.fault!=="NONE";
+  const reset=control.motionFaultReset;
+  const resetReady=!!diagnostic&&fault&&diagnostic.running&&diagnostic.feedback&&diagnostic.stop;
+  const resetAllowed=allowed&&current&&control.connected&&!!control.view?.owned&&
+    !control.view.link_warning&&!control.view.protection_active&&!!control.view.motion_speed&&resetReady;
+  const [resetNotSent,setResetNotSent]=useState(false);
   const [picker,setPicker]=useState(initialPicker);
   const [candidate,setCandidate]=useState<string|null>(null);
   return <>
@@ -171,7 +178,20 @@ export function MotionPanel({initialPicker=false}:{initialPicker?:boolean}) {
           ["TX failures",diagnostic?.txFailures??dash],["RX read errors",diagnostic?.rxErrors??dash],
           ["Invalid CRC",diagnostic?.crcErrors??dash],["RX / TX overflows",diagnostic?(diagnostic.rxOverflows??dash)+" / "+(diagnostic.txOverflows??dash):dash],
           ["Expired TX",diagnostic?.expired??dash]
-        ]}/></Card>
+        ]}/>
+          {allowed&&(fault||reset?.phase==="SENDING")&&<div className="actions">
+            <button type="button" disabled={!resetAllowed||reset?.phase==="SENDING"} onClick={()=>setResetNotSent(!resetMotionFault())}>
+              {reset?.phase==="SENDING"?"Reset requested…":"Reset Fault"}
+            </button>
+          </div>}
+          {allowed&&fault&&!resetReady&&<p className="muted compact">Waiting for current feedback and observed stop.</p>}
+          {allowed&&fault&&resetNotSent&&<p role="status" className="muted compact">Reset not confirmed. Check control connection and pending operations.</p>}
+          {allowed&&reset&&!resetNotSent&&<p role="status" className="muted compact">{reset.phase==="ADMITTED"?
+            "Last reset request admitted. Current Fault above is authoritative.":
+            reset.phase==="SENDING"?"Awaiting SCH admission…":
+            reset.phase==="UNCONFIRMED"?"Last reset outcome unconfirmed. Check current Fault above.":
+            "Last reset rejected: "+reset.code}</p>}
+        </Card>
       </div>
     </div>
     {picker&&<div className="overlay" onClick={()=>setPicker(false)}><section className="dialog wheel-picker" role="dialog" aria-modal="true" aria-label="Wheel profile preview" onClick={e=>e.stopPropagation()}>

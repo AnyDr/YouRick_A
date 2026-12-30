@@ -444,6 +444,58 @@ class AsyncOwnershipClient:
         finally:
             self._motion_inflight = False
 
+    async def reset_motion_fault(self, session_id, credential, pair, context, request_id):
+        """One explicit, bounded recovery request. No retry or readiness claim."""
+        from vision.capture_authority import sch_request_id
+        if asyncio.get_running_loop() is not self._loop:
+            raise RuntimeError("SCH adapter event-loop ownership")
+        if (self._peer.namespace!="LIVE" or not sch_request_id(request_id) or
+                len(pair)!=2 or len(context)!=2 or not all(_valid_id(x) for x in
+                    (session_id, credential, *pair, *context))):
+            raise ValueError("Invalid motion fault reset")
+        generation, deadline, _ = request_id.split(":")
+        if generation!=self._generation:
+            return "GENERATION_CHANGED"
+        deadline=int(deadline)
+        now=monotonic_ns()
+        if not now<deadline<=now+3_000_000_000:
+            return "MOTION_TIME_FENCE"
+        if not self._ready or self._failed:
+            return "MOTION_UNAVAILABLE"
+        if self._motion_inflight:
+            return "MOTION_BUSY"
+        self._motion_inflight=True
+        try:
+            self._check()
+            # Preserve the terminal deadline and the existing 100 ms native
+            # exchange limit. Never create a motion credit from this request.
+            deadline=min(deadline,monotonic_ns()+100_000_000)
+            if monotonic_ns()>=deadline:
+                return "MOTION_TIME_FENCE"
+            value=wire.MotionFaultReset(
+                context=wire.Context(session_id=session_id,lease_id=context[1],epoch=context[0]),
+                credential_epoch=credential,state_stream_id=pair[0],control_stream_id=pair[1])
+            r=await asyncio.to_thread(self._peer.exchange,"motion_fault_reset",value,
+                "motion_fault_reset_receipt",self._generation,deadline_ns=deadline)
+            self._check()
+            if monotonic_ns()>=deadline:
+                return "MOTION_UNCONFIRMED"
+            code=r.motion_fault_reset_receipt.code
+            return code if code in ("ADMITTED","MOTION_CONTEXT_FENCE","MOTION_RESET_NOT_READY") else "MOTION_UNCONFIRMED"
+        except asyncio.CancelledError:
+            self.retire()
+            raise
+        except ProtocolError as error:
+            if error.code=="MOTION_NOT_CONFIGURED":
+                return error.code
+            if error.code=="DEADLINE_EXPIRED":
+                return "MOTION_TIME_FENCE"
+            return "MOTION_UNCONFIRMED"
+        except Exception:
+            return "MOTION_UNCONFIRMED"
+        finally:
+            self._motion_inflight=False
+
     async def select_motion_speed(self, session_id, credential, pair, context, request_id, revision, percent):
         """One stopped-IDLE configuration request, no retry and no local grant."""
         from vision.capture_authority import sch_request_id

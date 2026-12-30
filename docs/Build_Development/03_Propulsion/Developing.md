@@ -816,3 +816,7 @@ Owner accepted normal bench control, all directions and speed selection, repeate
 ### 30 December 2026 — Native explicit Reset Fault
 
 Separate genuine fault reset from Arm. Reset requires fresh recovered disabled STOP evidence, clears the software latch only, and requires a subsequent new gesture. Existing isolated expiry recovery unchanged. Native interface and existing SCH worker/owner implemented; strict local service/executor, bridge and owner fixtures PASS. Generated-wire qualification, public typed request/HUD button and real bench verification pending; no intermediate deployment. See [root audit](../../../MOTION_KISS_AUDIT.md), §22.
+
+### 30 December 2026 — Reset Fault HUD and command integration
+
+Complete source route through existing WEB and SCH, with a discrete button in Motion. Admission does not clear displayed fault: existing LIVE Motion report remains authoritative. Local 44 Node and 38 Python tests PASS (isolated Web/fake native adapter); generated bindings, native probe, production frontend build and physical acceptance pending consolidated release. See [root audit](../../../MOTION_KISS_AUDIT.md), §23.

@@ -178,6 +178,35 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.client.select_motion_speed(*args, rid, 1, 100), "MOTION_UNCONFIRMED")
         self.assertEqual(len(calls), 2)
 
+    async def test_fault_reset_single_request_and_ambiguous_receipt(self):
+        self.client._peer.namespace = "LIVE"
+        args = (uid(), uid(), (uid(), uid()), (uid(), uid()))
+        calls = []
+        def exchange(field, payload, reply, generation, *, deadline_ns):
+            calls.append((field, payload, reply, generation, deadline_ns))
+            return wire.Reply(motion_fault_reset_receipt=wire.MotionFaultResetReceipt(code="ADMITTED"))
+        self.client._peer.exchange = exchange
+        deadline = monotonic_ns()+2_000_000_000
+        rid=f"{self.grant.generation}:{deadline}:{uid()}"
+        self.assertEqual(await self.client.reset_motion_fault(*args,rid),"ADMITTED")
+        self.assertEqual(len(calls),1)
+        field,value,reply,generation,bounded=calls[0]
+        self.assertEqual((field,reply,generation),("motion_fault_reset","motion_fault_reset_receipt",self.grant.generation))
+        self.assertEqual((value.context.session_id,value.credential_epoch),args[:2])
+        self.assertEqual((value.state_stream_id,value.control_stream_id),args[2])
+        self.assertEqual((value.context.epoch,value.context.lease_id),args[3])
+        self.assertLessEqual(bounded,deadline)
+        self.assertEqual(await self.client.reset_motion_fault(*args,f"{self.grant.generation}:{monotonic_ns()-1}:{uid()}"),"MOTION_TIME_FENCE")
+        self.assertEqual(await self.client.reset_motion_fault(*args,f"{uid()}:{deadline}:{uid()}"),"GENERATION_CHANGED")
+        self.assertEqual(len(calls),1)
+        def lost(*a, **kw):
+            calls.append(a)
+            raise ProtocolError("INJECTED_SEND_LOSS")
+        self.client._peer.exchange=lost
+        self.assertEqual(await self.client.reset_motion_fault(*args,rid),"MOTION_UNCONFIRMED")
+        self.assertEqual(len(calls),2) # one call only, no automatic retry
+        self.assertFalse(self.client._motion_inflight)
+
     async def test_unconsumed_event_is_not_replayed(self):
         def lost(field, *args):
             if field == 'ownership_event':

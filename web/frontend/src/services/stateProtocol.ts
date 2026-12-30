@@ -174,8 +174,8 @@ export function advanceStateSequence(previous: StreamCursor | null, message: Sta
   return Object.freeze({streamId: message.stream_id, seq: message.seq});
 }
 
-export type ControlEnvelope = Envelope<"control.hello"|"control.snapshot"|"control.update"|"control.liveness"|"control.receipt"|"control.configuration.receipt"|"control.power.receipt"|"control.motion.clock"|"control.motion.receipt"|"control.motion.speed.receipt"> & {stream_id:string;seq:number};
+export type ControlEnvelope = Envelope<"control.hello"|"control.snapshot"|"control.update"|"control.liveness"|"control.receipt"|"control.configuration.receipt"|"control.power.receipt"|"control.motion.clock"|"control.motion.receipt"|"control.motion.speed.receipt"|"control.motion.fault.receipt"> & {stream_id:string;seq:number};
 export function decodeControlMessage(text:unknown):ControlEnvelope {
   if(typeof text!=="string"||utf8Size(text)>MAX_STATE_REQUEST_BYTES)return fail("INVALID_MESSAGE");
-  return decode(text,["control.hello","control.snapshot","control.update","control.liveness","control.receipt","control.configuration.receipt","control.power.receipt","control.motion.clock","control.motion.receipt","control.motion.speed.receipt"],true) as ControlEnvelope;
+  return decode(text,["control.hello","control.snapshot","control.update","control.liveness","control.receipt","control.configuration.receipt","control.power.receipt","control.motion.clock","control.motion.receipt","control.motion.speed.receipt","control.motion.fault.receipt"],true) as ControlEnvelope;
 }

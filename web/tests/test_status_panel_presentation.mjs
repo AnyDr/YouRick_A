@@ -153,3 +153,16 @@ test("Setup omissions use one explicit compact warning without changing validati
   assert.match(css,/\.setup-dialog h2\{color:#fb923c;font-size:clamp\(22px/);
   assert.doesNotMatch(css,/\.setup-omissions ul|\.setup-omissions li/);
 });
+test("Motion reset uses existing LIVE diagnosis and ownership; receipt is not clearance",()=>{
+  const panel=read("screens/system_status/StatusPanels.tsx");
+  const runtime=read("store/DataRuntimeProvider.tsx");
+  const motion=panel.slice(panel.indexOf("export function MotionPanel"),panel.indexOf("const VISION_CAMERAS"));
+  assert.match(motion,/motionDiagnostics\(current\?motion.records\[MOTION_STATUS_ID\]:null\)/);
+  assert.match(motion,/diagnostic\?\.phase==="FAULT"&&diagnostic.fault!=="NONE"/);
+  assert.match(motion,/diagnostic.running&&diagnostic.feedback&&diagnostic.stop/);
+  assert.match(motion,/control.connected&&!!control.view\?\.owned/);
+  assert.match(motion,/disabled=\{!resetAllowed\|\|reset\?\.phase==="SENDING"\}/);
+  assert.match(motion,/Current Fault above is authoritative/);
+  assert.match(runtime,/resetMotionFault:\(\)=>sessionState.workAllowed&&!!controlStream/);
+  assert.doesNotMatch(motion,/setInterval|fetch\(/);
+});

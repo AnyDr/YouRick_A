@@ -64,6 +64,8 @@ function parseConfiguration(p:Record<string,unknown>,rid:string):ConfigurationRe
     throw Error("Invalid configuration readback");
   return {request_id:rid,state:p.state as ConfigurationResult["state"],reason:p.reason,...(a?{active:a}:{})};
 }
+export type MotionFaultResetResult=Readonly<{request_id:string;
+  phase:"SENDING"|"ADMITTED"|"REJECTED"|"UNCONFIRMED";code:string}>;
 export type MotionSpeedProfile=Readonly<{revision:number;selected_percent:number;options_percent:readonly number[];wheel_ceiling_rpm:number}>;
 export type MotionSpeedResult=Readonly<{request_id:string;revision:number;percent:number;
   phase:"SENDING"|"AWAITING_READBACK"|"CONFIRMED"|"REJECTED"|"UNCONFIRMED";code:string}>;
@@ -80,7 +82,7 @@ function parseMotionSpeed(raw:unknown):MotionSpeedProfile{
   return Object.freeze({revision:p.revision,selected_percent:p.selected_percent,
     options_percent:Object.freeze([...p.options_percent]),wheel_ceiling_rpm:p.wheel_ceiling_rpm});
 }
-export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];captureError?:string|null;power?:PowerResult|null;configuration?:ConfigurationResult|null;motionTest?:boolean;motionSpeedResult?:MotionSpeedResult|null}>;
+export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];captureError?:string|null;power?:PowerResult|null;configuration?:ConfigurationResult|null;motionTest?:boolean;motionSpeedResult?:MotionSpeedResult|null;motionFaultReset?:MotionFaultResetResult|null}>;
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{32}$/.test(x);
 function parseView(p:Record<string,unknown>):ControlView {
   if(!["FREE","HELD","INHIBITED","TRANSFER_PENDING","RESERVED"].includes(String(p.state))||!validId(p.generation)||
@@ -120,13 +122,15 @@ export class ControlChannel{
   #motionTest=false;
   #speed:MotionSpeedResult|null=null;
   #speedTimer:ReturnType<typeof setTimeout>|null=null;
+  #reset:MotionFaultResetResult|null=null;
+  #resetTimer:ReturnType<typeof setTimeout>|null=null;
   #motion:ManualMotion;
   constructor(options:Options){
     this.#options=options;
     this.#motion=new ManualMotion({context:()=>{
       const v=this.#view;
       return (this.#motionTest||!!this.#clock&&!!v?.motion_speed?.selected_percent)&&
-        !motionSpeedPending(this.#speed)&&v?.owned&&v.lease_id&&!v.link_warning&&!v.protection_active&&
+        !motionSpeedPending(this.#speed)&&this.#reset?.phase!=="SENDING"&&v?.owned&&v.lease_id&&!v.link_warning&&!v.protection_active&&
         this.#now()<this.#livenessDeadline?{generation:v.generation,lease_id:v.lease_id}:null;
     },send:(type,payload)=>{
       // No unbounded motion backlog on a congested WSS. RELEASE is not
@@ -145,10 +149,10 @@ export class ControlChannel{
   #now(){return (this.#options.now??(()=>performance.now()))();}
   get snapshot():ControlSnapshot{
     if(this.#view&&this.#now()>=this.#livenessDeadline)
-      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:false,motionSpeedResult:this.#speed};
+      return {view:null,busy:this.#busy,connected:false,stream:this.#stateStream,action:this.#result,lost:true,failure:"TIMEOUT",capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:false,motionSpeedResult:this.#speed,motionFaultReset:this.#reset};
     const view=this.#view&&this.#reservationDeadline!==null?
     {...this.#view,reservation_seconds:Math.max(0,Math.ceil((this.#reservationDeadline-this.#now())/1000))}:this.#view;
-    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:this.#motionTest,motionSpeedResult:this.#speed};}
+    return {view,busy:this.#busy,connected:this.#view!==null,stream:this.#stateStream,action:this.#result,lost:this.#lost,failure:this.#failure,capture:this.#capture,captureGroup:this.#group,capturePresets:this.#presets,captureError:this.#captureError,power:this.#power,configuration:this.#configuration,motionTest:this.#motionTest,motionSpeedResult:this.#speed,motionFaultReset:this.#reset};}
   #emit(){this.#options.onChange();}
   #captureClock(p:Record<string,unknown>){
     const c=p.capture_clock as Record<string,unknown>|undefined;
@@ -188,9 +192,30 @@ export class ControlChannel{
         confirmed?"OK":"MOTION_SPEED_REVISION_CHANGED");
     }
   }
+  #finishReset(phase:MotionFaultResetResult["phase"],code:string){
+    if(this.#reset)this.#reset={...this.#reset,phase,code};
+    if(this.#resetTimer!==null){(this.#options.cancel??clearTimeout)(this.#resetTimer);this.#resetTimer=null;}
+  }
+  resetMotionFault():boolean{
+    const c=this.#captureContext();
+    if(!c||!this.#view?.motion_speed||motionSpeedPending(this.#speed)||
+        this.#reset?.phase==="SENDING"||this.#motionTest)return false;
+    let rid:string;try{rid=c.sch+":"+c.deadline+":"+captureNonce();}catch{return false;}
+    this.#motion.invalidate();
+    this.#reset={request_id:rid,phase:"SENDING",code:"AWAITING_SCH"};
+    this.#resetTimer=(this.#options.schedule??setTimeout)(()=>{
+      if(this.#reset?.request_id===rid&&this.#reset.phase==="SENDING"){
+        this.#finishReset("UNCONFIRMED","MOTION_UNCONFIRMED");this.#emit();
+      }
+    },3000);
+    this.#emit();
+    if(this.#captureSend("control.motion.fault.reset",{request_id:rid,generation:c.generation,
+      lease_id:c.lease_id}))return true;
+    this.#finishReset("UNCONFIRMED","MOTION_UNCONFIRMED");this.#emit();return false;
+  }
   selectMotionSpeed(percent:number,revision:number):boolean{
     const c=this.#captureContext(),p=this.#view?.motion_speed;
-    if(!c||!p||motionSpeedPending(this.#speed)||revision!==p.revision||
+    if(!c||!p||motionSpeedPending(this.#speed)||this.#reset?.phase==="SENDING"||revision!==p.revision||
         !p.options_percent.includes(percent))return false;
     if(percent===p.selected_percent){this.#speed=null;this.#emit();return true;} // already confirmed, no mutation
     let rid:string;try{rid=c.sch+":"+c.deadline+":"+captureNonce();}catch{return false;}
@@ -306,6 +331,10 @@ export class ControlChannel{
       this.#power={...this.#power,state:"OUTCOME_UNKNOWN",reason:"GENERATION_CHANGED"};
     if(!this.#motionTest&&this.#view?.motion_speed?.revision!==v.motion_speed?.revision)
       this.#motion.invalidate();
+    if(this.#reset?.phase==="SENDING"&&(!same||v.lease_id!==this.#view?.lease_id||
+        !v.owned||v.link_warning||v.protection_active||!this.#clock||
+        this.#reset.request_id.split(":")[0]!==this.#clock.generation))
+      this.#finishReset("UNCONFIRMED","MOTION_UNCONFIRMED");
     this.#reconcileSpeed(v);this.#view=v;this.#motion.reconcile();
   }
   #scheduleOwner(){this.#cancel();if(this.#view?.owned&&this.#view.lease_id)this.#arm(500,()=>this.#tick());}
@@ -313,6 +342,7 @@ export class ControlChannel{
   stop(){this.#stateStream=null;this.#result=null;this.#lost=false;this.#failure=null;this.#disconnect();}
   #disconnect(code?:number){
     this.#motion.invalidate();this.#motionTest=false;
+    if(this.#reset?.phase==="SENDING")this.#finishReset("UNCONFIRMED","MOTION_UNCONFIRMED");
     if(motionSpeedPending(this.#speed))this.#finishSpeed("UNCONFIRMED","MOTION_UNCONFIRMED");
     else this.#clearSpeedTimer();
     this.#clock=null;this.#presets=[];
@@ -350,6 +380,20 @@ export class ControlChannel{
           if(m.type==="control.motion.clock"||m.type==="control.motion.receipt"){
             if(!this.#motionTest&&!this.#clock)throw Error("Unexpected Motion receipt");
             this.#seq=m.seq;this.#motion.receive(m.type,m.payload);return;
+          }
+          if(m.type==="control.motion.fault.receipt"){
+            const r=this.#reset,p=m.payload;
+            if(typeof p.request_id!=="string"||typeof p.code!=="string"||Object.keys(p).length!==2||
+                !["ADMITTED","MOTION_CONTEXT_FENCE","MOTION_RESET_NOT_READY","MOTION_NOT_CONFIGURED",
+                  "MOTION_TIME_FENCE","MOTION_UNAVAILABLE","MOTION_BUSY","GENERATION_CHANGED","MOTION_UNCONFIRMED"].includes(p.code))
+              throw Error("Invalid Motion fault reset receipt");
+            this.#seq=m.seq;
+            if(!r||p.request_id!==r.request_id||r.phase!=="SENDING")return;
+            // "ADMITTED" is never a successful reset readback. The Motion
+            // status shown in the existing State stream remains authoritative.
+            this.#finishReset(p.code==="ADMITTED"?"ADMITTED":
+              p.code==="MOTION_UNCONFIRMED"||p.code==="GENERATION_CHANGED"?"UNCONFIRMED":"REJECTED",p.code);
+            this.#emit();return;
           }
           if(m.type==="control.motion.speed.receipt"){
             const r=this.#speed,p=m.payload;
