@@ -807,3 +807,8 @@ Use the existing adapter request timestamp to deduplicate observed standstill fo
 ### 30 December 2026 — KISS B5 recovery reporting
 
 Passive retry phase chatter and repeated failure reasons coalesced at the existing logger observer; owner counts real failed attempts and reports bounded cumulative summaries and final outcomes in journal in both modes. Actual recovery cadence, fault latch, evidence, STOP and authority unchanged. Strict local native checks PASS (including 32 counted retry failures per mode and a distinct unresolved outage at shutdown). Raw driver messages remain unchanged. No installed/CAN or durable receipt qualification; SCH efficiency next. See [root audit](../../../MOTION_KISS_AUDIT.md), §18.
+
+
+### 30 December 2026 — KISS B6 bench and feedback correction
+
+Owner accepted normal bench control, all directions and speed selection, repeated gestures and Logger behaviour; 100% acceleration fault remains open. Distinguish the ESC baseline from the original coherent measurement. Transient rejected intervals cannot refresh its existing age or certify standstill; explicit invalid ESC data still fails immediately. Expanded one-shot CONTROL fault journal with bounded rejection context and original deadline margin. Four strict local native suites PASS; no intermediate deployment or live high-cap acceptance. Next: explicit Motion Reset Fault through existing authority and deadline correlation, separate DMA investigation, then floor joystick tuning. See [root audit](../../../MOTION_KISS_AUDIT.md), §21.

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iostream>
 #include <future>
+#include <sstream>
 namespace yorik::motion {
 using namespace std::chrono_literals;
 namespace {
@@ -88,7 +89,8 @@ bool MotionService::start(Clock::time_point now) {
     transition(MotionPhase::WaitingFeedback,now);
     return true;
 }
-void MotionService::fail(MotionFault f,Clock::time_point now) {
+void MotionService::fail(MotionFault f,Clock::time_point now,Clock::time_point attempted_deadline) {
+    const auto previous_deadline=command_until_;
     target_.reset(); command_limits_.reset(); slew_at_={}; command_until_={};
     if (phase_==MotionPhase::Fault || phase_==MotionPhase::Closed) return;
     const bool retry=fault_!=MotionFault::None;
@@ -104,9 +106,30 @@ void MotionService::fail(MotionFault f,Clock::time_point now) {
         // Keep the actuation fault latched. Preserve an admitted protective
         // STOP on the original transport; closing immediately could cancel it.
         const auto v=port_->view();
-        std::clog<<"MOTION_CONTROL_FAULT fault="<<static_cast<int>(f)
-                 <<" tx_expired="<<v.transport.tx_expired<<" tx_failures="<<v.transport.tx_failures
-                 <<" rx_errors="<<v.transport.rx_read_errors<<" rx_overflows="<<v.transport.rx_overflows<<"\n";
+        const auto age_ms=[now](std::optional<Clock::time_point> time) {
+            return time ? std::chrono::duration_cast<std::chrono::milliseconds>(now-*time).count() : -1;
+        };
+        std::ostringstream line;
+        line<<"MOTION_CONTROL_FAULT fault="<<static_cast<int>(f)
+            <<" tx_expired="<<v.transport.tx_expired<<" tx_failures="<<v.transport.tx_failures
+            <<" rx_errors="<<v.transport.rx_read_errors<<" rx_overflows="<<v.transport.rx_overflows
+            <<" phase="<<static_cast<int>(phase_)
+            <<" esc_valid="<<v.feedback.esc_fresh<<" esc_age_ms="<<age_ms(v.feedback.esc_measured_at)
+            <<" battery_valid="<<v.feedback.battery_fresh<<" battery_age_ms="<<age_ms(v.feedback.battery_measured_at)
+            <<" rejected_intervals="<<v.feedback.rejected_intervals;
+        if (const auto& r=v.feedback.last_rejection) {
+            line<<" last_reject="<<feedback_reject_name(r->reason)
+                <<" reject_age_ms="<<age_ms(r->at)<<" wheel="<<r->wheel
+                <<" interval_us="<<r->interval_us<<" detail="<<r->detail
+                <<" stamp_delta="<<r->stamp_delta;
+        } else line<<" last_reject=NONE";
+        if (previous_deadline!=Clock::time_point{})
+            line<<" previous_deadline_remaining_us="<<
+                std::chrono::duration_cast<std::chrono::microseconds>(previous_deadline-now).count();
+        if (attempted_deadline!=Clock::time_point{})
+            line<<" attempted_deadline_remaining_us="<<
+                std::chrono::duration_cast<std::chrono::microseconds>(attempted_deadline-now).count();
+        std::clog<<line.str()<<'\n';
         if (v.running && phase_!=MotionPhase::Offline &&
             (phase_!=MotionPhase::WaitingFeedback || v.ready) && port_->requestStop()) {
             recovery_=Recovery::Monitoring;
@@ -199,15 +222,18 @@ void MotionService::recover_latched_telemetry(Clock::time_point now) {
 void MotionService::stop(Clock::time_point now) {
     const bool active=phase_==MotionPhase::Armed || phase_==MotionPhase::Enabling;
     const bool timed_out=active && now>=command_until_;
-    target_.reset(); command_limits_.reset(); slew_at_={}; command_until_={};
+    target_.reset(); command_limits_.reset(); slew_at_={};
     if (phase_==MotionPhase::Offline || phase_==MotionPhase::Closed ||
-        phase_==MotionPhase::Fault || phase_==MotionPhase::Stopping) return;
-    if (phase_==MotionPhase::WaitingFeedback && !port_->view().ready) return;
+        phase_==MotionPhase::Fault || phase_==MotionPhase::Stopping ||
+        (phase_==MotionPhase::WaitingFeedback && !port_->view().ready)) {
+        command_until_={}; return;
+    }
     if (!port_->requestStop()) {
         fail(active && isolated_driver_expiry(port_->view()) ?
              MotionFault::Deadline : MotionFault::Admission,now);
         return;
     }
+    command_until_={};
     transition(MotionPhase::Stopping,now);
     if (timed_out) std::clog<<"MOTION_INPUT_EXPIRED (new gesture required)\n";
 }
@@ -295,7 +321,7 @@ bool MotionService::arm(Clock::time_point now,bool permitted,
         return true;
     }
     if (!v.standstill_after_stop || v.enable_requested || v.enable_sent) return false;
-    if (!port_->requestEnable(until)) { fail(MotionFault::Admission,now); return false; }
+    if (!port_->requestEnable(until)) { fail(MotionFault::Admission,now,until); return false; }
     command_until_=until;
     transition(MotionPhase::Enabling,now);
     return true;
@@ -326,7 +352,7 @@ bool MotionService::submit(const MotionRequest& r,Clock::time_point now,bool per
     wheel=Mecanum::slew(target_?target_->ideal_normalized:WheelRpm{},*wheel,
                         std::chrono::duration<double>(now-slew_at_).count(),r.limits.wheel_rpm);
     if (!wheel) { stop(now); return false; }
-    if (!port_->commandWheels(wheel->raw,r.deadline)) { fail(MotionFault::Admission,now); return false; }
+    if (!port_->commandWheels(wheel->raw,r.deadline)) { fail(MotionFault::Admission,now,r.deadline); return false; }
     target_=wheel; command_limits_=r.limits; slew_at_=now; command_until_=r.deadline;
     return true;
 }

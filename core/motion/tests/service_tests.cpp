@@ -298,7 +298,17 @@ int main() {
     MotionRequest dr{1,t+400ms,{0.3,0,0},{1,1,950}};
     CHECK(de.setpoint(2,1,dr,t+320ms)==ExecutorResult::Accepted);
     dp->v.running=false; dp->v.transport.tx_expired=1;
+    dp->v.feedback.esc_measured_at=t+370ms;
+    dp->v.feedback.last_rejection=FeedbackRejection{FeedbackReject::Interval,t+390ms,-1,26000};
+    dp->v.feedback.rejected_intervals=3;
+    std::ostringstream fault_log;
+    auto* previous_log=std::clog.rdbuf(fault_log.rdbuf());
     de.tick(t+400ms);
+    std::clog.rdbuf(previous_log);
+    CHECK(fault_log.str().find("MOTION_CONTROL_FAULT fault=3 tx_expired=1")!=std::string::npos);
+    CHECK(fault_log.str().find("esc_age_ms=30")!=std::string::npos);
+    CHECK(fault_log.str().find("rejected_intervals=3 last_reject=INTERVAL reject_age_ms=10 wheel=-1 interval_us=26000")!=std::string::npos);
+    CHECK(fault_log.str().find("previous_deadline_remaining_us=0")!=std::string::npos);
     CHECK(ds.status().phase==MotionPhase::Fault && ds.status().fault==MotionFault::Deadline);
     CHECK(dp->closes==1);
     de.tick(t+2400ms); CHECK(dp->starts==2);

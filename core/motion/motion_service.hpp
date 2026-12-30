@@ -74,7 +74,7 @@ private:
     std::optional<MotionLimits> command_limits_;
     Clock::time_point slew_at_{};
     void transition(MotionPhase,Clock::time_point);
-    void fail(MotionFault,Clock::time_point);
+    void fail(MotionFault,Clock::time_point,Clock::time_point attempted_deadline={});
     void retire_for_retry(Clock::time_point);
     void note_retry_failure(Clock::time_point,MotionFault);
     void report_retries(const char*) const;

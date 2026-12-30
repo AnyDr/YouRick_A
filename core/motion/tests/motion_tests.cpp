@@ -128,16 +128,78 @@ int main() {
     CHECK(!v.esc_fresh && !v.stationary && !v.encoder_rpm && !v.coherent_esc && *v.esc_measured_at==measured);
     step(); CHECK(!tracker.view(s.received_at).encoder_valid);
     step(); CHECK(tracker.view(s.received_at).encoder_valid && !tracker.view(s.received_at).odometry_valid);
+    measured=*tracker.view(s.received_at).esc_measured_at;
     s.received_at+=20ms; s.esc.time_stamp[0]+=12; tracker.ingest(s);
-    CHECK(!tracker.view(s.received_at).encoder_valid);
+    v=tracker.view(s.received_at);
+    CHECK(v.encoder_valid && !v.stationary && !v.odometry_valid);
+    CHECK(v.esc_measured_at==measured && v.last_rejection &&
+          v.last_rejection->reason==FeedbackReject::PartialStamp);
+    CHECK(!tracker.view(measured+101ms).encoder_valid);
     step(); CHECK(tracker.view(s.received_at).encoder_valid);
-    step(14000); CHECK(!tracker.view(s.received_at).encoder_valid);
+    // Bad intervals never renew the original measurement clock or standstill.
+    measured=*tracker.view(s.received_at).esc_measured_at;
+    for(int i=0;i<4;++i) {
+        s.received_at+=26ms;
+        for(auto& stamp:s.esc.time_stamp) stamp+=12;
+        tracker.ingest(s);
+        v=tracker.view(s.received_at);
+        CHECK(v.esc_measured_at==measured && !v.stationary && !v.odometry_valid);
+        CHECK(v.encoder_valid==(i<3));
+        CHECK(v.last_rejection->reason==FeedbackReject::Interval &&
+              v.last_rejection->interval_us==26000);
+    }
     step(); CHECK(tracker.view(s.received_at).encoder_valid);
-    s.esc.state[1]=1; step(); CHECK(!tracker.view(s.received_at).encoder_valid);
+    // A real timestamp reset is rejected even when the host interval is long.
+    s.received_at+=26ms; s.esc.time_stamp[0]-=12; tracker.ingest(s);
+    v=tracker.view(s.received_at);
+    CHECK(!v.encoder_valid && v.last_rejection->reason==FeedbackReject::StampReset);
+    step(); CHECK(tracker.view(s.received_at).encoder_valid);
+    step(14000); v=tracker.view(s.received_at);
+    CHECK(!v.encoder_valid && v.last_rejection->reason==FeedbackReject::ImplausibleDelta);
+    step(); CHECK(tracker.view(s.received_at).encoder_valid);
+    s.esc.state[1]=1; step(); v=tracker.view(s.received_at);
+    CHECK(!v.encoder_valid && v.last_rejection->reason==FeedbackReject::EscState &&
+          v.last_rejection->wheel==1 && v.last_rejection->detail==1);
     s.esc.state[1]=0; step(); step(); CHECK(tracker.view(s.received_at).encoder_valid);
     s.battery.percent=101; step();
     CHECK(!tracker.view(s.received_at).transport_feedback_ready);
     CHECK(!tracker.view(s.received_at+4s).battery_fresh);
+    // A tolerated timing gap must immediately retire the standstill window.
+    FeedbackTracker transient;
+    DjiState still=s; still.battery.percent=69; still.esc.state={0,0,0,0};
+    still.received_at=Clock::time_point{}+10s;
+    transient.ingest(still);
+    for(int i=0;i<14;++i) {
+        still.received_at+=20ms;
+        for(auto& stamp:still.esc.time_stamp) stamp+=12;
+        transient.ingest(still);
+    }
+    v=transient.view(still.received_at);
+    CHECK(v.stationary && v.odometry_valid && v.esc_measured_at);
+    measured=*v.esc_measured_at;
+    still.received_at+=26ms;
+    for(auto& stamp:still.esc.time_stamp) stamp+=12;
+    transient.ingest(still);
+    v=transient.view(still.received_at);
+    CHECK(v.encoder_valid && v.transport_feedback_ready && !v.stationary &&
+          !v.stationary_since && !v.odometry_valid && v.esc_measured_at==measured);
+    still.received_at+=20ms; still.esc.has_data=false;
+    transient.ingest(still);
+    v=transient.view(still.received_at);
+    CHECK(v.encoder_valid && !v.stationary && v.esc_measured_at==measured &&
+          v.last_rejection->reason==FeedbackReject::MissingEsc);
+    CHECK(!transient.view(measured+101ms).transport_feedback_ready);
+    still.esc.has_data=true; still.received_at+=20ms;
+    for(auto& stamp:still.esc.time_stamp) stamp+=12;
+    transient.ingest(still);
+    for(int i=0;i<14;++i) {
+        still.received_at+=20ms;
+        for(auto& stamp:still.esc.time_stamp) stamp+=12;
+        transient.ingest(still);
+    }
+    v=transient.view(still.received_at);
+    CHECK(v.stationary && v.stationary_since && *v.stationary_since>measured &&
+          !v.odometry_valid && v.esc_measured_at==still.received_at);
     for (bool yaw_motion:{false,true}) {
         FeedbackTracker tr;
         DjiState q=s; q.battery.percent=69; q.esc.state={0,0,0,0};
