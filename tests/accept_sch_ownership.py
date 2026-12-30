@@ -428,11 +428,12 @@ async def async_web(req, gid):
         motion = wire.MotionInput(
             context=wire.Context(session_id=session, lease_id=v.lease_id, epoch=v.generation),
             credential_epoch=credential, state_stream_id=state, control_stream_id=control,
-            gesture=issued, issued_monotonic_ns=issued, begin=wire.MotionGestureBegin())
+            gesture=issued, issued_monotonic_ns=issued,
+            axes=wire.MotionAxes(sequence=1,drive=0.5,slide=0.0,turn=0.0))
         r = peer.exchange(peer.request('motion_input', motion))
         check(r.header.result == transport_wire.INVALID_REQUEST and r.error_code == 'MOTION_NOT_CONFIGURED',
               'unbound native Motion denied')
-        motion.ClearField('begin')
+        motion.ClearField('axes')
         motion.axes.sequence = 1
         motion.axes.drive = 0.0
         motion.axes.turn = 0.0  # deliberately missing explicit slide
@@ -690,7 +691,7 @@ def main():
                 for actual,wanted in zip(targets,expected)), f"actual fake port vectors {targets}")
             counts = [tuple(map(int,line.split()[1:])) for line in out.splitlines()
                       if line.startswith("MOTION_FAKE_COUNTS ")]
-            check(len(counts)==1 and counts[0][0]==3 and counts[0][1]>=3, f"fake arm/stop counts {counts}")
+            check(len(counts)==1 and counts[0][0]==2 and counts[0][1]>=2 and counts[0][2]==1, f"fake arm/stop/neutral counts {counts}")
             passed("MAN_NATIVE_INGRESS_RELEASE_EXPIRY_RECOVERY")
             print("MOTION_MAN_GENERATED_IPC_PASS (fake port; no CAN)",flush=True)
             return

@@ -1,9 +1,8 @@
-"""One-shot continuous operator clock/input adapter, no authority or motion policy.
-The Pi clock anchors are conservative issue bounds: a client must sample its
-current held input *after* observing the anchor, not restamp a buffered event.
-They are consumed once; receiving an input never extends its deadline.
+"""One bound Control peer: independent credits, one latest AXES, priority RELEASE.
+Clock issue is in the Pi monotonic domain. Neither receipt nor queue wait
+extends a movement deadline. This adapter does not grant actuation authority.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from time import monotonic_ns
 from uuid import uuid4
@@ -11,113 +10,218 @@ from uuid import uuid4
 from app.sessions.native_ownership import canonical
 
 TTL_NS = 100_000_000
+PERIOD_NS = 40_000_000
 MAX_MOTION_REQUESTS = 32
+MAX_GESTURES = 4096  # bounded replay history for this WSS pair; reconnect on exhaustion
 DENIED = frozenset({"MOTION_DENIED", "MOTION_CONTEXT_FENCE", "MOTION_TIME_FENCE",
                     "MOTION_NOT_CONFIGURED", "MOTION_BUSY", "MOTION_UNAVAILABLE",
-                    "MOTION_UNCONFIRMED", "INVALID_MOTION_BEGIN", "INVALID_MOTION_SEQUENCE"})
+                    "MOTION_UNCONFIRMED", "INVALID_MOTION_RELEASE", "INVALID_MOTION_SEQUENCE",
+                    "INVALID_MOTION_AXES"})
+
+
+@dataclass
+class Gesture:
+    request_id: str
+    context: tuple
+    issued: int
+    until: int
+    next_clock: int
+    credits: dict = field(default_factory=dict)
+    sequence: int = 0
+    last_issued: int = 0
+    dispatched: bool = False
+    admitted: bool = False
 
 
 @dataclass(frozen=True)
-class Anchor:
-    token: str
+class Sample:
+    gesture: Gesture
+    sequence: int
     issued: int
+    deadline: int
+    axes: tuple | None   # None is scoped RELEASE, never BEGIN
 
 
 class MotionIngress:
-    """Per bound Control peer; one anchor/gesture, no FIFO, no retry."""
     def __init__(self, *, clock=monotonic_ns):
         self.clock = clock
-        self.live_revision = None
+        self.seen = set()
+        self.inflight = None
+        self.next_dispatch = 0
+        self.last_gesture = 0
         self.reset()
 
     def reset(self):
+        # A concurrent ownership/source fence discards every unsent command.
+        # The single in-flight RPC retains its immutable native deadline.
         self.context = None
-        self.anchor = None
-        self.gesture = 0
-        self.sequence = 0
-        self.until = 0
+        self.live_revision = None
+        self.gesture = None
+        self.pending = None
+        self.release = None
 
     def reconcile(self, view, session, *, live=False):
-        if live:
-            # Only a native non-telemetry binding with a selected profile
-            # advertises a candidate. This is NOT a readiness or arm grant.
-            speed = getattr(view, "motion_speed", None)
-            revision = (speed.revision if speed is not None and speed.revision > 0
-                and speed.selected_percent > 0
-                and speed.selected_percent in speed.options_percent
-                and getattr(view, "logical_authority", False)
-                and getattr(view, "subject_session_id", None) == canonical(session)
-                and not getattr(view, "link_warning", True)
-                and not getattr(view, "protection_active", True) else None)
-            if revision != self.live_revision:
-                self.reset()
-                self.live_revision = revision
-        if self.context is not None and (view is None or
-            not getattr(view, "logical_authority", False) or
-            (getattr(view, "subject_session_id", None), getattr(view, "generation", None),
-             getattr(view, "lease_id", None)) != (canonical(session), *self.context)):
+        speed = getattr(view, "motion_speed", None)
+        revision = (speed.revision if speed is not None and speed.revision > 0
+            and speed.selected_percent in (25,50,75,100)
+            and list(speed.options_percent) == [25,50,75,100]
+            and speed.wheel_ceiling_rpm == 950 else None) if live else None
+        context = ((view.generation, view.lease_id) if
+            getattr(view, "logical_authority", False) and
+            getattr(view, "subject_session_id", None) == canonical(session) and
+            not getattr(view, "link_warning", True) and
+            not getattr(view, "protection_active", True) and
+            (not live or revision is not None) else None)
+        if context != self.context or revision != self.live_revision:
             self.reset()
+            self.context, self.live_revision = context, revision
 
-    def _anchor(self):
-        self.anchor = Anchor(uuid4().hex, self.clock())
-        return self.anchor.token
+    @staticmethod
+    def receipt(request_id, sequence, code):
+        return {"request_id": request_id, "sequence": sequence, "code": code}
+
+    @staticmethod
+    def clock_reply(request_id, code, anchor=None):
+        return {"request_id": request_id, "code": code, "anchor": anchor}
+
+    def _clock(self, g, now):
+        g.credits = {k:v for k,v in g.credits.items() if now < v+TTL_NS}
+        # 40 ms spacing and 100 ms lifetime bound outstanding credits to 3.
+        assert len(g.credits) < 3
+        token = uuid4().hex
+        g.credits[token] = now
+        g.next_clock = now+PERIOD_NS
+        return self.clock_reply(g.request_id, "CLOCK", token)
 
     def open(self, payload):
         if set(payload) != {"generation", "lease_id", "request_id"}:
             raise ValueError("Invalid motion clock")
         context = canonical(payload["generation"]), canonical(payload["lease_id"])
-        request_id = canonical(payload["request_id"])
+        rid = canonical(payload["request_id"])
+        if self.gesture and self.gesture.request_id == rid:
+            return None  # duplicate never issues/renews a credit
+        if rid in self.seen:
+            return self.clock_reply(rid, "MOTION_CONTEXT_FENCE")
+        if len(self.seen) >= MAX_GESTURES:
+            raise ValueError("Motion gesture history exhausted")
+        self.seen.add(rid)
+        if context != self.context:
+            return self.clock_reply(rid, "MOTION_CONTEXT_FENCE")
+        if self.gesture:
+            return self.clock_reply(rid, "MOTION_BUSY")
         now = self.clock()
-        if self.gesture and now < self.until:
-            return {"request_id": request_id, "code": "MOTION_BUSY", "anchor": None}
-        self.reset()
-        self.context = context
-        return {"request_id": request_id, "code": "CLOCK", "anchor": self._anchor()}
+        if now <= self.last_gesture:
+            return self.clock_reply(rid, "MOTION_TIME_FENCE")
+        self.last_gesture = now
+        g = self.gesture = Gesture(rid, context, now, now+TTL_NS, now)
+        return self._clock(g, now)
 
-    async def input(self, payload, submit):
-        begin = payload.get("kind") == "BEGIN"
-        common = {"kind", "anchor", "generation", "lease_id"}
-        if (payload.get("kind") not in ("BEGIN", "AXES") or
-                set(payload) != (common if begin else common | {"sequence", "drive", "slide", "turn"}) or
-                type(payload["anchor"]) is not str or len(payload["anchor"]) != 32):
+    def _retire(self):
+        self.gesture = None
+        self.pending = None
+
+    def input(self, payload):
+        release = payload.get("kind") == "RELEASE"
+        common = {"kind", "generation", "lease_id", "request_id", "sequence"}
+        if (payload.get("kind") not in ("AXES", "RELEASE") or
+                set(payload) != (common if release else common | {"anchor", "drive", "slide", "turn"})):
             raise ValueError("Invalid motion input")
         context = canonical(payload["generation"]), canonical(payload["lease_id"])
-        token = payload["anchor"]
-
-        def deny(code):
-            self.reset()
-            return {"anchor": token, "code": code, "next_anchor": None}
-
-        anchor = self.anchor
-        self.anchor = None  # consume before any await, including denied requests
-        if not anchor or anchor.token != token or context != self.context:
-            return deny("MOTION_CONTEXT_FENCE")
-        now = self.clock()
-        deadline = anchor.issued + TTL_NS
-        if not anchor.issued <= now < deadline or self.gesture and now >= self.until:
-            return deny("MOTION_TIME_FENCE")
-        if begin:
-            if self.gesture:
-                return deny("INVALID_MOTION_BEGIN")
-            gesture, seq, axes = anchor.issued, 0, None
-        else:
-            seq = payload["sequence"]
+        rid = canonical(payload["request_id"])
+        seq = payload["sequence"]
+        if type(seq) is not int or not 0 < seq < 2**53:
+            raise ValueError("Invalid motion sequence")
+        if not release:
+            token = payload["anchor"]
             axes = tuple(payload[k] for k in ("drive", "slide", "turn"))
-            if (not self.gesture or type(seq) is not int or
-                    not self.sequence < seq < 2**53):
-                return deny("INVALID_MOTION_SEQUENCE")
-            if any(type(x) not in (int, float) or not -1 <= x <= 1 or not isfinite(x) for x in axes):
+            if (type(token) is not str or len(token) != 32 or
+                    any(c not in "0123456789abcdef" for c in token) or
+                    any(type(x) not in (int,float) or not -1 <= x <= 1 or not isfinite(x) for x in axes) or
+                    axes == (0,0,0)):
                 raise ValueError("Invalid motion axes")
-            gesture = self.gesture
-        code = await submit(context, gesture, seq, anchor.issued, deadline, axes)
-        # A concurrent ownership/source loss invalidates the slot even when
-        # the in-flight response was admitted. Never publish a new anchor.
-        if self.context != context or self.clock() >= deadline:
-            return deny("MOTION_UNCONFIRMED")
-        if code != "ADMITTED":
-            return deny(code if code in DENIED else "MOTION_UNCONFIRMED")
-        if axes == (0, 0, 0):
-            self.reset()
-            return {"anchor": token, "code": "ADMITTED", "next_anchor": None}
-        self.gesture, self.sequence, self.until = gesture, seq, deadline
-        return {"anchor": token, "code": "ADMITTED", "next_anchor": self._anchor()}
+        g = self.gesture
+        if context != self.context or not g or rid != g.request_id:
+            return self.receipt(rid, seq, "MOTION_CONTEXT_FENCE")
+        if seq <= g.sequence:
+            return None  # stale/duplicate sample or RELEASE cannot cancel newer input
+        now = self.clock()
+        if release:
+            self._retire()  # retire first, independent of RPC or credit
+            if g.dispatched:
+                # The only gesture that has entered native submission. A new
+                # gesture cannot dispatch until this dominating zero is taken.
+                assert self.release is None
+                self.release = Sample(g, seq, now, now+TTL_NS, None)
+                return None
+            return self.receipt(rid, seq, "RETIRED")  # no native admission attempted
+        if now >= g.until:
+            self._retire()
+            return self.receipt(rid, seq, "MOTION_TIME_FENCE")
+        issued = g.credits.pop(token, None)
+        if issued is None or now >= issued+TTL_NS or issued < g.last_issued:
+            return None  # replay/old credit cannot renew or replace the latest vector
+        g.sequence, g.last_issued = seq, issued
+        self.pending = Sample(g, seq, issued, issued+TTL_NS, axes)
+        return None
+
+    def tick(self):
+        g = self.gesture
+        if not g:
+            return None
+        now = self.clock()
+        if now >= g.until:
+            self._retire()
+            return ("control.motion.receipt", self.receipt(g.request_id, g.sequence,"MOTION_TIME_FENCE"))
+        if now >= g.next_clock:
+            return ("control.motion.clock", self._clock(g, now))
+
+    def delay(self):
+        """Time to next clock/expiry or dispatch; idle has no periodic wake."""
+        g = self.gesture
+        due = [min(g.until,g.next_clock)] if g else []
+        if self.inflight is None:
+            if self.release:
+                return 0
+            if self.pending:
+                due.append(self.next_dispatch)
+        return max(0,(min(due)-self.clock())/1e9) if due else None
+
+    def take(self):
+        if self.inflight is not None:
+            return None
+        now = self.clock()
+        if self.release:
+            self.inflight, self.release = self.release, None
+        elif self.pending and now >= self.next_dispatch:
+            item, self.pending = self.pending, None
+            if now >= item.deadline or now >= item.gesture.until:
+                return None
+            item.gesture.dispatched = True
+            self.next_dispatch = now+PERIOD_NS
+            self.inflight = item
+        return self.inflight
+
+    def complete(self, item, code):
+        assert self.inflight is item
+        self.inflight = None
+        now = self.clock()
+        g = item.gesture
+        if code != "ADMITTED" and code not in DENIED:
+            code = "MOTION_UNCONFIRMED"
+        if now >= item.deadline:
+            code = "MOTION_UNCONFIRMED"
+        if item.axes is None:
+            if g.context == self.context:
+                return self.receipt(g.request_id,item.sequence,code)
+            return None
+        if self.gesture is not g:
+            return None  # late old receipt, including release while in flight
+        if code != "ADMITTED" or now >= g.until:
+            self._retire()
+            return self.receipt(g.request_id,item.sequence,
+                code if code!="ADMITTED" else "MOTION_TIME_FENCE")
+        g.until = item.deadline
+        if not g.admitted:
+            g.admitted = True
+            return self.receipt(g.request_id,item.sequence,"ADMITTED")
+        return None

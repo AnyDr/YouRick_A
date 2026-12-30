@@ -1,7 +1,7 @@
 // Independent Preview lease transport. No robot commands or State subscriptions.
 import {decodeControlMessage,PROTOCOL_VERSION,ProtocolError} from "./stateProtocol";
 import {ManualMotion,type MotionPad,type MotionPhase} from "./manualMotion";
-type Socket=Pick<WebSocket,"readyState"|"onopen"|"onmessage"|"onerror"|"onclose"|"send"|"close">;
+type Socket=Pick<WebSocket,"readyState"|"onopen"|"onmessage"|"onerror"|"onclose"|"send"|"close"|"bufferedAmount">;
 export type ControlView=Readonly<{state:"FREE"|"HELD"|"INHIBITED"|"TRANSFER_PENDING"|"RESERVED";generation:string;
   lease_id:string|null;owner_role:"INSPECTOR"|"DEVELOPER"|null;owned:boolean;link_warning:boolean;
   reason:string;protection_active:boolean;accepted:boolean;hardware_dispatch:false;
@@ -128,7 +128,15 @@ export class ControlChannel{
       return (this.#motionTest||!!this.#clock&&!!v?.motion_speed?.selected_percent)&&
         !motionSpeedPending(this.#speed)&&v?.owned&&v.lease_id&&!v.link_warning&&!v.protection_active&&
         this.#now()<this.#livenessDeadline?{generation:v.generation,lease_id:v.lease_id}:null;
-    },send:(type,payload)=>this.#captureSend(type,payload),now:()=>this.#now(),
+    },send:(type,payload)=>{
+      // No unbounded motion backlog on a congested WSS. RELEASE is not
+      // paced with AXES; if even the bounded send cannot be attempted,
+      // retire the pair and leave the native expiry independent.
+      if((this.#socket?.bufferedAmount??0)>8192){this.#retry("TRANSPORT");return false;}
+      return this.#captureSend(type,payload);
+    },
+      canSample:()=>!!this.#socket&&!(this.#socket.bufferedAmount??0),
+      now:()=>this.#now(),
       schedule:(cb,ms)=>(options.schedule??setTimeout)(cb,ms),
       cancel:id=>(options.cancel??clearTimeout)(id),nonce:captureNonce});
   }

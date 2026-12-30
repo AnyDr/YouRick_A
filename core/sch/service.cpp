@@ -759,7 +759,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             !ycl::valid_id(m.context().lease_id()) || !ycl::valid_id(m.context().epoch()) ||
             !ycl::valid_id(m.credential_epoch()) || !ycl::valid_id(m.state_stream_id()) ||
             !ycl::valid_id(m.control_stream_id()) ||
-            (!m.has_begin() && !m.has_axes() && !m.has_release()) ||
+            (!m.has_axes() && !m.has_release()) ||
             (m.has_axes() && (!m.axes().has_drive() || !m.axes().has_slide() || !m.axes().has_turn())))
             return finish(ycl::v1::INVALID_REQUEST,"INVALID_MOTION_INPUT");
         if (!supervisor_ || !ownership_ || !motion_)
@@ -767,7 +767,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const Context context{m.context().session_id(),m.context().lease_id(),m.context().epoch()};
         const SessionRef ref{context.session,m.credential_epoch(),m.state_stream_id(),m.control_stream_id()};
         const bool current=ownership_->matches_motion_source(ref,context,now);
-        MotionInput input{context,m.gesture(),0,m.issued_monotonic_ns(),h.deadline_monotonic_ns(),m.has_begin()};
+        MotionInput input{context,m.gesture(),0,m.issued_monotonic_ns(),h.deadline_monotonic_ns()};
         if (m.has_axes()) {
             input.sequence=m.axes().sequence();
             input.drive=m.axes().drive(); input.slide=m.axes().slide(); input.turn=m.axes().turn();
@@ -777,7 +777,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             input.sequence=m.release().sequence();
         }
         reply.mutable_motion_input_receipt()->set_code(
-            admit_motion_input(*motion_,generation_,input,authority,motion_policy(now),current,now));
+            admit_motion_input(*motion_,input,authority,motion_policy(now),current,now));
     } else if (ch == Channel::Cmd && req.has_registry()) {
         auto* r = reply.mutable_registry();
         r->set_revision(registry::revision); r->set_canonical_json(registry::json);

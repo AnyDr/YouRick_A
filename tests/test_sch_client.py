@@ -100,22 +100,54 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.client._peer.exchange = exchange
         issued = monotonic_ns()
         deadline = issued + 100_000_000
-        self.assertEqual(await self.client.motion(*args, issued, 0, issued, deadline, None), "ADMITTED")
+        self.assertEqual(await self.client.motion(*args, issued, 1, issued, deadline, (0.25,0.5,-0.5)), "ADMITTED")
         self.assertEqual(len(calls), 1)
         field, value, reply, generation, actual_deadline = calls[0]
         self.assertEqual((field, reply, generation), ("motion_input", "motion_input_receipt", self.grant.generation))
         self.assertEqual((value.context.session_id, value.credential_epoch), args[:2])
         self.assertEqual((value.state_stream_id, value.control_stream_id), args[2])
-        self.assertTrue(value.HasField("begin"))
+        self.assertTrue(value.HasField("axes"))
+        self.assertEqual(value.axes.sequence,1)
+        self.assertEqual((value.axes.drive,value.axes.slide,value.axes.turn),(0.25,0.5,-0.5))
         self.assertEqual((value.issued_monotonic_ns, actual_deadline), (issued, deadline))
+        now = monotonic_ns()
+        self.assertEqual(await self.client.motion(*args, issued, 2, now, now+100_000_000, None), "ADMITTED")
+        self.assertTrue(calls[1][1].HasField("release"))
+        self.assertEqual(calls[1][1].release.sequence,2)
         def lost(*a, **kw):
             calls.append(a)
             raise ProtocolError("INJECTED_SEND_LOSS")
         self.client._peer.exchange = lost
         now = monotonic_ns()
-        self.assertEqual(await self.client.motion(*args, issued, 1, now, now+100_000_000, (0.25,0.5,-0.5)),
+        self.assertEqual(await self.client.motion(*args, issued, 3, now, now+100_000_000, (0.25,0.5,-0.5)),
                          "MOTION_UNCONFIRMED")
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 3)
+
+    async def test_ownership_query_not_serialized_behind_motion(self):
+        entered, finish = Event(), Event()
+        args = (uid(), uid(), (uid(), uid()), (uid(), uid()))
+
+        def exchange(field, payload, reply, generation, **kw):
+            if field == "motion_input":
+                entered.set()
+                if not finish.wait(2):
+                    raise AssertionError("motion test missed release")
+                return wire.Reply(motion_input_receipt=wire.MotionInputReceipt(code="ADMITTED"))
+            return self.exchange(field, payload, reply, generation)
+
+        self.client._peer.exchange = exchange
+        now = monotonic_ns()
+        task = asyncio.create_task(self.client.motion(*args, now, 1, now, now+100_000_000, (.5,0,0)))
+        try:
+            self.assertTrue(await asyncio.to_thread(entered.wait, 1))
+            self.assertEqual((await asyncio.wait_for(self.client.snapshot(), .5)).code, "OK")
+            self.assertFalse(task.done())
+            issued = monotonic_ns()
+            self.assertEqual(await self.client.motion(*args, now, 2, issued, issued+100_000_000, (.6,0,0)),
+                             "MOTION_BUSY")
+        finally:
+            finish.set()
+            await task
 
     async def test_motion_speed_single_typed_request_and_no_replay(self):
         self.client._peer.namespace = "LIVE"

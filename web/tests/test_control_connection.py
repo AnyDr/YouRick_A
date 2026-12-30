@@ -114,59 +114,21 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(session.session_id,str((bound,end)))
         self.assertNotIn(peer.stream,str((bound,end)))
 
-    async def test_motion_test_clock_input_and_live_denial(self):
+    async def motion_peer(self, namespace="TEST"):
+        from app.sessions.native_ownership import canonical
         token=self.token(Role.INSPECTOR)
         session=self.access.sessions[token]
         self.state.synchronized=Mock(return_value=True)
         native=self.access.native
-        native.namespace="TEST"
-        generation,lease=str(uuid4()),str(uuid4())
-        native.event.return_value=SimpleNamespace(code="OK",generation=generation,
-            lease_id=lease, ownership_revision=1,logical_authority=True,
-            subject_session_id=str(uuid4()))
-        native.public=Mock(return_value={})
-        native.motion=AsyncMock(return_value="ADMITTED")
-        peer=self.control(token)
-        await self.hello(peer)
-        async def send(kind,payload):
-            await peer.incoming.put({"type":"websocket.receive","text":encode_message(
-                kind,payload,stream_id=peer.stream)})
-            return await self.message(peer)
-        await send("control.bind",{"state_stream":uuid4().hex})
-        context={"generation":generation,"lease_id":lease}
-        clock=await send("control.motion.clock.request",{**context,"request_id":str(uuid4())})
-        self.assertEqual(clock["type"],"control.motion.clock")
-        self.assertEqual(clock["payload"]["code"],"CLOCK")
-        anchor=clock["payload"]["anchor"]
-        receipt=await send("control.motion.input",{**context,"anchor":anchor,"kind":"BEGIN"})
-        self.assertEqual(receipt["type"],"control.motion.receipt")
-        self.assertEqual(receipt["payload"]["code"],"ADMITTED")
-        _, pair, ctx, gesture, sequence, issued, deadline, axes=native.motion.await_args.args
-        self.assertEqual(ctx,(generation,lease))
-        self.assertEqual((gesture,sequence,deadline-issued,axes),(issued,0,100_000_000,None))
-        self.assertEqual(pair[1],peer.stream)
-        # LIVE must not forward a Motion request even across a test capability change.
-        native.namespace="LIVE"
-        denied=await send("control.motion.input",{**context,
-            "anchor":receipt["payload"]["next_anchor"],"kind":"AXES","sequence":1,
-            "drive":1,"slide":0,"turn":0})
-        self.assertEqual(denied["payload"]["code"],"MOTION_UNAVAILABLE")
-        self.assertEqual(native.motion.await_count,1)
-
-    async def test_live_idle_motion_requires_native_profile(self):
-        token=self.token(Role.INSPECTOR)
-        session=self.access.sessions[token]
-        self.state.synchronized=Mock(return_value=True)
-        native=self.access.native
-        native.namespace="LIVE"
+        native.namespace=namespace
         native.grant=SimpleNamespace(generation=str(uuid4()))
         generation,lease=str(uuid4()),str(uuid4())
         view=SimpleNamespace(code="OK",generation=generation,lease_id=lease,
             ownership_revision=1,logical_authority=True,link_warning=False,
-            protection_active=False,subject_session_id=str(uuid4()))
-        from app.sessions.native_ownership import canonical
-        view.subject_session_id=canonical(session.session_id)
-        view.motion_speed=SimpleNamespace(revision=2,selected_percent=25,options_percent=[25,50,75,100])
+            protection_active=False,subject_session_id=canonical(session.session_id))
+        if namespace=="LIVE":
+            view.motion_speed=SimpleNamespace(revision=2,selected_percent=25,
+                options_percent=[25,50,75,100],wheel_ceiling_rpm=950)
         native.event.return_value=view
         native.public=Mock(return_value={})
         native.motion=AsyncMock(return_value="ADMITTED")
@@ -175,21 +137,96 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
         async def send(kind,payload):
             await peer.incoming.put({"type":"websocket.receive","text":encode_message(
                 kind,payload,stream_id=peer.stream)})
-            return await self.message(peer)
+        async def expect(kind):
+            while True:
+                m=await self.message(peer)
+                if m["type"]==kind:
+                    return m["payload"]
+                self.assertIn(m["type"],("control.liveness","control.update","control.motion.clock","control.motion.receipt"))
         await send("control.bind",{"state_stream":uuid4().hex})
-        context={"generation":generation,"lease_id":lease}
-        clock=await send("control.motion.clock.request",{**context,"request_id":str(uuid4())})
-        self.assertEqual(clock["payload"]["code"],"CLOCK")
-        receipt=await send("control.motion.input",{**context,"anchor":clock["payload"]["anchor"],"kind":"BEGIN"})
-        self.assertEqual(receipt["payload"]["code"],"ADMITTED")
-        native.motion.assert_awaited_once()
-        # Capability/selection is not a local grant; native denial ends the
-        # gesture with no next anchor, regardless of the advertised profile.
+        await expect("control.snapshot")
+        lane=self.controls._active[token].motion
+        # Deterministic time for the adapter; native is intentionally a fake.
+        now=[time.monotonic_ns()]
+        lane.clock=lambda:now[0]
+        def advance(ns):
+            now[0]+=ns
+            self.controls._active[token].wake.set()
+        return native,view,send,expect,{"generation":generation,"lease_id":lease},advance,lane
+
+    async def test_motion_test_clock_input_and_live_denial(self):
+        native,view,send,expect,context,advance,lane=await self.motion_peer()
+        rid=str(uuid4())
+        await send("control.motion.clock.request",{**context,"request_id":rid})
+        clock=await expect("control.motion.clock")
+        self.assertEqual(clock["code"],"CLOCK")
+        await send("control.motion.input",{**context,"request_id":rid,"anchor":clock["anchor"],
+            "kind":"AXES","sequence":1,"drive":1,"slide":0,"turn":0})
+        r=await expect("control.motion.receipt")
+        self.assertEqual(r,{"request_id":rid,"sequence":1,"code":"ADMITTED"})
+        _,pair,ctx,gesture,sequence,issued,deadline,axes=native.motion.await_args.args
+        self.assertEqual(ctx,tuple(context.values()))
+        self.assertEqual((gesture,sequence,deadline-issued,axes),(issued,1,100_000_000,(1,0,0)))
+        self.assertEqual(len(pair),2)
+        native.namespace="LIVE"
+        await send("control.motion.input",{**context,"request_id":rid,"kind":"RELEASE","sequence":2})
+        self.assertEqual((await expect("control.motion.receipt"))["code"],"MOTION_UNAVAILABLE")
+        self.assertEqual(native.motion.await_count,1)
+
+    async def test_live_idle_motion_requires_native_profile(self):
+        native,view,send,expect,context,advance,lane=await self.motion_peer("LIVE")
+        rid=str(uuid4())
+        await send("control.motion.clock.request",{**context,"request_id":rid})
+        c=await expect("control.motion.clock")
+        await send("control.motion.input",{**context,"request_id":rid,"anchor":c["anchor"],
+            "kind":"AXES","sequence":1,"drive":.5,"slide":0,"turn":0})
+        self.assertEqual((await expect("control.motion.receipt"))["code"],"ADMITTED")
         native.motion.return_value="MOTION_DENIED"
-        denied=await send("control.motion.input",{**context,"anchor":receipt["payload"]["next_anchor"],
-            "kind":"AXES","sequence":1,"drive":0.5,"slide":0,"turn":0})
-        self.assertEqual(denied["payload"]["code"],"MOTION_DENIED")
-        self.assertIsNone(denied["payload"]["next_anchor"])
+        advance(40_000_000)
+        c=await expect("control.motion.clock")
+        await send("control.motion.input",{**context,"request_id":rid,"anchor":c["anchor"],
+            "kind":"AXES","sequence":2,"drive":.5,"slide":0,"turn":0})
+        self.assertEqual((await expect("control.motion.receipt"))["code"],"MOTION_DENIED")
+        self.assertIsNone(lane.gesture)
+
+    async def test_delayed_motion_rpc_does_not_block_heartbeat_and_release_dominates(self):
+        native,view,send,expect,context,advance,lane=await self.motion_peer()
+        started,unblock=asyncio.Event(),asyncio.Event()
+        async def delayed(*args):
+            if args[-1] is not None:
+                started.set()
+                await unblock.wait()
+            return "ADMITTED"
+        native.motion.side_effect=delayed
+        rid=str(uuid4())
+        await send("control.motion.clock.request",{**context,"request_id":rid})
+        c=await expect("control.motion.clock")
+        try:
+            await send("control.motion.input",{**context,"request_id":rid,"anchor":c["anchor"],
+                "kind":"AXES","sequence":1,"drive":.5,"slide":0,"turn":0})
+            await asyncio.wait_for(started.wait(),1)
+            await send("control.heartbeat",{**context,"sequence":1})
+            await expect("control.snapshot") # no native motion ACK yet
+            for seq in (2,3):
+                advance(40_000_000)
+                c=await expect("control.motion.clock")
+                await send("control.motion.input",{**context,"request_id":rid,"anchor":c["anchor"],
+                    "kind":"AXES","sequence":seq,"drive":seq/4,"slide":0,"turn":0})
+            await send("control.motion.input",{**context,"request_id":rid,"kind":"RELEASE","sequence":4})
+            # A heartbeat after RELEASE proves the receive loop processed it
+            # while the original native admission is still blocked.
+            await send("control.heartbeat",{**context,"sequence":2})
+            await expect("control.snapshot")
+            self.assertIsNone(lane.pending)
+            self.assertIsNotNone(lane.release)
+            self.assertEqual(native.motion.await_count,1)
+        finally:
+            unblock.set()
+        self.assertEqual(await expect("control.motion.receipt"),
+            {"request_id":rid,"sequence":4,"code":"ADMITTED"})
+        self.assertEqual(native.motion.await_count,2)
+        self.assertEqual(native.motion.await_args.args[-1],None)
+        self.assertIsNone(lane.delay())
 
     async def test_unbound_observer_wrong_origin_and_forged_stream_denied(self):
         observer=self.control(self.token(Role.OBSERVER))

@@ -195,9 +195,8 @@ message OwnershipQuery {}
 // Continuous MAN ingress, separate from the discrete command ledger.
 // Trusted Web adapter only. issued is a conservative lower bound in the
 // Pi monotonic domain; header.deadline is immutable, never receipt + TTL.
-// BEGIN gesture identity is its issued timestamp (strictly increasing in
+// Gesture identity is the trusted open timestamp (strictly increasing in
 // this boot), including across adapter rotations. Each sample has its own seq.
-message MotionGestureBegin {}
 message MotionAxes {
   uint64 sequence = 1;
   optional double drive = 2;
@@ -212,9 +211,9 @@ message MotionInput {
   string control_stream_id = 4;
   uint64 gesture = 5;
   uint64 issued_monotonic_ns = 6;
+  reserved 7;
+  reserved "begin";
   oneof input {
-    // Legacy BEGIN remains only for source compatibility until WEB B4.
-    MotionGestureBegin begin = 7;
     MotionAxes axes = 8; // first nonzero vector can open the gesture
     MotionRelease release = 9; // scoped, no renewed motion credit
   }

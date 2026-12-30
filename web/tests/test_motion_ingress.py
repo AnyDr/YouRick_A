@@ -1,120 +1,179 @@
-"""Isolated fake native target, no CAN and no synthetic LIVE evidence."""
+"""Fake clock and native lane; no CAN or synthetic LIVE evidence."""
 import unittest
 from uuid import uuid4
-from unittest.mock import AsyncMock
 from types import SimpleNamespace
 
-from app.sessions.motion import MotionIngress, TTL_NS
+from app.sessions.motion import MotionIngress, TTL_NS, PERIOD_NS
 
 
-class MotionIngressTests(unittest.IsolatedAsyncioTestCase):
+class MotionIngressTests(unittest.TestCase):
     def setUp(self):
         self.now = 1_000_000_000
         self.lane = MotionIngress(clock=lambda: self.now)
         self.context = {"generation": str(uuid4()), "lease_id": str(uuid4())}
-        self.submit = AsyncMock(return_value="ADMITTED")
+        self.session = str(uuid4())
+        self.view = SimpleNamespace(**self.context,subject_session_id=self.session,
+            logical_authority=True,link_warning=False,protection_active=False)
+        self.lane.reconcile(self.view,self.session)
 
-    def clock(self):
-        return self.lane.open({**self.context, "request_id": str(uuid4())})
+    def advance(self, ns):
+        self.now += ns
 
-    def begin(self, anchor):
-        return {**self.context, "anchor": anchor, "kind": "BEGIN"}
+    def open(self, rid=None):
+        return self.lane.open({**self.context, "request_id":rid or str(uuid4())})
 
-    def axes(self, anchor, sequence=1, drive=0.3, slide=-0.2, turn=0.1):
-        return {**self.context, "anchor":anchor, "kind":"AXES", "sequence":sequence,
-                "drive":drive,"slide":slide,"turn":turn}
+    def axes(self, clock, sequence=1, drive=0.3, slide=-0.2, turn=0.1):
+        return {**self.context, "request_id":clock["request_id"], "anchor":clock["anchor"],
+                "kind":"AXES", "sequence":sequence, "drive":drive,"slide":slide,"turn":turn}
 
-    async def test_bound_clock_and_release(self):
-        clock = self.clock()
-        self.assertEqual(clock["code"], "CLOCK")
-        issued = self.now
-        self.now += 20_000_000
-        begin = await self.lane.input(self.begin(clock["anchor"]), self.submit)
-        self.assertEqual(begin["code"], "ADMITTED")
-        self.submit.assert_awaited_once_with(tuple(self.context.values()), issued, 0,
-            issued, issued+TTL_NS, None)
-        self.assertEqual(self.clock()["code"], "MOTION_BUSY")
-        issued2 = self.now
-        self.now += 40_000_000
-        sample = await self.lane.input(self.axes(begin["next_anchor"]), self.submit)
-        self.assertEqual(sample["code"], "ADMITTED")
-        self.submit.assert_awaited_with(tuple(self.context.values()), issued, 1, issued2,
-            issued2+TTL_NS, (0.3,-0.2,0.1))
-        stop = await self.lane.input(self.axes(sample["next_anchor"],2,0,0,0),self.submit)
-        self.assertEqual(stop["code"], "ADMITTED")
-        self.assertIsNone(stop["next_anchor"])
-        self.assertEqual((await self.lane.input(self.axes(sample["next_anchor"],3),self.submit))["code"],
-                         "MOTION_CONTEXT_FENCE")
-        self.assertEqual(self.submit.await_count,3)
+    def release(self, clock, sequence):
+        return self.lane.input({**self.context,"request_id":clock["request_id"],
+            "kind":"RELEASE","sequence":sequence})
 
-    async def test_deadline_is_original_clock_not_receive(self):
-        clock = self.clock()
-        self.now += TTL_NS
-        denied = await self.lane.input(self.begin(clock["anchor"]),self.submit)
-        self.assertEqual(denied["code"],"MOTION_TIME_FENCE")
-        self.assertIsNone(denied["next_anchor"])
-        self.submit.assert_not_awaited()
+    def next_clock(self):
+        self.advance(PERIOD_NS)
+        kind, clock = self.lane.tick()
+        self.assertEqual(kind,"control.motion.clock")
+        return clock
 
-    async def test_old_clock_cannot_consume_new_context(self):
-        old = self.clock()
-        fresh = self.clock()
-        self.assertNotEqual(old["anchor"],fresh["anchor"])
-        self.assertEqual((await self.lane.input(self.begin(old["anchor"]), self.submit))["code"],
-                         "MOTION_CONTEXT_FENCE")
-        self.submit.assert_not_awaited()
+    def test_idle_and_duplicate_open_no_credit_stream(self):
+        self.assertIsNone(self.lane.delay())
+        self.assertIsNone(self.lane.tick())
+        a=self.open()
+        self.assertEqual(a["code"],"CLOCK")
+        self.assertIsNone(self.open(a["request_id"]))
+        self.assertEqual(self.open()["code"],"MOTION_BUSY")
+        self.assertEqual(self.release(a,1)["code"],"RETIRED")
+        self.assertIsNone(self.lane.delay())
+        self.assertEqual(self.open(a["request_id"])["code"],"MOTION_CONTEXT_FENCE")
 
-    async def test_native_denial_and_inflight_loss_do_not_mint_anchor(self):
-        clock = self.clock()
-        self.submit.return_value = "MOTION_DENIED"
-        denied = await self.lane.input(self.begin(clock["anchor"]),self.submit)
-        self.assertIsNone(denied["next_anchor"])
-        clock = self.clock()
-        async def loss(*args):
-            self.lane.reset()
-            return "ADMITTED"
-        r = await self.lane.input(self.begin(clock["anchor"]),loss)
-        self.assertEqual(r["code"],"MOTION_UNCONFIRMED")
-        self.assertIsNone(r["next_anchor"])
+    def test_latest_value_while_rpc_pending_and_original_deadlines(self):
+        first=self.open()
+        issued=self.now
+        self.assertIsNone(self.lane.input(self.axes(first)))
+        active=self.lane.take()
+        self.assertEqual((active.sequence,active.issued,active.deadline),
+            (1,issued,issued+TTL_NS))
+        second=self.next_clock()
+        self.lane.input(self.axes(second,2))
+        third=self.next_clock()
+        self.lane.input(self.axes(third,3,drive=0.8))
+        self.assertIsNone(self.lane.take())
+        self.assertEqual(self.lane.complete(active,"ADMITTED"),{
+            "request_id":first["request_id"],"sequence":1,"code":"ADMITTED"})
+        latest=self.lane.take()
+        self.assertEqual((latest.sequence,latest.issued,latest.deadline,latest.axes),
+            (3,issued+2*PERIOD_NS,issued+2*PERIOD_NS+TTL_NS,(.8,-.2,.1)))
+        self.assertIsNone(self.lane.complete(latest,"ADMITTED")) # no per-sample receipt
+        self.assertIsNone(self.lane.take())
+        self.assertEqual(self.lane.gesture.until,latest.deadline)
 
-    async def test_late_receipt_and_bad_axis(self):
-        clock = self.clock()
-        async def late(*args):
-            self.now += TTL_NS
-            return "ADMITTED"
-        r = await self.lane.input(self.begin(clock["anchor"]),late)
-        self.assertEqual(r["code"],"MOTION_UNCONFIRMED")
-        self.assertIsNone(r["next_anchor"])
-        begin = await self.lane.input(self.begin(self.clock()["anchor"]),self.submit)
-        with self.assertRaises(ValueError):
-            await self.lane.input(self.axes(begin["next_anchor"],drive=True),self.submit)
+    def test_release_dominates_inflight_and_new_gesture_not_aborted_by_old_receipt(self):
+        a=self.open()
+        self.lane.input(self.axes(a))
+        active=self.lane.take()
+        b=self.next_clock()
+        self.lane.input(self.axes(b,2))
+        self.assertIsNone(self.release(a,3))
+        self.assertIsNone(self.lane.pending)
+        self.advance(1)
+        fresh=self.open()
+        self.lane.input(self.axes(fresh))
+        self.assertIsNone(self.lane.complete(active,"ADMITTED"))
+        stop=self.lane.take()
+        self.assertIsNone(stop.axes)
+        self.assertEqual(stop.gesture.request_id,a["request_id"])
+        self.assertEqual(self.release(a,4)["code"],"MOTION_CONTEXT_FENCE")
+        self.assertEqual(self.lane.complete(stop,"ADMITTED")["request_id"],a["request_id"])
+        new=self.lane.take()
+        self.assertEqual(new.gesture.request_id,fresh["request_id"])
+        self.assertEqual(self.lane.complete(new,"ADMITTED")["code"],"ADMITTED")
 
-    async def test_sequence_and_context(self):
-        begin = await self.lane.input(self.begin(self.clock()["anchor"]),self.submit)
-        sample = await self.lane.input(self.axes(begin["next_anchor"]),self.submit)
-        r = await self.lane.input(self.axes(sample["next_anchor"]),self.submit)
-        self.assertEqual(r["code"],"INVALID_MOTION_SEQUENCE")
-        self.assertIsNone(r["next_anchor"])
-        self.assertEqual(self.submit.await_count,2)
+    def test_reorder_replay_and_stale_release_never_replace_latest(self):
+        a=self.open()
+        b=self.next_clock()
+        self.lane.input(self.axes(b,2))
+        self.assertIsNone(self.lane.input(self.axes(a,3))) # older issue
+        self.assertIsNone(self.lane.input(self.axes(b,4))) # consumed token
+        self.assertIsNone(self.release(a,1))
+        self.assertEqual(self.lane.take().sequence,2)
 
+    def test_expiry_stops_clock_even_without_first_sample(self):
+        a=self.open()
+        self.next_clock()
+        self.next_clock()
+        self.assertEqual(len(self.lane.gesture.credits),3)
+        self.advance(TTL_NS-2*PERIOD_NS)
+        kind,r=self.lane.tick()
+        self.assertEqual((kind,r["code"]),("control.motion.receipt","MOTION_TIME_FENCE"))
+        self.assertIsNone(self.lane.delay())
+        self.assertEqual(self.lane.input(self.axes(a))["code"],"MOTION_CONTEXT_FENCE")
 
-    async def test_live_capability_profile_fences_anchor_and_revision(self):
-        session=str(uuid4())
-        view=SimpleNamespace(**self.context,subject_session_id=session,logical_authority=True,
-            link_warning=False,protection_active=False)
-        self.lane.reconcile(view,session,live=True)
+    def test_expired_inflight_and_unsent_vector_are_not_replayed(self):
+        a=self.open()
+        self.lane.input(self.axes(a))
+        item=self.lane.take()
+        b=self.next_clock()
+        self.lane.input(self.axes(b,2))
+        self.advance(TTL_NS)
+        self.assertEqual(self.lane.tick()[1]["code"],"MOTION_TIME_FENCE")
+        self.assertIsNone(self.lane.complete(item,"ADMITTED"))
+        self.assertIsNone(self.lane.take())
+        self.assertIsNone(self.lane.delay())
+
+    def test_native_terminal_denial_and_recovery(self):
+        a=self.open()
+        self.lane.input(self.axes(a))
+        item=self.lane.take()
+        self.assertEqual(self.lane.complete(item,"MOTION_DENIED")["code"],"MOTION_DENIED")
+        self.assertIsNone(self.lane.tick())
+        self.assertEqual(self.open(a["request_id"])["code"],"MOTION_CONTEXT_FENCE")
+        self.advance(1)
+        self.assertEqual(self.open()["code"],"CLOCK")
+
+    def test_fence_discards_pending_inflight_reply_and_no_replay(self):
+        a=self.open()
+        self.lane.input(self.axes(a))
+        item=self.lane.take()
+        self.view.link_warning=True
+        self.lane.reconcile(self.view,self.session)
+        self.assertIsNone(self.lane.complete(item,"ADMITTED"))
+        self.assertIsNone(self.lane.take())
+        self.assertEqual(self.open()["code"],"MOTION_CONTEXT_FENCE")
+        self.view.link_warning=False
+        self.lane.reconcile(self.view,self.session)
+        self.assertEqual(self.lane.input(self.axes(a))["code"],"MOTION_CONTEXT_FENCE")
+
+    def test_live_capability_profile_fences_revision(self):
+        self.lane.reconcile(self.view,self.session,live=True)
         self.assertIsNone(self.lane.live_revision)
-        view.motion_speed=SimpleNamespace(revision=1,selected_percent=0,options_percent=[25,50,75,100])
-        self.lane.reconcile(view,session,live=True)
-        self.assertIsNone(self.lane.live_revision)
-        view.motion_speed.selected_percent=25
-        self.lane.reconcile(view,session,live=True)
+        self.view.motion_speed=SimpleNamespace(revision=1,selected_percent=25,
+            options_percent=[25,50,75,100],wheel_ceiling_rpm=950)
+        self.lane.reconcile(self.view,self.session,live=True)
         self.assertEqual(self.lane.live_revision,1)
-        anchor=self.clock()["anchor"]
-        view.motion_speed.revision=2
-        self.lane.reconcile(view,session,live=True)
+        a=self.open()
+        self.view.motion_speed.revision=2
+        self.lane.reconcile(self.view,self.session,live=True)
         self.assertEqual(self.lane.live_revision,2)
-        self.assertEqual((await self.lane.input(self.begin(anchor),self.submit))["code"],"MOTION_CONTEXT_FENCE")
-        self.submit.assert_not_awaited()
-        view.link_warning=True
-        self.lane.reconcile(view,session,live=True)
-        self.assertIsNone(self.lane.live_revision)
+        self.assertEqual(self.lane.input(self.axes(a))["code"],"MOTION_CONTEXT_FENCE")
+
+    def test_legacy_begin_zero_axes_bad_sequence_and_invalid_axis_denied(self):
+        a=self.open()
+        for change in ({"drive":True},{"drive":0,"slide":0,"turn":0},{"sequence":0},
+                       {"sequence":2**53},{"kind":"BEGIN"}):
+            with self.assertRaises(ValueError):
+                self.lane.input({**self.axes(a),**change})
+        self.assertIsNone(self.lane.take())
+
+    def test_30_neutral_reengage_cycles(self):
+        for i in range(30):
+            a=self.open()
+            self.lane.input(self.axes(a))
+            item=self.lane.take()
+            self.assertEqual(self.lane.complete(item,"ADMITTED")["code"],"ADMITTED")
+            self.assertIsNone(self.release(a,2))
+            stop=self.lane.take()
+            self.assertIsNone(stop.axes)
+            self.lane.complete(stop,"ADMITTED")
+            self.assertIsNone(self.lane.delay())
+            self.advance(PERIOD_NS)

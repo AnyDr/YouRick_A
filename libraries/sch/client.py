@@ -284,6 +284,7 @@ class AsyncOwnershipClient:
         self._loop = asyncio.get_running_loop()
         self._lock = asyncio.Lock()
         self._pending = 0
+        self._motion_inflight = False
         self._sequence = 0
         self._ready = False
         self._failed = False
@@ -388,50 +389,60 @@ class AsyncOwnershipClient:
             self._pending -= 1
 
     async def motion(self, session_id, credential, pair, context, gesture, sequence, issued, deadline, axes):
-        """One immutable motion request; busy owner is not a motion queue."""
-        if self._peer.namespace not in ("TEST", "LIVE") or not all(_valid_id(x) for x in
+        """One independent bounded RPC on the existing CMD endpoint.
+        Motion does not mutate adapter event sequence. SCH checks the current
+        source and lease for every request; ownership events need not wait for
+        motion receipts on the adapter event lock.
+        """
+        if asyncio.get_running_loop() is not self._loop:
+            raise RuntimeError("SCH adapter event-loop ownership")
+        if self._peer.namespace not in ("TEST", "LIVE") or len(pair)!=2 or len(context)!=2 or not all(_valid_id(x) for x in
                 (session_id, credential, *pair, *context)):
             return "MOTION_UNAVAILABLE"
         if not self._ready or self._failed:
             return "MOTION_UNAVAILABLE"
         if not 0 < issued <= monotonic_ns() < deadline or deadline-issued > 100_000_000:
             return "MOTION_TIME_FENCE"
-        if self._pending or self._lock.locked():
+        if self._motion_inflight:
             return "MOTION_BUSY"
-        self._admit()
+        self._motion_inflight = True
         try:
-            async with self._lock:
-                self._check()
-                if monotonic_ns() >= deadline:
-                    return "MOTION_TIME_FENCE"
-                value = wire.MotionInput(
-                    context=wire.Context(session_id=session_id, lease_id=context[1], epoch=context[0]),
-                    credential_epoch=credential, state_stream_id=pair[0], control_stream_id=pair[1],
-                    gesture=gesture, issued_monotonic_ns=issued)
-                if axes is None:
-                    value.begin.SetInParent()
-                else:
-                    value.axes.sequence = sequence
-                    value.axes.drive, value.axes.slide, value.axes.turn = axes
-                try:
-                    r = await asyncio.to_thread(self._peer.exchange, "motion_input", value,
-                        "motion_input_receipt", self._generation, deadline_ns=deadline)
-                    self._check()
-                    if monotonic_ns() >= deadline:
-                        return "MOTION_UNCONFIRMED"
-                    code = r.motion_input_receipt.code
-                    return code if code in ("ADMITTED","MOTION_DENIED","MOTION_CONTEXT_FENCE",
-                        "MOTION_TIME_FENCE","INVALID_MOTION_BEGIN","INVALID_MOTION_SEQUENCE") else "MOTION_UNCONFIRMED"
-                except ProtocolError as error:
-                    if error.code == "MOTION_NOT_CONFIGURED":
-                        return error.code
-                    if error.code == "DEADLINE_EXPIRED":
-                        return "MOTION_TIME_FENCE"
-                    return "MOTION_UNCONFIRMED"
-                except Exception:
-                    return "MOTION_UNCONFIRMED"
+            self._check()
+            if monotonic_ns() >= deadline:
+                return "MOTION_TIME_FENCE"
+            value = wire.MotionInput(
+                context=wire.Context(session_id=session_id, lease_id=context[1], epoch=context[0]),
+                credential_epoch=credential, state_stream_id=pair[0], control_stream_id=pair[1],
+                gesture=gesture, issued_monotonic_ns=issued)
+            if axes is None:
+                value.release.sequence = sequence
+            else:
+                value.axes.sequence = sequence
+                value.axes.drive, value.axes.slide, value.axes.turn = axes
+            r = await asyncio.to_thread(self._peer.exchange, "motion_input", value,
+                "motion_input_receipt", self._generation, deadline_ns=deadline)
+            self._check()
+            if monotonic_ns() >= deadline:
+                return "MOTION_UNCONFIRMED"
+            code = r.motion_input_receipt.code
+            return code if code in ("ADMITTED","MOTION_DENIED","MOTION_CONTEXT_FENCE",
+                "MOTION_TIME_FENCE","INVALID_MOTION_RELEASE","INVALID_MOTION_SEQUENCE",
+                "INVALID_MOTION_AXES") else "MOTION_UNCONFIRMED"
+        except asyncio.CancelledError:
+            # to_thread may still be completing an immutable request; never
+            # reuse the adapter after an externally cancelled exchange.
+            self.retire()
+            raise
+        except ProtocolError as error:
+            if error.code == "MOTION_NOT_CONFIGURED":
+                return error.code
+            if error.code == "DEADLINE_EXPIRED":
+                return "MOTION_TIME_FENCE"
+            return "MOTION_UNCONFIRMED"
+        except Exception:
+            return "MOTION_UNCONFIRMED"
         finally:
-            self._pending -= 1
+            self._motion_inflight = False
 
     async def select_motion_speed(self, session_id, credential, pair, context, request_id, revision, percent):
         """One stopped-IDLE configuration request, no retry and no local grant."""

@@ -13,7 +13,7 @@ void stop(int) { running = 0; }
 #ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
 struct MotionLog {
     std::vector<yorik::motion::Twist> targets;
-    unsigned arms=0,stops=0;
+    unsigned arms=0,stops=0,neutrals=0;
 };
 class FakeMotionPort final:public yorik::sch::MotionBridgePort {
     MotionLog& log_;
@@ -30,7 +30,7 @@ public:
             if (!enabled_ || log_.targets.size()>=256) throw std::logic_error("fake port setpoint fence");
             log_.targets.push_back(call.setpoint.target); active_=true;
         }
-        if (call.kind==BridgeKind::Neutral) { active_=false; }
+        if (call.kind==BridgeKind::Neutral) { ++log_.neutrals; active_=false; }
         if (call.kind==BridgeKind::Stop) { ++log_.stops; enabled_=false; active_=false; stopped_=yorik::ycl::monotonic_ns(); }
         return {true,{instance_,active_?BridgePhase::Armed:BridgePhase::Idle,
             true,true,true,enabled_,true,!enabled_,yorik::ycl::monotonic_ns(),
@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
         while (running) service.step();
         service.close();
 #ifdef YORIK_SCH_ISOLATED_MOTION_PROBE
-        std::cout << "MOTION_FAKE_COUNTS " << log.arms << ' ' << log.stops << '\n';
+        std::cout << "MOTION_FAKE_COUNTS " << log.arms << ' ' << log.stops << ' ' << log.neutrals << '\n';
         for (const auto& t:log.targets)
             std::cout << "MOTION_FAKE_TARGET " << t.vx << ' ' << t.vy << ' ' << t.yaw << '\n';
 #endif

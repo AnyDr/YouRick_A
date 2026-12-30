@@ -275,97 +275,107 @@ test("configuration CAS sends one intent; reconnect only queries status",()=>{
   f.channel.stop();
 });
 
-test("isolated MAN: neutral touch, combined axes, independent release, no old gesture replay",()=>{
+function motionFixture(){
   const f=fixture();f.channel.stop();f.channel.start("4".repeat(32));
   f.msg("control.hello",1,{hardware_dispatch:false,motion_test:true});
   f.msg("control.snapshot",2,f.view());
-  assert.equal(f.channel.snapshot.motionTest,true);
+  return f;
+}
+const motionAnchor=n=>String(n).padStart(32,"0");
+test("isolated MAN: first AXES, combined held vector, no admission ACK pacing, immediate release",()=>{
+  const f=motionFixture();
   const sent=()=>f.sockets.at(-1).sent.at(-1);
   const input=(pad,phase,x,y)=>f.channel.motionInput(pad,phase,x,y);
-  const anchor=n=>String(n).padStart(32,"0");
   input("motion","down");assert.equal(sent().type,"control.bind");
   input("motion","move",0.25,-0.5);
-  assert.equal(sent().type,"control.motion.clock.request");
   const rid=sent().payload.request_id;
-  f.msg("control.motion.clock",3,{request_id:rid,code:"CLOCK",anchor:anchor(1)});
-  assert.equal(sent().payload.kind,"BEGIN");
+  f.msg("control.motion.clock",3,{request_id:rid,code:"CLOCK",anchor:motionAnchor(1)});
+  assert.equal(sent().payload.kind,"AXES");
+  assert.deepEqual([sent().payload.drive,sent().payload.slide,sent().payload.turn],[0.5,0,-0.25]);
   input("slide","down");input("slide","move",-0.75,0);
-  f.msg("control.motion.receipt",4,{anchor:anchor(1),code:"ADMITTED",next_anchor:anchor(2)});
-  assert.deepEqual([sent().payload.drive,sent().payload.slide,sent().payload.turn],[0.5,0.75,-0.25]);
-  input("motion","up"); // in-flight: only latest vector retained
-  f.msg("control.motion.receipt",5,{anchor:anchor(2),code:"ADMITTED",next_anchor:anchor(3)});
   f.advance(40);
+  f.msg("control.motion.clock",4,{request_id:rid,code:"CLOCK",anchor:motionAnchor(2)});
+  assert.deepEqual([sent().payload.drive,sent().payload.slide,sent().payload.turn],[0.5,0.75,-0.25]);
+  input("motion","up");
+  f.advance(40);
+  f.msg("control.motion.clock",5,{request_id:rid,code:"CLOCK",anchor:motionAnchor(3)});
   assert.deepEqual([sent().payload.drive,sent().payload.slide,sent().payload.turn],[0,0.75,0]);
+  assert.equal(sent().payload.sequence,3); // no ACK received
   input("slide","up");
-  f.msg("control.motion.receipt",6,{anchor:anchor(3),code:"ADMITTED",next_anchor:anchor(4)});
-  assert.deepEqual([sent().payload.drive,sent().payload.slide,sent().payload.turn],[0,0,0]);
-  f.msg("control.motion.receipt",7,{anchor:anchor(4),code:"ADMITTED",next_anchor:null});
+  assert.deepEqual(sent().payload,{generation:f.generation,lease_id:f.lease,request_id:rid,kind:"RELEASE",sequence:4});
   const count=f.sockets.at(-1).sent.length;
+  f.msg("control.motion.receipt",6,{request_id:rid,sequence:1,code:"ADMITTED"});
+  f.msg("control.motion.clock",7,{request_id:rid,code:"CLOCK",anchor:motionAnchor(4)});
   f.advance(120);input("slide","move",1,0);
   assert.equal(f.sockets.at(-1).sent.length,count);
   f.channel.stop();
 });
 
-test("MAN pacing includes receipt delay within the existing send period",()=>{
-  const f=fixture();f.channel.stop();f.channel.start("4".repeat(32));
-  f.msg("control.hello",1,{hardware_dispatch:false,motion_test:true});
-  f.msg("control.snapshot",2,f.view());
+test("MAN never queues AXES across congestion; latest current vector after drain",()=>{
+  const f=motionFixture();
   const sent=()=>f.sockets.at(-1).sent.at(-1);
-  const a=n=>String(n).padStart(32,"0");
   f.channel.motionInput("motion","down");f.channel.motionInput("motion","move",0,-1);
-  f.msg("control.motion.clock",3,{request_id:sent().payload.request_id,code:"CLOCK",anchor:a(1)});
-  f.msg("control.motion.receipt",4,{anchor:a(1),code:"ADMITTED",next_anchor:a(2)});
-  f.advance(30);
-  f.msg("control.motion.receipt",5,{anchor:a(2),code:"ADMITTED",next_anchor:a(3)});
-  f.advance(9);assert.equal(sent().payload.anchor,a(2));
-  f.advance(1);assert.equal(sent().payload.anchor,a(3));
+  const rid=sent().payload.request_id;
+  f.sockets.at(-1).bufferedAmount=400;
+  f.msg("control.motion.clock",3,{request_id:rid,code:"CLOCK",anchor:motionAnchor(1)});
+  assert.equal(sent().type,"control.motion.clock.request");
+  f.channel.motionInput("motion","move",0,-.4);
+  f.sockets.at(-1).bufferedAmount=0;f.advance(40);
+  f.msg("control.motion.clock",4,{request_id:rid,code:"CLOCK",anchor:motionAnchor(2)});
+  assert.equal(sent().payload.drive,.4);
+  const count=f.sockets.at(-1).sent.length;
+  f.msg("control.motion.clock",5,{request_id:rid,code:"CLOCK",anchor:motionAnchor(2)});
+  assert.equal(f.sockets.at(-1).sent.length,count);
+  f.channel.motionInput("motion","up");
+  assert.equal(sent().payload.kind,"RELEASE");
   f.channel.stop();
 });
 
-test("isolated MAN: stale clock/receipt never sends BEGIN; context loss needs new touch",()=>{
-  const f=fixture();f.channel.stop();f.channel.start("4".repeat(32));
-  f.msg("control.hello",1,{hardware_dispatch:false,motion_test:true});
-  f.msg("control.snapshot",2,f.view());
+test("isolated MAN: expired clock, terminal rejection and context loss require deliberate reengagement",()=>{
+  const f=motionFixture();
   const sent=()=>f.sockets.at(-1).sent.at(-1);
   f.channel.motionInput("motion","down");f.channel.motionInput("motion","move",0,-1);
   const first=sent().payload.request_id;
-  f.advance(101);f.msg("control.motion.clock",3,{request_id:first,code:"CLOCK",anchor:"1".repeat(32)});
+  f.advance(101);assert.equal(sent().payload.kind,"RELEASE");
+  f.msg("control.motion.clock",3,{request_id:first,code:"CLOCK",anchor:motionAnchor(1)});
   const count=f.sockets.at(-1).sent.length;
   f.channel.motionInput("motion","move",0,-1);assert.equal(f.sockets.at(-1).sent.length,count);
   f.channel.motionInput("motion","up");f.channel.motionInput("motion","down");
   f.channel.motionInput("motion","move",0,-1);
   const second=sent().payload.request_id;assert.notEqual(first,second);
-  f.msg("control.motion.clock",4,{request_id:first,code:"CLOCK",anchor:"1".repeat(32)});
+  f.msg("control.motion.clock",4,{request_id:first,code:"CLOCK",anchor:motionAnchor(1)});
   assert.equal(sent().type,"control.motion.clock.request");
-  f.msg("control.motion.clock",5,{request_id:second,code:"CLOCK",anchor:"2".repeat(32)});
-  assert.equal(sent().payload.kind,"BEGIN");
-  f.msg("control.update",6,f.view(false,{generation:"5".repeat(32)}));
-  f.msg("control.motion.receipt",7,{anchor:"2".repeat(32),code:"ADMITTED",next_anchor:"3".repeat(32)});
-  assert.equal(sent().payload.kind,"BEGIN");
+  f.msg("control.motion.clock",5,{request_id:second,code:"CLOCK",anchor:motionAnchor(2)});
+  assert.equal(sent().payload.kind,"AXES");
+  f.msg("control.motion.receipt",6,{request_id:second,sequence:1,code:"MOTION_DENIED"});
+  assert.equal(sent().payload.kind,"RELEASE");
+  f.channel.motionInput("motion","move",0,-1);assert.equal(sent().payload.kind,"RELEASE");
+  f.channel.motionInput("motion","up");f.channel.motionInput("motion","down");
+  f.channel.motionInput("motion","move",0,-1);
+  const third=sent().payload.request_id;
+  f.msg("control.update",7,f.view(false,{generation:"5".repeat(32)}));
+  f.msg("control.motion.clock",8,{request_id:third,code:"CLOCK",anchor:motionAnchor(3)});
+  assert.equal(sent().type,"control.motion.clock.request");
   f.channel.stop();
 });
 
-test("intentional neutral may request a fresh gesture, never replay a buffered displacement",()=>{
-  const f=fixture();f.channel.stop();f.channel.start("4".repeat(32));
-  f.msg("control.hello",1,{hardware_dispatch:false,motion_test:true});
-  f.msg("control.snapshot",2,f.view());
+test("30 intentional neutral cycles reengage immediately, late old receipt cannot cancel new gesture",()=>{
+  const f=motionFixture();
   const sent=()=>f.sockets.at(-1).sent.at(-1);
-  const a=n=>String(n).padStart(32,"0");
-  const input=(x,y)=>f.channel.motionInput("motion","move",x,y);
-  f.channel.motionInput("motion","down");input(0,-.8);
-  const first=sent().payload.request_id;
-  f.msg("control.motion.clock",3,{request_id:first,code:"CLOCK",anchor:a(1)});
-  f.msg("control.motion.receipt",4,{anchor:a(1),code:"ADMITTED",next_anchor:a(2)});
-  input(0,0);
-  f.msg("control.motion.receipt",5,{anchor:a(2),code:"ADMITTED",next_anchor:a(3)});
-  assert.equal(sent().payload.drive,0);
-  input(0,.8); // buffered during STOP, never sent or restored
-  const count=f.sockets.at(-1).sent.length;
-  f.msg("control.motion.receipt",6,{anchor:a(3),code:"ADMITTED",next_anchor:null});
-  f.advance(40);assert.equal(f.sockets.at(-1).sent.length,count);
-  input(0,.8);assert.equal(sent().type,"control.motion.clock.request");
-  assert.notEqual(sent().payload.request_id,first);
-  f.channel.stop();
+  let seq=2,previous;
+  f.channel.motionInput("motion","down");
+  for(let n=1;n<=30;n++){
+    f.channel.motionInput("motion","move",0,-.8);
+    const rid=sent().payload.request_id;
+    assert.notEqual(rid,previous);
+    if(previous)f.msg("control.motion.receipt",++seq,{request_id:previous,sequence:2,code:"MOTION_UNCONFIRMED"});
+    f.msg("control.motion.clock",++seq,{request_id:rid,code:"CLOCK",anchor:motionAnchor(n)});
+    assert.equal(sent().payload.kind,"AXES");
+    f.channel.motionInput("motion","move",0,0);
+    assert.equal(sent().payload.kind,"RELEASE");
+    previous=rid;
+  }
+  f.channel.motionInput("motion","up");f.channel.stop();
 });
 
 test("LIVE and unadvertised channels cannot emit MAN input",()=>{
@@ -443,12 +453,12 @@ test("LIVE motion uses selected native capability, no rearm after profile loss",
   assert.equal(sent().type,"control.motion.clock.request");
   const rid=sent().payload.request_id;
   msg("control.motion.clock",4,{request_id:rid,code:"CLOCK",anchor:"1".repeat(32)});
-  assert.equal(sent().payload.kind,"BEGIN");
-  msg("control.motion.receipt",5,{anchor:"1".repeat(32),code:"ADMITTED",next_anchor:"2".repeat(32)});
+  assert.equal(sent().payload.kind,"AXES");
+  msg("control.motion.receipt",5,{request_id:rid,sequence:1,code:"ADMITTED"});
   assert.equal(sent().payload.drive,1);
   msg("control.update",6,state(null));
   const count=sockets.at(-1).sent.length;
-  msg("control.motion.receipt",7,{anchor:"2".repeat(32),code:"ADMITTED",next_anchor:"3".repeat(32)});
+  msg("control.motion.receipt",7,{request_id:rid,sequence:1,code:"ADMITTED"});
   msg("control.update",8,state({...speedProfile,revision:3,selected_percent:50}));
   channel.motionInput("motion","move",0,-1);
   assert.equal(sockets.at(-1).sent.length,count);

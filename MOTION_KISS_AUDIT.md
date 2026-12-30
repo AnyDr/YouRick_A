@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30 (Europe/Berlin)  
 **Audited source baseline:** `AnyDr/YouRick_A`, `main`, `316e1012a2d82d611af7bf47ae1bd754b46ad7cf`.  
-**Status:** B0 accepted; B1 approved with speed-profile amendment; B2a/B2b/B3/B4a source implemented; B4b latest-value integration, coordinated migration and B6 target qualification pending.  
+**Status:** B0 accepted; B1 approved with speed-profile amendment; B2a/B2b/B3/B4a/B4b source implemented; B5 diagnostics/efficiency, coordinated migration and B6 target qualification pending.  
 **Lifecycle:** Temporary working document at repository root. Update the checklist with evidence as work proceeds. After acceptance, integrate durable decisions and results into the canonical documentation and remove this file with owner approval. Do not retain a parallel architecture specification.
 
 ## 1. Purpose and boundaries
@@ -143,7 +143,7 @@ Proposed measurable gate: 30 consecutive normal neutral/re-engage cycles without
 - [x] B1: exact wire contract, states/timing and speed-profile amendment approved.
 - [x] B2: execution lifecycle and native IPC source correction (B2a/B2b local native tests PASS; generated IPC and integrated target acceptance pending B6).
 - [x] B3: policy/ownership and power non-regression source; generated/target qualification pending.
-- [ ] B4: latest value joystick integration and display correction.
+- [ ] B4: latest value joystick integration and display correction — source implemented, generated-wire and target qualification pending.
 - [ ] B5: logger and measured resource work.
 - [ ] B6: target qualification.
 - [ ] B7: polling optimisation, documentation and closeout.
@@ -491,3 +491,11 @@ Replace the existing HUD speed choices with 25%, 50%, 75% and 100%; default to 2
 - Existing unsigned-zero presentation retained: stationary jitter within the display resolution is shown as zero, raw measured data and availability unchanged. Regression extended across alternating signs.
 - Local strict C++17 SCH core (18 groups, including the actual mecanum inverse), ownership (10 groups), 57 targeted JS checks + Max Speed presentation contract and 7 Python ingress checks PASS. Python syntax checked. Native generated wire, full WEB build, target runtime and physical response remain unqualified. No CPU/latency improvement inferred.
 - This is a source increment only. B4b must replace chained BEGIN/receipt credits with the approved latest-value contract and verify release/expiry/recovery under delay, loss and congestion. No intermediate deployment.
+
+
+## 15. B4b — Independent input clock and latest-value WEB/HUD ingress (2026-12-30)
+
+- Remove the obsolete empty BEGIN wire message (reserve tag 7 and name). First nonzero AXES admits the gesture; bare zero AXES is rejected at the public ingress. Normal neutral/up/cancel sends scoped RELEASE without a credit or previous ACK. Retain the native neutral barrier, independent protective STOP, original issue-time deadline, and authority/source/profile checks. No change to driver, hardware, geometry, RPM limits, roles, SSM or heartbeat period.
+- A bound WEB peer issues independent 40 ms credits only during a live deliberate gesture, with at most three unexpired tokens and a 100 ms original issue-time TTL. A single latest pending AXES, one dominating RELEASE and one native RPC in flight replace the chained per-input receipt. Initial admission, terminal rejection/expiry and release have correlated receipts; ordinary updates have none. A local RELEASE before any native submission returns RETIRED, not a physical-stop claim. The loop can process heartbeat and RELEASE while a native motion RPC is pending; the existing native client performs that bounded exchange independently of the ownership-event lock without changing the adapter event sequence. No retries of uncertain movement; no idle clock traffic or new service.
+- HUD samples the current held vector on independent credits rather than queuing pointer events. Do not send AXES when the browser WebSocket buffer is nonempty; existing retry path closes an excessively backed-up motion socket (8192-byte bound). Lost context/terminal receipt requires a fresh deliberate pointer engagement; ordinary neutral permits the next gesture without an extra release/enable round trip. Gesture UUID replay history is bounded to 4096 per bound connection, after which a new WSS pair is required. These buffer/history bounds and RETIRED receipt are implementation decisions.
+- Local source checks: 57 targeted JS tests, 11 Python ingress tests, 14 ASGI/control tests (unchanged dependency fixtures from the earlier isolated snapshot, not an installed runtime), and strict C++17 SCH owner/typed-ingress fake-port test PASS. Coverage includes delayed/lost receipts, original TTL, latest replacement, release dominance, stale request/credit, source/lease loss, no replay, 30 ordinary release/re-engage cycles and preservation of genuine fault handling. ASGI test explicitly keeps a motion RPC pending while processing heartbeat and release. Python syntax checked. Actual generated native WSS/IPC and concurrent native client regression updated, not executed here: protobuf build toolchain/bindings are unavailable. Full production build, CPU/latency/physical qualification and coordinated release remain pending. No CAN traffic or installed changes. B5 next; no intermediate deployment.

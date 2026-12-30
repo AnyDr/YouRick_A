@@ -134,22 +134,22 @@ int main(){
     auto send=[&](const MotionInput& input,const SessionRef& source){
         const auto t=tick();
         const auto current=ownership.authority(t);
-        return std::string(admit_motion_input(ingress,"sch",input,current,test_policy,
+        return std::string(admit_motion_input(ingress,input,current,test_policy,
             ownership.matches_motion_source(source,input.context,t),t));
     };
-    auto begin=[&]{
+    auto first_axes=[&]{
         const auto t=tick();
-        return MotionInput{grant.context,t,0,t,t+95000000ULL,true};
+        return MotionInput{grant.context,t,1,t,t+95000000ULL,0.5,-0.5,0.25};
     };
     auto sample=[&](std::uint64_t g,std::uint64_t seq,double drive,double slide,double turn){
         const auto t=tick();
-        return MotionInput{grant.context,g,seq,t,t+95000000ULL,false,drive,slide,turn};
+        return MotionInput{grant.context,g,seq,t,t+95000000ULL,drive,slide,turn};
     };
-    auto first=begin();
+    auto first=first_axes();
     CHECK(send(first,ref)=="MOTION_DENIED"); // no scoped evidence
     test_policy.evidence_until=tick()+1000000000ULL; // TEST fact, not production
-    CHECK(send(first,ref)=="MOTION_DENIED"); // denied BEGIN consumed
-    auto g2=begin();
+    CHECK(send(first,ref)=="MOTION_DENIED"); // denied first AXES consumed
+    auto g2=first_axes();
     auto old_source=ref; old_source.control_stream="retired";
     CHECK(send(g2,old_source)=="MOTION_CONTEXT_FENCE");
     old_source=ref; old_source.credential="retired";
@@ -163,17 +163,17 @@ int main(){
     CHECK(send(future,ref)=="MOTION_TIME_FENCE");
     auto oversized=g2; oversized.deadline=oversized.issued+MotionLane::ttl+1;
     CHECK(send(oversized,ref)=="MOTION_TIME_FENCE");
+    auto zero=g2;zero.drive=zero.slide=zero.turn=0;
+    CHECK(send(zero,ref)=="INVALID_MOTION_AXES");
     CHECK(send(g2,ref)=="ADMITTED");
-    auto axes=sample(g2.gesture,1,0.5,-0.5,0.25);
-    CHECK(send(axes,ref)=="ADMITTED");
-    CHECK(send(axes,ref)=="MOTION_DENIED"); // sequence replay
+    CHECK(send(g2,ref)=="MOTION_DENIED"); // sequence replay
     await_ingress([&]{std::lock_guard<std::mutex> l(ingress_state.mutex);return ingress_state.drive==1;});
-    auto release=sample(g2.gesture,2,0,0,0);
+    auto release=sample(g2.gesture,2,0,0,0);release.release=true;
     CHECK(send(release,ref)=="ADMITTED");
     CHECK(send(sample(g2.gesture,3,1,0,0),ref)=="MOTION_DENIED");
-    await_ingress([&]{return ingress.settled(tick());});
-    auto g3=begin(); CHECK(send(g3,ref)=="ADMITTED");
-    CHECK(send(sample(g3.gesture,1,0,0.5,0),ref)=="ADMITTED");
+    await_ingress([&]{std::lock_guard<std::mutex> l(ingress_state.mutex);return ingress_state.neutral==1;});
+    auto g3=first_axes();g3.drive=g3.turn=0;g3.slide=0.5;
+    CHECK(send(g3,ref)=="ADMITTED");
     CHECK(apply(OwnershipAction::Lost)=="OK");
     CHECK(!ownership.matches_motion_source(ref,grant.context,tick()));
     ingress.advance(ownership.authority(tick()),test_policy,tick());
@@ -198,9 +198,9 @@ int main(){
     repeat_wait([&]{return repeat.settled(tick());});
     auto send_new=[&](std::uint64_t g,std::uint64_t sequence,bool release,bool current=true) {
         const auto t=tick();
-        MotionInput request{old.context,g,sequence,t,t+95000000ULL,false,
+        MotionInput request{old.context,g,sequence,t,t+95000000ULL,
             release?0.0:0.5,release?0.0:-0.5,release?0.0:0.25,release};
-        return std::string(admit_motion_input(repeat,"sch",request,old,repeat_policy,current,t));
+        return std::string(admit_motion_input(repeat,request,old,repeat_policy,current,t));
     };
     auto canceled=tick();
     CHECK(send_new(canceled,2,true)=="ADMITTED");

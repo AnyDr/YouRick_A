@@ -183,57 +183,85 @@ async def scenario(req):
                     return
                 await asyncio.sleep(.01)
             raise AssertionError("fresh fake stop/standstill not confirmed")
+        async def send(kind, payload):
+            await control.incoming.put({"type":"websocket.receive",
+                "text":encode_message(kind,{**lease(held),**payload},stream_id=control.stream)})
+        async def wait(kind,rid,code=None):
+            end=time.monotonic()+2
+            while time.monotonic()<end:
+                m=await next_control(control,max(.01,end-time.monotonic()))
+                if m["type"] in ("control.update","control.liveness"):
+                    continue
+                check(m["type"] in ("control.motion.clock","control.motion.receipt"),
+                    f"unexpected motion exchange {m}")
+                r=m["payload"]
+                if m["type"]==kind and r["request_id"]==rid:
+                    check(code is None or r["code"]==code,f"expected {code}: {r}")
+                    return r
+            raise AssertionError("motion response deadline")
         async def clock():
-            rid = str(uuid4())
-            r = await exchange(control, "control.motion.clock.request",
-                {**lease(held), "request_id":rid}, "control.motion.clock")
-            check(r["code"]=="CLOCK" and r["anchor"] and r["request_id"]==rid, f"clock: {r}")
-            return r["anchor"]
-        async def send(anchor, kind, expected="ADMITTED", **extra):
-            started = time.monotonic_ns()
-            r = await exchange(control,"control.motion.input",
-                {**lease(held), "anchor":anchor, "kind":kind, **extra}, "control.motion.receipt")
-            dt = (time.monotonic_ns()-started)/1e6
-            timings.append(dt)
-            check(r["code"]==expected, f"{kind} expected {expected}: {r}")
-            return r["next_anchor"]
-        async def axes(anchor, seq, drive, slide, turn, expected="ADMITTED"):
-            return await send(anchor, "AXES", expected, sequence=seq, drive=drive, slide=slide, turn=turn)
+            rid=str(uuid4())
+            await send("control.motion.clock.request",{"request_id":rid})
+            r=await wait("control.motion.clock",rid,"CLOCK")
+            check(r["anchor"],"missing clock credit")
+            return rid,r["anchor"]
+        async def axes(rid,anchor,seq,drive,slide,turn,expected=None):
+            started=time.monotonic_ns()
+            await send("control.motion.input",dict(kind="AXES",request_id=rid,anchor=anchor,
+                sequence=seq,drive=drive,slide=slide,turn=turn))
+            if expected:
+                r=await wait("control.motion.receipt",rid,expected)
+                check(r["sequence"]==seq,"receipt sequence")
+                timings.append((time.monotonic_ns()-started)/1e6)
+        async def release(rid,seq):
+            started=time.monotonic_ns()
+            await send("control.motion.input",dict(kind="RELEASE",request_id=rid,sequence=seq))
+            r=await wait("control.motion.receipt",rid,"ADMITTED")
+            check(r["sequence"]==seq,"release sequence")
+            timings.append((time.monotonic_ns()-started)/1e6)
+        async def neutral():
+            end=time.monotonic()+1
+            while time.monotonic()<end:
+                m=diagnostic.call("diagnostics",wire.DiagnosticsRequest()).diagnostics.motion
+                if m.phase=="IDLE" and m.enabled and not m.active and not m.stop_required:
+                    return
+                await asyncio.sleep(.01)
+            raise AssertionError("healthy enabled neutral not observed")
         try:
             diagnostic.health()
             await settled()
             # Original clock deadline, not receive time.
-            expired = await clock()
-            await asyncio.sleep(.12)
-            check(await send(expired,"BEGIN","MOTION_TIME_FENCE") is None,"expired BEGIN")
-            a = await send(await clock(),"BEGIN")
-            a = await axes(a,1,.5,-.5,.25)
-            await asyncio.sleep(.04)
-            a = await axes(a,2,0,-.5,0)
-            await asyncio.sleep(.04)
-            check(await axes(a,3,0,0,0) is None,"zero ended gesture")
-            await settled()
-            check(await axes(a,4,1,0,0,"MOTION_CONTEXT_FENCE") is None,"retired token")
+            rid,a=await clock()
+            await wait("control.motion.receipt",rid,"MOTION_TIME_FENCE")
+            await axes(rid,a,1,1,0,0,"MOTION_CONTEXT_FENCE")
+            rid,a=await clock()
+            await axes(rid,a,1,.5,-.5,.25,"ADMITTED")
+            a=(await wait("control.motion.clock",rid,"CLOCK"))["anchor"]
+            await axes(rid,a,2,0,-.5,0) # no per-sample receipt
+            await asyncio.sleep(.035)
+            await release(rid,3)
+            await neutral()
+            await axes(rid,a,4,1,0,0,"MOTION_CONTEXT_FENCE")
             # No next sample, while the lease and Web connection still exist.
-            a = await send(await clock(),"BEGIN")
-            a = await axes(a,1,0,0,-.5)
-            await asyncio.sleep(.15)
+            rid,a=await clock()
+            await axes(rid,a,1,0,0,-.5,"ADMITTED")
+            await wait("control.motion.receipt",rid,"MOTION_TIME_FENCE")
             await settled()
-            check(await axes(a,2,0,0,-.5,"MOTION_TIME_FENCE") is None,"late sample")
+            await axes(rid,a,2,0,0,-.5,"MOTION_CONTEXT_FENCE")
             # Fresh gesture then State loss. Native STOP is independent of
             # zero receipt or additional traffic from the disconnected client.
-            a = await send(await clock(),"BEGIN")
-            a = await axes(a,1,-.5,0,0)
+            rid,a=await clock()
+            await axes(rid,a,1,-.5,0,0,"ADMITTED")
             await asyncio.sleep(.025)
-            old_pair = state.stream, control.stream
+            old_pair=state.stream,control.stream
             await state.disconnect()
             await settled()
             await control.disconnect()
-            state, control, held = await state_bind(token)
+            state,control,held=await state_bind(token)
             check(held["owned"],"fresh logical lease")
-            check(await axes(a,2,1,0,0,"MOTION_CONTEXT_FENCE") is None,"no old gesture after recovery")
+            await axes(rid,a,2,1,0,0,"MOTION_CONTEXT_FENCE")
             # Exercise the native source fence, not only Web's retired anchor:
-            # even a freshly stamped BEGIN with the old stream pair is denied.
+            # even freshly stamped AXES with the old stream pair are denied.
             from app.sessions.native_ownership import canonical
             session = access.sessions[token]
             issued = time.monotonic_ns()
@@ -241,7 +269,7 @@ async def scenario(req):
                 lease_id=canonical(held["lease_id"]),epoch=canonical(held["generation"])),
                 credential_epoch=canonical(session.credential_epoch),state_stream_id=canonical(old_pair[0]),
                 control_stream_id=canonical(old_pair[1]),gesture=issued,issued_monotonic_ns=issued,
-                begin=wire.MotionGestureBegin())
+                axes=wire.MotionAxes(sequence=1,drive=1))
             request = diagnostic.request("motion_input",m)
             request.header.deadline_monotonic_ns = issued+100_000_000
             reply = diagnostic.exchange(request)

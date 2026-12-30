@@ -795,3 +795,7 @@ Native Motion owns recovery eligibility; SSM supplies authentic scoped observati
 ### 30 December 2026 — KISS B4a source
 
 Approved profiles are now SCH-owned wheel command ceilings (237/475/712/950 RPM), boot default 25%, unchanged 15 RPM nonzero threshold and real neutral zero. Existing independent yaw/slide constraints and nonlinear input retained. Local native and targeted WEB tests PASS; no generated-wire, installed or physical qualification. B4b latest-value migration remains open. See [root audit](../../../MOTION_KISS_AUDIT.md), §14. No intermediate deployment.
+
+### 30 December 2026 — KISS B4b source
+
+Independent input clock and latest-only HUD/WEB/SCH path implemented; normal release no longer waits for prior ACK. Retain 25 Hz initial admission cadence, 100 ms original deadline, separate protective STOP and existing native fences. Local 57 JS, 25 Python ingress/control and strict C++17 owner/fake-port checks PASS. Generated-wire and target qualification remain pending; no installation or physical test. See [root audit](../../../MOTION_KISS_AUDIT.md), §15. B5 diagnostics and efficiency next.

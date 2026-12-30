@@ -255,6 +255,42 @@ class ControlConnections:
                                    IO_TIMEOUT_SECONDS)
             last_tx = monotonic()
 
+        # Motion has one replaceable nonzero slot, one dominating RELEASE,
+        # and at most one native RPC. The existing loop is the only WSS writer.
+        # Neither native admission nor credit issuance blocks socket receive.
+        motion_task = None
+        motion_item = None
+
+        def motion_available():
+            namespace = getattr(access.native,"namespace",None)
+            return (peer.bound and self.ready(session) and not peer.lost and
+                    (namespace=="TEST" or (namespace=="LIVE" and
+                        session.role in ("INSPECTOR","DEVELOPER") and
+                        peer.motion.live_revision is not None)))
+
+        async def submit_motion(item):
+            g = item.gesture
+            return await access.native.motion(session,(peer.state_stream,stream),
+                g.context,g.issued,item.sequence,item.issued,item.deadline,item.axes)
+
+        async def advance_motion():
+            nonlocal motion_task, motion_item
+            if motion_task is not None and motion_task.done():
+                code = motion_task.result()
+                receipt = peer.motion.complete(motion_item,code)
+                motion_task = motion_item = None
+                if receipt and motion_available():
+                    await send("control.motion.receipt",receipt)
+            if not motion_available():
+                return
+            event = peer.motion.tick()
+            if event:
+                await send(*event)
+            if motion_task is None:
+                motion_item = peer.motion.take()
+                if motion_item is not None:
+                    motion_task = asyncio.create_task(submit_motion(motion_item))
+
         close_code = 1008  # expired credential, stale pair or rejected request
         receive_task = wake_task = None
         try:
@@ -263,6 +299,10 @@ class ControlConnections:
                 {"capture_presets":capture_catalog()} if getattr(access.native,"namespace",None)=="LIVE" else {}), **(
                 {"motion_test":True} if getattr(access.native,"namespace",None)=="TEST" else {})})
             while current() and not peer.lost:
+                if peer.bound:
+                    if not self.ready(session):
+                        break
+                    await advance_motion()
                 if receive_task is None:
                     receive_task = asyncio.create_task(socket.receive())
                 if not peer.bound:
@@ -272,8 +312,12 @@ class ControlConnections:
                     # Exactly one receive and one coalesced wake per socket;
                     # one writer preserves ACK/update order even during a race.
                     wake_task = asyncio.create_task(peer.wake.wait())
-                    done, _ = await asyncio.wait((receive_task, wake_task),
-                        return_when=asyncio.FIRST_COMPLETED, timeout=max(0, session.expires-monotonic()))
+                    waiters = (receive_task,wake_task) if motion_task is None else (receive_task,wake_task,motion_task)
+                    timeout = max(0,session.expires-monotonic())
+                    if motion_available() and (delay:=peer.motion.delay()) is not None:
+                        timeout = min(timeout,delay)
+                    done, _ = await asyncio.wait(waiters,
+                        return_when=asyncio.FIRST_COMPLETED, timeout=timeout)
                     wake_task.cancel()
                     await asyncio.gather(wake_task, return_exceptions=True)
                     wake_task = None
@@ -340,32 +384,31 @@ class ControlConnections:
                     heartbeat_rx = last_rx
                     heartbeat_native_start = heartbeat_native_end = heartbeat_send_start = heartbeat_send_end = None
                 if kind in ("control.motion.clock.request", "control.motion.input"):
-                    # Independent bounded budget; ownership heartbeat/control
-                    # retains its existing limit. No second transport or queue.
-                    motion_requests.admit(asyncio.get_running_loop().time())
+                    # RELEASE bypasses the motion rate budget. No new credit
+                    # or nonzero input is dispatched for a retired request.
+                    if kind.endswith(".request") or p.get("kind")!="RELEASE":
+                        motion_requests.admit(asyncio.get_running_loop().time())
                     if not peer.bound or not self.ready(session):
                         break
-                    # TEST is independent. LIVE requires current native
-                    # selection readback; telemetry-only has no such profile.
-                    namespace=getattr(access.native,"namespace",None)
-                    if (namespace!="TEST" and not (namespace=="LIVE" and
-                            session.role in ("INSPECTOR","DEVELOPER") and
-                            peer.motion.live_revision is not None)):
+                    if not motion_available():
                         peer.motion.reset()
-                        await send("control.motion.clock" if kind.endswith(".request") else "control.motion.receipt",
-                                   {"code":"MOTION_UNAVAILABLE","request_id":p.get("request_id"),"anchor":None} if kind.endswith(".request")
-                                   else {"code":"MOTION_UNAVAILABLE","anchor":p.get("anchor"),"next_anchor":None})
+                        rid=canonical(p.get("request_id"))
+                        if kind.endswith(".request"):
+                            await send("control.motion.clock",peer.motion.clock_reply(rid,"MOTION_UNAVAILABLE"))
+                        else:
+                            sequence=p.get("sequence")
+                            if type(sequence) is not int or not 0<sequence<2**53:
+                                raise ValueError("Invalid motion sequence")
+                            await send("control.motion.receipt",peer.motion.receipt(rid,sequence,"MOTION_UNAVAILABLE"))
                         continue
                     if kind.endswith(".request"):
-                        await send("control.motion.clock", peer.motion.open(p))
+                        reply=peer.motion.open(p)
+                        if reply:
+                            await send("control.motion.clock",reply)
                     else:
-                        async def submit(context, gesture, sequence, issued, deadline, axes):
-                            return await access.native.motion(session,(peer.state_stream,stream),
-                                context,gesture,sequence,issued,deadline,axes)
-                        receipt = await peer.motion.input(p, submit)
-                        if not current() or not self.ready(session) or peer.lost:
-                            break
-                        await send("control.motion.receipt", receipt)
+                        receipt=peer.motion.input(p)
+                        if receipt:
+                            await send("control.motion.receipt",receipt)
                     continue
                 requests.admit(asyncio.get_running_loop().time())
                 if kind=="control.motion.speed.select":
@@ -562,6 +605,10 @@ class ControlConnections:
             try:
                 await self._native_loss(peer, access)
             finally:
+                # The bounded in-flight native request may finish after LOST.
+                # Do not cancel to_thread and/or replay it on a new socket.
+                if motion_task is not None:
+                    await asyncio.gather(motion_task,return_exceptions=True)
                 self._active.pop(token, None)
                 if not access.native.available:
                     close_code = 4002
