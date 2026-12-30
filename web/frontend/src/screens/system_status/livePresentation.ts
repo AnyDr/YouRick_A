@@ -3,6 +3,22 @@ import type { SessionSnapshot } from "../../services/previewSession";
 import type { ControlSnapshot } from "../../services/controlChannel";
 import type { LiveGroupView } from "../../store/DataRuntimeProvider";
 
+// Empty selection means the unfiltered "All" view. Selected severities
+// are independent toggles; keep ledger order and every loaded record intact.
+export const EVENT_SEVERITY_FILTERS=["All","Critical","Degraded","Warning","Notice","Normal"] as const;
+export type EventSeverityFilter=typeof EVENT_SEVERITY_FILTERS[number];
+export type EventSeverity=Exclude<EventSeverityFilter,"All">;
+export function eventSeverityPressed(selected:readonly EventSeverity[],label:EventSeverityFilter):boolean {
+  return label==="All"?selected.length===0:selected.includes(label);
+}
+export function toggleEventSeverity(selected:readonly EventSeverity[],label:EventSeverityFilter):EventSeverity[] {
+  if(label==="All")return [];
+  return selected.includes(label)?selected.filter(v=>v!==label):[...selected,label];
+}
+export function eventSeverityMatches(selected:readonly EventSeverity[],severity:string):boolean {
+  return selected.length===0||selected.some(v=>v.toUpperCase()===severity);
+}
+
 export const COMPUTING_IDS = [
   "system.identity.model","system.uptime","system.cpu.utilization","system.cpu.cores",
   "system.cpu.temperature","system.cpu.load_average","system.cooling.fan_speed",

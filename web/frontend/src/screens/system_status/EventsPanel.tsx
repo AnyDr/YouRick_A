@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useDataRuntime, useLiveGroup } from "../../store/DataRuntimeProvider";
-import { SAFETY_IDS, safetyPresentation } from "./livePresentation";
+import { SAFETY_IDS, safetyPresentation, EVENT_SEVERITY_FILTERS, eventSeverityPressed, eventSeverityMatches, type EventSeverity, type EventSeverityFilter } from "./livePresentation";
 import { Card, Unknown } from "./StatusWidgets";
 
 type EventRow = {
@@ -14,7 +14,6 @@ type Page = {generation:string;records:EventRow[];next_before_sequence:string|nu
   status:{normal_count:number;critical_count:number;normal_limit:number;critical_limit:number;
     rejected_capacity:number;rejected_conflict:number;uncertain_writes:number}};
 const isDecimal=(v:unknown):v is string=>typeof v==="string"&&/^[1-9][0-9]{0,18}$/.test(v);
-const severities=["All","Critical","Degraded","Warning","Notice","Normal"];
 const title=(v:string)=>v.replaceAll("_"," ").toLowerCase().replace(/^./,s=>s.toUpperCase());
 const descriptions:Record<string,string>={
   SCH_OWNERSHIP_HELD:"Control ownership assigned",
@@ -61,7 +60,7 @@ function ActiveConditions(){
 }
 
 function History({severity,onSeverity,query,onQuery,source,onSource,period,onPeriod}:{
-  severity:string;onSeverity:(v:string)=>void;query:string;onQuery:(v:string)=>void;
+  severity:readonly EventSeverity[];onSeverity:(v:EventSeverityFilter)=>void;query:string;onQuery:(v:string)=>void;
   source:string;onSource:(v:string)=>void;period:string;onPeriod:(v:string)=>void;
 }){
   const {sessionState}=useDataRuntime();
@@ -121,7 +120,7 @@ function History({severity,onSeverity,query,onQuery,source,onSource,period,onPer
   const sources=[...new Set(rows.map(r=>r.source))].sort();
   const utcAvailable=rows.some(r=>r.observed_utc_ns!==null);
   const search=query.trim().toLowerCase();
-  const selected=rows.filter(r=>(severity==="All"||r.severity===severity.toUpperCase())&&
+  const selected=rows.filter(r=>eventSeverityMatches(severity,r.severity)&&
     (source==="All sources"||r.source===source)&&
     (!search||Object.values(r).some(v=>typeof v==="string"&&v.toLowerCase().includes(search))||
       (descriptions[r.code]??title(r.code)).toLowerCase().includes(search))&&
@@ -137,7 +136,7 @@ function History({severity,onSeverity,query,onQuery,source,onSource,period,onPer
     </div>
     {status&&(status.rejected_capacity>0||status.rejected_conflict>0||status.uncertain_writes>0)&&
       <p className="event-warning">Logger reports capacity rejection, conflict or uncertain writes. History may be incomplete.</p>}
-    <div className="event-filters">{severities.map(label=><button type="button" key={label} aria-pressed={severity===label} onClick={()=>onSeverity(label)}>{label}</button>)}</div>
+    <div className="event-filters">{EVENT_SEVERITY_FILTERS.map(label=><button type="button" key={label} aria-pressed={eventSeverityPressed(severity,label)} onClick={()=>onSeverity(label)}>{label}</button>)}</div>
     <div className="event-search">
       <input type="search" aria-label="Search loaded events" placeholder="Search loaded events" value={query} onChange={e=>onQuery(e.target.value)}/>
       <select aria-label="Event source" value={source} onChange={e=>onSource(e.target.value)}>
@@ -174,7 +173,7 @@ function History({severity,onSeverity,query,onQuery,source,onSource,period,onPer
 }
 
 export function EventsPanel(props:{
-  activeOnly:boolean;onActiveOnly:(v:boolean)=>void;severity:string;onSeverity:(v:string)=>void;
+  activeOnly:boolean;onActiveOnly:(v:boolean)=>void;severity:readonly EventSeverity[];onSeverity:(v:EventSeverityFilter)=>void;
   query:string;onQuery:(v:string)=>void;source:string;onSource:(v:string)=>void;period:string;onPeriod:(v:string)=>void;
 }){
   const {sessionState}=useDataRuntime();

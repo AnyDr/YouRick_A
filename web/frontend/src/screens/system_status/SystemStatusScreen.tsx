@@ -6,12 +6,13 @@ import { WorkingMenu } from "../main_hud/MainHUD";
 import { ComputingScreen } from "./ComputingScreen";
 import { OverviewPanel, PowerPanel, MotionPanel, VisionPanel, NavigationPanel, PeripheralsPanel, NetworkPanel } from "./StatusPanels";
 import { EventsPanel } from "./EventsPanel";
+import type { EventSeverity, EventSeverityFilter } from "./livePresentation";
 
 export function SystemStatusScreen({ tab, onTab, activeEvents,onActiveEvents,severity,onSeverity,query,onQuery,eventSource,onEventSource,eventPeriod,onEventPeriod,positions,onSetup,onMain,onLighting,onStartup,onLogout,onArchive,onSettings,wheelPickerRequested,onWheelPickerConsumed,onDeveloper,onBack }: {
   onDeveloper:()=>void;onBack:()=>void;
   onSettings:()=>void;wheelPickerRequested:boolean;onWheelPickerConsumed:()=>void;
   onArchive:()=>void;
-  tab: StatusTab; onTab: (tab: StatusTab) => void; activeEvents:boolean;onActiveEvents:(v:boolean)=>void;severity:string;onSeverity:(v:string)=>void;query:string;onQuery:(v:string)=>void;positions:Partial<Record<StatusTab,number>>;
+  tab: StatusTab; onTab: (tab: StatusTab) => void; activeEvents:boolean;onActiveEvents:(v:boolean)=>void;severity:readonly EventSeverity[];onSeverity:(v:EventSeverityFilter)=>void;query:string;onQuery:(v:string)=>void;positions:Partial<Record<StatusTab,number>>;
   eventSource:string;onEventSource:(v:string)=>void;eventPeriod:string;onEventPeriod:(v:string)=>void;
   onSetup?:()=>void;onMain:()=>void;onLighting:()=>void;onStartup:()=>void;onLogout?:()=>void;
 }) {

@@ -9,6 +9,7 @@ import { recoveryView, workEntryAction } from "../components/dialogs/recoveryPre
 import { PinDialog } from "../screens/startup/PinDialog";
 import { StartupScreen } from "../screens/startup/StartupScreen";
 import { SystemStatusScreen } from "../screens/system_status/SystemStatusScreen";
+import { toggleEventSeverity, type EventSeverity } from "../screens/system_status/livePresentation";
 import { MainHUD, type ProgramView } from "../screens/main_hud/MainHUD";
 import {emptyParameterDraft,validDraftParameter,type Parameter} from "../screens/main_hud/ParameterPopup";
 import { LightingControl, initialLightingDraft, type LightingDraft } from "../screens/lighting_control/LightingControl";
@@ -105,7 +106,7 @@ function App() {
   const [detailZoom,setDetailZoom]=useState(1);
   const [setupIntent,setSetupIntent]=useState<"main"|"lighting"|undefined>();
   const [activeEvents,setActiveEvents]=useState(false);
-  const [eventSeverity,setEventSeverity]=useState("All");
+  const [eventSeverity,setEventSeverity]=useState<EventSeverity[]>([]);
   const [eventQuery,setEventQuery]=useState("");
   const [eventSource,setEventSource]=useState("All sources");
   const [eventPeriod,setEventPeriod]=useState("All time");
@@ -136,7 +137,7 @@ function App() {
   function resetSettings() {setSettings(initialSettings());setSettingsTab("Operation");settingsReturn.current="main";settingsOrigin.current="main";setWheelPickerRequested(false);}
   function resetArchive() { setArchiveView(initialArchive());archivePositions.current={};archiveReturn.current="main";archiveOrigin.current="main"; }
   function resetStatusContext() {
-    statusPositions.current={};setActiveEvents(false);setEventSeverity("All");setEventQuery("");setEventSource("All sources");setEventPeriod("All time");
+    statusPositions.current={};setActiveEvents(false);setEventSeverity([]);setEventQuery("");setEventSource("All sources");setEventPeriod("All time");
   }
   function enterDetail() {
     if(!controlAllowed)return;
@@ -302,7 +303,7 @@ function App() {
   return <AudioDraftContext.Provider value={{volume:audioVolume,onVolume:setAudioVolume}}>
     <RecoveryBoundary view={recovery} onRetry={retry} onLogout={logout} inputBlocked={developerDialog}>
     {operatorView&&screen === "setup" && <InspectionSetup onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} initialDestination={setupIntent} onIntentConsumed={()=>setSetupIntent(undefined)} draft={draft} onDraft={setDraft} onContinue={(confirmed,destination)=>{resetDetail();setIdentity(confirmed);setModeRequest(null);setParameterDraft(emptyParameterDraft);setScreen(destination);}} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}
-    {screen === "status" && <SystemStatusScreen onDeveloper={openDeveloper} onBack={()=>setScreen(statusReturn==="startup"?"setup":statusReturn)} onSettings={openSettings} wheelPickerRequested={wheelPickerRequested} onWheelPickerConsumed={()=>setWheelPickerRequested(false)} onArchive={openArchive} tab={statusTab} onTab={setStatusTab} activeEvents={activeEvents} onActiveEvents={setActiveEvents} severity={eventSeverity} onSeverity={setEventSeverity} query={eventQuery} onQuery={setEventQuery} eventSource={eventSource} onEventSource={setEventSource} eventPeriod={eventPeriod} onEventPeriod={setEventPeriod} positions={statusPositions.current} onSetup={mission.program==="IDLE"?()=>statusNavigate("setup"):undefined} onMain={()=>statusNavigate("main")} onLighting={()=>statusNavigate("lighting")} onStartup={openStartup} onLogout={logout} />}
+    {screen === "status" && <SystemStatusScreen onDeveloper={openDeveloper} onBack={()=>setScreen(statusReturn==="startup"?"setup":statusReturn)} onSettings={openSettings} wheelPickerRequested={wheelPickerRequested} onWheelPickerConsumed={()=>setWheelPickerRequested(false)} onArchive={openArchive} tab={statusTab} onTab={setStatusTab} activeEvents={activeEvents} onActiveEvents={setActiveEvents} severity={eventSeverity} onSeverity={label=>setEventSeverity(previous=>toggleEventSeverity(previous,label))} query={eventQuery} onQuery={setEventQuery} eventSource={eventSource} onEventSource={setEventSource} eventPeriod={eventPeriod} onEventPeriod={setEventPeriod} positions={statusPositions.current} onSetup={mission.program==="IDLE"?()=>statusNavigate("setup"):undefined} onMain={()=>statusNavigate("main")} onLighting={()=>statusNavigate("lighting")} onStartup={openStartup} onLogout={logout} />}
     {(screen === "main"||observer&&screen!=="status") && <MainHUD showReticle={settings.values.system.crosshair} onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} identity={identity} onSetup={()=>{setSetupIntent(undefined);setScreen("setup");}} mission={mission} onChange={setMission} onParameter={editTestParameter} onStatus={openStatus} onLighting={()=>openLighting("main")} onInspect={enterDetail} onStartup={openStartup} onLogout={logout} />}
     {operatorView&&screen === "lighting" && <LightingControl onDeveloper={openDeveloper} onSettings={openSettings} onArchive={openArchive} onSetup={()=>leaveDetail("setup")} draft={lighting} onDraft={setLighting} mission={mission} onBack={()=>setScreen(lightingReturn.current)} onMain={()=>leaveDetail("main")} onStatus={openStatus} onStartup={openStartup} onLogout={logout} />}
     {operatorView&&screen==="archive"&&<InspectionArchive onDeveloper={openDeveloper} onSettings={openSettings} view={archiveView} onView={setArchiveView} positions={archivePositions.current} mission={mission} onMission={setMission} onBack={()=>setScreen(archiveReturn.current)} onSetup={mission.program==="IDLE"?()=>archiveNavigate("setup"):undefined} onMain={()=>archiveNavigate("main")} onLighting={()=>archiveNavigate("lighting")} onStatus={openStatus} onStartup={openStartup} onLogout={logout}/>}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { overviewGroupHealth, DJI_BATTERY_IDS, DJI_POWER_IDS, WHEEL_RPM_IDS, WHEEL_NAMES, MOTION_ESC_ID, MOTION_POSE_ID, MOTION_STATUS_ID, MOTION_FEEDBACK_IDS, DJI_NAVIGATION_IDS, DJI_ATTITUDE_IDS, DJI_IMU_IDS, propulsionNumber, wheelPresentation, encoderPose, motionDiagnostics, MOTION_VELOCITY_IDS, propulsionText, batteryTone, djiBatteryPresentation, mainSpeedPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
+import { EVENT_SEVERITY_FILTERS, eventSeverityPressed, toggleEventSeverity, eventSeverityMatches, overviewGroupHealth, DJI_BATTERY_IDS, DJI_POWER_IDS, WHEEL_RPM_IDS, WHEEL_NAMES, MOTION_ESC_ID, MOTION_POSE_ID, MOTION_STATUS_ID, MOTION_FEEDBACK_IDS, DJI_NAVIGATION_IDS, DJI_ATTITUDE_IDS, DJI_IMU_IDS, propulsionNumber, wheelPresentation, encoderPose, motionDiagnostics, MOTION_VELOCITY_IDS, propulsionText, batteryTone, djiBatteryPresentation, mainSpeedPresentation, COMPUTING_IDS, STORAGE_IDS, NETWORK_IDS, SAFETY_IDS, safetyPresentation, safetyTrayPresentation, safetyTrayMark, liveNumber, liveString, liveObject,
   quality, combinedQuality, fieldText, groupLabel, groupReceivedTime, webSessionLabel, authorityLabel, interfaces, networkProfile } from "../frontend/src/screens/system_status/livePresentation.ts";
 const record=(value,validity="VALID",source="LIVE",extra={})=>({value,validity,source,received_time:null,...extra});
 const view=(...records)=>({status:"READY",requestMs:0,records:Object.fromEntries(records.map((r,i)=>[i,r]))});
@@ -267,4 +267,43 @@ test("Wheel zero deadband is visual only, IMU shows one decimal",()=>{
   }
   assert.equal(wheelPresentation("FR",{...r,value:-1},null).direction,"REVERSE");
   assert.equal(propulsionText(DJI_IMU_IDS[0],motionRow(DJI_IMU_IDS[0],1.234,"imu")),"1.2 m/s²");
+});
+
+
+test("Logger severity buttons combine independently, preserve ledger order and reset to All",()=>{
+  const rows=["CRITICAL","NORMAL","WARNING","DEGRADED","CRITICAL","NOTICE","WARNING"];
+  const visible=selected=>rows.filter(r=>eventSeverityMatches(selected,r));
+  const pressed=selected=>EVENT_SEVERITY_FILTERS.filter(label=>eventSeverityPressed(selected,label));
+  let selection=[];
+  assert.deepEqual(pressed(selection),["All"]);
+  assert.deepEqual(visible(selection),rows);
+  for(const label of ["Critical","Warning"])selection=toggleEventSeverity(selection,label);
+  assert.deepEqual(pressed(selection),["Critical","Warning"]);
+  assert.deepEqual(visible(selection),["CRITICAL","WARNING","CRITICAL","WARNING"]);
+  selection=toggleEventSeverity(selection,"Critical");
+  assert.deepEqual(pressed(selection),["Warning"]);
+  assert.deepEqual(visible(selection),["WARNING","WARNING"]);
+  selection=toggleEventSeverity(selection,"Warning");
+  assert.deepEqual(pressed(selection),["All"]);
+  assert.deepEqual(visible(selection),rows);
+  for(const label of EVENT_SEVERITY_FILTERS.slice(1))selection=toggleEventSeverity(selection,label);
+  assert.deepEqual(pressed(selection),EVENT_SEVERITY_FILTERS.slice(1));
+  assert.deepEqual(visible(selection),rows);
+  selection=toggleEventSeverity(selection,"All");
+  assert.deepEqual(pressed(selection),["All"]);
+  assert.equal(eventSeverityMatches(selection,"FUTURE_LEVEL"),true);
+  assert.equal(eventSeverityMatches(["Critical"],"FUTURE_LEVEL"),false);
+});
+
+test("Logger severity selection is session-local UI state; no request on toggle",()=>{
+  const read=p=>readFileSync(new URL("../frontend/src/"+p,import.meta.url),"utf8");
+  const main=read("app/main.tsx"), status=read("screens/system_status/SystemStatusScreen.tsx");
+  const events=read("screens/system_status/EventsPanel.tsx"),css=read("styles/system-status.css");
+  assert.match(main,/useState<EventSeverity\[\]>\(\[\]\)/);
+  assert.match(main,/onSeverity=\{label=>setEventSeverity\(previous=>toggleEventSeverity\(previous,label\)\)\}/);
+  assert.match(main,/resetStatusContext\(\) \{[\s\S]*?setEventSeverity\(\[\]\)/);
+  assert.match(status,/severity=\{severity\} onSeverity=\{onSeverity\}/);
+  assert.match(events,/aria-pressed=\{eventSeverityPressed\(severity,label\)\} onClick=\{\(\)=>onSeverity\(label\)\}/);
+  assert.match(events,/rows\.filter\(r=>eventSeverityMatches\(severity,r\.severity\)&&/);
+  assert.match(css,/\.event-filters button\[aria-pressed=true\]\{/);
 });
