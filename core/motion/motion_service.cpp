@@ -170,7 +170,7 @@ void MotionService::finish_retries(const char* outcome) {
 }
 void MotionService::recover_latched_telemetry(Clock::time_point now) {
     // Fault remains visible while data recovers. Genuine faults need a new
-    // explicit Arm plus fresh protective-stop evidence; a telemetry tick
+    // explicit Reset Fault plus fresh protective-stop evidence; a telemetry tick
     // never enables motion. Isolated input expiry may recover readiness.
     if (recovery_==Recovery::Backoff) {
         if (now<retry_at_) return;
@@ -206,7 +206,7 @@ void MotionService::recover_latched_telemetry(Clock::time_point now) {
     }
     // A healthy original transport may continue publishing after a command
     // fault. Only actual feedback loss triggers replacement, with bounded
-    // grace for the protective STOP. Preserve genuine fault reasons until explicit re-arm.
+    // grace for the protective STOP. Preserve genuine fault reasons until explicit reset.
     if (v.ready) {
         retry_at_=now+2s;
         if (fault_==MotionFault::Deadline && v.standstill_after_stop &&
@@ -296,6 +296,15 @@ bool MotionService::fault_rearm_ready(const AdapterView& v) const noexcept {
         recovery_==Recovery::Monitoring && v.running && v.ready &&
         v.standstill_after_stop && !v.enable_requested && !v.enable_sent;
 }
+bool MotionService::reset_fault(Clock::time_point now) {
+    // Fault recovery is not Arm. Do not send Enable, Neutral or a wheel
+    // target, reset any sequence, or invent an observed stop.
+    if (!fault_rearm_ready(port_->view())) return false;
+    fault_=MotionFault::None;
+    transition(MotionPhase::Idle,now);
+    std::clog<<"MOTION_FAULT_RESET (new gesture required)\n";
+    return true;
+}
 bool MotionService::arm(Clock::time_point now,bool permitted,
                         std::optional<Clock::time_point> deadline) {
     tick(now,permitted);
@@ -303,13 +312,6 @@ bool MotionService::arm(Clock::time_point now,bool permitted,
         (deadline && (*deadline<=now || *deadline-now>100ms))) return false;
     const auto until=std::min(now+100ms,deadline.value_or(now+100ms));
     auto v=port_->view();
-    if (phase_==MotionPhase::Fault) {
-        // Explicit new trusted Arm, never a recovered telemetry tick or
-        // stale setpoint. Reconcile only on the current stopped transport.
-        if (!fault_rearm_ready(v)) return false;
-        fault_=MotionFault::None;
-        transition(MotionPhase::Idle,now);
-    }
     if (phase_!=MotionPhase::Idle) return false;
     if (!v.ready) return false;
     if (v.enable_requested && v.enable_sent) {

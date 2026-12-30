@@ -103,8 +103,12 @@ v1::Reply MotionWire::respond(const v1::Request& r) {
         return reply;
     }
     ExecutorResult d=ExecutorResult::Invalid;
-    if (mode_==EndpointMode::TelemetryOnly && (r.has_arm() || r.has_setpoint() || r.has_neutral())) {
+    if (mode_==EndpointMode::TelemetryOnly && (r.has_arm() || r.has_setpoint() || r.has_neutral() || r.has_reset_fault())) {
         d=ExecutorResult::Denied; // immutable runtime mode; STOP/Status remain available
+    } else if (r.has_reset_fault()) {
+        const auto& reset=r.reset_fault();
+        auto a=deadline(reset.source_deadline_ns(),r.header().deadline_monotonic_ns(),ns,before);
+        d=executor_.reset_fault(reset.control_sequence(),a.value_or(Clock::time_point{}),Clock::now());
     } else if (r.has_arm()) {
         auto a=deadline(r.arm().source_deadline_ns(),r.header().deadline_monotonic_ns(),ns,before);
         d=executor_.arm(r.arm().control_sequence(),r.arm().gesture_sequence(),

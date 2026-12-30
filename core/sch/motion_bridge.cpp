@@ -30,16 +30,24 @@ MotionBridge::MotionBridge(std::string instance,Factory factory):instance_(std::
     worker_=std::thread([this,factory=std::move(factory)]() mutable {run(std::move(factory));});
 }
 MotionBridge::~MotionBridge() { close(); }
+bool MotionBridge::post_reset_fault(Ns deadline) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto t=now();
+    if (closing_ || view_.active || view_.neutral_path || view_.stop_required ||
+        view_.reset_pending || !view_.fault || !valid_deadline(deadline,t) ||
+        !rearm_stopped(view_.evidence,last_motion_dispatch_,t)) return false;
+    reset_deadline_=deadline;
+    view_.reset_pending=true;
+    cv_.notify_one();
+    return true; // mailbox admission, never proof of fault clearance
+}
 bool MotionBridge::post_arm(MotionArmDispatch a) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto t=now();
-    const bool reconcile=rearm_stopped(view_.evidence,last_motion_dispatch_,t);
-    if (closing_ || (view_.fault && !reconcile) || view_.stop_required || view_.active ||
+    if (closing_ || view_.fault || view_.reset_pending || view_.stop_required || view_.active ||
         a.target_instance!=instance_ || !a.gesture || a.gesture<=high_gesture_ ||
         !valid_deadline(a.deadline,t) ||
-        (!reconcile && !stopped(view_.evidence,0,t) &&
-         !(view_.neutral_path && ready(view_.evidence,t)))) return false;
-    view_.reconciling=reconcile;
+        (!stopped(view_.evidence,0,t) && !(view_.neutral_path && ready(view_.evidence,t)))) return false;
     gesture_=high_gesture_=a.gesture; permitted_until_=a.deadline;
     arm_=std::move(a); arm_sent_=false; view_.active=true; view_.neutral_path=false;
     cv_.notify_one(); return true;
@@ -47,7 +55,7 @@ bool MotionBridge::post_arm(MotionArmDispatch a) {
 bool MotionBridge::post_setpoint(MotionDispatch d) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto t=now();
-    if (closing_ || (view_.fault && !view_.reconciling) || !view_.active || view_.stop_required ||
+    if (closing_ || view_.fault || !view_.active || view_.stop_required ||
         d.target_instance!=instance_ || d.gesture!=gesture_ || !d.sequence ||
         d.sequence<=high_dispatch_) return false;
     if (!valid_deadline(d.deadline,t) || t>=permitted_until_) {
@@ -71,7 +79,10 @@ bool MotionBridge::post_neutral(MotionNeutralDispatch d) {
 }
 void MotionBridge::stop_locked(Ns t) {
     arm_.reset(); latest_.reset(); neutral_.reset(); gesture_=0; permitted_until_=0; arm_sent_=false;
-    view_.active=false; view_.neutral_path=false; view_.reconciling=false;
+    view_.active=false; view_.neutral_path=false;
+    // Cancel a reset still in the mailbox. An in-flight reset cannot send
+    // motion; STOP remains the next work item and retains its own fence.
+    if (reset_deadline_) {reset_deadline_=0; view_.reset_pending=false; view_.reset_fence=t;}
     if (!view_.stop_required) {
         view_.stop_required=true; view_.stop_fence=t; stop_pending_=true;
     }
@@ -87,7 +98,7 @@ void MotionBridge::request_status() {
 BridgeView MotionBridge::view() const {
     std::lock_guard<std::mutex> lock(mutex_);
     auto copy=view_;
-    copy.rearm_available=!closing_ && !copy.active && !copy.stop_required &&
+    copy.rearm_available=!closing_ && !copy.active && !copy.stop_required && !copy.reset_pending &&
         rearm_stopped(copy.evidence,last_motion_dispatch_,now());
     return copy;
 }
@@ -105,7 +116,6 @@ void MotionBridge::run(Factory factory) {
         if (!port) throw std::runtime_error("motion port unavailable");
         for (;;) {
             BridgeCall call;
-            bool reconcile_call=false;
             {
                 std::unique_lock<std::mutex> lock(mutex_);
                 for (;;) {
@@ -115,6 +125,15 @@ void MotionBridge::run(Factory factory) {
                         call.kind=BridgeKind::Stop; stop_pending_=false; break;
                     }
                     if (closing_) return;
+                    if (reset_deadline_) {
+                        const auto deadline=reset_deadline_;
+                        reset_deadline_=0;
+                        if (!valid_deadline(deadline,t) ||
+                            !rearm_stopped(view_.evidence,last_motion_dispatch_,t)) {
+                            view_.reset_pending=false; view_.reset_fence=t; continue;
+                        }
+                        call.kind=BridgeKind::ResetFault; call.reset_deadline=deadline; break;
+                    }
                     if (neutral_) {
                         auto d=std::move(*neutral_); neutral_.reset();
                         // No remote gesture if Arm/first AXES never left the
@@ -124,9 +143,7 @@ void MotionBridge::run(Factory factory) {
                         call.kind=BridgeKind::Neutral; call.neutral=std::move(d); break;
                     }
                     if (arm_ && (!arm_->first_axes || latest_)) {
-                        const bool reconcile=view_.reconciling &&
-                            rearm_stopped(view_.evidence,last_motion_dispatch_,t);
-                        if ((!reconcile && !ready(view_.evidence,t)) || !valid_deadline(arm_->deadline,t)) {
+                        if (!ready(view_.evidence,t) || !valid_deadline(arm_->deadline,t)) {
                             stop_locked(t); continue;
                         }
                         if (arm_->first_axes && view_.evidence.phase==BridgePhase::Idle &&
@@ -135,11 +152,10 @@ void MotionBridge::run(Factory factory) {
                             // healthy enabled Idle executor. No extra Arm RPC.
                             arm_.reset(); arm_sent_=true;
                         } else {
-                            if (!reconcile && !stopped(view_.evidence,0,t) &&
+                            if (!stopped(view_.evidence,0,t) &&
                                 !(view_.evidence.phase==BridgePhase::Idle && view_.evidence.enabled)) {
                                 stop_locked(t); continue;
                             }
-                            reconcile_call=reconcile;
                             call.kind=BridgeKind::Arm; call.arm=std::move(*arm_);
                             arm_.reset(); break;
                         }
@@ -180,10 +196,17 @@ void MotionBridge::run(Factory factory) {
             if (e.phase==BridgePhase::Fault && !e.input_expired) {
                 view_.fault=true; link_recovery_=false;
             }
-            // Only a successful explicit native Arm reconciles a genuine fault.
-            // Telemetry recovery alone never clears it or sends queued movement.
-            if (reconcile_call && reply.admitted && e.healthy) {
-                view_.fault=false; view_.reconciling=false; link_recovery_=false;
+            if (call.kind==BridgeKind::ResetFault) {
+                // A delivered denial is not a new transport incident. The
+                // native owner's actual state remains authoritative.
+                if (reply.admitted) {
+                    if (!e.healthy || e.phase!=BridgePhase::Idle || e.enabled)
+                        throw std::runtime_error("MOTION_RESET_INCONSISTENT");
+                    view_.fault=false; link_recovery_=false;
+                }
+                view_.reset_pending=false;
+                view_.reset_fence=t;
+                continue;
             }
             // Keep remote admission identity independent of the current
             // queued gesture: a newer gesture may already follow a release.
@@ -209,6 +232,10 @@ void MotionBridge::run(Factory factory) {
                     (stopped(e,last_motion_dispatch_,t) || rearm_stopped(e,last_motion_dispatch_,t)) &&
                     e.measured>=view_.stop_fence) {
                     view_.stop_required=false;
+                    if (view_.reset_pending) {
+                        view_.reset_pending=false;
+                        view_.reset_fence=t;
+                    }
                     if (link_recovery_) {view_.fault=false; link_recovery_=false;}
                 }
                 continue;
@@ -222,8 +249,7 @@ void MotionBridge::run(Factory factory) {
                 }
                 continue;
             }
-            if (!e.healthy && (view_.active || view_.neutral_path) &&
-                !(view_.reconciling && arm_ && rearm_stopped(e,last_motion_dispatch_,t))) {
+            if (!e.healthy && (view_.active || view_.neutral_path)) {
                 if (!e.input_expired) view_.fault=true;
                 stop_locked(t); continue;
             }
@@ -250,7 +276,12 @@ void MotionBridge::run(Factory factory) {
         // constructed. Keep the original boot pair and sequence fences.
         // Never retry Arm/AXES/Neutral. Only protective STOP on rebind.
         std::unique_lock<std::mutex> lock(mutex_);
-        if (!view_.fault) link_recovery_=true;
+        // An explicitly dispatched reset may have succeeded before its
+        // reply was lost. Reconcile only on actual healthy stopped IDLE;
+        // a native genuine fault still disables link-only reconciliation.
+        if (!view_.fault || view_.reset_pending) link_recovery_=true;
+        // Preserve in-flight reset ambiguity until STOP evidence arrives;
+        // stop_locked cancels a not-yet-dispatched reset itself.
         view_.fault=true; stop_locked(now()); stop_pending_=false;
         if (cv_.wait_for(lock,500ms,[&]{return closing_;})) return;
         stop_pending_=true;

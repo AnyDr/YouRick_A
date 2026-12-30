@@ -9,6 +9,7 @@ class MotionExecutor {
 public:
     explicit MotionExecutor(MotionService& service):service_(service) {}
     void tick(Clock::time_point now);
+    ExecutorResult reset_fault(uint64_t control_sequence,Clock::time_point deadline,Clock::time_point now);
     ExecutorResult arm(uint64_t control_sequence,uint64_t gesture,
                        Clock::time_point deadline,Clock::time_point now);
     ExecutorResult setpoint(uint64_t control_sequence,uint64_t gesture,

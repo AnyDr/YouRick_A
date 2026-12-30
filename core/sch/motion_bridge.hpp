@@ -6,7 +6,7 @@
 #include <thread>
 
 namespace yorik::sch {
-enum class BridgeKind { Arm, Setpoint, Neutral, Stop, Status };
+enum class BridgeKind { Arm, Setpoint, Neutral, Stop, Status, ResetFault };
 enum class BridgePhase { Unknown, Offline, WaitingFeedback, Stopping, Idle, Enabling, Armed, Fault, Closed };
 struct BridgeCall {
     BridgeKind kind=BridgeKind::Status;
@@ -14,6 +14,7 @@ struct BridgeCall {
     MotionArmDispatch arm;
     MotionDispatch setpoint;
     MotionNeutralDispatch neutral;
+    Ns reset_deadline=0;
 };
 struct BridgeEvidence {
     std::string instance;
@@ -35,7 +36,8 @@ struct BridgeView {
     bool active=false, stop_required=false, fault=false;
     Ns stop_fence=0;
     bool neutral_path=false; // scoped release, no physical standstill claim
-    bool rearm_available=false, reconciling=false; // fresh native proof / explicit Arm in flight
+    bool rearm_available=false, reset_pending=false; // native reset eligibility / one admitted reset
+    Ns reset_fence=0; // completed/cancelled recovery boundary, monotonic
 };
 // Single SCH producer, one RPC owner; no network call under mailbox mutex.
 // No permission minting or motion replay. A bounded transport rebind uses the
@@ -47,6 +49,7 @@ public:
     ~MotionBridge();
     MotionBridge(const MotionBridge&)=delete;
     MotionBridge& operator=(const MotionBridge&)=delete;
+    bool post_reset_fault(Ns deadline);
     bool post_arm(MotionArmDispatch);
     bool post_setpoint(MotionDispatch);
     bool post_neutral(MotionNeutralDispatch);
@@ -63,7 +66,7 @@ private:
     std::optional<MotionDispatch> latest_;
     std::optional<MotionNeutralDispatch> neutral_;
     std::uint64_t gesture_=0, remote_gesture_=0, high_gesture_=0, high_dispatch_=0, control_=0;
-    Ns permitted_until_=0, next_status_=0, last_motion_dispatch_=0;
+    Ns reset_deadline_=0, permitted_until_=0, next_status_=0, last_motion_dispatch_=0;
     bool link_recovery_=false; // true only for ambiguous IPC, not a genuine target fault
     bool arm_sent_=false, stop_pending_=false, status_pending_=true, closing_=false;
     std::thread worker_;

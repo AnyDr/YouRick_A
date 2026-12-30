@@ -11,7 +11,7 @@ struct FixtureState {
     BridgePhase phase=BridgePhase::Idle;
     bool confirm=true,fresh=true;
     Ns stopped=tick();
-    unsigned arm=0,drive=0,stop=0,neutral=0,status=0;
+    unsigned arm=0,drive=0,stop=0,neutral=0,status=0,reset=0;
     bool enabled=false, fail_drive=false, native_fault=false, recovered=false;
 };
 class Port final:public MotionBridgePort {
@@ -23,8 +23,13 @@ public:
         std::lock_guard<std::mutex> l(s_.mutex);
         if(c.kind==BridgeKind::Status) ++s_.status;
         if(c.kind==BridgeKind::Arm){
-            CHECK(!s_.native_fault || (s_.recovered && s_.confirm && s_.fresh));
-            s_.native_fault=false; ++s_.arm;s_.enabled=true;s_.phase=BridgePhase::Armed;
+            CHECK(!s_.native_fault);
+            ++s_.arm;s_.enabled=true;s_.phase=BridgePhase::Armed;
+        }
+        if(c.kind==BridgeKind::ResetFault){
+            CHECK(s_.native_fault && s_.recovered && s_.confirm && s_.fresh && !s_.enabled);
+            CHECK(c.reset_deadline>tick());
+            ++s_.reset; s_.native_fault=false; s_.phase=BridgePhase::Idle;
         }
         if(c.kind==BridgeKind::Setpoint){
             CHECK(s_.enabled);
@@ -276,7 +281,7 @@ int main(){
     CHECK(send_new(next,2,false)=="MOTION_DENIED"); // no replay on fence clearance
     repeat.close(tick());
     std::cout<<"SCH background: idle status and unresolved STOP without authority reads; active/retained policy fences PASS\n";
-    // Actual fault remains visible until an authorised new gesture; native
+    // Actual fault remains visible until an authorised explicit reset; native
     // stopped recovery can clear the STOP fence without claiming maintenance-ready.
     FixtureState fault_state;
     MotionOwner recovery("sch","target",[&]{return std::make_unique<Port>(fault_state);});
@@ -306,6 +311,7 @@ int main(){
     recovery.advance(ra,rp,tick());
     CHECK(!recovery.snapshot(tick()).bridge.rearm_available);
     CHECK(!try_axes(tick())); // stale otherwise stopped recovery is not admission
+    auto rt=tick(); CHECK(!recovery.reset_fault(ra.context,ra,rp,rt+95000000ULL,rt));
     {std::lock_guard<std::mutex> l(fault_state.mutex);fault_state.fresh=true;}
     recovery_wait([&]{return recovery.snapshot(tick()).bridge.rearm_available;});
     recovery.advance(ra,rp,tick()); // reconcile lane STOP fence, no automatic Arm
@@ -315,14 +321,26 @@ int main(){
     CHECK(!try_axes(denied)); // denied before recovery
     auto observer=ra;observer.role=Role::Observer;
     CHECK(!try_axes(tick(),observer));
+    rt=tick(); CHECK(!recovery.reset_fault(ra.context,observer,rp,rt+95000000ULL,rt));
     rp.evidence_until=0; CHECK(!try_axes(tick())); // missing SSM still denies
+    rt=tick(); CHECK(!recovery.reset_fault(ra.context,ra,rp,rt+95000000ULL,rt));
     rp.evidence_until=tick()+10000000000ULL;
+    CHECK(!try_axes(tick())); // genuine fault cannot be cleared by a gesture
+    rt=tick(); CHECK(!recovery.reset_fault(ra.context,ra,rp,rt,rt));
+    rt=tick(); CHECK(recovery.reset_fault(ra.context,ra,rp,rt+95000000ULL,rt));
+    recovery_wait([&]{return recovery.settled(tick());});
+    {std::lock_guard<std::mutex> l(fault_state.mutex);
+        CHECK(fault_state.reset==1 && fault_state.arm==1 && fault_state.drive==0 && !fault_state.enabled);}
+    CHECK(!recovery.axes({ra.context,rt-1,1,rt-1,rt+95000000ULL,0.5,0,0},ra,rp,tick()));
+    const auto reset_fence=recovery.snapshot(tick()).bridge.reset_fence;
+    CHECK(reset_fence>=rt);
+    CHECK(!recovery.axes({ra.context,reset_fence,1,reset_fence,reset_fence+95000000ULL,0.5,0,0},ra,rp,tick()));
     CHECK(try_axes(tick()));
     recovery_wait([&]{std::lock_guard<std::mutex> l(fault_state.mutex);return fault_state.arm==2 && fault_state.drive==1;});
     CHECK(!recovery.snapshot(tick()).bridge.fault);
     recovery.protect(tick()); recovery_wait([&]{return recovery.settled(tick());});
     recovery.close(tick());
-    std::cout<<"SCH genuine fault: fresh stopped proof, explicit new authorised gesture, no automatic Enable PASS\n";
+    std::cout<<"SCH genuine fault: explicit authorised reset, fresh stopped proof, separate new gesture, no automatic Enable PASS\n";
     std::cout<<"SCH atomic first AXES / scoped RELEASE: 30 cycles, one Arm, no STOP between gestures; old release and release-before-AXES fenced PASS\n";
     std::cout<<"SCH Motion typed ingress: real Ownership + fake port, context, expiry, replay, release/loss PASS\n";
     std::cout<<"SCH MotionOwner: deny-only current evidence, dispatch, ownership/SSM loss, fresh maintenance guard, no replay, idle protection PASS\n";

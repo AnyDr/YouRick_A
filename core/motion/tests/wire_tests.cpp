@@ -84,5 +84,23 @@ int main() {
     response=wire.respond(r);
     CHECK(response.disposition()==v1::ADMITTED && !response.status().stop_observed());
     CHECK(p->stops>=2);
+    p->v.ready=false; executor.tick(Clock::now());
+    CHECK(executor.status().phase==MotionPhase::Fault);
+    r=req(sch,target);
+    r.mutable_reset_fault()->set_control_sequence(7);
+    r.mutable_reset_fault()->set_source_deadline_ns(ycl::monotonic_ns()+80000000ULL);
+    CHECK(telemetry.respond(r).disposition()==v1::DENIED);
+    CHECK(wire.respond(r).disposition()==v1::DENIED);
+    p->v.ready=true; p->v.standstill_after_stop=true;
+    executor.tick(Clock::now());
+    r=req(old,target); r.mutable_reset_fault()->set_control_sequence(8);
+    r.mutable_reset_fault()->set_source_deadline_ns(ycl::monotonic_ns()+80000000ULL);
+    CHECK(wire.respond(r).header().result()==ycl::v1::STALE_GENERATION);
+    r=req(sch,target); r.mutable_reset_fault()->set_control_sequence(8);
+    r.mutable_reset_fault()->set_source_deadline_ns(ycl::monotonic_ns()+80000000ULL);
+    response=wire.respond(r);
+    CHECK(response.disposition()==v1::ADMITTED && response.status().phase()==v1::IDLE &&
+          response.status().fault()==v1::NO_FAULT && !response.status().enable_requested());
+    CHECK(wire.respond(r).disposition()==v1::STALE && p->arms==1 && p->commands==2);
     std::cout << "Motion wire pinned epochs, source deadline vs envelope, replay, STOP evidence separation PASS\n";
 }

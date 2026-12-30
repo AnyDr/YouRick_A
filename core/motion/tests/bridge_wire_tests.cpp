@@ -139,7 +139,7 @@ int main(int argc,char** argv){
             }
             CHECK(counts.arm==1 && counts.drive==30 && counts.stop==1);
             // Genuine FEEDBACK fault while enabled Neutral. Normal telemetry
-            // recovery alone may not re-arm; authorisation + a new gesture is required.
+            // recovery alone may not re-arm; Reset Fault then a new gesture is required.
             counts.feedback_lost=true;
             wait([&]{return owner.snapshot(ycl::monotonic_ns()).bridge.fault;},step);
             t=ycl::monotonic_ns(); const auto denied=t;
@@ -154,6 +154,12 @@ int main(int argc,char** argv){
             p.evidence_until=0;
             CHECK(!owner.axes({a.context,t,1,t,t+95000000ULL,0.5,0,0},a,p,t));
             p.evidence_until=ycl::monotonic_ns()+10000000000ULL;
+            t=ycl::monotonic_ns();
+            CHECK(!owner.axes({a.context,t,1,t,t+95000000ULL,0.5,0,0},a,p,t));
+            t=ycl::monotonic_ns();
+            CHECK(owner.reset_fault(a.context,a,p,t+95000000ULL,t));
+            wait([&]{return owner.settled(ycl::monotonic_ns());},step);
+            CHECK(counts.arm==1 && counts.drive==30);
             t=ycl::monotonic_ns(); const auto rearm=t;
             CHECK(owner.axes({a.context,rearm,1,t,t+95000000ULL,0.5,0,0},a,p,t));
             wait([&]{return counts.drive==31;},step);

@@ -6,7 +6,7 @@
 namespace yorik::motion {
 // Internal, single-thread owner contract. SCH supplies permission and source
 // identity; neither local admission nor CAN success is a grant. Recovery
-// never enables motion automatically; a fresh explicit Arm is required.
+// never enables motion automatically; genuine fault reset and Arm are separate.
 enum class MotionMode { Latched, TelemetryOnly };
 enum class MotionPhase { Offline, WaitingFeedback, Stopping, Idle, Enabling, Armed, Fault, Closed };
 enum class MotionFault { None, Transport, Feedback, Deadline, Admission, StopTimeout };
@@ -21,7 +21,7 @@ struct MotionStatus {
     MotionFault fault=MotionFault::None;
     AdapterView adapter;
     std::optional<WheelTarget> admitted_target;
-    bool fault_rearm_ready=false; // local evidence only; never permission
+    bool fault_rearm_ready=false; // local Reset Fault eligibility only; never permission
 };
 // Narrow port for deterministic tests; only DjiAdapter is production hardware.
 class MotionPort {
@@ -48,6 +48,7 @@ public:
     // Must be called by owner at nominal 20 ms and on permission loss.
     // Lower-layer deadline remains effective if this owner stops ticking.
     void tick(Clock::time_point now,bool permitted);
+    bool reset_fault(Clock::time_point now);
     bool arm(Clock::time_point now,bool permitted,
              std::optional<Clock::time_point> deadline = {});
     bool submit(const MotionRequest&,Clock::time_point now,bool permitted);

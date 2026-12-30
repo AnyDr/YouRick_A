@@ -180,6 +180,7 @@ int main() {
     CHECK(executor.status().phase==MotionPhase::Fault);
     CHECK(executor.status().fault==MotionFault::Feedback && !executor.status().fault_rearm_ready);
     CHECK(executor.arm(10,4,t+720ms,t+680ms)==ExecutorResult::Denied);
+    CHECK(executor.reset_fault(11,t+740ms,t+690ms)==ExecutorResult::Denied);
     // A recovered feedback stream alone cannot revive the gesture.
     port4->v.ready=true; s4.tick(t+10s,false);
     CHECK(port4->starts==1 && s4.status().phase==MotionPhase::Fault);
@@ -206,13 +207,22 @@ int main() {
     CHECK(executor.status().phase==MotionPhase::Fault &&
           executor.status().fault==MotionFault::Feedback && !executor.status().admitted_target &&
           executor.status().fault_rearm_ready);
-    CHECK(executor.arm(11,3,t+12220ms,t+12150ms)==ExecutorResult::Stale);
+    CHECK(executor.arm(12,3,t+12220ms,t+12150ms)==ExecutorResult::Stale);
     e.sequence=3; e.deadline=t+12220ms;
-    CHECK(executor.setpoint(12,3,e,t+12150ms)==ExecutorResult::Denied);
+    CHECK(executor.setpoint(13,3,e,t+12150ms)==ExecutorResult::Denied);
     CHECK(port4->enables==2 && port4->drives==2);
-    CHECK(executor.arm(13,5,t+12220ms,t+12150ms)==ExecutorResult::Accepted);
+    CHECK(executor.arm(14,5,t+12220ms,t+12150ms)==ExecutorResult::Denied);
+    CHECK(executor.reset_fault(15,t+12150ms,t+12150ms)==ExecutorResult::Invalid);
+    CHECK(executor.reset_fault(16,t+12220ms,t+12150ms)==ExecutorResult::Accepted);
+    CHECK(executor.status().phase==MotionPhase::Idle && executor.status().fault==MotionFault::None);
+    CHECK(port4->enables==2 && port4->drives==2 && !port4->v.enable_requested);
+    CHECK(executor.reset_fault(16,t+12220ms,t+12150ms)==ExecutorResult::Stale);
+    CHECK(executor.reset_fault(17,t+12220ms,t+12150ms)==ExecutorResult::Denied);
+    CHECK(executor.arm(18,5,t+12220ms,t+12150ms)==ExecutorResult::Stale);
+    CHECK(executor.arm(19,6,t+12220ms,t+12150ms)==ExecutorResult::Accepted);
     CHECK(port4->enables==3 && port4->drives==2 && s4.status().phase==MotionPhase::Enabling && !s4.status().fault_rearm_ready);
-    executor.stop(14,t+12151ms);
+    CHECK(executor.reset_fault(20,t+12220ms,t+12151ms)==ExecutorResult::Denied);
+    executor.stop(21,t+12151ms);
     // Cold start with DJI unpowered, followed by another missing-feedback
     // retry: the owner stays alive, publishes unavailable, cannot arm.
     auto pc=std::make_unique<TestPort>(); auto* cold=pc.get();
@@ -238,7 +248,10 @@ int main() {
     CHECK(cold->stops==2 && cs.status().fault==MotionFault::Transport);
     cold->v.standstill_after_stop=true; ce.tick(t+15350ms);
     CHECK(cs.status().phase==MotionPhase::Fault && cold->enables==0 && cs.status().fault_rearm_ready);
-    CHECK(ce.arm(2,2,t+15400ms,t+15350ms)==ExecutorResult::Accepted);
+    CHECK(ce.arm(2,2,t+15400ms,t+15350ms)==ExecutorResult::Denied);
+    CHECK(ce.reset_fault(3,t+15400ms,t+15350ms)==ExecutorResult::Accepted);
+    CHECK(cold->enables==0 && cold->drives==0 && cs.status().phase==MotionPhase::Idle);
+    CHECK(ce.arm(4,3,t+15400ms,t+15350ms)==ExecutorResult::Accepted);
     CHECK(cold->enables==1 && cold->drives==0);
     cs.close(); ce.tick(t+20s);
     CHECK(cold->starts==5 && cs.status().phase==MotionPhase::Closed);

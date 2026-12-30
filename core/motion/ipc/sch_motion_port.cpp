@@ -58,6 +58,12 @@ public:
                 n->set_dispatch_sequence(d.sequence);
                 break;
             }
+            case sch::BridgeKind::ResetFault: {
+                auto* r=request.mutable_reset_fault();
+                r->set_control_sequence(call.control_sequence);
+                r->set_source_deadline_ns(call.reset_deadline);
+                break;
+            }
             case sch::BridgeKind::Stop:request.mutable_stop()->set_control_sequence(call.control_sequence);break;
             case sch::BridgeKind::Status:request.mutable_status();break;
         }

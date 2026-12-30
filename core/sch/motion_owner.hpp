@@ -57,9 +57,28 @@ public:
         return !lane_.active() && !lane_.stop_required() && !v.active && !v.evidence.enabled &&
             v.evidence.phase!=BridgePhase::Enabling && v.evidence.phase!=BridgePhase::Armed;
     }
+    // The existing SCH authority admits one discrete recovery request.
+    // No motion lane or gesture is created and no new permission is minted.
+    bool reset_fault(const Context& context,const Authority& a,const MotionPolicy& p,
+                     Ns deadline,Ns now) {
+        advance(a,p,now);
+        const auto v=read(now);
+        if (!(context==a.context) || a.expires<=now ||
+            (a.role!=Role::Inspector && a.role!=Role::Developer) ||
+            !p.manual || p.inhibited || p.evidence_until<=now ||
+            lane_.active() || lane_.stop_required() || lane_.requires_authority() ||
+            !v.rearm_available || v.stop_required || v.active || deadline<=now)
+            return false;
+        if (!bridge_.post_reset_fault(std::min({deadline,a.expires,p.evidence_until}))) return false;
+        // A gesture issued before Reset may not become executable after
+        // fault clearance, even if it had not yet reached the owner.
+        lane_.revoke(now);
+        return true;
+    }
     bool begin(const MotionGesture& g,const Authority& a,const MotionPolicy& p,Ns now) {
         advance(a,p,now);
         const auto v=read(now);
+        finish_reset_fence(v);
         if (!lane_.begin(g,a,conditions(p,v,now),now)) return false;
         return dispatch(a,p,now);
     }
@@ -75,6 +94,7 @@ public:
     bool axes(const MotionIntent& i,const Authority& a,const MotionPolicy& p,Ns now) {
         advance(a,p,now);
         const auto v=read(now);
+        finish_reset_fence(v);
         const bool ok=lane_.axes(i,a,conditions(p,v,now),now);
         return dispatch(a,p,now) && ok;
     }
@@ -120,6 +140,15 @@ private:
     MotionBridge bridge_;
     Ns next_refresh_=0;
     bool stop_posted_=false;
+    Ns applied_reset_fence_=0;
+    void finish_reset_fence(const BridgeView& v) {
+        if (v.reset_fence>applied_reset_fence_) {
+            // Retire gestures created while reset was in flight as well.
+            // Use the worker's actual completion time, not an idle poll time.
+            lane_.revoke(v.reset_fence);
+            applied_reset_fence_=v.reset_fence;
+        }
+    }
     BridgeView read(Ns& now) const {
         auto v=bridge_.view();
         // Worker can publish between owner clock sample and snapshot. Check
@@ -143,18 +172,19 @@ private:
     static MotionConditions conditions(const MotionPolicy& p,const BridgeView& v,Ns now) {
         MotionConditions c;
         c.instance=v.evidence.instance; c.manual=p.manual;
-        // The native service alone declares a recovered fault eligible for
-        // explicit Arm. Fresh STOP evidence is not healthy or maintenance-ready.
-        const bool reconcile=(v.rearm_available || v.reconciling) && fresh(v.evidence,now);
-        c.ready=ready(v.evidence,now) || reconcile;
-        c.inhibited=p.inhibited || (v.fault && !reconcile) || v.stop_required;
+        // A recovered fault is eligible for Reset Fault only, never a
+        // gesture. Native stop evidence remains distinct from healthy IDLE.
+        c.ready=ready(v.evidence,now);
+        c.inhibited=p.inhibited || v.fault || v.reset_pending || v.stop_required;
         c.evidence_until=p.evidence_until; c.limits=p.limits;
-        c.standstill=settled(v,now) || (v.rearm_available && reconcile);
+        c.standstill=settled(v,now);
         c.reengage=v.neutral_path && c.ready && !v.stop_required && !v.fault;
         return c;
     }
     bool dispatch(const Authority& a,const MotionPolicy& p,Ns now) {
-        auto v=read(now); auto c=conditions(p,v,now);
+        auto v=read(now);
+        finish_reset_fence(v);
+        auto c=conditions(p,v,now);
         lane_.advance(a,c,now);
         bool accepted=true;
         if (auto neutral=lane_.take_neutral()) {

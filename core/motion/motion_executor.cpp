@@ -25,6 +25,14 @@ void MotionExecutor::tick(Clock::time_point now) {
         gesture_=0; permitted_until_={};
     }
 }
+ExecutorResult MotionExecutor::reset_fault(uint64_t sequence,Clock::time_point deadline,
+                                          Clock::time_point now) {
+    tick(now);
+    if (!consume(sequence)) return ExecutorResult::Stale;
+    if (!current(deadline,now)) return ExecutorResult::Invalid;
+    if (gesture_ || !service_.reset_fault(now)) return ExecutorResult::Denied;
+    return ExecutorResult::Accepted;
+}
 ExecutorResult MotionExecutor::arm(uint64_t sequence,uint64_t gesture,
                                   Clock::time_point deadline,Clock::time_point now) {
     tick(now);

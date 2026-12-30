@@ -812,3 +812,7 @@ Passive retry phase chatter and repeated failure reasons coalesced at the existi
 ### 30 December 2026 — KISS B6 bench and feedback correction
 
 Owner accepted normal bench control, all directions and speed selection, repeated gestures and Logger behaviour; 100% acceleration fault remains open. Distinguish the ESC baseline from the original coherent measurement. Transient rejected intervals cannot refresh its existing age or certify standstill; explicit invalid ESC data still fails immediately. Expanded one-shot CONTROL fault journal with bounded rejection context and original deadline margin. Four strict local native suites PASS; no intermediate deployment or live high-cap acceptance. Next: explicit Motion Reset Fault through existing authority and deadline correlation, separate DMA investigation, then floor joystick tuning. See [root audit](../../../MOTION_KISS_AUDIT.md), §21.
+
+### 30 December 2026 — Native explicit Reset Fault
+
+Separate genuine fault reset from Arm. Reset requires fresh recovered disabled STOP evidence, clears the software latch only, and requires a subsequent new gesture. Existing isolated expiry recovery unchanged. Native interface and existing SCH worker/owner implemented; strict local service/executor, bridge and owner fixtures PASS. Generated-wire qualification, public typed request/HUD button and real bench verification pending; no intermediate deployment. See [root audit](../../../MOTION_KISS_AUDIT.md), §22.
