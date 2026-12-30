@@ -40,6 +40,7 @@ private:
      * @brief CanSocket class for the can bus io.
      */
     CanSocket can_socket_;
+    std::atomic<uint16_t> counter_drive_{0};
     /**
      * @brief Thread for reading on the can socket and put valid messages in the receiver queue.
      */
@@ -194,6 +195,9 @@ public:
     bool enableSent() const;
     bool commandReady() const;
     std::optional<TxScheduler::Clock::time_point> stopSentAt() const;
+    uint16_t nextDriveSequence() { return counter_drive_.fetch_add(1); }
+    uint16_t driveSequence() const { return counter_drive_.load(); }
+    Message wheelZeroMessage();
 
     /**
      * @brief State if the handler is running or not.

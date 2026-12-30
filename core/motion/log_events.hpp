@@ -43,6 +43,17 @@ public:
                  "MOTION_FEEDBACK", ready ? (s.fault == MotionFault::None ?
                  "READY" : "READY_FAULT_RETAINED") : "UNAVAILABLE");
         }
+        if (control_ && s.input_expiries!=input_expiries_) {
+            emit(now, Severity::Warning, "MOTION_INPUT_EXPIRED", "DEADLINE");
+            input_expiries_=s.input_expiries;
+            expiry_recovering_=true;
+        }
+        if (s.fault!=MotionFault::None) expiry_recovering_=false;
+        if (expiry_recovering_ && s.phase==MotionPhase::Idle && s.fault==MotionFault::None &&
+            s.adapter.stop_dispatched()) {
+            emit(now, Severity::Notice, "MOTION_INPUT_RECOVERED", "STOP_DISPATCHED");
+            expiry_recovering_=false;
+        }
         // Feedback can lose and regain standstill evidence for the same
         // admitted STOP/Neutral. Record the request once, not every edge.
         const auto& stop=s.adapter.stop_requested_at;
@@ -55,7 +66,8 @@ public:
     }
 private:
     logger::Sink* sink_;
-    bool control_, seen_=false, ready_=false;
+    bool control_, seen_=false, ready_=false, expiry_recovering_=false;
+    uint64_t input_expiries_=0;
     std::optional<Clock::time_point> observed_stop_;
     std::uint32_t passive_faults_seen_=0;
     MotionPhase phase_=MotionPhase::Offline;

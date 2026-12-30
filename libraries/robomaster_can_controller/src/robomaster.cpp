@@ -13,7 +13,7 @@
 namespace robomaster_can_controller
 {
 
-RoboMaster::RoboMaster():counter_drive_(0), counter_led_(0)
+RoboMaster::RoboMaster():counter_led_(0)
 {
     this->handler_.bindCallbackDataRoboMasterState(std::bind(&RoboMaster::decodeDataRoboMasterState, this, std::placeholders::_1));
 }
@@ -59,7 +59,7 @@ bool RoboMaster::commandDisable()
 
 bool RoboMaster::commandZero(TxKind kind)
 {
-    const Message msg(DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, {0x40, 0x3F, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
+    const Message msg=handler_.wheelZeroMessage();
     return handler_.pushMessage(msg, kind);
 }
 bool RoboMaster::commandStop() { return commandZero(TxKind::Stop); }
@@ -73,7 +73,7 @@ bool RoboMaster::commandWheelRPM(const int16_t fr, const int16_t fl, const int16
     const int16_t w3 = clip<int16_t>( rl, -1000, 1000);
     const int16_t w4 = clip<int16_t>( rr, -1000, 1000);
 
-    Message msg(DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, {0x40, 0x3F, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
+    Message msg=handler_.wheelZeroMessage();
 
     msg.setValueInt16(3, w1);
     msg.setValueInt16(5, w2);
@@ -93,7 +93,7 @@ bool RoboMaster::commandVelocity(const float x, const float y, const float z)
     const float cy = clip<float>(y,   -3.5f,   3.5f);
     const float cz = clip<float>(z, -600.0f, 600.0f);
 
-    Message msg(DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, {0x00, 0x3f, 0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
+    Message msg(DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, handler_.nextDriveSequence(), {0x00, 0x3f, 0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
 
     msg.setValueFloat( 3, cx);
     msg.setValueFloat( 7, cy);
@@ -206,7 +206,7 @@ void RoboMaster::commandServoAngle(const uint8_t index, const int32_t angle)
     if(1 <= index && index <= 3 && -180 <= angle && angle <= 180)
     {
         // SERVO ANGLE msg                                                           HEADER          | cnt | ?   | ind | angle            
-        Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, { 0x40, 0x3f, 0xb7, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00 });
+        Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, handler_.nextDriveSequence(), { 0x40, 0x3f, 0xb7, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00 });
 
         msg.setValueUInt8(5, this->servoIndexTable(index));
         msg.setValueInt32(6, (angle + 180)* 10);
@@ -222,7 +222,7 @@ void RoboMaster::commandServoAngle(const uint8_t index, const float angle)
     if(1 <= index && index <= 3 && -180.0f <= angle && angle <= 180.0f)
     {
         // SERVO ANGLE msg                                                           HEADER          | cnt | ?   | ind | angle            
-        Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, { 0x40, 0x3f, 0xb7, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00 });
+        Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, handler_.nextDriveSequence(), { 0x40, 0x3f, 0xb7, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00 });
 
         msg.setValueUInt8(5, this->servoIndexTable(index));
         msg.setValueInt32(6, static_cast<int16_t>(std::roundf((angle + 180.0f) * 10.0)));
@@ -236,7 +236,7 @@ void RoboMaster::commandServoSpeed(const uint8_t index, const int32_t speed)
     if(1 <= index && index <= 3 && -12 <= speed && speed <= 12)
     {   
         // SERVO MODE msg                                                                HEADER          | ind | mode
-        Message msg_mode ( DEVICE_ID_INTELLI_CONTROLLER, 0xa3c9, this->counter_drive_, { 0x40, 0x33, 0x16, 0x00, 0x01 });
+        Message msg_mode ( DEVICE_ID_INTELLI_CONTROLLER, 0xa3c9, handler_.driveSequence(), { 0x40, 0x33, 0x16, 0x00, 0x01 });
 
         msg_mode.setValueUInt8(3, this->servoIndexTable(index));
 
@@ -244,7 +244,7 @@ void RoboMaster::commandServoSpeed(const uint8_t index, const int32_t speed)
         
 
         // SERVO SPEED msg                                                               HEADER          | ind | ena | speed
-        Message msg_speed( DEVICE_ID_INTELLI_CONTROLLER, 0xa3c9, this->counter_drive_, { 0x40, 0x33, 0x17, 0x00, 0x01, 0x00, 0x00 });
+        Message msg_speed( DEVICE_ID_INTELLI_CONTROLLER, 0xa3c9, handler_.driveSequence(), { 0x40, 0x33, 0x17, 0x00, 0x01, 0x00, 0x00 });
 
         msg_speed.setValueUInt8( 3, this->servoIndexTable(index));
         msg_speed.setValueUInt16(5, static_cast<uint16_t>(((speed + 49) * 900) / 98));
@@ -258,7 +258,7 @@ void RoboMaster::commandServoSpeed(const uint8_t index, const float speed)
     if(1 <= index && index <= 3 && -12.0f <= speed && speed <= 12.0f)
     {   
         // SERVO MODE msg                                                                HEADER          | ind | mode
-        Message msg_mode ( DEVICE_ID_INTELLI_CONTROLLER, 0xa3c9, this->counter_drive_, { 0x40, 0x33, 0x16, 0x00, 0x01 });
+        Message msg_mode ( DEVICE_ID_INTELLI_CONTROLLER, 0xa3c9, handler_.driveSequence(), { 0x40, 0x33, 0x16, 0x00, 0x01 });
 
         msg_mode.setValueUInt8(3, this->servoIndexTable(index));
 
@@ -280,7 +280,7 @@ void RoboMaster::commandServoStop(const uint8_t index)
     if(1 <= index && index <= 3)
     {   
         // SERVO MODE msg                                                                HEADER          | ind | mode
-        Message msg_mode ( DEVICE_ID_INTELLI_CONTROLLER, 0xa3c9, this->counter_drive_, { 0x40, 0x33, 0x16, 0x00, 0x01 });
+        Message msg_mode ( DEVICE_ID_INTELLI_CONTROLLER, 0xa3c9, handler_.driveSequence(), { 0x40, 0x33, 0x16, 0x00, 0x01 });
 
         msg_mode.setValueUInt8(3, this->servoIndexTable(index));
 
@@ -300,7 +300,7 @@ void RoboMaster::commandServoStop(const uint8_t index)
 void RoboMaster::commandPwmFrequenz(const uint16_t freq1, const uint16_t freq2, const uint16_t freq3, const uint16_t freq4, const uint16_t freq5, const uint16_t freq6)
 {
     // PWM FREQUENCE msg                                                         HEADER          | mask| pwm1      | pwm2      | pwm3      | pwm4      | pwm5      | pwm6
-    Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, { 0x40, 0x3f, 0x2b, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
+    Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, handler_.nextDriveSequence(), { 0x40, 0x3f, 0x2b, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
 
     msg.setValueUInt16( 4, clip<uint16_t>(freq1, 0, 50000));
     msg.setValueUInt16( 6, clip<uint16_t>(freq2, 0, 50000));
@@ -315,7 +315,7 @@ void RoboMaster::commandPwmFrequenz(const uint16_t freq1, const uint16_t freq2, 
 void RoboMaster::commandPwmValue(const uint16_t value1, const uint16_t value2, const uint16_t value3, const uint16_t value4, const uint16_t value5, const uint16_t value6)
 {
     // PWM ALUE msg                                                              HEADER          | mask| pwm1      | pwm2      | pwm3      | pwm4      | pwm5      | pwm6
-    Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, { 0x40, 0x3f, 0x3c, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
+    Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, handler_.nextDriveSequence(), { 0x40, 0x3f, 0x3c, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
 
     msg.setValueUInt16( 4, clip<uint16_t>(value1*10, 0, 1000));
     msg.setValueUInt16( 6, clip<uint16_t>(value2*10, 0, 1000));
@@ -330,7 +330,7 @@ void RoboMaster::commandPwmValue(const uint16_t value1, const uint16_t value2, c
 void RoboMaster::commandPwmValue(const float value1, const float value2, const float value3, const float value4, const float value5, const float value6)
 {
     // PWM ALUE msg                                                              HEADER          | mask| pwm1      | pwm2      | pwm3      | pwm4      | pwm5      | pwm6
-    Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, { 0x40, 0x3f, 0x3c, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
+    Message msg( DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, handler_.nextDriveSequence(), { 0x40, 0x3f, 0x3c, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
 
     msg.setValueUInt16( 4, clip<uint16_t>(value1*10.0, 0, 1000));
     msg.setValueUInt16( 6, clip<uint16_t>(value2*10.0, 0, 1000));

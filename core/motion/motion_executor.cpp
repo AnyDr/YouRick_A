@@ -21,7 +21,8 @@ void MotionExecutor::tick(Clock::time_point now) {
         service_.tick(now,true);
         revoke(now);
     } else service_.tick(now,gesture_!=0);
-    if (service_.status().phase==MotionPhase::Fault) {
+    const auto phase=service_.status().phase;
+    if (gesture_ && phase!=MotionPhase::Armed && phase!=MotionPhase::Enabling) {
         gesture_=0; permitted_until_={};
     }
 }

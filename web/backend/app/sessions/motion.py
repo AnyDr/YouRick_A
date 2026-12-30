@@ -29,6 +29,7 @@ class Gesture:
     issued: int
     until: int
     next_clock: int
+    confirmed_until: int = 0  # SCH admission only, not physical execution
     credits: dict = field(default_factory=dict)
     sequence: int = 0
     last_issued: int = 0
@@ -130,10 +131,10 @@ class MotionIngress:
         pending = self.pending
         LOG.warning("MOTION_WEB_INPUT_END reason=%s gesture=%d sample=%d "
                     "issued_ns=%d deadline_ns=%d received_ns=%d dispatch_ns=%d "
-                    "reply_ns=%d observed_ns=%d authorized_until_ns=%d pending_sample=%d "
+                    "reply_ns=%d observed_ns=%d authorized_until_ns=%d input_until_ns=%d pending_sample=%d "
                     "pending_deadline_ns=%d pending_received_ns=%d",
                     reason, g.issued, seq, issued, deadline, received, sent,
-                    g.last_reply_ns, now, g.until, pending.sequence if pending else 0,
+                    g.last_reply_ns, now, g.confirmed_until, g.until, pending.sequence if pending else 0,
                     pending.deadline if pending else 0, pending.received if pending else 0)
 
     def _retire(self):
@@ -182,6 +183,9 @@ class MotionIngress:
         if issued is None or now >= issued+TTL_NS or issued < g.last_issued:
             return None  # replay/old credit cannot renew or replace the latest vector
         g.sequence, g.last_issued = seq, issued
+        # Only a fresh validated, single-use operator sample renews Web input.
+        # Its immutable credit deadline still governs native admission and motion.
+        g.until = issued+TTL_NS
         self.pending = Sample(g, seq, issued, issued+TTL_NS, axes, now)
         return None
 
@@ -249,7 +253,7 @@ class MotionIngress:
             self._retire()
             return self.receipt(g.request_id,item.sequence,
                 code if code!="ADMITTED" else "MOTION_TIME_FENCE")
-        g.until = item.deadline
+        g.confirmed_until = item.deadline
         if not g.admitted:
             g.admitted = True
             return self.receipt(g.request_id,item.sequence,"ADMITTED")

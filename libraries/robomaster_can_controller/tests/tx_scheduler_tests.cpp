@@ -64,8 +64,19 @@ int main() {
         dispatch(q,t+125ms,TxKind::Nonzero);
         // Renewing pending commands alone cannot hide an old applied command.
         q.submit(wheel(8,15),TxKind::Nonzero,t+223ms);
-        check(q.next(t+224ms,true).action==TxAction::DeadlineFault,"heartbeat after expired active drive");
-        check(q.submit(enable(),TxKind::Enable,t+225ms)==TxAdmission::Rejected,"fault revived");
+        check(q.next(t+224ms,true).action==TxAction::InputExpired,"heartbeat after expired active drive");
+        check(q.submit(enable(),TxKind::Enable,t+225ms)==TxAdmission::Rejected,"expiry fence bypassed");
+        check(q.submit(wheel(9,15),TxKind::Nonzero,t+225ms)==TxAdmission::Rejected,"expired gesture replay");
+        // Handler writes a protective zero before advancing the scheduler.
+        q.sent(TxPacket{wheel(10,0),TxKind::Stop,t+225ms},t+225ms);
+        check(q.next(t+226ms,true).action==TxAction::Heartbeat,"healthy transport not retained");
+        check(q.submit(enable(),TxKind::Enable,t+226ms)==TxAdmission::Rejected,"watchdog STOP alone re-enabled");
+        check(q.submit(wheel(11,0),TxKind::Stop,t+227ms)==TxAdmission::Accepted,"owner STOP blocked");
+        check(q.submit(enable(),TxKind::Enable,t+227ms)==TxAdmission::Rejected,"enable before owner STOP write");
+        dispatch(q,t+228ms,TxKind::Stop,true);
+        check(q.submit(enable(),TxKind::Enable,t+229ms)==TxAdmission::Accepted,"fresh explicit enable blocked");
+        dispatch(q,t+230ms,TxKind::Enable);
+        check(q.next(t+231ms,false).action==TxAction::Idle,"old drive survived expiry");
 
         TxScheduler release;
         release.submit(enable(),TxKind::Enable,t); dispatch(release,t,TxKind::Enable);
@@ -93,10 +104,10 @@ int main() {
         check(z.next(t+300ms,true).action==TxAction::Heartbeat,"zero incorrectly expires");
         z.submit(wheel(3,15),TxKind::Nonzero,t+400ms);
         const auto queued=z.next(t+500ms,false);
-        check(queued.action==TxAction::DeadlineFault && queued.expired_stage &&
+        check(queued.action==TxAction::InputExpired && queued.expired_stage &&
               std::string(queued.expired_stage)=="QUEUED","expired unsent drive dispatched");
         TxScheduler e; e.submit(enable(),TxKind::Enable,t);
-        check(e.next(t+100ms,false).action==TxAction::DeadlineFault,"expired enable dispatched");
+        check(e.next(t+100ms,false).action==TxAction::InputExpired,"expired enable dispatched");
         TxScheduler deadline;
         deadline.submit(enable(),TxKind::Enable,t); dispatch(deadline,t,TxKind::Enable);
         check(deadline.enableSent(),"enable dispatch evidence");
@@ -104,7 +115,7 @@ int main() {
         check(deadline.submit(wheel(2,15),TxKind::Nonzero,t,t+20ms)==TxAdmission::Accepted,"source deadline admission");
         check(dispatch(deadline,t+5ms,TxKind::Nonzero).deadline==t+20ms,"source deadline extended");
         const auto active=deadline.next(t+20ms,true);
-        check(active.action==TxAction::DeadlineFault && active.expired_deadline==t+20ms &&
+        check(active.action==TxAction::InputExpired && active.expired_deadline==t+20ms &&
               active.expired_stage && std::string(active.expired_stage)=="ACTIVE","source deadline failed");
         check(!deadline.next(t+21ms,true).expired_stage,"duplicate deadline incident");
         check(!deadline.enableSent(),"enable gate after expired source");
@@ -112,7 +123,7 @@ int main() {
         check(arm_deadline.submit(enable(),TxKind::Enable,t,t)==TxAdmission::Rejected,"expired arm admitted");
         check(arm_deadline.submit(enable(),TxKind::Enable,t,t+20ms)==TxAdmission::Accepted,"arm deadline admission");
         const auto arm=arm_deadline.next(t+20ms,false);
-        check(arm.action==TxAction::DeadlineFault && arm.expired_deadline==t+20ms &&
+        check(arm.action==TxAction::InputExpired && arm.expired_deadline==t+20ms &&
               arm.expired_stage && std::string(arm.expired_stage)=="ENABLE","expired arm dispatched");
         TxScheduler full;
         for (size_t i=0;i<TxScheduler::normal_limit;++i)
@@ -122,7 +133,7 @@ int main() {
         check(full.next(t,false).action==TxAction::Idle,"STOP did not flush queue");
         for (size_t i=0;i<TxScheduler::normal_limit;++i) full.submit(other(),TxKind::Other,t);
         check(full.submit(other(),TxKind::Other,t)==TxAdmission::Overflow,"overflow not detected");
-        check(full.next(t,true).action==TxAction::DeadlineFault,"overflow continued heartbeat");
+        check(full.next(t,true).action==TxAction::TransportFault,"overflow continued heartbeat");
 
         std::cout << "TX scheduler tests PASS (virtual clock, no hardware)\n";
         return 0;

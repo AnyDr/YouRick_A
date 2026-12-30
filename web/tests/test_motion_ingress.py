@@ -68,6 +68,49 @@ class MotionIngressTests(unittest.TestCase):
         self.assertIsNone(self.lane.take())
         self.assertEqual(self.lane.gesture.until,latest.deadline)
 
+    def test_fresh_input_survives_previous_confirmation_deadline(self):
+        a=self.open()
+        self.lane.input(self.axes(a))
+        self.lane.complete(self.lane.take(),"ADMITTED")
+        old=self.lane.gesture.confirmed_until
+        self.next_clock()
+        b=self.next_clock()
+        self.advance(11_000_000)
+        self.lane.input(self.axes(b,2))
+        pending=self.lane.take()
+        self.assertEqual(pending.deadline,old+2*PERIOD_NS)
+        self.assertEqual(self.lane.gesture.confirmed_until,old)
+        self.advance(11_000_000) # old ACK deadline passed, new sample still fresh
+        self.assertIsNotNone(self.lane.gesture)
+        self.assertIsNone(self.lane.tick())
+        self.assertIsNone(self.lane.complete(pending,"ADMITTED"))
+        self.assertEqual(self.lane.gesture.confirmed_until,pending.deadline)
+        self.advance(pending.deadline-self.now)
+        self.assertEqual(self.lane.tick()[1]["code"],"MOTION_TIME_FENCE")
+        self.assertEqual(self.lane.input(self.axes(b,3))["code"],"MOTION_CONTEXT_FENCE")
+
+    def test_fresh_input_never_overrides_native_denial(self):
+        a=self.open()
+        self.lane.input(self.axes(a))
+        self.lane.complete(self.lane.take(),"ADMITTED")
+        b=self.next_clock()
+        self.lane.input(self.axes(b,2))
+        pending=self.lane.take()
+        self.assertEqual(self.lane.complete(pending,"MOTION_UNCONFIRMED")["code"],"MOTION_UNCONFIRMED")
+        self.assertIsNone(self.lane.gesture)
+        self.assertIsNone(self.lane.take())
+
+    def test_expired_rpc_reply_cannot_replay_fresh_pending_axes(self):
+        a=self.open()
+        self.lane.input(self.axes(a))
+        item=self.lane.take()
+        b=self.next_clock()
+        self.lane.input(self.axes(b,2))
+        self.advance(TTL_NS-PERIOD_NS)
+        self.assertEqual(self.lane.complete(item,"ADMITTED")["code"],"MOTION_UNCONFIRMED")
+        self.assertIsNone(self.lane.take())
+        self.assertIsNone(self.lane.gesture)
+
     def test_release_dominates_inflight_and_new_gesture_not_aborted_by_old_receipt(self):
         a=self.open()
         self.lane.input(self.axes(a))

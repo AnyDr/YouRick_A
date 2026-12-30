@@ -137,16 +137,15 @@ int main() {
                 s.tick(Clock::now(),true);
                 v=s.status();
                 const bool fenced=!v.admitted_target &&
-                    (((v.phase==MotionPhase::Stopping || v.phase==MotionPhase::Idle) &&
-                      !v.adapter.enable_requested && !v.adapter.enable_sent) ||
-                     (v.phase==MotionPhase::Fault && v.fault==MotionFault::Deadline &&
-                      v.adapter.transport.tx_expired>0));
+                    v.adapter.running && v.fault==MotionFault::None &&
+                    (v.phase==MotionPhase::Stopping || v.phase==MotionPhase::Idle) &&
+                    !v.adapter.enable_requested && !v.adapter.enable_sent;
                 if (fenced) { ok=true; break; }
                 std::this_thread::sleep_for(20ms);
             }
             std::cout << "EXPIRY FENCE=" << (ok?"PASS":"FAIL") << std::endl;
             // Do not arm/test a nonzero replay on hardware. Observe available
-            // encoder standstill after the watchdog, which may close RX.
+            // encoder standstill after the watchdog, with RX retained.
             auto until=Clock::now()+1200ms;
             while (!interrupted && Clock::now()<until) {
                 s.tick(Clock::now(),true);
@@ -157,7 +156,9 @@ int main() {
                       << (v.adapter.standstill_after_stop?"OBSERVED":
                           (v.adapter.feedback.esc_fresh && !v.adapter.feedback.stationary?"NOT_STATIONARY":"UNCONFIRMED"))
                       << std::endl;
-            if (v.adapter.feedback.esc_fresh && !v.adapter.feedback.stationary) ok=false;
+            if (!v.adapter.running || v.phase!=MotionPhase::Idle ||
+                !v.adapter.stop_dispatched() || !v.adapter.feedback.esc_fresh ||
+                !v.adapter.feedback.stationary) ok=false;
         }
     }
     if (!ok || interrupted) {

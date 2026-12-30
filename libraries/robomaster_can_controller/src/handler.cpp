@@ -189,12 +189,18 @@ void Handler::runReceiverThread()
     }
 }
 
+Message Handler::wheelZeroMessage() {
+    return Message(DEVICE_ID_INTELLI_CONTROLLER,0xc3c9,nextDriveSequence(),
+                   {0x40,0x3f,0x20,0,0,0,0,0,0,0,0});
+}
+
 void Handler::runSenderThread()
 {
     uint16_t heartbeat_counter = 0;
     auto heartbeat = std::chrono::steady_clock::now();
     for (;;) {
         const char* fault = nullptr;
+        bool input_expired=false;
         const char* expired_stage=nullptr;
         std::chrono::steady_clock::time_point expired_deadline{}, expired_observed{};
         {
@@ -210,13 +216,30 @@ void Handler::runSenderThread()
                 cv_sender_.wait_until(lock, queue_sender_.wakeBy(heartbeat));
                 continue;
             }
-            if (decision.action == TxAction::DeadlineFault) {
-                { std::lock_guard<std::mutex> d(diagnostics_mutex_); ++diagnostics_.tx_expired; }
-                flag_stop_ = true;
-                fault = "COMMAND_DEADLINE_EXPIRED";
+            if (decision.action == TxAction::InputExpired) {
+                // Independent watchdog: discard all drive/enable work and send
+                // the same protective zero as the owner, before any heartbeat.
+                // Keep the re-enable fence until a subsequent owner STOP.
                 expired_stage=decision.expired_stage;
                 expired_deadline=decision.expired_deadline;
                 expired_observed=now;
+                const TxPacket stop{wheelZeroMessage(),TxKind::Stop,now};
+                const bool success=sendMessage(stop.message);
+                if (success) {
+                    queue_sender_.sent(stop);
+                    input_expired=true;
+                    cv_sender_.notify_all();
+                } else {
+                    flag_stop_=true;
+                    fault="CAN_TX_FAILED";
+                }
+                std::lock_guard<std::mutex> d(diagnostics_mutex_);
+                ++diagnostics_.tx_expired;
+                if (success) ++diagnostics_.tx_packets;
+                else ++diagnostics_.tx_failures;
+            } else if (decision.action == TxAction::TransportFault) {
+                flag_stop_=true;
+                fault="TX_SCHEDULER_FAULT";
             } else {
                 bool success;
                 if (decision.action == TxAction::Heartbeat) {
@@ -238,6 +261,14 @@ void Handler::runSenderThread()
                     fault = "CAN_TX_FAILED";
                 }
             }
+        }
+        if (input_expired) {
+            const auto ns=[](auto t) {
+                return std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
+            };
+            std::clog<<"MOTION_CAN_INPUT_EXPIRED stage="<<expired_stage
+                     <<" deadline_ns="<<ns(expired_deadline)
+                     <<" observed_ns="<<ns(expired_observed)<<" protective_zero_written=1\n";
         }
         if (fault) {
             notifyAll(); // Outside the sender mutex.

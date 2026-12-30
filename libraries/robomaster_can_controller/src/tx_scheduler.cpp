@@ -41,6 +41,7 @@ TxAdmission TxScheduler::submit(const Message& msg, TxKind kind, Clock::time_poi
     TxPacket packet{msg, kind, now + command_ttl};
     if (kind == TxKind::Stop || kind == TxKind::Disable) {
         inhibit();
+        if (kind == TxKind::Stop) expiry_fenced_ = false; // explicit owner reconciliation
         auto& slot = kind == TxKind::Stop ? stop_ : disable_;
         const bool replaced = bool(slot);
         slot = std::move(packet);
@@ -65,6 +66,7 @@ TxAdmission TxScheduler::submit(const Message& msg, TxKind kind, Clock::time_poi
         drive_ = std::move(packet);
         return replaced ? TxAdmission::Replaced : TxAdmission::Accepted;
     }
+    if (kind == TxKind::Enable && (expiry_fenced_ || stop_ || disable_)) return TxAdmission::Rejected;
     if (kind == TxKind::Enable && source_deadline) {
         if (*source_deadline <= now) return TxAdmission::Rejected;
         packet.deadline=std::min(packet.deadline,*source_deadline);
@@ -78,7 +80,7 @@ TxAdmission TxScheduler::submit(const Message& msg, TxKind kind, Clock::time_poi
     return TxAdmission::Accepted;
 }
 TxDecision TxScheduler::next(Clock::time_point now, bool heartbeat_due) {
-    if (faulted_) return {TxAction::DeadlineFault, {}};
+    if (faulted_) return {TxAction::TransportFault, {}};
     auto take = [](std::optional<TxPacket>& slot) {
         TxDecision decision{TxAction::Packet, std::move(slot)};
         slot.reset();
@@ -91,18 +93,20 @@ TxDecision TxScheduler::next(Clock::time_point now, bool heartbeat_due) {
         (drive_ && now >= drive_->deadline)) {
         const bool active=active_deadline_ && now>=*active_deadline_;
         const auto deadline=active ? *active_deadline_ : drive_->deadline;
-        faulted_ = true;
         inhibit();
-        return {TxAction::DeadlineFault, {}, deadline, active?"ACTIVE":"QUEUED"};
+        expiry_fenced_ = true;
+        active_deadline_.reset();
+        return {TxAction::InputExpired, {}, deadline, active?"ACTIVE":"QUEUED"};
     }
     if (heartbeat_due) return {TxAction::Heartbeat, {}};
     if (!normal_.empty()) {
         auto packet = std::move(normal_.front());
         normal_.pop_front();
         if (packet.kind == TxKind::Enable && now >= packet.deadline) {
-            faulted_ = true;
             inhibit();
-            return {TxAction::DeadlineFault, {}, packet.deadline, "ENABLE"};
+            expiry_fenced_ = true;
+            active_deadline_.reset();
+            return {TxAction::InputExpired, {}, packet.deadline, "ENABLE"};
         }
         return {TxAction::Packet, std::move(packet)};
     }

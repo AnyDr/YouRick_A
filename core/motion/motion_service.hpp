@@ -22,6 +22,7 @@ struct MotionStatus {
     AdapterView adapter;
     std::optional<WheelTarget> admitted_target;
     bool fault_rearm_ready=false; // local Reset Fault eligibility only; never permission
+    uint64_t input_expiries=0; // owner-observed ordinary expiry episodes
 };
 // Narrow port for deterministic tests; only DjiAdapter is production hardware.
 class MotionPort {
@@ -70,7 +71,7 @@ private:
     MotionPhase phase_=MotionPhase::Offline;
     MotionFault fault_=MotionFault::None;
     Clock::time_point phase_at_{}, command_until_{};
-    uint64_t last_sequence_=0;
+    uint64_t last_sequence_=0, arm_tx_expired_=0, input_expiries_=0;
     std::optional<WheelTarget> target_;
     std::optional<MotionLimits> command_limits_;
     Clock::time_point slew_at_{};

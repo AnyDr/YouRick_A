@@ -139,5 +139,22 @@ int main() {
         CHECK(e.observed==1); ++stops;
     }
     CHECK(stops==1 && outbox.counts(false).invalid==0 && outbox.counts(true).invalid==0);
+    Sink expiry;
+    motion::MotionEvents expiry_events(&expiry,true);
+    motion::MotionStatus u;
+    u.phase=motion::MotionPhase::Armed;
+    u.adapter.running=u.adapter.ready=u.adapter.feedback.transport_feedback_ready=true;
+    expiry_events.observe(u,1);
+    u.phase=motion::MotionPhase::Stopping;u.input_expiries=1;
+    expiry_events.observe(u,2);
+    CHECK(expiry.count==4 && expiry.entries[3].code=="MOTION_INPUT_EXPIRED" &&
+          expiry.entries[3].severity==logger::Severity::Warning);
+    expiry_events.observe(u,3);CHECK(expiry.count==4);
+    u.adapter.stop_admitted=true;u.adapter.stop_requested_at=first_stop;
+    u.adapter.stop_sent_at=first_stop;u.phase=motion::MotionPhase::Idle;
+    expiry_events.observe(u,4);
+    CHECK(expiry.count==6 && expiry.entries[5].code=="MOTION_INPUT_RECOVERED" &&
+          expiry.entries[5].severity==logger::Severity::Notice);
+    expiry_events.observe(u,5);CHECK(expiry.count==6);
     std::cout << "MOTION_LOG_EVENTS_PASS\n";
 }

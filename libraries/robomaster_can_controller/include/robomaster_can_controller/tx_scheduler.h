@@ -8,7 +8,7 @@
 namespace robomaster_can_controller {
 enum class TxKind { Other, Enable, Nonzero, Zero, Neutral, Stop, Disable };
 enum class TxAdmission { Accepted, Replaced, Rejected, Overflow };
-enum class TxAction { Idle, Heartbeat, Packet, DeadlineFault };
+enum class TxAction { Idle, Heartbeat, Packet, InputExpired, TransportFault };
 struct TxPacket {
     Message message;
     TxKind kind;
@@ -41,7 +41,7 @@ private:
     std::deque<TxPacket> normal_;
     std::optional<TxPacket> drive_, stop_, disable_;
     std::optional<Clock::time_point> active_deadline_, last_stop_sent_;
-    bool enable_sent_ = false, faulted_ = false;
+    bool enable_sent_ = false, faulted_ = false, expiry_fenced_ = false;
     void inhibit();
 };
 }

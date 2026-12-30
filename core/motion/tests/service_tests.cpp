@@ -10,7 +10,7 @@ using namespace std::chrono_literals;
 class TestPort : public MotionPort {
 public:
     AdapterView v;
-    bool admission=true,start_ok=true;
+    bool admission=true,start_ok=true,expire_on_drive=false;
     unsigned stops=0,neutrals=0,drives=0,enables=0,closes=0,starts=0;
     Clock::time_point deadline{}, enable_deadline{};
     CommandRpm raw{};
@@ -22,7 +22,10 @@ public:
     bool requestNeutral() override { ++neutrals; raw={}; v.standstill_after_stop=false; return admission; }
     bool requestEnable(Clock::time_point d) override { enable_deadline=d; ++enables; v.enable_requested=true; v.stop_admitted=false; v.stop_sent_at.reset(); return admission; }
     bool requestDisable() override { v.enable_sent=v.enable_requested=false; return admission; }
-    bool commandWheels(const CommandRpm& r,Clock::time_point d) override { ++drives; raw=r; deadline=d; return admission; }
+    bool commandWheels(const CommandRpm& r,Clock::time_point d) override {
+        if (expire_on_drive) { ++v.transport.tx_expired; v.enable_sent=false; return false; }
+        ++drives; raw=r; deadline=d; return admission;
+    }
 };
 // Execute actual owner retry paths without CAN; assert retry timing and
 // diagnostic totals independently. A real fault remains latched in CONTROL.
@@ -312,34 +315,54 @@ int main() {
     dp->v.enable_sent=true; de.tick(t+320ms);
     MotionRequest dr{1,t+400ms,{0.3,0,0},{1,1,950}};
     CHECK(de.setpoint(2,1,dr,t+320ms)==ExecutorResult::Accepted);
-    dp->v.running=false; dp->v.transport.tx_expired=1;
+    // Actual sender expiry may precede the owner deadline (old CAN
+    // packet while the next source sample is pending). It fences the gesture.
+    dp->v.transport.tx_expired=1; dp->v.enable_sent=false;
+    de.tick(t+390ms);
+    CHECK(ds.status().phase==MotionPhase::Stopping && ds.status().fault==MotionFault::None);
+    CHECK(ds.status().input_expiries==1 && dp->closes==0 && dp->starts==1);
+    dr.deadline=t+480ms;
+    CHECK(de.setpoint(3,1,dr,t+391ms)==ExecutorResult::Denied);
+    CHECK(de.arm(4,2,t+480ms,t+392ms)==ExecutorResult::Denied);
+    dp->complete_stop(false); de.tick(t+399ms);
+    CHECK(ds.status().phase==MotionPhase::Idle && ds.status().adapter.running);
+    CHECK(dp->enables==1 && dp->drives==1);
+    CHECK(de.setpoint(5,1,dr,t+400ms)==ExecutorResult::Denied);
+    CHECK(de.arm(6,3,t+480ms,t+401ms)==ExecutorResult::Accepted);
+    dp->v.enable_sent=true; de.tick(t+402ms);
+    dr.sequence=2; CHECK(de.setpoint(7,3,dr,t+403ms)==ExecutorResult::Accepted);
+    // An actual transport failure after a previous ordinary expiry is
+    // NOT classified as expiry from a historical cumulative counter.
+    dp->v.running=false; dp->v.transport.tx_failures=1;
     dp->v.feedback.esc_measured_at=t+370ms;
     dp->v.feedback.last_rejection=FeedbackRejection{FeedbackReject::Interval,t+390ms,-1,26000};
     dp->v.feedback.rejected_intervals=3;
     std::ostringstream fault_log;
     auto* previous_log=std::clog.rdbuf(fault_log.rdbuf());
-    de.tick(t+400ms);
+    de.tick(t+410ms);
     std::clog.rdbuf(previous_log);
-    CHECK(fault_log.str().find("MOTION_CONTROL_FAULT fault=3 tx_expired=1")!=std::string::npos);
-    CHECK(fault_log.str().find("esc_age_ms=30")!=std::string::npos);
-    CHECK(fault_log.str().find("rejected_intervals=3 last_reject=INTERVAL reject_age_ms=10 wheel=-1 interval_us=26000")!=std::string::npos);
-    CHECK(fault_log.str().find("previous_deadline_remaining_us=0")!=std::string::npos);
-    const auto expired_ns=std::chrono::duration_cast<std::chrono::nanoseconds>((t+400ms).time_since_epoch()).count();
-    CHECK(fault_log.str().find("previous_deadline_ns="+std::to_string(expired_ns))!=std::string::npos);
-    CHECK(fault_log.str().find("observed_ns="+std::to_string(expired_ns))!=std::string::npos);
-    CHECK(ds.status().phase==MotionPhase::Fault && ds.status().fault==MotionFault::Deadline);
+    CHECK(fault_log.str().find("MOTION_CONTROL_FAULT fault=1 tx_expired=1 tx_failures=1")!=std::string::npos);
+    CHECK(fault_log.str().find("esc_age_ms=40")!=std::string::npos);
+    CHECK(fault_log.str().find("rejected_intervals=3 last_reject=INTERVAL reject_age_ms=20 wheel=-1 interval_us=26000")!=std::string::npos);
+    CHECK(ds.status().phase==MotionPhase::Fault && ds.status().fault==MotionFault::Transport);
     CHECK(dp->closes==1);
-    de.tick(t+2400ms); CHECK(dp->starts==2);
-    dp->v.ready=true; de.tick(t+2420ms);
-    CHECK(ds.status().phase==MotionPhase::Fault && dp->enables==1);
-    dp->complete_stop(); de.tick(t+2700ms);
-    CHECK(ds.status().phase==MotionPhase::Idle && ds.status().fault==MotionFault::None);
-    CHECK(dp->enables==1 && dp->drives==1);
-    dr.deadline=t+2790ms;
-    CHECK(de.setpoint(3,1,dr,t+2701ms)==ExecutorResult::Denied);
-    CHECK(de.arm(4,2,t+2790ms,t+2702ms)==ExecutorResult::Accepted);
-    CHECK(dp->enables==2 && dp->drives==1);
-    std::cout << "Independent TX expiry recovery without automatic motion: PASS\n";
+    std::cout << "Independent TX expiry: protective STOP, retained transport, new gesture only; real failure critical: PASS\n";
+    // Lower expiry between service tick and command admission is also an
+    // ordinary stop, not an Admission fault or a replay.
+    auto race_port=std::make_unique<TestPort>(); auto* rp=race_port.get();
+    MotionService race(std::move(race_port)); MotionExecutor re(race);
+    CHECK(race.start(t)); rp->v.ready=true; re.tick(t+20ms);
+    rp->complete_stop(); re.tick(t+300ms);
+    CHECK(re.arm(1,1,t+400ms,t+310ms)==ExecutorResult::Accepted);
+    rp->v.enable_sent=true; re.tick(t+320ms);
+    rp->expire_on_drive=true;
+    MotionRequest race_req{1,t+410ms,{0.2,0,0},{1,1,950}};
+    CHECK(re.setpoint(2,1,race_req,t+330ms)==ExecutorResult::Denied);
+    CHECK(race.status().phase==MotionPhase::Stopping && race.status().fault==MotionFault::None);
+    CHECK(rp->closes==0 && rp->drives==0 && race.status().input_expiries==1);
+    rp->complete_stop(false); re.tick(t+340ms);
+    CHECK(race.status().phase==MotionPhase::Idle);
+    CHECK(re.setpoint(3,1,race_req,t+341ms)==ExecutorResult::Denied);
     auto p5=std::make_unique<TestPort>(); auto* port5=p5.get();
     MotionService telemetry(std::move(p5),MotionMode::TelemetryOnly);
     MotionExecutor telemetry_executor(telemetry);

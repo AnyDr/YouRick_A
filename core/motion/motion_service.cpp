@@ -7,14 +7,6 @@
 namespace yorik::motion {
 using namespace std::chrono_literals;
 namespace {
-// The sender may hit the original deadline before the owner can enqueue
-// STOP. Preserve its independent transport shutdown; only a clearly isolated
-// expiry is recoverable as expiry, not a simultaneous CAN/feedback failure.
-bool isolated_driver_expiry(const AdapterView& v) {
-    const auto& d=v.transport;
-    return !v.running && d.tx_expired && !d.tx_failures && !d.tx_overflows &&
-        !d.rx_read_errors && !d.rx_overflows && !d.callback_failures;
-}
 class DjiPort final : public MotionPort {
     const bool telemetry_only_;
     bool origin_lost_=false;
@@ -179,7 +171,7 @@ void MotionService::finish_retries(const char* outcome) {
 void MotionService::recover_latched_telemetry(Clock::time_point now) {
     // Fault remains visible while data recovers. Genuine faults need a new
     // explicit Reset Fault plus successful protective STOP transmission; a telemetry tick
-    // never enables motion. Isolated input expiry may recover readiness.
+    // never enables motion. Ordinary input expiry uses the normal STOP path.
     if (recovery_==Recovery::Backoff) {
         if (now<retry_at_) return;
         if (!port_->start()) {
@@ -217,19 +209,12 @@ void MotionService::recover_latched_telemetry(Clock::time_point now) {
     // grace for the protective STOP. Preserve genuine fault reasons until explicit reset.
     if (v.ready) {
         retry_at_=now+2s;
-        if (fault_==MotionFault::Deadline && v.stop_dispatched() &&
-            !v.enable_requested && !v.enable_sent) {
-            // The local watchdog stopped communication, not an operator
-            // hardware fault. Recover readiness only after protective STOP transmission.
-            fault_=MotionFault::None;
-            transition(MotionPhase::Idle,now);
-            std::clog<<"MOTION_INPUT_EXPIRY_RECOVERED (new gesture required)\n";
-        }
     } else if (now>=retry_at_) retire_for_retry(now);
 }
 void MotionService::stop(Clock::time_point now) {
     const bool active=phase_==MotionPhase::Armed || phase_==MotionPhase::Enabling;
-    const bool timed_out=active && now>=command_until_;
+    const bool timed_out=active && (now>=command_until_ ||
+        port_->view().transport.tx_expired!=arm_tx_expired_);
     target_.reset(); command_limits_.reset(); slew_at_={};
     if (phase_==MotionPhase::Offline || phase_==MotionPhase::Closed ||
         phase_==MotionPhase::Fault || phase_==MotionPhase::Stopping ||
@@ -237,13 +222,12 @@ void MotionService::stop(Clock::time_point now) {
         command_until_={}; return;
     }
     if (!port_->requestStop()) {
-        fail(active && isolated_driver_expiry(port_->view()) ?
-             MotionFault::Deadline : MotionFault::Admission,now);
+        fail(port_->view().running?MotionFault::Admission:MotionFault::Transport,now);
         return;
     }
     command_until_={};
     transition(MotionPhase::Stopping,now);
-    if (timed_out) std::clog<<"MOTION_INPUT_EXPIRED (new gesture required)\n";
+    if (timed_out) { ++input_expiries_; std::clog<<"MOTION_INPUT_EXPIRED (new gesture required)\n"; }
 }
 void MotionService::tick(Clock::time_point now,bool permitted) {
     if (phase_==MotionPhase::Offline || phase_==MotionPhase::Closed) return;
@@ -260,9 +244,7 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
     }
     auto v=port_->view();
     if (!v.running) {
-        const bool expired=(phase_==MotionPhase::Armed || phase_==MotionPhase::Enabling) &&
-            isolated_driver_expiry(v);
-        fail(expired?MotionFault::Deadline:MotionFault::Transport,now);
+        fail(MotionFault::Transport,now);
         return;
     }
     if (phase_==MotionPhase::WaitingFeedback) {
@@ -285,6 +267,8 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
         return;
     }
     if (phase_==MotionPhase::Idle) return;
+    if ((phase_==MotionPhase::Enabling || phase_==MotionPhase::Armed) &&
+        v.transport.tx_expired!=arm_tx_expired_) { stop(now); return; }
     if (!permitted) { stop(now); return; }
     if (phase_==MotionPhase::Enabling) {
         if (now>=command_until_) { stop(now); return; }
@@ -322,6 +306,7 @@ bool MotionService::arm(Clock::time_point now,bool permitted,
     auto v=port_->view();
     if (phase_!=MotionPhase::Idle) return false;
     if (!v.ready) return false;
+    arm_tx_expired_=v.transport.tx_expired;
     if (v.enable_requested && v.enable_sent) {
         // Local readiness remains valid after an explicit Neutral. No hardware
         // enable or standstill wait is needed for the next deliberate gesture.
@@ -362,7 +347,13 @@ bool MotionService::submit(const MotionRequest& r,Clock::time_point now,bool per
     wheel=Mecanum::slew(target_?target_->ideal_normalized:WheelRpm{},*wheel,
                         std::chrono::duration<double>(now-slew_at_).count(),r.limits.wheel_rpm);
     if (!wheel) { stop(now); return false; }
-    if (!port_->commandWheels(wheel->raw,r.deadline)) { fail(MotionFault::Admission,now,r.deadline); return false; }
+    if (!port_->commandWheels(wheel->raw,r.deadline)) {
+        // Sender expiry can race with admission after the preceding tick.
+        const auto v=port_->view();
+        if (v.running && v.transport.tx_expired!=arm_tx_expired_) stop(now);
+        else fail(v.running?MotionFault::Admission:MotionFault::Transport,now,r.deadline);
+        return false;
+    }
     target_=wheel; command_limits_=r.limits; slew_at_=now; command_until_=r.deadline;
     return true;
 }
@@ -377,7 +368,12 @@ bool MotionService::neutral(uint64_t sequence,Clock::time_point now,bool permitt
         return phase_==MotionPhase::Stopping;
     }
     if (phase_!=MotionPhase::Armed) return false;
-    if (!port_->requestNeutral()) { fail(MotionFault::Admission,now); return false; }
+    if (!port_->requestNeutral()) {
+        const auto v=port_->view();
+        if (v.running && v.transport.tx_expired!=arm_tx_expired_) stop(now);
+        else fail(v.running?MotionFault::Admission:MotionFault::Transport,now);
+        return false;
+    }
     target_.reset(); command_limits_.reset(); slew_at_={}; command_until_={};
     transition(MotionPhase::Idle,now);
     return true;
@@ -397,6 +393,6 @@ void MotionService::close() {
 MotionStatus MotionService::status() const {
     auto v=port_->view();
     const bool rearm=fault_rearm_ready(v);
-    return {phase_,fault_,std::move(v),target_,rearm};
+    return {phase_,fault_,std::move(v),target_,rearm,input_expiries_};
 }
 }

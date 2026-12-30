@@ -33,10 +33,6 @@ private:
     /**
      * @brief Counter for the message sequence of the led messages.
      */
-    uint16_t counter_drive_;
-    /**
-     * @brief Counter for the message sequence of the drive messages.
-     */
     uint16_t counter_led_;
 
     /**
