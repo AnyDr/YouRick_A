@@ -225,6 +225,11 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
         if (!v.enable_sent || !v.enable_requested) { fail(MotionFault::Admission,now); return; }
     }
 }
+bool MotionService::fault_rearm_ready(const AdapterView& v) const noexcept {
+    return mode_==MotionMode::Latched && phase_==MotionPhase::Fault &&
+        recovery_==Recovery::Monitoring && v.running && v.ready &&
+        v.standstill_after_stop && !v.enable_requested && !v.enable_sent;
+}
 bool MotionService::arm(Clock::time_point now,bool permitted,
                         std::optional<Clock::time_point> deadline) {
     tick(now,permitted);
@@ -235,9 +240,7 @@ bool MotionService::arm(Clock::time_point now,bool permitted,
     if (phase_==MotionPhase::Fault) {
         // Explicit new trusted Arm, never a recovered telemetry tick or
         // stale setpoint. Reconcile only on the current stopped transport.
-        if (recovery_!=Recovery::Monitoring || !v.running || !v.ready ||
-            !v.standstill_after_stop || v.enable_requested || v.enable_sent)
-            return false;
+        if (!fault_rearm_ready(v)) return false;
         fault_=MotionFault::None;
         transition(MotionPhase::Idle,now);
     }
@@ -315,6 +318,8 @@ void MotionService::close() {
     port_->close(); target_.reset(); command_limits_.reset(); slew_at_={}; phase_=MotionPhase::Closed;
 }
 MotionStatus MotionService::status() const {
-    return {phase_,fault_,port_->view(),target_};
+    auto v=port_->view();
+    const bool rearm=fault_rearm_ready(v);
+    return {phase_,fault_,std::move(v),target_,rearm};
 }
 }

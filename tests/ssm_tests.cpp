@@ -101,23 +101,10 @@ int main() {
             {"encoder_valid",Value{true}}, {"stop_observed",Value{false}}}};
         check(ssm::relevant_sources(registry).at(id)=="motion.propulsion.diagnostics");
         check(!ssm::observation_sources(registry).count(id));
-        for (auto phase : {"IDLE","ENABLING","ARMED","FAULT","OFFLINE","WAITING_FEEDBACK","STOPPING","CLOSED","UNKNOWN"}) {
-            auto copy=status;
-            std::get<Value::Object>(copy.data)["phase"]=Value{std::string(phase)};
-            const std::string p=phase;
-            check(ssm::diagnostic_ready(id,copy)==(p=="IDLE"||p=="ENABLING"||p=="ARMED"));
-        }
-        for (auto field : {"running","feedback_ready","esc_fresh","battery_fresh","encoder_valid"}) {
-            auto copy=status;
-            auto& obj=std::get<Value::Object>(copy.data);
-            obj[field]=Value{false}; check(!ssm::diagnostic_ready(id,copy));
-            obj[field]=Value{std::int64_t(1)}; check(!ssm::diagnostic_ready(id,copy));
-            obj.erase(field); check(!ssm::diagnostic_ready(id,copy));
-        }
-        auto failed=status;
-        std::get<Value::Object>(failed.data)["fault"]=Value{std::string("TRANSPORT")};
-        check(!ssm::diagnostic_ready(id,failed));
-        std::vector<ssm::Evidence> motion{{id,"motion.propulsion.diagnostics",true,10,100,ssm::diagnostic_ready(id,status)}};
+        // A genuine FAULT (or other non-ready phase) is still a current
+        // authentic observation. SSM never re-derives a hardware permit.
+        check(!ssm::diagnostic_ready(id,status));
+        std::vector<ssm::Evidence> motion{{id,"motion.propulsion.diagnostics",true,10,100,false}};
         auto scoped=evaluate(motion);
         const auto deadline=publication+2899000000ULL;
         check(scoped.coverage==Coverage::Unknown && scoped.motion_evidence_until==deadline);
@@ -135,12 +122,13 @@ int main() {
         check(!evaluate(denied).motion_evidence_until);
         denied=motion; denied[0].valid_live_observation=false;
         check(!evaluate(denied).motion_evidence_until);
-        denied=motion; denied[0].diagnostic_ready=false;
-        check(!evaluate(denied).motion_evidence_until);
-        check(!ssm::same_coverage(scoped,evaluate(denied)));
+        denied=motion; denied[0].diagnostic_ready=true;
+        check(evaluate(denied).motion_evidence_until==deadline);
+        check(ssm::same_coverage(scoped,evaluate(denied)));
+        check(!evaluate(std::vector<ssm::Evidence>{}).motion_evidence_until);
         denied=motion; denied.push_back(motion[0]);
         check(!evaluate(denied).motion_evidence_until);
-        std::cout << "SSM_SCOPED_MOTION_EVIDENCE PASS\n";
+        std::cout << "SSM_SCOPED_AUTHENTIC_OBSERVATION_INDEPENDENT_OF_READINESS PASS\n";
     }
     std::cout << "SSM_OBSERVATION_COVERAGE_FAIL_CLOSED PASS\n";
 }

@@ -12,7 +12,7 @@ struct FixtureState {
     bool confirm=true,fresh=true;
     Ns stopped=tick();
     unsigned arm=0,drive=0,stop=0,neutral=0;
-    bool enabled=false;
+    bool enabled=false, fail_drive=false, native_fault=false, recovered=false;
 };
 class Port final:public MotionBridgePort {
     FixtureState& s_;
@@ -21,13 +21,27 @@ public:
     BridgeReply exchange(const BridgeCall& c,int timeout) override {
         CHECK(timeout==20);
         std::lock_guard<std::mutex> l(s_.mutex);
-        if(c.kind==BridgeKind::Arm){++s_.arm;s_.enabled=true;s_.phase=BridgePhase::Armed;}
-        if(c.kind==BridgeKind::Setpoint){CHECK(s_.enabled);++s_.drive;s_.phase=BridgePhase::Armed;}
+        if(c.kind==BridgeKind::Arm){
+            CHECK(!s_.native_fault || (s_.recovered && s_.confirm && s_.fresh));
+            s_.native_fault=false; ++s_.arm;s_.enabled=true;s_.phase=BridgePhase::Armed;
+        }
+        if(c.kind==BridgeKind::Setpoint){
+            CHECK(s_.enabled);
+            if(s_.fail_drive) {
+                s_.fail_drive=false; s_.native_fault=true; s_.enabled=false;
+                s_.phase=BridgePhase::Fault; s_.stopped=tick();
+                return {false,{"target",s_.phase,false,true,false,false,false,false,0,0,0}};
+            }
+            ++s_.drive;s_.phase=BridgePhase::Armed;
+        }
         if(c.kind==BridgeKind::Neutral){CHECK(s_.enabled);++s_.neutral;s_.phase=BridgePhase::Idle;}
-        if(c.kind==BridgeKind::Stop){++s_.stop;s_.enabled=false;s_.phase=BridgePhase::Idle;s_.stopped=tick();}
+        if(c.kind==BridgeKind::Stop){++s_.stop;s_.enabled=false;s_.phase=s_.native_fault?BridgePhase::Fault:BridgePhase::Idle;s_.stopped=tick();}
         const bool idle=s_.phase==BridgePhase::Idle;
-        return {true,{"target",s_.phase,true,true,true,s_.enabled,s_.fresh,idle&&!s_.enabled&&s_.confirm,
-            s_.fresh?tick():tick()-200000000ULL,idle?s_.stopped:0,idle?s_.stopped:0}};
+        const bool observed=(idle || (s_.native_fault && s_.recovered)) && !s_.enabled && s_.confirm;
+        return {true,{"target",s_.phase,!s_.native_fault,true,!s_.native_fault||s_.recovered,s_.enabled,s_.fresh,observed,
+            s_.fresh?tick():tick()-200000000ULL,observed?s_.stopped:0,observed?s_.stopped:0,
+            false,s_.native_fault && s_.recovered && observed}};
+
     }
 };
 int main(){
@@ -214,6 +228,53 @@ int main(){
     repeat_wait([&]{return repeat.settled(tick());});
     {std::lock_guard<std::mutex> l(repeat_state.mutex);CHECK(repeat_state.stop==1 && !repeat_state.enabled);}
     repeat.close(tick());
+    // Actual fault remains visible until an authorised new gesture; native
+    // stopped recovery can clear the STOP fence without claiming maintenance-ready.
+    FixtureState fault_state;
+    MotionOwner recovery("sch","target",[&]{return std::make_unique<Port>(fault_state);});
+    MotionPolicy rp=policy; rp.evidence_until=tick()+10000000000ULL;
+    const auto ra=old;
+    auto recovery_wait=[&](auto predicate) {
+        auto end=std::chrono::steady_clock::now()+1s;
+        while(!predicate()) {
+            CHECK(std::chrono::steady_clock::now()<end);
+            recovery.advance(ra,rp,tick());std::this_thread::sleep_for(1ms);
+        }
+    };
+    auto try_axes=[&](std::uint64_t g,const Authority& auth=Authority{}) {
+        auto t=tick();
+        return recovery.axes({ra.context,g,1,t,t+95000000ULL,0.5,0,0},
+                             auth.role==Role::None?ra:auth,rp,t);
+    };
+    recovery_wait([&]{return recovery.settled(tick());});
+    {std::lock_guard<std::mutex> l(fault_state.mutex);fault_state.fail_drive=true;fault_state.confirm=false;}
+    auto before_fault=tick(); CHECK(try_axes(before_fault));
+    recovery_wait([&]{auto v=recovery.snapshot(tick()).bridge;return v.fault && v.stop_required;});
+    auto denied=tick(); CHECK(!try_axes(denied));
+    CHECK(recovery.configuration_idle(tick())); // configuration has no motion permit
+    {std::lock_guard<std::mutex> l(fault_state.mutex);fault_state.recovered=true;fault_state.confirm=true;fault_state.fresh=false;}
+    recovery.advance(ra,rp,tick());
+    std::this_thread::sleep_for(60ms);
+    recovery.advance(ra,rp,tick());
+    CHECK(!recovery.snapshot(tick()).bridge.rearm_available);
+    CHECK(!try_axes(tick())); // stale otherwise stopped recovery is not admission
+    {std::lock_guard<std::mutex> l(fault_state.mutex);fault_state.fresh=true;}
+    recovery_wait([&]{return recovery.snapshot(tick()).bridge.rearm_available;});
+    recovery.advance(ra,rp,tick()); // reconcile lane STOP fence, no automatic Arm
+    CHECK(!recovery.settled(tick()));
+    CHECK(recovery.snapshot(tick()).bridge.fault);
+    {std::lock_guard<std::mutex> l(fault_state.mutex);CHECK(fault_state.arm==1 && fault_state.drive==0);}
+    CHECK(!try_axes(denied)); // denied before recovery
+    auto observer=ra;observer.role=Role::Observer;
+    CHECK(!try_axes(tick(),observer));
+    rp.evidence_until=0; CHECK(!try_axes(tick())); // missing SSM still denies
+    rp.evidence_until=tick()+10000000000ULL;
+    CHECK(try_axes(tick()));
+    recovery_wait([&]{std::lock_guard<std::mutex> l(fault_state.mutex);return fault_state.arm==2 && fault_state.drive==1;});
+    CHECK(!recovery.snapshot(tick()).bridge.fault);
+    recovery.protect(tick()); recovery_wait([&]{return recovery.settled(tick());});
+    recovery.close(tick());
+    std::cout<<"SCH genuine fault: fresh stopped proof, explicit new authorised gesture, no automatic Enable PASS\n";
     std::cout<<"SCH atomic first AXES / scoped RELEASE: 30 cycles, one Arm, no STOP between gestures; old release and release-before-AXES fenced PASS\n";
     std::cout<<"SCH Motion typed ingress: real Ownership + fake port, context, expiry, replay, release/loss PASS\n";
     std::cout<<"SCH MotionOwner: deny-only current evidence, dispatch, ownership/SSM loss, fresh maintenance guard, no replay, idle protection PASS\n";

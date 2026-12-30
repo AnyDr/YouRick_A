@@ -787,3 +787,7 @@ Owner accepted B0/B1 and 25/50/75/100% speed selection (25% after restart, 15 RP
 ### 30 December 2026 — KISS B2b source
 
 SCH forwards scoped release to Motion Neutral and retains the healthy enabled path across ordinary gestures; protective STOP still dominates. Local native lane/owner/bridge and actual Motion executor with fake port PASS (30 cycles, one Enable). Ambiguous IPC recovery stops without replay; genuine fault reconciliation B3 and coordinated WEB migration B4 pending. Generated IPC and physical qualification remain open. See [root audit](../../../MOTION_KISS_AUDIT.md), §12. No intermediate deployment.
+
+### 30 December 2026 — KISS B3 source
+
+Native Motion owns recovery eligibility; SSM supplies authentic scoped observation freshness, not duplicate positive readiness. Fresh STOP proof and a new authorised gesture are required after genuine fault; normal Neutral remains distinct. Existing bounded power STOP wait and unconfirmed warning preserved. Local SCH/SSM/native and integrated fake-port tests PASS; no generated/target qualification, live CAN or OS power test. Programme/network transition stop evidence remains required. See [root audit](../../../MOTION_KISS_AUDIT.md), §13. B4 next, no intermediate deployment.

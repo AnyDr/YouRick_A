@@ -12,10 +12,17 @@ bool fresh(const BridgeEvidence& s,Ns t) {
     return s.esc_fresh && s.measured && s.measured<=t && t-s.measured<MotionLane::ttl;
 }
 bool ready(const BridgeEvidence& s,Ns t) { return s.healthy && s.running && s.ready && fresh(s,t); }
-bool stopped(const BridgeEvidence& s,Ns fence,Ns t) {
-    return s.phase==BridgePhase::Idle && ready(s,t) && !s.enabled && s.stop_observed &&
+bool stop_proof(const BridgeEvidence& s,Ns fence,Ns t) {
+    return s.running && s.ready && fresh(s,t) && !s.enabled && s.stop_observed &&
         s.stop_requested && s.stop_requested>=fence &&
         s.stationary_since>=s.stop_requested && s.measured>=s.stationary_since;
+}
+bool stopped(const BridgeEvidence& s,Ns fence,Ns t) {
+    return s.phase==BridgePhase::Idle && s.healthy && stop_proof(s,fence,t);
+}
+bool rearm_stopped(const BridgeEvidence& s,Ns fence,Ns t) {
+    return s.phase==BridgePhase::Fault && !s.healthy && s.fault_rearm_ready &&
+        stop_proof(s,fence,t);
 }
 }
 MotionBridge::MotionBridge(std::string instance,Factory factory):instance_(std::move(instance)) {
@@ -26,10 +33,13 @@ MotionBridge::~MotionBridge() { close(); }
 bool MotionBridge::post_arm(MotionArmDispatch a) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto t=now();
-    if (closing_ || view_.fault || view_.stop_required || view_.active ||
+    const bool reconcile=rearm_stopped(view_.evidence,last_motion_dispatch_,t);
+    if (closing_ || (view_.fault && !reconcile) || view_.stop_required || view_.active ||
         a.target_instance!=instance_ || !a.gesture || a.gesture<=high_gesture_ ||
         !valid_deadline(a.deadline,t) ||
-        (!stopped(view_.evidence,0,t) && !(view_.neutral_path && ready(view_.evidence,t)))) return false;
+        (!reconcile && !stopped(view_.evidence,0,t) &&
+         !(view_.neutral_path && ready(view_.evidence,t)))) return false;
+    view_.reconciling=reconcile;
     gesture_=high_gesture_=a.gesture; permitted_until_=a.deadline;
     arm_=std::move(a); arm_sent_=false; view_.active=true; view_.neutral_path=false;
     cv_.notify_one(); return true;
@@ -37,7 +47,7 @@ bool MotionBridge::post_arm(MotionArmDispatch a) {
 bool MotionBridge::post_setpoint(MotionDispatch d) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto t=now();
-    if (closing_ || view_.fault || !view_.active || view_.stop_required ||
+    if (closing_ || (view_.fault && !view_.reconciling) || !view_.active || view_.stop_required ||
         d.target_instance!=instance_ || d.gesture!=gesture_ || !d.sequence ||
         d.sequence<=high_dispatch_) return false;
     if (!valid_deadline(d.deadline,t) || t>=permitted_until_) {
@@ -61,7 +71,7 @@ bool MotionBridge::post_neutral(MotionNeutralDispatch d) {
 }
 void MotionBridge::stop_locked(Ns t) {
     arm_.reset(); latest_.reset(); neutral_.reset(); gesture_=0; permitted_until_=0; arm_sent_=false;
-    view_.active=false; view_.neutral_path=false;
+    view_.active=false; view_.neutral_path=false; view_.reconciling=false;
     if (!view_.stop_required) {
         view_.stop_required=true; view_.stop_fence=t; stop_pending_=true;
     }
@@ -75,7 +85,11 @@ void MotionBridge::request_status() {
     if (!closing_) { status_pending_=true; cv_.notify_one(); }
 }
 BridgeView MotionBridge::view() const {
-    std::lock_guard<std::mutex> lock(mutex_); return view_;
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto copy=view_;
+    copy.rearm_available=!closing_ && !copy.active && !copy.stop_required &&
+        rearm_stopped(copy.evidence,last_motion_dispatch_,now());
+    return copy;
 }
 void MotionBridge::close() {
     {
@@ -91,6 +105,7 @@ void MotionBridge::run(Factory factory) {
         if (!port) throw std::runtime_error("motion port unavailable");
         for (;;) {
             BridgeCall call;
+            bool reconcile_call=false;
             {
                 std::unique_lock<std::mutex> lock(mutex_);
                 for (;;) {
@@ -109,7 +124,9 @@ void MotionBridge::run(Factory factory) {
                         call.kind=BridgeKind::Neutral; call.neutral=std::move(d); break;
                     }
                     if (arm_ && (!arm_->first_axes || latest_)) {
-                        if (!ready(view_.evidence,t) || !valid_deadline(arm_->deadline,t)) {
+                        const bool reconcile=view_.reconciling &&
+                            rearm_stopped(view_.evidence,last_motion_dispatch_,t);
+                        if ((!reconcile && !ready(view_.evidence,t)) || !valid_deadline(arm_->deadline,t)) {
                             stop_locked(t); continue;
                         }
                         if (arm_->first_axes && view_.evidence.phase==BridgePhase::Idle &&
@@ -118,10 +135,11 @@ void MotionBridge::run(Factory factory) {
                             // healthy enabled Idle executor. No extra Arm RPC.
                             arm_.reset(); arm_sent_=true;
                         } else {
-                            if (!stopped(view_.evidence,0,t) &&
+                            if (!reconcile && !stopped(view_.evidence,0,t) &&
                                 !(view_.evidence.phase==BridgePhase::Idle && view_.evidence.enabled)) {
                                 stop_locked(t); continue;
                             }
+                            reconcile_call=reconcile;
                             call.kind=BridgeKind::Arm; call.arm=std::move(*arm_);
                             arm_.reset(); break;
                         }
@@ -159,6 +177,14 @@ void MotionBridge::run(Factory factory) {
             next_status_=t+((view_.stop_required && t-view_.stop_fence>=stop_timeout)
                 ? 50000000ULL : poll_ns);
             const auto& e=view_.evidence;
+            if (e.phase==BridgePhase::Fault && !e.input_expired) {
+                view_.fault=true; link_recovery_=false;
+            }
+            // Only a successful explicit native Arm reconciles a genuine fault.
+            // Telemetry recovery alone never clears it or sends queued movement.
+            if (reconcile_call && reply.admitted && e.healthy) {
+                view_.fault=false; view_.reconciling=false; link_recovery_=false;
+            }
             // Keep remote admission identity independent of the current
             // queued gesture: a newer gesture may already follow a release.
             if (reply.admitted) {
@@ -170,7 +196,7 @@ void MotionBridge::run(Factory factory) {
                 // A delivered denial is not an ambiguous transport failure.
                 // A deadline/release race may find the target already stopped.
                 // Do not permanently fault that ordinary input lifecycle.
-                if (call.kind==BridgeKind::Stop) { view_.fault=true; return; }
+                if (call.kind==BridgeKind::Stop) throw std::runtime_error("STOP unconfirmed");
                 if (!e.healthy && !e.input_expired) {view_.fault=true; link_recovery_=false;}
                 stop_locked(t); continue;
             }
@@ -179,8 +205,8 @@ void MotionBridge::run(Factory factory) {
                 // Require observed zero/disable after the last dispatched
                 // moving intent and fresh evidence after the local fence;
                 // do not require a second physical stop solely for the ACK.
-                if (e.phase==BridgePhase::Fault && !e.input_expired) {view_.fault=true; link_recovery_=false;}
-                if (!stop_pending_ && stopped(e,last_motion_dispatch_,t) &&
+                if (!stop_pending_ &&
+                    (stopped(e,last_motion_dispatch_,t) || rearm_stopped(e,last_motion_dispatch_,t)) &&
                     e.measured>=view_.stop_fence) {
                     view_.stop_required=false;
                     if (link_recovery_) {view_.fault=false; link_recovery_=false;}
@@ -196,7 +222,8 @@ void MotionBridge::run(Factory factory) {
                 }
                 continue;
             }
-            if (!e.healthy && (view_.active || view_.neutral_path)) {
+            if (!e.healthy && (view_.active || view_.neutral_path) &&
+                !(view_.reconciling && arm_ && rearm_stopped(e,last_motion_dispatch_,t))) {
                 if (!e.input_expired) view_.fault=true;
                 stop_locked(t); continue;
             }

@@ -67,7 +67,7 @@ public:
             {motion_,phase(s.phase()),s.fault()==v1::NO_FAULT,s.running(),s.ready(),
              s.enable_requested() && s.enable_sent(),s.esc_fresh(),s.stop_observed() &&
                  !s.enable_requested() && !s.enable_sent(),s.esc_measured_monotonic_ns(),
-             s.stationary_since_monotonic_ns(),s.stop_requested_monotonic_ns(),s.fault()==v1::DEADLINE}};
+             s.stationary_since_monotonic_ns(),s.stop_requested_monotonic_ns(),s.fault()==v1::DEADLINE,s.fault_rearm_ready()}};
     }
 };
 }

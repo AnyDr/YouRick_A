@@ -20,7 +20,7 @@ struct BridgeEvidence {
     BridgePhase phase=BridgePhase::Unknown;
     bool healthy=false, running=false, ready=false, enabled=false, esc_fresh=false, stop_observed=false;
     Ns measured=0, stationary_since=0, stop_requested=0;
-    bool input_expired=false;
+    bool input_expired=false, fault_rearm_ready=false;
 };
 struct BridgeReply { bool admitted=false; BridgeEvidence evidence; };
 // Worker-only port. Implementation must bound every exchange, never retry,
@@ -35,6 +35,7 @@ struct BridgeView {
     bool active=false, stop_required=false, fault=false;
     Ns stop_fence=0;
     bool neutral_path=false; // scoped release, no physical standstill claim
+    bool rearm_available=false, reconciling=false; // fresh native proof / explicit Arm in flight
 };
 // Single SCH producer, one RPC owner; no network call under mailbox mutex.
 // No permission minting or motion replay. A bounded transport rebind uses the

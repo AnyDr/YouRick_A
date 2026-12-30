@@ -57,11 +57,11 @@ inline Observation read_assessment(const sdh::Registry& registry, ycl::LocalDeal
                 r.value().kind_case() != wire::Value::kNullValue &&
                 ycl::valid_id(r.producer_generation()) && r.has_producer_sequence() &&
                 r.producer_sequence() > 0 && r.has_received_utc_ns() &&
-                (e.id!="motion.propulsion.status" || r.provenance()==wire::REPORTED);
+                (e.id!="motion.propulsion.status" ||
+                    (r.provenance()==wire::REPORTED && r.value().has_object()));
             if (r.has_received_age_ms()) e.received_age_ms = r.received_age_ms();
             if (r.has_age_ms()) e.measurement_age_ms = r.age_ms();
-            if (e.valid_live_observation && (e.id=="camera.cam01.status" || e.id=="storage.service.status" ||
-                    e.id=="motion.propulsion.status")) {
+            if (e.valid_live_observation && (e.id=="camera.cam01.status" || e.id=="storage.service.status")) {
                 // Only the fields used for this target assessment; SDH has
                 // already validated the complete published object.
                 if (r.value().has_object()) {
@@ -75,10 +75,7 @@ inline Observation read_assessment(const sdh::Registry& registry, ycl::LocalDeal
                         else if (v.has_integer()) value.data=static_cast<std::int64_t>(v.integer());
                         else if (!(v.has_null_value() && v.null_value())) {
                             if (entry.key()=="state" || entry.key()=="error_code" || entry.key()=="owns_device" ||
-                                entry.key()=="writer_ready" || entry.key()=="writable" || entry.key()=="unresolved_count" ||
-                                entry.key()=="phase" || entry.key()=="fault" || entry.key()=="running" ||
-                                entry.key()=="feedback_ready" || entry.key()=="esc_fresh" ||
-                                entry.key()=="battery_fresh" || entry.key()=="encoder_valid") valid=false;
+                                entry.key()=="writer_ready" || entry.key()=="writable" || entry.key()=="unresolved_count") valid=false;
                             continue;
                         }
                         if (!fields.emplace(entry.key(),std::move(value)).second) valid=false;

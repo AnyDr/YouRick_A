@@ -20,6 +20,7 @@ struct MotionStatus {
     MotionFault fault=MotionFault::None;
     AdapterView adapter;
     std::optional<WheelTarget> admitted_target;
+    bool fault_rearm_ready=false; // local evidence only; never permission
 };
 // Narrow port for deterministic tests; only DjiAdapter is production hardware.
 class MotionPort {
@@ -71,5 +72,6 @@ private:
     void fail(MotionFault,Clock::time_point);
     void retire_for_retry(Clock::time_point);
     void recover_latched_telemetry(Clock::time_point);
+    bool fault_rearm_ready(const AdapterView&) const noexcept;
 };
 }

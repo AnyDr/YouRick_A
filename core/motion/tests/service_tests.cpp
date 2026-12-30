@@ -123,7 +123,7 @@ int main() {
     CHECK(executor.setpoint(9,3,e,t+620ms)==ExecutorResult::Accepted);
     port4->v.ready=false; executor.tick(t+660ms);
     CHECK(executor.status().phase==MotionPhase::Fault);
-    CHECK(executor.status().fault==MotionFault::Feedback);
+    CHECK(executor.status().fault==MotionFault::Feedback && !executor.status().fault_rearm_ready);
     CHECK(executor.arm(10,4,t+720ms,t+680ms)==ExecutorResult::Denied);
     // A recovered feedback stream alone cannot revive the gesture.
     port4->v.ready=true; s4.tick(t+10s,false);
@@ -149,13 +149,14 @@ int main() {
     const auto restored=project_telemetry(executor.status(),t+12140ms);
     CHECK(restored.battery && restored.battery->value.soc_percent==69);
     CHECK(executor.status().phase==MotionPhase::Fault &&
-          executor.status().fault==MotionFault::Feedback && !executor.status().admitted_target);
+          executor.status().fault==MotionFault::Feedback && !executor.status().admitted_target &&
+          executor.status().fault_rearm_ready);
     CHECK(executor.arm(11,3,t+12220ms,t+12150ms)==ExecutorResult::Stale);
     e.sequence=3; e.deadline=t+12220ms;
     CHECK(executor.setpoint(12,3,e,t+12150ms)==ExecutorResult::Denied);
     CHECK(port4->enables==2 && port4->drives==2);
     CHECK(executor.arm(13,5,t+12220ms,t+12150ms)==ExecutorResult::Accepted);
-    CHECK(port4->enables==3 && port4->drives==2 && s4.status().phase==MotionPhase::Enabling);
+    CHECK(port4->enables==3 && port4->drives==2 && s4.status().phase==MotionPhase::Enabling && !s4.status().fault_rearm_ready);
     executor.stop(14,t+12151ms);
     // Cold start with DJI unpowered, followed by another missing-feedback
     // retry: the owner stays alive, publishes unavailable, cannot arm.
@@ -169,7 +170,7 @@ int main() {
     ce.tick(t+9s); CHECK(cold->closes==3);
     ce.tick(t+11s); CHECK(cold->starts==4);
     cold->v.ready=true; ce.tick(t+11020ms);
-    CHECK(cold->stops==1 && cs.status().phase==MotionPhase::Fault);
+    CHECK(cold->stops==1 && cs.status().phase==MotionPhase::Fault && !cs.status().fault_rearm_ready);
     CHECK(ce.arm(1,1,t+11100ms,t+11040ms)==ExecutorResult::Denied);
     CHECK(cold->enables==0 && cold->drives==0);
     // Stale feedback on a still-running transport is also recoverable, but
@@ -181,7 +182,7 @@ int main() {
     cold->v.ready=true; ce.tick(t+15060ms);
     CHECK(cold->stops==2 && cs.status().fault==MotionFault::Transport);
     cold->v.standstill_after_stop=true; ce.tick(t+15350ms);
-    CHECK(cs.status().phase==MotionPhase::Fault && cold->enables==0);
+    CHECK(cs.status().phase==MotionPhase::Fault && cold->enables==0 && cs.status().fault_rearm_ready);
     CHECK(ce.arm(2,2,t+15400ms,t+15350ms)==ExecutorResult::Accepted);
     CHECK(cold->enables==1 && cold->drives==0);
     cs.close(); ce.tick(t+20s);
@@ -260,7 +261,7 @@ int main() {
     MotionService telemetry(std::move(p5),MotionMode::TelemetryOnly);
     MotionExecutor telemetry_executor(telemetry);
     port5->start_ok=false;
-    CHECK(telemetry.start(t) && telemetry.status().phase==MotionPhase::Fault);
+    CHECK(telemetry.start(t) && telemetry.status().phase==MotionPhase::Fault && !telemetry.status().fault_rearm_ready);
     CHECK(port5->starts==1 && port5->closes==1);
     telemetry_executor.tick(t+1999ms); CHECK(port5->starts==1);
     telemetry_executor.tick(t+2s); CHECK(port5->starts==2 && port5->closes==2);

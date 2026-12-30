@@ -19,7 +19,8 @@ struct Assessment {
     // Zero = no scoped evidence; never extends a source freshness deadline.
     std::uint64_t capture_evidence_until = 0;
     std::uint64_t storage_settled_observation = 0, storage_settled_until = 0;
-    // Scoped propulsion observation only, never a global allow.
+    // Current authentic propulsion observation, independent of its readiness.
+    // Never a global allow or a second positive propulsion permit.
     std::uint64_t motion_evidence_until = 0;
     // No qualified global hardware evidence or unrestricted permission exists.
     bool physical_execution_allowed() const noexcept { return false; }

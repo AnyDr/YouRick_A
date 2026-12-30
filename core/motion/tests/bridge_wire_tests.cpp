@@ -16,7 +16,10 @@ namespace ycl=yorik::ycl;
 using namespace std::chrono_literals;
 #define CHECK(...) do { if (!(__VA_ARGS__)) throw std::runtime_error("FAIL line "+std::to_string(__LINE__)+": "+#__VA_ARGS__); } while(false)
 
-struct Counters {std::atomic<unsigned> arm{0},drive{0},stop{0},neutral{0};};
+struct Counters {
+    std::atomic<unsigned> arm{0},drive{0},stop{0},neutral{0};
+    std::atomic<bool> feedback_lost{false};
+};
 // TEST port only: no DjiAdapter, CAN or actual hardware. Owner thread alone
 // changes simulated feedback; only counters are observed by the test thread.
 class Port final:public motion::MotionPort {
@@ -29,11 +32,11 @@ public:
     void close() override {running_=false;}
     motion::AdapterView view() const override {
         motion::AdapterView v;
-        v.running=v.ready=running_;
+        v.running=running_; v.ready=running_ && !counts_.feedback_lost;
         v.enable_sent=v.enable_requested=enabled_;
         v.stop_admitted=v.standstill_after_stop=stopped_.has_value() && !enabled_;
         v.stop_requested_at=stopped_;
-        v.feedback.esc_fresh=running_;
+        v.feedback.esc_fresh=v.ready;
         v.feedback.esc_measured_at=motion::Clock::now();
         v.feedback.stationary_since=stopped_;
         return v;
@@ -135,9 +138,31 @@ int main(int argc,char** argv){
                 wait([&]{return counts.neutral==n;},step);
             }
             CHECK(counts.arm==1 && counts.drive==30 && counts.stop==1);
+            // Genuine FEEDBACK fault while enabled Neutral. Normal telemetry
+            // recovery alone may not re-arm; authorisation + a new gesture is required.
+            counts.feedback_lost=true;
+            wait([&]{return owner.snapshot(ycl::monotonic_ns()).bridge.fault;},step);
+            t=ycl::monotonic_ns(); const auto denied=t;
+            CHECK(!owner.axes({a.context,denied,1,t,t+95000000ULL,0.5,0,0},a,p,t));
+            counts.feedback_lost=false;
+            wait([&]{return owner.snapshot(ycl::monotonic_ns()).bridge.rearm_available;},step);
+            step();
+            CHECK(owner.snapshot(ycl::monotonic_ns()).bridge.fault);
+            CHECK(!owner.settled(ycl::monotonic_ns()) && counts.arm==1 && counts.drive==30);
+            t=ycl::monotonic_ns();
+            CHECK(!owner.axes({a.context,denied,2,t,t+95000000ULL,0.5,0,0},a,p,t));
+            p.evidence_until=0;
+            CHECK(!owner.axes({a.context,t,1,t,t+95000000ULL,0.5,0,0},a,p,t));
+            p.evidence_until=ycl::monotonic_ns()+10000000000ULL;
+            t=ycl::monotonic_ns(); const auto rearm=t;
+            CHECK(owner.axes({a.context,rearm,1,t,t+95000000ULL,0.5,0,0},a,p,t));
+            wait([&]{return counts.drive==31;},step);
+            CHECK(counts.arm==2);
+            CHECK(owner.release(a.context,rearm,2,a,p,ycl::monotonic_ns()));
+            wait([&]{return counts.neutral==31;},step);
             a={};step(); // loss while enabled Neutral must disarm
             wait([&]{return owner.settled(ycl::monotonic_ns());},step);
-            CHECK(counts.stop>=2 && counts.drive==30);
+            CHECK(counts.stop>=3 && counts.drive==31);
             owner.close(ycl::monotonic_ns());
             result=0;
         } catch(const std::exception& e){std::cerr<<e.what()<<'\n';}

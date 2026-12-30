@@ -43,6 +43,8 @@ int main() {
     r=req(sch,target); r.mutable_status();
     auto response=wire.respond(r);
     CHECK(response.header().result()==ycl::v1::OK && response.status().phase()==v1::IDLE && p->arms==0);
+    CHECK(!response.status().fault_rearm_ready());
+    CHECK(!telemetry.respond(r).status().fault_rearm_ready());
     r=req(sch,target);
     r.mutable_arm()->set_control_sequence(1); r.mutable_arm()->set_gesture_sequence(1);
     // Source expiry deliberately exceeds delivery timeout. It must not be

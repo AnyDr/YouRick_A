@@ -39,19 +39,6 @@ bool diagnostic_ready(const std::string& id,const sdh::Value& value) {
     const auto yes=[&](const char* key) {
         const auto* v=field(key); return v && std::get_if<bool>(&v->data) && std::get<bool>(v->data);
     };
-    if (id==motion_status_id) {
-        const auto text=[&](const char* key)->const std::string* {
-            const auto* v=field(key); return v?std::get_if<std::string>(&v->data):nullptr;
-        };
-        const auto *phase=text("phase"), *fault=text("fault");
-        // IDLE is not sufficient: actual encoder/battery readiness must be
-        // present. Do not demand standstill during an authorized active
-        // gesture; SCH independently verifies fresh stop before admission.
-        return phase && fault && *fault=="NONE" &&
-            (*phase=="IDLE" || *phase=="ENABLING" || *phase=="ARMED") &&
-            yes("running") && yes("feedback_ready") && yes("esc_fresh") &&
-            yes("battery_fresh") && yes("encoder_valid");
-    }
     const auto* state=field("state");
     const auto* error=field("error_code");
     if (!state || !error || !error->absent() || !std::get_if<std::string>(&state->data) ||
@@ -95,8 +82,10 @@ Assessment assess(const sdh::Registry& registry, bool live_snapshot,
         if (!seen.insert(item.id).second) return Assessment{Coverage::Unknown,result.expected};
         if (item.id==motion_status_id && registry.entries().count(item.id) &&
             item.producer==motion_status_source && item.valid_live_observation &&
-            item.diagnostic_ready && item.received_age_ms && item.measurement_age_ms) {
-            // Derive only from the actual status record. Bound by the
+            item.received_age_ms && item.measurement_age_ms) {
+            // Verify that the independent observer has current authentic
+            // diagnostic data, not whether the executor is ready to drive.
+            // Motion owns readiness and fault reconciliation. Bound by the
             // existing SSM heartbeat freshness, round down one ms, never
             // refresh merely because the same snapshot is read again.
             const auto limit=std::min<std::uint64_t>(*registry.at(item.id).freshness_limit_ms,3000);

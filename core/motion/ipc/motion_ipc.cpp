@@ -77,6 +77,7 @@ void status(v1::Status& out,const MotionStatus& s) {
     out.set_stop_requested_monotonic_ns(requested);
     out.set_stop_observed(a.standstill_after_stop && measured && still && requested &&
                           still>=requested && measured>=still && ns-measured<100000000ULL);
+    out.set_fault_rearm_ready(s.fault_rearm_ready && out.stop_observed());
 }
 }
 MotionWire::MotionWire(MotionExecutor& executor,std::string sch,std::string motion,EndpointMode mode)
@@ -130,6 +131,7 @@ v1::Reply MotionWire::respond(const v1::Request& r) {
     }
     if (!r.has_status()) reply.set_disposition(disposition(d));
     status(*reply.mutable_status(),executor_.status());
+    if (mode_==EndpointMode::TelemetryOnly) reply.mutable_status()->set_fault_rearm_ready(false);
     return reply;
 }
 void MotionEndpoint::step() {

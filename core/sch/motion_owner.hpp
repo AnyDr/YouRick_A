@@ -95,7 +95,7 @@ public:
         // evidence is needed by admission and maintenance; slot capacity is 1.
         if (now>=next_refresh_) {
             const auto v=bridge_.view();
-            if (!v.active && !v.stop_required && !v.fault) bridge_.request_status();
+            if (!v.active && !v.stop_required) bridge_.request_status();
             next_refresh_=now+50000000ULL;
         }
         dispatch(a,p,now);
@@ -132,10 +132,13 @@ private:
     static MotionConditions conditions(const MotionPolicy& p,const BridgeView& v,Ns now) {
         MotionConditions c;
         c.instance=v.evidence.instance; c.manual=p.manual;
-        c.ready=ready(v.evidence,now);
-        c.inhibited=p.inhibited || v.fault || v.stop_required;
+        // The native service alone declares a recovered fault eligible for
+        // explicit Arm. Fresh STOP evidence is not healthy or maintenance-ready.
+        const bool reconcile=(v.rearm_available || v.reconciling) && fresh(v.evidence,now);
+        c.ready=ready(v.evidence,now) || reconcile;
+        c.inhibited=p.inhibited || (v.fault && !reconcile) || v.stop_required;
         c.evidence_until=p.evidence_until; c.limits=p.limits;
-        c.standstill=settled(v,now);
+        c.standstill=settled(v,now) || (v.rearm_available && reconcile);
         c.reengage=v.neutral_path && c.ready && !v.stop_required && !v.fault;
         return c;
     }
@@ -160,7 +163,7 @@ private:
             const auto& e=v.evidence;
             // Do not convert a STOP admission, status receipt or an older
             // stationary sample into a physical completion.
-            if (settled(v,now) &&
+            if ((settled(v,now) || v.rearm_available) &&
                 lane_.confirm_stop(e.instance,e.stop_observed,e.stationary_since,e.measured,now))
                 stop_posted_=false;
         }
