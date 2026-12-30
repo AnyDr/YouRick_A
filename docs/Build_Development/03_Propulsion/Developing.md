@@ -824,3 +824,7 @@ Complete source route through existing WEB and SCH, with a discrete button in Mo
 ### 30 December 2026 — Deadline incident correlation
 
 Motion fault journal includes absolute monotonic deadlines; vendor Handler reports the actual expired scheduler deadline and ACTIVE/QUEUED/ENABLE boundary in its existing incident line. Trace original WEB credit and SCH clipping/dispatch via the existing journal (no per-sample output). Unchanged expiry and recovery policy. Strict local native service and TX scheduler tests PASS; target cause still open. See [root audit](../../../MOTION_KISS_AUDIT.md), §24.
+
+### 30 December 2026 — RP1 SPI/DMA warning
+
+Historical 4-versus-3 DMA source-burst warning matches an upstream Raspberry Pi Linux diagnostic defect (issue #7826, merged PR #7827). No evidence that this warning itself denotes lost CAN frames; verify local DMA channel/driver mapping and stationary counter deltas. Keep CAN boot configuration, DMA, SPI speed and kernel unchanged for consolidated Motion qualification. Source audit only; platform update deferred and actual high-cap fault cause open. See [root audit](../../../MOTION_KISS_AUDIT.md), §25.
