@@ -229,14 +229,18 @@ message MotionSpeedSelect {
   string state_stream_id = 3;
   string control_stream_id = 4;
   uint64 expected_revision = 5;
-  uint32 max_translation_mmps = 6;
+  reserved 6;
+  reserved "max_translation_mmps";
+  uint32 max_speed_percent = 7;
 }
 message MotionSpeedReceipt { string code = 1; }
 message MotionSpeedProfile {
   uint64 revision = 1;
-  uint32 selected_translation_mmps = 2; // zero = no selection
-  repeated uint32 options_mmps = 3;
-  uint32 wheel_ceiling_rpm = 4;
+  reserved 2, 3;
+  reserved "selected_translation_mmps", "options_mmps";
+  uint32 wheel_ceiling_rpm = 4; // absolute ceiling at 100%
+  uint32 selected_percent = 5;
+  repeated uint32 options_percent = 6;
 }
 
 // The separate supervisor capability is the only activation/retirement writer.

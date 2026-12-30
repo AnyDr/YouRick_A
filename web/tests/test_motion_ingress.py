@@ -103,10 +103,10 @@ class MotionIngressTests(unittest.IsolatedAsyncioTestCase):
             link_warning=False,protection_active=False)
         self.lane.reconcile(view,session,live=True)
         self.assertIsNone(self.lane.live_revision)
-        view.motion_speed=SimpleNamespace(revision=1,selected_translation_mmps=0,options_mmps=[250,500])
+        view.motion_speed=SimpleNamespace(revision=1,selected_percent=0,options_percent=[25,50,75,100])
         self.lane.reconcile(view,session,live=True)
         self.assertIsNone(self.lane.live_revision)
-        view.motion_speed.selected_translation_mmps=250
+        view.motion_speed.selected_percent=25
         self.lane.reconcile(view,session,live=True)
         self.assertEqual(self.lane.live_revision,1)
         anchor=self.clock()["anchor"]

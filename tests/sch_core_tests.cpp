@@ -51,30 +51,48 @@ struct Fixture {
 };
 void speed_selection() {
     MotionSpeed speed;
-    check(speed.revision()==1 && speed.selected_mmps()==0,"no implicit boot speed");
-    check(speed.limits(0.65).translation_mps==0,"unselected speed not a permit");
-    check(MotionSpeed::options.front()==250 && MotionSpeed::options.back()==4974 &&
-          MotionSpeed::options.size()==20,"nominal catalogue");
-    check(MotionSpeed::max_mmps/1000.0<=MotionSpeed::nominal_max_mps &&
-          MotionSpeed::nominal_max_mps-MotionSpeed::max_mmps/1000.0<0.001,"950 RPM upper conversion");
-    for (auto v: {0u,79u,249u,251u,4975u,5000u,4294967295u})
-        check(std::string(speed.select(v,1,true,true))=="INVALID_MOTION_SPEED","reject arbitrary limit");
-    check(std::string(speed.select(250,1,false,true))=="MOTION_CONTEXT_FENCE","wrong authority");
-    check(std::string(speed.select(250,1,true,false))=="MOTION_SPEED_NOT_READY","moving or unconfirmed idle");
-    check(std::string(speed.select(250,0,true,true))=="MOTION_SPEED_REVISION_CHANGED","missing revision");
-    for (auto v: MotionSpeed::options) {
+    check(speed.revision()==1 && speed.selected_percent()==25,"boot starts at 25 percent");
+    check(MotionSpeed::options==std::array<std::uint32_t,4>{25,50,75,100},"exact catalogue");
+    for (auto v: {0u,15u,24u,26u,99u,101u,250u,4974u,4294967295u})
+        check(std::string(speed.select(v,1,true,true))=="INVALID_MOTION_SPEED","reject arbitrary or legacy limit");
+    check(std::string(speed.select(50,1,false,true))=="MOTION_CONTEXT_FENCE","wrong authority");
+    check(std::string(speed.select(50,1,true,false))=="MOTION_SPEED_NOT_READY","active gesture");
+    check(std::string(speed.select(50,0,true,true))=="MOTION_SPEED_REVISION_CHANGED","missing revision");
+    yorik::motion::Mecanum model(yorik::motion::original_mecanum);
+    const std::array<int,4> caps{237,475,712,950};
+    for (std::size_t n=0;n<MotionSpeed::options.size();++n) {
+        const auto v=MotionSpeed::options[n];
         const auto previous=speed.revision();
+        auto expected=previous+(speed.selected_percent()!=v);
         check(std::string(speed.select(v,previous,true,true))=="OK","catalogue accepted");
-        check(speed.selected_mmps()==v && speed.revision()==previous+1,"confirmed revision");
-        check(std::string(speed.select(v,previous,true,true))=="MOTION_SPEED_REVISION_CHANGED","no stale request replay");
-        check(std::string(speed.select(v,previous+1,true,true))=="OK" && speed.revision()==previous+1,"unchanged selection");
+        check(speed.selected_percent()==v && speed.revision()==expected,"confirmed revision");
+        if(expected!=previous)
+            check(std::string(speed.select(v,previous,true,true))=="MOTION_SPEED_REVISION_CHANGED","no stale request replay");
+        check(std::string(speed.select(v,expected,true,true))=="OK" && speed.revision()==expected,"unchanged selection");
         check(speed.limits(0).translation_mps==0,"unqualified yaw retains inhibit");
         const auto limits=speed.limits(0.65); // synthetic source-test value only
-        check(limits.translation_mps==v/1000.0 && limits.wheel_rpm==950 && limits.yaw_radps==0.65,
-              "separate translation/turn/wheel bounds");
+        check(limits.wheel_rpm==caps[n] && limits.yaw_radps==0.65,"common cap, independent yaw");
+        for(double direction:{-1.0,1.0}) {
+            const auto full=model.inverse({direction*limits.translation_mps,0,0},limits);
+            check(full.has_value(),"full drive valid");
+            for(auto rpm:full->raw) check(std::abs(rpm)==caps[n],"exact full drive ceiling");
+            const auto combined=model.inverse({direction*limits.translation_mps,limits.translation_mps*0.5,0.65},limits);
+            check(combined.has_value(),"combined drive/slide/turn valid");
+            for(auto rpm:combined->raw) check(std::abs(rpm)<=caps[n] && (rpm==0||std::abs(rpm)>=15),"combined common ceiling and floor");
+            const auto min=model.inverse({direction*15*MotionSpeed::pi*0.100/60.0,0,0},limits);
+            check(min.has_value(),"minimum velocity valid");
+            for(auto rpm:min->raw) check(std::abs(rpm)==15,"15 RPM achievable at every profile");
+            const auto low=model.inverse({direction*12*MotionSpeed::pi*0.100/60.0,0,0},limits);
+            check(low.has_value(),"subminimum valid");
+            for(auto rpm:low->raw) check(rpm==0,"subminimum never boosted");
+        }
+        const auto zero=model.inverse({},limits);
+        check(zero && zero->raw==yorik::motion::CommandRpm{},"neutral remains zero");
+        const auto slide=model.inverse({0,limits.translation_mps*0.5,0},limits);
+        check(slide && slide->raw[0]>0 && slide->raw[1]>0 && slide->raw[2]<0 && slide->raw[3]<0,"lateral wheel signs retained");
     }
-    check(MotionSpeed{}.selected_mmps()==0,"restart has no implicit profile");
-    std::cout << "MOTION_SPEED_SELECTION_CAS_AND_LIMITS PASS\n";
+    check(MotionSpeed{}.selected_percent()==25,"restart restores default");
+    std::cout << "MOTION_SPEED_PERCENT_SELECTION_CAS_AND_LIMITS PASS\n";
 }
 void safety() {
     SafetyFence fence;

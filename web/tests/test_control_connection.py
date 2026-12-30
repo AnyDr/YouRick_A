@@ -166,7 +166,7 @@ class ControlConnectionTests(unittest.IsolatedAsyncioTestCase):
             protection_active=False,subject_session_id=str(uuid4()))
         from app.sessions.native_ownership import canonical
         view.subject_session_id=canonical(session.session_id)
-        view.motion_speed=SimpleNamespace(revision=2,selected_translation_mmps=250,options_mmps=[250,500])
+        view.motion_speed=SimpleNamespace(revision=2,selected_percent=25,options_percent=[25,50,75,100])
         native.event.return_value=view
         native.public=Mock(return_value={})
         native.motion=AsyncMock(return_value="ADMITTED")

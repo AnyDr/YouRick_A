@@ -217,8 +217,8 @@ void encode_ownership(const OwnershipView& v, const std::string& code, bool logi
     if (v.motion_speed_revision) {
         auto* profile=p->mutable_motion_speed();
         profile->set_revision(v.motion_speed_revision);
-        profile->set_selected_translation_mmps(v.motion_speed_mmps);
-        for (auto speed:MotionSpeed::options) profile->add_options_mmps(speed);
+        profile->set_selected_percent(v.motion_speed_percent);
+        for (auto speed:MotionSpeed::options) profile->add_options_percent(speed);
         profile->set_wheel_ceiling_rpm(motion::Mecanum::max_command_rpm);
     }
 }
@@ -323,7 +323,7 @@ Service::ObservedOwnership Service::observe_ownership(Ns now) {
     // not advertise a live configuration capability.
     if (motion_ && !motion_telemetry_only_ && logic_config_) {
         view.motion_speed_revision=motion_speed_.revision();
-        view.motion_speed_mmps=motion_speed_.selected_mmps();
+        view.motion_speed_percent=motion_speed_.selected_percent();
     }
     if (const auto& op=core_.power_operation()) {
         view.power_request_id=op->request_id; view.power_state=op->state; view.power_reason=op->reason;
@@ -748,7 +748,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         const auto checked=ycl::monotonic_ns();
         if (checked>=h.deadline_monotonic_ns()) return finish(ycl::v1::DEADLINE_EXPIRED);
         reply.mutable_motion_speed_receipt()->set_code(motion_speed_.select(
-            m.max_translation_mmps(),m.expected_revision(),current && authority.expires>checked &&
+            m.max_speed_percent(),m.expected_revision(),current && authority.expires>checked &&
                 ownership_->matches_motion_source(ref,context,checked),
             configurable && logic_ready(checked) && program_idle_ && motion_->configuration_idle(checked)));
     } else if (ch == Channel::Cmd && req.has_motion_input()) {

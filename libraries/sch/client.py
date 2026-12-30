@@ -433,14 +433,14 @@ class AsyncOwnershipClient:
         finally:
             self._pending -= 1
 
-    async def select_motion_speed(self, session_id, credential, pair, context, request_id, revision, mmps):
+    async def select_motion_speed(self, session_id, credential, pair, context, request_id, revision, percent):
         """One stopped-IDLE configuration request, no retry and no local grant."""
         from vision.capture_authority import sch_request_id
         if (self._peer.namespace!="LIVE" or not sch_request_id(request_id) or
                 len(pair)!=2 or len(context)!=2 or not all(_valid_id(x) for x in
                     (session_id, credential, *pair, *context)) or
                 type(revision) is not int or not 1<=revision<=9007199254740991 or
-                type(mmps) is not int or not 0<mmps<2**32):
+                type(percent) is not int or percent not in (25,50,75,100)):
             raise ValueError("Invalid motion speed selection")
         generation, deadline, _ = request_id.split(":")
         if generation!=self._generation:
@@ -465,7 +465,7 @@ class AsyncOwnershipClient:
                 value=wire.MotionSpeedSelect(
                     context=wire.Context(session_id=session_id,lease_id=context[1],epoch=context[0]),
                     credential_epoch=credential,state_stream_id=pair[0],control_stream_id=pair[1],
-                    expected_revision=revision,max_translation_mmps=mmps)
+                    expected_revision=revision,max_speed_percent=percent)
                 try:
                     r=await asyncio.to_thread(self._peer.exchange,"motion_speed_select",value,
                         "motion_speed_receipt",self._generation,deadline_ns=deadline)

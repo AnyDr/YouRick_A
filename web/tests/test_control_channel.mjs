@@ -375,37 +375,54 @@ test("LIVE and unadvertised channels cannot emit MAN input",()=>{
 });
 
 const speedClock={sch_generation:"8ad21a9c-8260-4b89-8fba-4cfd4dad39c2",monotonic_ns:"1234567890000"};
-const speedProfile={revision:1,selected_mmps:0,options_mmps:[250,500,4974],wheel_ceiling_rpm:950};
+const speedProfile={revision:1,selected_percent:25,options_percent:[25,50,75,100],wheel_ceiling_rpm:950};
 test("Max Speed is a single revision-fenced mutation confirmed only by authoritative readback",()=>{
   const f=fixture(),{channel,msg,view,sockets}=f;
   const state=(p)=>view(true,{capture_clock:speedClock,motion_speed:p});
   msg("control.snapshot",2,state(speedProfile));
-  assert.equal(channel.selectMotionSpeed(4999,1),false);
-  assert.equal(channel.selectMotionSpeed(4974,2),false);
-  assert.equal(channel.selectMotionSpeed(4974,1),true);
-  assert.equal(channel.selectMotionSpeed(250,1),false);
+  assert.equal(channel.selectMotionSpeed(99,1),false);
+  assert.equal(channel.selectMotionSpeed(100,2),false);
+  assert.equal(channel.selectMotionSpeed(100,1),true);
+  assert.equal(channel.selectMotionSpeed(50,1),false);
   const sent=sockets[0].sent.at(-1);
   assert.equal(sent.type,"control.motion.speed.select");
   assert.equal(sent.payload.expected_revision,1);
-  assert.equal(sent.payload.max_translation_mmps,4974);
-  assert.equal(channel.snapshot.view.motion_speed.selected_mmps,0);
+  assert.equal(sent.payload.max_speed_percent,100);
+  assert.equal(channel.snapshot.view.motion_speed.selected_percent,25);
   msg("control.motion.speed.receipt",3,{request_id:sent.payload.request_id,code:"OK"});
   assert.equal(channel.snapshot.motionSpeedResult.phase,"AWAITING_READBACK");
-  assert.equal(channel.snapshot.view.motion_speed.selected_mmps,0);
-  msg("control.update",4,state({...speedProfile,revision:2,selected_mmps:4974}));
+  assert.equal(channel.snapshot.view.motion_speed.selected_percent,25);
+  msg("control.update",4,state({...speedProfile,revision:2,selected_percent:100}));
   assert.equal(channel.snapshot.motionSpeedResult.phase,"CONFIRMED");
-  assert.equal(channel.snapshot.view.motion_speed.selected_mmps,4974);
+  assert.equal(channel.snapshot.view.motion_speed.selected_percent,100);
   channel.stop();
+});
+test("Boot profile is already selected; legacy or malformed speed profiles fail closed",()=>{
+  const f=fixture(),{channel,msg,view,sockets}=f;
+  msg("control.snapshot",2,view(true,{capture_clock:speedClock,motion_speed:speedProfile}));
+  assert.equal(channel.snapshot.view.motion_speed.selected_percent,25);
+  const count=sockets[0].sent.length;
+  assert.equal(channel.selectMotionSpeed(25,1),true);
+  assert.equal(sockets[0].sent.length,count);
+  channel.stop();
+  for(const p of [{revision:1,selected_translation_mmps:250,options_mmps:[250,500],wheel_ceiling_rpm:950},
+      {...speedProfile,selected_percent:0},{...speedProfile,wheel_ceiling_rpm:1000},
+      {...speedProfile,options_percent:[25,50,100]}]){
+    const f=fixture();
+    f.msg("control.snapshot",2,f.view(true,{capture_clock:speedClock,motion_speed:p}));
+    assert.equal(f.channel.snapshot.view,null);
+    f.channel.stop();
+  }
 });
 test("Max Speed rejection and disconnect do not replay or create local selection",()=>{
   const f=fixture(),{channel,msg,view,sockets}=f;
   const state=view(true,{capture_clock:speedClock,motion_speed:speedProfile});
   msg("control.snapshot",2,state);
-  assert.equal(channel.selectMotionSpeed(250,1),true);
+  assert.equal(channel.selectMotionSpeed(50,1),true);
   msg("control.motion.speed.receipt",3,{request_id:sockets[0].sent.at(-1).payload.request_id,code:"MOTION_SPEED_NOT_READY"});
   assert.equal(channel.snapshot.motionSpeedResult.phase,"REJECTED");
-  assert.equal(channel.snapshot.view.motion_speed.selected_mmps,0);
-  assert.equal(channel.selectMotionSpeed(500,1),true);
+  assert.equal(channel.snapshot.view.motion_speed.selected_percent,25);
+  assert.equal(channel.selectMotionSpeed(75,1),true);
   sockets[0].onclose();
   assert.equal(channel.snapshot.motionSpeedResult.phase,"UNCONFIRMED");
   f.fire();msg("control.hello",1,{hardware_dispatch:false});msg("control.snapshot",2,state);
@@ -417,11 +434,11 @@ test("LIVE motion uses selected native capability, no rearm after profile loss",
   const f=fixture(),{channel,msg,view,sockets}=f;
   const state=(p)=>view(true,{capture_clock:speedClock,...(p?{motion_speed:p}:{})});
   const sent=()=>sockets.at(-1).sent.at(-1);
-  msg("control.snapshot",2,state(speedProfile));
+  msg("control.snapshot",2,state(null));
   channel.motionInput("motion","down");channel.motionInput("motion","move",0,-1);
   assert.equal(sent().type,"control.bind");
   channel.motionInput("motion","up");
-  msg("control.update",3,state({...speedProfile,revision:2,selected_mmps:250}));
+  msg("control.update",3,state({...speedProfile,revision:2,selected_percent:25}));
   channel.motionInput("motion","down");channel.motionInput("motion","move",0,-1);
   assert.equal(sent().type,"control.motion.clock.request");
   const rid=sent().payload.request_id;
@@ -432,7 +449,7 @@ test("LIVE motion uses selected native capability, no rearm after profile loss",
   msg("control.update",6,state(null));
   const count=sockets.at(-1).sent.length;
   msg("control.motion.receipt",7,{anchor:"2".repeat(32),code:"ADMITTED",next_anchor:"3".repeat(32)});
-  msg("control.update",8,state({...speedProfile,revision:3,selected_mmps:500}));
+  msg("control.update",8,state({...speedProfile,revision:3,selected_percent:50}));
   channel.motionInput("motion","move",0,-1);
   assert.equal(sockets.at(-1).sent.length,count);
   channel.motionInput("motion","up");channel.motionInput("motion","down");channel.motionInput("motion","move",0,-1);

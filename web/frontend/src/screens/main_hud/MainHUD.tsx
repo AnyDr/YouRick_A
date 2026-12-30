@@ -131,7 +131,7 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
   const barBlocked=menu||object||parameter!==null||audioOpen||!authorityAllowed||speedPending;
   const gesturesDisabled=barBlocked||modeOpen;
   const testMAN=!!control.motionTest&&mission.mode==="MAN";
-  const liveIdle=link.status==="CONNECTED"&&!!speedProfile?.selected_mmps&&!!control.view?.owned&&!control.view.protection_active;
+  const liveIdle=link.status==="CONNECTED"&&!!speedProfile?.selected_percent&&!!control.view?.owned&&!control.view.protection_active;
   const motionAllowed=(testMAN||liveIdle)&&mission.program==="IDLE"&&
     sessionState.workAllowed&&!mission.requestPending&&!gesturesDisabled&&!recoveryBlocked;
   const previewPad=sessionState.state==="LOCAL_PREVIEW"&&mission.mode==="MAN"&&mission.program==="IDLE"&&!gesturesDisabled;
@@ -176,7 +176,7 @@ export function MainHUD({ identity,showReticle,onSetup,onArchive,onSettings,onDe
     <div className="slide-anchor"><GesturePad key={(generation??"")+mission.program+mission.mode} kind="slide" onInput={motionAllowed?(phase,x,y)=>motionInput("slide",phase,x,y):undefined} disabled={!motionAllowed&&!previewPad}/></div>
     <div className="main-readings">
       <button type="button" disabled={!parameterAllowed||mission.program!=="IDLE"||gesturesDisabled} onClick={()=>setParameter("startOffset")} aria-label="Edit test start offset"><small>BLADE STATION{station!==null?" · TEST":""}</small><strong>{station===null?"— m":formatTestNumber("motion.blade_station",station)}</strong><small>Start {mission.startOffset===null?"—":mission.startOffset.toFixed(2)} m · TEST</small></button>
-      <button type="button" disabled={!speedAllowed||gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit max speed"><small>MAX SPEED</small><strong>{speedProfile?.selected_mmps?formatMotionSpeed(speedProfile.selected_mmps):"—"} m/s</strong><small className="parameter-draft-status" title={speedResult?.code}>{!speedProfile?"Unavailable":speedPending?"Pending":speedResult?.phase==="UNCONFIRMED"?"Unconfirmed":speedResult?.phase==="REJECTED"?"Rejected":speedProfile.selected_mmps?"Selected":"Not selected"}</small></button>
+      <button type="button" disabled={!speedAllowed||gesturesDisabled} onClick={()=>setParameter("maxSpeed")} aria-label="Edit max speed"><small>MAX SPEED</small><strong>{speedProfile?.selected_percent?formatMotionSpeed(speedProfile.selected_percent):"—"}</strong><small className="parameter-draft-status" title={speedResult?.code}>{!speedProfile?"Unavailable":speedPending?"Pending":speedResult?.phase==="UNCONFIRMED"?"Unconfirmed":speedResult?.phase==="REJECTED"?"Rejected":speedProfile.selected_percent?"Selected":"Not selected"}</small></button>
       <div className="actual-speed"><small>ACTUAL X</small><strong>{speed.value}</strong><small className="actual-speed-status">{speed.status||" "}</small></div>
     </div>
     {parameter&&parameterAllowed&&mission.program==="IDLE"&&(parameter==="startOffset"||speedAllowed)&&

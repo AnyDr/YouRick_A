@@ -6,22 +6,19 @@
 #include <cmath>
 
 namespace yorik::sch {
-// One boot-local SCH selection; the UI receives the catalogue by readback.
-// Integer mm/s avoids floating-point equality in the configuration contract.
+// One boot-local SCH selection; the UI selects a percentage, not a velocity.
+// The same cap limits all four wheels including simultaneous drive/slide/turn.
 class MotionSpeed {
 public:
     static constexpr double pi=3.14159265358979323846;
-    static constexpr double nominal_max_mps=motion::Mecanum::max_command_rpm*
-        pi*motion::original_mecanum.diameter_m/60.0;
-    static constexpr std::uint32_t max_mmps=static_cast<std::uint32_t>(nominal_max_mps*1000);
-    static constexpr auto options=[] {
-        std::array<std::uint32_t,max_mmps/250+1> values{};
-        for (std::size_t i=0;i<values.size()-1;++i) values[i]=250*(i+1);
-        values.back()=max_mmps;
-        return values;
-    }();
+    static constexpr std::array<std::uint32_t,4> options{25,50,75,100};
+    static constexpr std::uint32_t default_percent=25;
+    static constexpr std::uint32_t wheel_cap(std::uint32_t percent) noexcept {
+        // Integral commands may never exceed the nominal fractional cap.
+        return motion::Mecanum::max_command_rpm*percent/100;
+    }
     std::uint64_t revision() const noexcept { return revision_; }
-    std::uint32_t selected_mmps() const noexcept { return selected_; } // 0 = not selected
+    std::uint32_t selected_percent() const noexcept { return selected_; }
     const char* select(std::uint32_t value,std::uint64_t expected,bool authorized,bool settled_idle) {
         if (!authorized) return "MOTION_CONTEXT_FENCE";
         if (!settled_idle) return "MOTION_SPEED_NOT_READY";
@@ -34,14 +31,16 @@ public:
         return "OK";
     }
     motion::MotionLimits limits(double qualified_yaw_radps) const noexcept {
-        // No lower-limit boost. The independent physical wheel ceiling
-        // remains 950 even at a low longitudinal setting.
-        if (!selected_ || !std::isfinite(qualified_yaw_radps) || qualified_yaw_radps<=0)
+        if (!std::isfinite(qualified_yaw_radps) || qualified_yaw_radps<=0)
             return {};
-        return {selected_/1000.0,qualified_yaw_radps,motion::Mecanum::max_command_rpm};
+        const double cap=wheel_cap(selected_);
+        // The existing independent yaw bound and half-speed slide remain.
+        // Common wheel saturation is enforced by Mecanum::inverse.
+        return {cap*pi*motion::original_mecanum.diameter_m/60.0,
+                qualified_yaw_radps,cap};
     }
 private:
     std::uint64_t revision_=1;
-    std::uint32_t selected_=0;
+    std::uint32_t selected_=default_percent;
 };
 }

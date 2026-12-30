@@ -62,7 +62,7 @@ test("Max Speed uses SCH readback; Start Offset remains a TEST draft",()=>{
   assert.match(main,/control.view\?\.motion_speed/);
   assert.match(main,/selectMotionSpeed\(value,speedProfile.revision\)/);
   assert.doesNotMatch(main,/mission\.maxSpeed/);
-  assert.match(popup,/speedProfile\?\.options_mmps/);
+  assert.match(popup,/speedProfile\?\.options_percent/);
   assert.match(main,/disabled=\{!parameterAllowed\|\|mission.program!=="IDLE"\|\|gesturesDisabled\}/);
   assert.match(main,/onParameter\(parameter,value\)/);
   assert.match(main,/mission.startOffset/);

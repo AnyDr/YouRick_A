@@ -127,23 +127,23 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.client._peer.exchange = exchange
         deadline = monotonic_ns() + 2_000_000_000
         rid = f"{self.grant.generation}:{deadline}:{uid()}"
-        self.assertEqual(await self.client.select_motion_speed(*args, rid, 1, 4974), "OK")
+        self.assertEqual(await self.client.select_motion_speed(*args, rid, 1, 100), "OK")
         self.assertEqual(len(calls), 1)
         field, value, reply, generation, bounded = calls[0]
         self.assertEqual((field, reply, generation), ("motion_speed_select", "motion_speed_receipt", self.grant.generation))
         self.assertEqual((value.context.session_id, value.credential_epoch), args[:2])
         self.assertEqual((value.state_stream_id, value.control_stream_id), args[2])
         self.assertEqual((value.context.epoch, value.context.lease_id), args[3])
-        self.assertEqual((value.expected_revision, value.max_translation_mmps), (1, 4974))
+        self.assertEqual((value.expected_revision, value.max_speed_percent), (1, 100))
         self.assertLessEqual(bounded, deadline)
         expired = f"{self.grant.generation}:{monotonic_ns()-1}:{uid()}"
-        self.assertEqual(await self.client.select_motion_speed(*args, expired, 1, 4974), "MOTION_TIME_FENCE")
+        self.assertEqual(await self.client.select_motion_speed(*args, expired, 1, 100), "MOTION_TIME_FENCE")
         self.assertEqual(len(calls), 1)
         def lost(*a, **kw):
             calls.append(a)
             raise ProtocolError("INJECTED_SEND_LOSS")
         self.client._peer.exchange = lost
-        self.assertEqual(await self.client.select_motion_speed(*args, rid, 1, 4974), "MOTION_UNCONFIRMED")
+        self.assertEqual(await self.client.select_motion_speed(*args, rid, 1, 100), "MOTION_UNCONFIRMED")
         self.assertEqual(len(calls), 2)
 
     async def test_unconsumed_event_is_not_replayed(self):

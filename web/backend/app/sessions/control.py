@@ -371,14 +371,14 @@ class ControlConnections:
                 if kind=="control.motion.speed.select":
                     if (not peer.bound or not self.ready(session) or
                             session.role not in ("INSPECTOR","DEVELOPER") or
-                            set(p)!={"request_id","generation","lease_id","expected_revision","max_translation_mmps"} or
+                            set(p)!={"request_id","generation","lease_id","expected_revision","max_speed_percent"} or
                             not sch_request_id(p["request_id"]) or type(p["expected_revision"]) is not int or
                             not 1<=p["expected_revision"]<=9007199254740991 or
-                            type(p["max_translation_mmps"]) is not int or not 0<p["max_translation_mmps"]<2**32):
+                            type(p["max_speed_percent"]) is not int or p["max_speed_percent"] not in (25,50,75,100)):
                         break
                     context=canonical(p["generation"]),canonical(p["lease_id"])
                     code=await access.native.select_motion_speed(session,(peer.state_stream,stream),context,
-                        p["request_id"],p["expected_revision"],p["max_translation_mmps"])
+                        p["request_id"],p["expected_revision"],p["max_speed_percent"])
                     if not current() or not self.ready(session) or peer.lost:
                         break
                     await send("control.motion.speed.receipt",{"request_id":p["request_id"],"code":code})

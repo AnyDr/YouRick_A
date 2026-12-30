@@ -791,3 +791,7 @@ SCH forwards scoped release to Motion Neutral and retains the healthy enabled pa
 ### 30 December 2026 — KISS B3 source
 
 Native Motion owns recovery eligibility; SSM supplies authentic scoped observation freshness, not duplicate positive readiness. Fresh STOP proof and a new authorised gesture are required after genuine fault; normal Neutral remains distinct. Existing bounded power STOP wait and unconfirmed warning preserved. Local SCH/SSM/native and integrated fake-port tests PASS; no generated/target qualification, live CAN or OS power test. Programme/network transition stop evidence remains required. See [root audit](../../../MOTION_KISS_AUDIT.md), §13. B4 next, no intermediate deployment.
+
+### 30 December 2026 — KISS B4a source
+
+Approved profiles are now SCH-owned wheel command ceilings (237/475/712/950 RPM), boot default 25%, unchanged 15 RPM nonzero threshold and real neutral zero. Existing independent yaw/slide constraints and nonlinear input retained. Local native and targeted WEB tests PASS; no generated-wire, installed or physical qualification. B4b latest-value migration remains open. See [root audit](../../../MOTION_KISS_AUDIT.md), §14. No intermediate deployment.

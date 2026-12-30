@@ -178,13 +178,13 @@ class NativeOwnership:
         except Exception:
             return "MOTION_UNCONFIRMED"
 
-    async def select_motion_speed(self, session, pair, context, request_id, revision, mmps):
+    async def select_motion_speed(self, session, pair, context, request_id, revision, percent):
         if not self.available or self.namespace!="LIVE":
             return "MOTION_UNAVAILABLE"
         try:
             return await self.client.select_motion_speed(canonical(session.session_id),
                 canonical(session.credential_epoch),tuple(map(canonical,pair)),
-                tuple(map(canonical,context)),request_id,revision,mmps)
+                tuple(map(canonical,context)),request_id,revision,percent)
         except Exception:
             return "MOTION_UNCONFIRMED"
 
@@ -305,13 +305,12 @@ class NativeOwnership:
         if not v.HasField("motion_speed"):
             return None
         speed=v.motion_speed
-        options=list(speed.options_mmps)
-        if (not 1<=speed.revision<=9007199254740991 or not 1<=len(options)<=64 or
-                any(x<=0 for x in options) or options!=sorted(set(options)) or
-                speed.selected_translation_mmps not in (0,*options) or not speed.wheel_ceiling_rpm):
+        options=list(speed.options_percent)
+        if (not 1<=speed.revision<=9007199254740991 or options!=[25,50,75,100] or
+                speed.selected_percent not in options or speed.wheel_ceiling_rpm!=950):
             raise NativeUnavailable("Invalid Motion speed readback")
-        return {"revision":speed.revision,"selected_mmps":speed.selected_translation_mmps,
-                "options_mmps":options,"wheel_ceiling_rpm":speed.wheel_ceiling_rpm}
+        return {"revision":speed.revision,"selected_percent":speed.selected_percent,
+                "options_percent":options,"wheel_ceiling_rpm":speed.wheel_ceiling_rpm}
 
     @staticmethod
     def public(v, session, accepted):

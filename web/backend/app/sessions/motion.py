@@ -43,8 +43,8 @@ class MotionIngress:
             # advertises a candidate. This is NOT a readiness or arm grant.
             speed = getattr(view, "motion_speed", None)
             revision = (speed.revision if speed is not None and speed.revision > 0
-                and speed.selected_translation_mmps > 0
-                and speed.selected_translation_mmps in speed.options_mmps
+                and speed.selected_percent > 0
+                and speed.selected_percent in speed.options_percent
                 and getattr(view, "logical_authority", False)
                 and getattr(view, "subject_session_id", None) == canonical(session)
                 and not getattr(view, "link_warning", True)

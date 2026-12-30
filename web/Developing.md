@@ -103,3 +103,5 @@ a mode or changing heartbeat, input cadence, deadline, or retry policy.
 Telemetry-only remains unavailable. Existing isolated TEST path is retained.
 54 targeted JS and 19 Web Python checks PASS; Python syntax PASS. Generated
 native adapter test and paired runtime acceptance pending. No target deployment.
+
+30 December 2026 — KISS B4a source: authoritative SCH percentage profile (25/50/75/100%, boot default 25%). HUD displays the native readback; existing mutation revision and non-replay semantics retained. Old speed-unit fields retired, no local selection. Existing signed-zero presentation retained with alternating jitter regression. 58 targeted JS checks and 7 Python ingress checks PASS; full WEB build, generated wire and target acceptance pending. B4b latest-value WSS contract remains open. No deployment.

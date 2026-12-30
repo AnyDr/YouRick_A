@@ -267,10 +267,10 @@ void visibility_revision() {
     auto view=f.view();
     view.motion_speed_revision=1;
     check(revision.observe(view,false,true,"new-adapter")==10,"initial speed catalogue");
-    view.motion_speed_mmps=250; view.motion_speed_revision=2;
+    view.motion_speed_percent=25; view.motion_speed_revision=2;
     check(revision.observe(view,false,true,"new-adapter")==11,"speed selection wakes existing notice");
     check(revision.observe(view,false,true,"new-adapter")==11,"unchanged selection no extra wake");
-    view.motion_speed_revision=0; view.motion_speed_mmps=0;
+    view.motion_speed_revision=0; view.motion_speed_percent=0;
     check(revision.observe(view,false,true,"new-adapter")==12,"capability removed");
 
 }

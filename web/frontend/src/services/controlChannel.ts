@@ -64,20 +64,21 @@ function parseConfiguration(p:Record<string,unknown>,rid:string):ConfigurationRe
     throw Error("Invalid configuration readback");
   return {request_id:rid,state:p.state as ConfigurationResult["state"],reason:p.reason,...(a?{active:a}:{})};
 }
-export type MotionSpeedProfile=Readonly<{revision:number;selected_mmps:number;options_mmps:readonly number[];wheel_ceiling_rpm:number}>;
-export type MotionSpeedResult=Readonly<{request_id:string;revision:number;mmps:number;
+export type MotionSpeedProfile=Readonly<{revision:number;selected_percent:number;options_percent:readonly number[];wheel_ceiling_rpm:number}>;
+export type MotionSpeedResult=Readonly<{request_id:string;revision:number;percent:number;
   phase:"SENDING"|"AWAITING_READBACK"|"CONFIRMED"|"REJECTED"|"UNCONFIRMED";code:string}>;
 export const motionSpeedPending=(r:MotionSpeedResult|null|undefined)=>r?.phase==="SENDING"||r?.phase==="AWAITING_READBACK";
-export function formatMotionSpeed(mmps:number){return (mmps/1000).toFixed(mmps%10===0?2:3);}
+export function formatMotionSpeed(percent:number){return percent+"%";}
 function parseMotionSpeed(raw:unknown):MotionSpeedProfile{
-  const p=raw as Record<string,unknown>,n=(x:unknown):x is number=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0&&x<2**32;
+  const p=raw as Record<string,unknown>;
+  const options=[25,50,75,100];
   if(!p||typeof p.revision!=="number"||!Number.isSafeInteger(p.revision)||p.revision<1||
-      !Array.isArray(p.options_mmps)||!p.options_mmps.length||p.options_mmps.length>64||
-      !p.options_mmps.every((x,i,a)=>n(x)&&(i===0||a[i-1]<x))||
-      !(p.selected_mmps===0||(n(p.selected_mmps)&&p.options_mmps.includes(p.selected_mmps)))||!n(p.wheel_ceiling_rpm))
+      !Array.isArray(p.options_percent)||p.options_percent.length!==options.length||
+      !p.options_percent.every((x,i)=>x===options[i])||
+      typeof p.selected_percent!=="number"||!options.includes(p.selected_percent)||p.wheel_ceiling_rpm!==950)
     throw Error("Invalid Motion speed profile");
-  return Object.freeze({revision:p.revision,selected_mmps:p.selected_mmps,
-    options_mmps:Object.freeze([...p.options_mmps]),wheel_ceiling_rpm:p.wheel_ceiling_rpm});
+  return Object.freeze({revision:p.revision,selected_percent:p.selected_percent,
+    options_percent:Object.freeze([...p.options_percent]),wheel_ceiling_rpm:p.wheel_ceiling_rpm});
 }
 export type ControlSnapshot=Readonly<{view:ControlView|null;busy:boolean;connected:boolean;stream:string|null;action:ControlAction|null;lost:boolean;failure:ControlFailure|null;capture?:CaptureResult|null;captureGroup?:CaptureGroup|null;capturePresets?:readonly CapturePreset[];captureError?:string|null;power?:PowerResult|null;configuration?:ConfigurationResult|null;motionTest?:boolean;motionSpeedResult?:MotionSpeedResult|null}>;
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{32}$/.test(x);
@@ -124,7 +125,7 @@ export class ControlChannel{
     this.#options=options;
     this.#motion=new ManualMotion({context:()=>{
       const v=this.#view;
-      return (this.#motionTest||!!this.#clock&&!!v?.motion_speed?.selected_mmps)&&
+      return (this.#motionTest||!!this.#clock&&!!v?.motion_speed?.selected_percent)&&
         !motionSpeedPending(this.#speed)&&v?.owned&&v.lease_id&&!v.link_warning&&!v.protection_active&&
         this.#now()<this.#livenessDeadline?{generation:v.generation,lease_id:v.lease_id}:null;
     },send:(type,payload)=>this.#captureSend(type,payload),now:()=>this.#now(),
@@ -174,19 +175,19 @@ export class ControlChannel{
       this.#finishSpeed("UNCONFIRMED","MOTION_UNCONFIRMED");return;
     }
     if(r.phase==="AWAITING_READBACK"&&p.revision>r.revision){
-      const confirmed=p.revision===r.revision+1&&p.selected_mmps===r.mmps;
+      const confirmed=p.revision===r.revision+1&&p.selected_percent===r.percent;
       this.#finishSpeed(confirmed?"CONFIRMED":"UNCONFIRMED",
         confirmed?"OK":"MOTION_SPEED_REVISION_CHANGED");
     }
   }
-  selectMotionSpeed(mmps:number,revision:number):boolean{
+  selectMotionSpeed(percent:number,revision:number):boolean{
     const c=this.#captureContext(),p=this.#view?.motion_speed;
     if(!c||!p||motionSpeedPending(this.#speed)||revision!==p.revision||
-        !p.options_mmps.includes(mmps))return false;
-    if(mmps===p.selected_mmps){this.#speed=null;this.#emit();return true;} // already confirmed, no mutation
+        !p.options_percent.includes(percent))return false;
+    if(percent===p.selected_percent){this.#speed=null;this.#emit();return true;} // already confirmed, no mutation
     let rid:string;try{rid=c.sch+":"+c.deadline+":"+captureNonce();}catch{return false;}
     this.#motion.invalidate();
-    this.#speed={request_id:rid,revision,mmps,phase:"SENDING",code:"AWAITING_SCH"};
+    this.#speed={request_id:rid,revision,percent,phase:"SENDING",code:"AWAITING_SCH"};
     this.#clearSpeedTimer();
     this.#speedTimer=(this.#options.schedule??setTimeout)(()=>{
       if(this.#speed?.request_id===rid&&motionSpeedPending(this.#speed)){
@@ -195,7 +196,7 @@ export class ControlChannel{
     },3000);
     this.#emit();
     if(this.#captureSend("control.motion.speed.select",{request_id:rid,generation:c.generation,
-      lease_id:c.lease_id,expected_revision:revision,max_translation_mmps:mmps}))return true;
+      lease_id:c.lease_id,expected_revision:revision,max_speed_percent:percent}))return true;
     this.#finishSpeed("UNCONFIRMED","MOTION_UNCONFIRMED");this.#emit();return false;
   }
   selectPreset(preset:CapturePreset,expected_revision:number):boolean{

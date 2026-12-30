@@ -169,7 +169,7 @@ test("battery thresholds and live validity: 40 green, 20 orange, depleted red",(
 });
 test("main speed display removes signed zero; unavailability stays separate",()=>{
   const m={id:MOTION_VELOCITY_IDS[0],value:0,source:"LIVE",validity:"VALID",provenance:"CALCULATED",producer:"motion.propulsion.velocity"};
-  for(const value of [-0,-0.004,0,0.004])
+  for(const value of [-0,-0.0049,0.0049,-0.001,0.001,0,-0.0049])
     assert.deepEqual(mainSpeedPresentation({...m,value}),{value:"0.00 m/s",status:""});
   assert.deepEqual(mainSpeedPresentation({...m,value:-0.08}),{value:"-0.08 m/s",status:""});
   assert.deepEqual(mainSpeedPresentation({...m,validity:"UNAVAILABLE"}),{value:"—",status:"UNAVAILABLE"});
@@ -259,6 +259,12 @@ test("Wheel zero deadband is visual only, IMU shows one decimal",()=>{
   assert.equal(propulsionNumber(id,r),-.7);
   assert.equal(wheelPresentation("FR",r,null).text,"0.0 RPM");
   assert.equal(wheelPresentation("FR",r,null).direction,"ZERO RPM");
+  for(const value of [-0.99,0.99,-0.1,0.1,-0,0,-0.99]){
+    const jitter={...r,value};
+    assert.equal(wheelPresentation("FR",jitter,null).text,"0.0 RPM");
+    assert.equal(wheelPresentation("FR",jitter,null).direction,"ZERO RPM");
+    assert.equal(propulsionNumber(id,jitter),value);
+  }
   assert.equal(wheelPresentation("FR",{...r,value:-1},null).direction,"REVERSE");
   assert.equal(propulsionText(DJI_IMU_IDS[0],motionRow(DJI_IMU_IDS[0],1.234,"imu")),"1.2 m/s²");
 });
