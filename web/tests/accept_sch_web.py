@@ -269,11 +269,14 @@ async def scenario(req):
                 lease_id=canonical(held["lease_id"]),epoch=canonical(held["generation"])),
                 credential_epoch=canonical(session.credential_epoch),state_stream_id=canonical(old_pair[0]),
                 control_stream_id=canonical(old_pair[1]),gesture=issued,issued_monotonic_ns=issued,
-                axes=wire.MotionAxes(sequence=1,drive=1))
+                axes=wire.MotionAxes(sequence=1,drive=1.0,slide=0.0,turn=0.0))
             request = diagnostic.request("motion_input",m)
             request.header.deadline_monotonic_ns = issued+100_000_000
             reply = diagnostic.exchange(request)
-            check(reply.motion_input_receipt.code=="MOTION_CONTEXT_FENCE","native old pair denied")
+            check(reply.HasField("motion_input_receipt") and
+                  reply.motion_input_receipt.code=="MOTION_CONTEXT_FENCE",
+                  f"native old pair denied: result={reply.header.result} "
+                  f"error={reply.error_code} receipt={reply.motion_input_receipt.code}")
             await settled()
             print("MAN_NATIVE_RECEIPT_MS "+json.dumps(timings),file=sys.stderr,flush=True)
             return ["MAN_NATIVE_INGRESS_RELEASE_EXPIRY_RECOVERY"]
