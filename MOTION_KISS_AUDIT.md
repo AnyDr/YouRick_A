@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30 (Europe/Berlin)  
 **Audited source baseline:** `AnyDr/YouRick_A`, `main`, `316e1012a2d82d611af7bf47ae1bd754b46ad7cf`.  
-**Status:** Architecture direction approved; detailed implementation plan proposed. No runtime changes in this audit.  
+**Status:** Architecture direction approved; B0 target evidence reviewed; B1 contract proposed for owner approval. No runtime changes in this audit.  
 **Lifecycle:** Temporary working document at repository root. Update the checklist with evidence as work proceeds. After acceptance, integrate durable decisions and results into the canonical documentation and remove this file with owner approval. Do not retain a parallel architecture specification.
 
 ## 1. Purpose and boundaries
@@ -139,7 +139,7 @@ Proposed measurable gate: 30 consecutive normal neutral/re-engage cycles without
 ## 7. Tracking / open items
 
 - [x] Audit pinned source, reported bench data and major control/diagnostic dependencies; record correction proposal.
-- [ ] B0: actual installed identity and stable baseline; establish correlated initiating fault.
+- [x] B0: installed identity and stationary fault-state CPU baseline captured and reviewed; initiating historical gesture trace remains unavailable (see §9). Owner acceptance pending.
 - [ ] B1: approve exact wire contract and states/timing.
 - [ ] B2: execution lifecycle and native IPC correction.
 - [ ] B3: policy/ownership and power non-regression.
@@ -152,7 +152,7 @@ Not resolved by this audit: exact cause of every historical WSS loss; sustained 
 
 ## 8. B0 — Baseline evidence and target capture (2026-12-30)
 
-**Status: source/recorded evidence reviewed; target capture PENDING.** Do not mark B0 complete or change runtime code until the actual Pi report is reviewed. There is no live Pi shell in the audit workspace. No build, deployment, mode change, restart or CAN traffic injection has been performed. The collector below is an inspection procedure, not a new project subsystem.
+**Status: target capture received and reviewed; see §9 for results and limitations.** There is no live Pi shell in the audit workspace. No build, deployment, mode change, restart or CAN traffic injection has been performed. The collector below is an inspection procedure, not a new project subsystem.
 
 ### 8.1 Findings from existing target evidence
 
@@ -403,4 +403,52 @@ echo "B0_CAPTURE_END profile_exit=$profile_status; report=$REPORT; review requir
 ```
 <!-- B0-COLLECTOR-END -->
 
-**B0 closeout required:** review release hashes and native process image identities; verify actual CAN state, SSM/Motion status and logger receipts; establish a comparable idle CPU reference and capture conditions. Where old event timing is missing, record it as unobservable rather than treating an inferred cause as proven. The next development session begins with target report review, then B1 contract review. No code change before that gate.
+**B0 closeout:** report reviewed in §9. The source contract proposal in §10 is for owner approval; no runtime code change before that gate.
+
+
+## 9. B0 — Target results (2026-12-30)
+
+Evidence: owner-provided output of `/home/yorick/yorik-b0-20261230-020146.log`, `B0_CAPTURE_END profile_exit=0`. Target capture was stationary, program IDLE, Motion already fault-latched; it is not a healthy-control latency benchmark. No actuator command, deployment or service restart was performed by the collector.
+
+| Check | Observed result |
+|---|---|
+| Installed identity | Stabilization `440f0aa23d5de427d088a3915a74a0c38e7d0f1d`, incidents `61399c785be1a30e35ccb8a30ecba5f7e3f84df8`: both APPLIED, parent manifest matches; all 51 checked files and both WEB trees match; running native SCH/SDH/Motion images match installed files. No maintenance marker or boot permit. |
+| CPU acquisition | 10 x 30 s windows, services active with no restart. Aggregate median 16.79%, maximum 17.95%. Host peak here is a 30 s average, not instantaneous peak. |
+| Service CPU median / max (% of one core) | SCH 23.69/23.94; WEB 11.47/11.80; SDH 8.08/8.16; Vision 6.43/6.83; Motion 3.17/3.21; Logic 2.90/2.92; SSM 2.85/2.93; Logger 0.67/0.70; Storage 0.50/0.52; Monitor 0.22/0.25. SCH is the first profiling priority, not a proven bottleneck. |
+| Thermal / memory | 58.7 C, throttled=0x0, 1.1 GiB used, swap unused. `CGROUP_MEMORY_MIB {}`: no per-service cgroup memory measurements, only process RSS snapshot. No memory regression claim. |
+| CAN | ERROR-ACTIVE, error counters zero, 1 Mbit/s, qlen 128, restart-ms 1000. Around 1,803 RX and 397 TX frames/s over 300 s; no new CAN drop/error count during capture. Historical RX drop count remains 2071. |
+| Motion / SDH | VALID diagnostic status: phase FAULT, fault FEEDBACK, feedback_ready/encoder_valid/esc_fresh/battery_fresh/stop_observed true at both snapshots. Odometry UNAVAILABLE, despite fresh telemetry. TX expiration/failure and RX error/overflow counters zero. |
+| SSM / programme | SSM observations current (15/15), health UNKNOWN / HARDWARE_UNQUALIFIED, physical_execution_allowed false; programme MAN selection, IDLE stage. This is not actuation qualification or safety permission. |
+| Fault provenance | 01:41:24.574038 journal `MOTION_CONTROL_FAULT fault=2` (native Feedback enum, not wire ordinal). Durable ledger record 3230: MOTION, CRITICAL, FAILED, FEEDBACK. Following phase and feedback-ready/stop transitions show that recovery of data does not clear the fault. The older DEADLINE_EXPIRED/ADMISSION incident is separate. Neither historical initiating gesture has a complete correlated UI-to-driver trace. |
+| Logger | Real Motion critical receipt is present; normal=3226, critical=18 at snapshot; no capacity/conflict/uncertain rejection in reported receipt summary. This proves persistence, not HUD projection, and a single end count does not establish incident rate. |
+| WLAN / WEB | 5 GHz, signal about -64 to -66 dBm; power save on again; RX dropped +302. Historical WEB peer close 1005 at 01:52:44.125935; subsequent group rekey 01:53:54.559554. No new disconnect captured in the five-minute CPU window and no definite causal link to GTK, power saving or Motion. |
+
+**Disposition:** baseline capture/release inventory gate satisfied; acceptance of B0 requested. Preserve this stationary FAULT reference. Before comparing savings, repeat a matching CPU acquisition after the correction with DJI, HUD clients, preview, development tools and operating phase recorded; also obtain healthy stationary and representative capture measurements. The original report does not establish those matched workload details. Complete the missing gesture/dispatch timing evidence in B2/B4 acceptance rather than repeat unloaded speed and encoder qualification. Investigate Wi-Fi persistence separately; no network configuration change in B0.
+
+## 10. B1 — Proposed exact latest-value contract (approval required)
+
+Reviewed existing `manualMotion.ts`, `sessions/motion.py`, `sessions/control.py`, `sessions/native_ownership.py`, `libraries/sch/client.py`, `motion_ingress.hpp` and both existing command schemas. The current WEB receive loop awaits native input and receipt; the browser waits for the next one-shot anchor through the previous ACK. Retain the same authenticated WSS and native endpoints, not an additional service or authority.
+
+### 10.1 Browser / WEB
+
+| Existing WSS kind | Proposed payload and behaviour |
+|---|---|
+| `control.motion.clock.request` | `generation, lease_id, request_id` (fresh canonical UUID per deliberate gesture). Open only for a current bound, authorised control context; duplicate request does not renew or replace a gesture. |
+| `control.motion.clock` | `request_id, code, anchor`. CLOCK immediately on open, then every 40 ms while context live; each token is independent, single-use, opaque, scoped to this request, stream pair, credential, generation and lease. Denial carries null anchor. |
+| `control.motion.input` AXES | `kind="AXES", generation, lease_id, request_id, anchor, sequence, drive, slide, turn`. Sequence strictly increasing positive integer < 2^53. All axes finite [-1,1]. First nonzero sample is also gesture admission; remove empty BEGIN round trip. Sample current held vector only after clock receipt; do not restamp buffered events. |
+| `control.motion.input` RELEASE | `kind="RELEASE", generation, lease_id, request_id, sequence`; same authenticated current context, no motion anchor. Explicit release/cancel/neutral retires request and pending input immediately. Repeated/stale release is harmless and cannot cancel a different new gesture. No wait for previous receipt or motion rate budget. |
+| `control.motion.receipt` | `request_id, sequence, code`, for initial admission, release and terminal rejection/expiry. No next_anchor, no receipt required to transmit next sample. ADMITTED means admission only. Existing speed select/receipt unaffected. |
+
+Initial cadence 25 Hz, TTL 100 ms from **server anchor issue**, not arrival. At most three unexpired credits per active request; prune/consume on use, reject stale/foreign/replayed/out-of-order samples. Stop issuing if initial sample or subsequent accepted command expires, context retires or session loses authority. Credit issuance itself never renews movement. Idle has zero motion clock traffic. Use existing event loop / receive-wake path with bounded serialized output and at most one native request in flight; one replaceable nonzero slot, one dominating release/fence flag. Do not accumulate tasks or FIFO. Limit native motion admission rate, preserve existing control/heartbeat budget, allow authorised release independently; a congested WSS cannot guarantee immediate delivery, so original native lease/deadline fallback remains. Browser discards old receipts and requires fresh intentional engagement after expiry/reconnect, not after every ordinary release.
+
+### 10.2 SCH / Motion native interface
+
+Proposed additive private wire changes (coordinated cutover; no mixed peers):
+- SCH `MotionInput`: retain fields 1–6, retire the empty BEGIN tag 7 without reusing it; AXES tag 8 also opens a newer gesture atomically with the first nonzero vector. Existing server-issued gesture identifier denotes the open context (monotonic ns), not an independently issued credit timestamp. Enforce original issue/expiry on all nonzero input. Add `MotionRelease { uint64 sequence = 1; }` and `release = 9` in its oneof. Release uses Pi receipt time for its bounded non-motion RPC; cannot extend movement. Keep verified role/session/source/generation/lease/profile checks in SCH.
+- Motion `Request`: add `Neutral { uint64 control_sequence = 1; uint64 gesture_sequence = 2; uint64 dispatch_sequence = 3; }` as oneof tag 6; existing Setpoint fields unchanged. Neutral retires only that gesture, commands zero with priority, and preserves a healthy control path. Newer gesture and sequence can enter a healthy ready path without requiring a second standstill or hardware enable solely because of normal release. Retain Arm for actual enable/reconciliation where required; existing Stop remains global stop/disarm/fence; do not overload it with ordinary zero. Wire headers still bound RPC lifetime. Reject older dispatch after the native fence is observed; an already in-flight request may precede the fence, never replay after it. Local deadline/driver stop remains independent if a neutral RPC cannot reach Motion.
+- Keep existing Phase/Fault wire values; distinguish normal input expiry from genuine admission/feedback/transport failure in lifecycle and diagnostic reasons. Telemetry recovery does not itself arm or replay motion. Retain physical stop observation separate from admission. No forced permanent fault just for normal neutral or ordinary input expiry.
+- Initially retain existing native status/driver timings, speed profile and 15/950 RPM settings, geometry, direction and nonlinear joystick shape. Optimise SCH redundant work in B5 after measuring.
+
+Affected areas: existing peer/WEB adapter and client, SCH command schema/ingress/owner/lane/bridge, Motion private schema/executor/service and required driver transition handling, generated bindings, existing tests and coordinated release. No changes to camera/storage/programme modes, unrelated SSM rules, role policy, CAN0 configuration or WLAN in this block.
+
+Acceptance: test delayed/lost receipts, token expiry, reorder/duplicate, release during in-flight admission, old release vs new gesture, owner/generation/stream loss, congestion and stale native reply, no nonzero replay, no idle credit stream, no new movement on recovery. Use existing fake-port/IPC/WSS suites and explicit deadline margin metrics; target bench qualification in B6. Verify 30 release/re-engage cycles and preservation of stop/fault/authority invariants. Budget and responsiveness must be measured, not inferred from nominal 40 ms period. B1 is design-only until owner approves; B2–B4 form a coordinated runtime migration.

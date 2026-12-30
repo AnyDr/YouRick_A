@@ -775,3 +775,7 @@ qualification. Target build, staging and bench acceptance remain pending.
 ### 30 December 2026 — owner incident follow-up (open)
 
 After reboot of both Pi and DJI, first joystick gesture moves wheels; after release, further movement is delayed for a prolonged unspecified interval. Actual timing, rejection reason and phase sequence not captured. Do not mark the IDLE motion control release accepted. Owner paused propulsion development: complete structured Logger, diagnose Web link and CPU regression, audit actual control chain and compare admission/release/stop/fault/rearm behavior against approved requirements before any behavior correction. See [Logger handover](../../../logger/Developing.md). Source-only Motion observation hook emits existing phase, feedback, actual fault enum and observed stop transitions without changing motion policy.
+
+### 30 December 2026 — KISS B0 target report / B1 proposal
+
+B0 capture reviewed; verified installed release identity and stationary FAULT-state CPU reference. Actual FEEDBACK fault persisted in the ledger despite recovered data. Do not mark actuation or WLAN recovery qualified. See [root KISS audit](../../../MOTION_KISS_AUDIT.md), §§9–10, for evidence, remaining limits and proposed latest-value contract. Next action: owner acceptance of B0/B1, then B2 source implementation with coordinated B3/B4 cutover. No runtime changes; no new hardware tests required at this design gate.
