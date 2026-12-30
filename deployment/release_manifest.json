@@ -6,7 +6,6 @@
     "motion",
     "sch",
     "libraries/sch/client.py",
-    "binding/motion_command_v1",
     "binding/sch_command_v1",
     "web"
   ],

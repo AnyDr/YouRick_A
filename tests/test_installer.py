@@ -16,7 +16,7 @@ class RequestTests(TestCase):
     def test_actual_b6_scope(self):
         self.assertEqual(d.validate_request(self.req), self.req)
         self.assertEqual(set(self.req["artifacts"]), {"motion", "sch", "libraries/sch/client.py",
-            "binding/motion_command_v1", "binding/sch_command_v1", "web"})
+            "binding/sch_command_v1", "web"})
 
     def test_unknown_paths_commands_duplicate_empty_bad_hash_and_traversal(self):
         for bad in ({"artifacts": ["/etc/passwd"]}, {"artifacts": ["motion", "motion"]},
@@ -30,8 +30,11 @@ class RequestTests(TestCase):
         cat = d.catalog(build)
         installed = {}
         for key in ("motion", "sch", "libraries/sch/client.py",
-                    "binding/motion_command_v1", "binding/sch_command_v1"):
-            installed[key] = cat[key][:2] if key.startswith("binding/") else cat[key]
+                    "binding/sch_command_v1"):
+            installed[key] = ([row for row in cat[key] if row[0] == d.inv.SCH_BINDING]
+                              if key.startswith("binding/") else cat[key])
+        # B6 target has no standalone Motion Python binding; its native
+        # consumers and the build receipt still cover the Motion contract.
         receipt = {"files": {str(cat[k][0][0]): "same" for k in ("motion", "sch")},
                    "bindings": {"web-generated/" + rows[0][0].name: "same"
                      for k, rows in installed.items() if k.startswith("binding/")}}
@@ -39,11 +42,15 @@ class RequestTests(TestCase):
              mock.patch.object(d, "git", return_value=d.inv.blob(
                  (d.ROOT/"libraries/sch/client.py").read_bytes())):
             items = d.select(build, self.req, receipt, installed)
-            self.assertEqual(len(items), 7)
+            self.assertEqual(len(items), 4)
+            self.assertNotIn("binding/motion_command_v1", installed)
             self.assertFalse(d.logger_selected(items))
             self.assertNotIn(d.inv.CORE/"bin/yorik_ssm", items)
             with self.assertRaisesRegex(RuntimeError, "No installed"):
                 d.select(build, {**self.req, "artifacts": ["sdh"]}, receipt, installed)
+            with self.assertRaisesRegex(RuntimeError, "No installed destination for binding/motion_command_v1"):
+                d.select(build, {**self.req, "artifacts": [*self.req["artifacts"],
+                       "binding/motion_command_v1"]}, receipt, installed)
         # Both selected and unchanged counterpart copies must be checked.
         unselected = cat["binding/sdh_state_v1"][:2]
         installed["binding/sdh_state_v1"] = unselected
