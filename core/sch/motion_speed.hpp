@@ -11,6 +11,10 @@ namespace yorik::sch {
 class MotionSpeed {
 public:
     static constexpr double pi=3.14159265358979323846;
+    static constexpr double turn_max_radps=2*pi/3; // 120 deg/s commissioning ceiling
+    static constexpr double rpm_to_translation=pi*motion::original_mecanum.diameter_m/60.0;
+    static constexpr double rpm_to_yaw=rpm_to_translation/
+        ((motion::original_mecanum.wheelbase_m+motion::original_mecanum.track_m)*0.5);
     static constexpr std::array<std::uint32_t,4> options{25,50,75,100};
     static constexpr std::uint32_t default_percent=25;
     static constexpr std::uint32_t wheel_cap(std::uint32_t percent) noexcept {
@@ -34,10 +38,14 @@ public:
         if (!std::isfinite(qualified_yaw_radps) || qualified_yaw_radps<=0)
             return {};
         const double cap=wheel_cap(selected_);
-        // The existing independent yaw bound and half-speed slide remain.
-        // Common wheel saturation is enforced by Mecanum::inverse.
-        return {cap*pi*motion::original_mecanum.diameter_m/60.0,
-                qualified_yaw_radps,cap};
+        // Scale the useful pivot range rather than the absolute yaw ceiling.
+        // Never increase a lower configured cap; common saturation remains in Motion.
+        const double maximum=std::min(cap,qualified_yaw_radps/rpm_to_yaw);
+        const double minimum=motion::Mecanum::min_working_rpm;
+        const double turn_cap=maximum<minimum?maximum:
+            std::floor(minimum+(maximum-minimum)*selected_/100.0+1e-9);
+        return {cap*rpm_to_translation,
+                std::min(qualified_yaw_radps,turn_cap*rpm_to_yaw),cap};
     }
 private:
     std::uint64_t revision_=1;

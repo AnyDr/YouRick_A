@@ -178,7 +178,7 @@ test("manual geometry expands only the Motion and Slide pads without moving the 
   const controls=read("components/controls/PreviewControls.tsx"),css=read("styles/working-hud.css");
   assert.match(controls,/kind === "ptz" \? 40 \* scale : manualThrow/);
   assert.match(controls,/const offset = slide \? zero/);
-  assert.match(controls,/curve.current.sample\(dx\/o.limit,dy\/o.limit,o.limit\)/);
+  assert.match(controls,/shapeMotion\(dx\/o.limit,dy\/o.limit,o.limit\)/);
   assert.match(controls,/shapeSlide\(dx\/o.limit,o.limit\)/);
   assert.match(css,/\.motion \.pad-hit\{width:clamp\(64px,8vw,100px\)/);
   assert.match(css,/\.slide \.pad-hit\{width:min\(100%,clamp\(80px,10vw,112px\)\)/);

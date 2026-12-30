@@ -60,6 +60,7 @@ void speed_selection() {
     check(std::string(speed.select(50,0,true,true))=="MOTION_SPEED_REVISION_CHANGED","missing revision");
     yorik::motion::Mecanum model(yorik::motion::original_mecanum);
     const std::array<int,4> caps{237,475,712,950};
+    const std::array<int,4> turn_caps{31,47,63,80};
     for (std::size_t n=0;n<MotionSpeed::options.size();++n) {
         const auto v=MotionSpeed::options[n];
         const auto previous=speed.revision();
@@ -70,13 +71,19 @@ void speed_selection() {
             check(std::string(speed.select(v,previous,true,true))=="MOTION_SPEED_REVISION_CHANGED","no stale request replay");
         check(std::string(speed.select(v,expected,true,true))=="OK" && speed.revision()==expected,"unchanged selection");
         check(speed.limits(0).translation_mps==0,"unqualified yaw retains inhibit");
-        const auto limits=speed.limits(0.65); // synthetic source-test value only
-        check(limits.wheel_rpm==caps[n] && limits.yaw_radps==0.65,"common cap, independent yaw");
+        const auto limits=speed.limits(MotionSpeed::turn_max_radps);
+        check(limits.wheel_rpm==caps[n] &&
+            std::abs(limits.yaw_radps-turn_caps[n]*MotionSpeed::rpm_to_yaw)<1e-12,
+            "common wheel ceiling and profile turn ceiling");
+        check(std::abs(speed.limits(0.3).yaw_radps-0.3)<1e-12,"lower yaw ceiling never raised");
+        const auto pivot=model.inverse({0,0,limits.yaw_radps},limits);
+        check(pivot.has_value(),"full pivot valid");
+        for(auto rpm:pivot->raw) check(std::abs(rpm)==turn_caps[n],"exact profile pivot cap");
         for(double direction:{-1.0,1.0}) {
             const auto full=model.inverse({direction*limits.translation_mps,0,0},limits);
             check(full.has_value(),"full drive valid");
             for(auto rpm:full->raw) check(std::abs(rpm)==caps[n],"exact full drive ceiling");
-            const auto combined=model.inverse({direction*limits.translation_mps,limits.translation_mps*0.5,0.65},limits);
+            const auto combined=model.inverse({direction*limits.translation_mps,limits.translation_mps*0.5,limits.yaw_radps},limits);
             check(combined.has_value(),"combined drive/slide/turn valid");
             for(auto rpm:combined->raw) check(std::abs(rpm)<=caps[n] && (rpm==0||std::abs(rpm)>=15),"combined common ceiling and floor");
             const auto min=model.inverse({direction*15*MotionSpeed::pi*0.100/60.0,0,0},limits);

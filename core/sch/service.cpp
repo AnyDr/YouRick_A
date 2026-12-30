@@ -304,10 +304,10 @@ Service::Service(const std::filesystem::path& root, Bindings bindings, Authority
             generation_==motion->motion_instance || !motion->factory)
             throw std::invalid_argument("Invalid Motion binding");
         motion_telemetry_only_=motion->telemetry_only;
-        // Explicit control binding uses the initial bench turn profile; not a
+        // Explicit control binding uses the profile-linked commissioning turn ceiling; not a
         // loaded-motion qualification or authorization to arm.
         if (!motion_telemetry_only_ && logic_config_)
-            configured_yaw_radps_=motion::Mecanum::initial_yaw_radps;
+            configured_yaw_radps_=MotionSpeed::turn_max_radps;
         motion_=std::make_unique<MotionOwner>(generation_,motion->motion_instance,std::move(motion->factory));
     }
     if (native)

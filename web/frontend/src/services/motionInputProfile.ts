@@ -3,6 +3,7 @@
 export const motionInputProfile = Object.freeze({
   driveDeadZonePx:4, turnDeadZonePx:6, slideDeadZonePx:5,
   driveExpo:0.40, turnExpo:0.60, slideExpo:0.50,
+  pivotSectorSlope:Math.tan(10*Math.PI/180),
 });
 
 // The centred grip must fit within its own track/ring. No change to PTZ.
@@ -14,26 +15,22 @@ export function manualThrow(kind:"motion"|"slide",rangeWidth:number,gripWidth:nu
 const deadZone=(x:number,d:number)=>Math.sign(x)*Math.max(0,Math.abs(x)-d)/(1-d);
 const expo=(x:number,e:number)=>(1-e)*x+e*x*x*x;
 
-export class SteeringCurve {
-  #reversed=false;
-  #turnHeld=false;
-  #inhibited=false;
-  reset(){this.#reversed=false;this.#turnHeld=false;this.#inhibited=false;}
-  sample(x:number,y:number,throwPx=40):{x:number;y:number} {
-    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(throwPx)||throwPx<=motionInputProfile.turnDeadZonePx) {this.reset();return {x:0,y:0};}
-    const p=motionInputProfile;
-    let turn=deadZone(x,p.turnDeadZonePx/throwPx),drive=deadZone(y,p.driveDeadZonePx/throwPx);
-    const scale=Math.max(1,Math.hypot(turn,drive));
-    turn/=scale;drive/=scale;
-    // Screen +Y is reverse. Invert yaw for reverse automotive steering.
-    // A held steering axis may never automatically invert on transition.
-    const reverse=drive>0;
-    if(turn===0)this.#inhibited=false;
-    else if(this.#turnHeld&&reverse!==this.#reversed)this.#inhibited=true;
-    this.#reversed=reverse;this.#turnHeld=turn!==0;
-    return {x:this.#inhibited||turn===0?0:expo(turn,p.turnExpo)*(reverse?-1:1),
-      y:drive===0?0:expo(drive,p.driveExpo)};
-  }
+// Direct yaw: horizontal sign is independent of forward/reverse travel.
+// A +/-10 degree horizontal sector yields pure pivot. Subtract the sector
+// boundary before Expo so translation enters continuously, not as a step.
+export function shapeMotion(x:number,y:number,throwPx=40):{x:number;y:number} {
+  const p=motionInputProfile;
+  if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(throwPx)||throwPx<=p.turnDeadZonePx)return {x:0,y:0};
+  const sector=Math.abs(x)*p.pivotSectorSlope;
+  const driveDead=p.driveDeadZonePx/throwPx;
+  const threshold=Math.max(driveDead,sector);
+  const denominator=1-Math.max(driveDead,Math.min(1,Math.abs(x))*p.pivotSectorSlope);
+  let drive=Math.sign(y)*Math.max(0,Math.abs(y)-threshold)/denominator;
+  let turn=deadZone(x,p.turnDeadZonePx/throwPx);
+  const scale=Math.max(1,Math.hypot(turn,drive));
+  turn/=scale;drive/=scale;
+  if(!Number.isFinite(turn)||!Number.isFinite(drive))return {x:0,y:0};
+  return {x:turn===0?0:expo(turn,p.turnExpo),y:drive===0?0:expo(drive,p.driveExpo)};
 }
 
 export function shapeSlide(x:number,throwPx=40):number {

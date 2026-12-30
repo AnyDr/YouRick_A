@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 
 import type {MotionPhase} from "../../services/manualMotion";
-import {SteeringCurve,shapeSlide,manualThrow} from "../../services/motionInputProfile";
+import {shapeMotion,shapeSlide,manualThrow} from "../../services/motionInputProfile";
 import { WorkInputBlocked } from "./WorkInputContext";
 
 type Point = { x: number; y: number };
@@ -32,7 +32,6 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
   const target = useRef<HTMLDivElement>(null);
   const range = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLDivElement>(null);
-  const curve = useRef(new SteeringCurve());
   const latestInput=useRef(onInput);latestInput.current=onInput;
   const dismiss = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [origin, setOrigin] = useState<Point>(zero);
@@ -42,7 +41,6 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
   function release(immediate = false) {
     const previous = owner.current;
     owner.current = null;
-    curve.current.reset();
     if(previous)latestInput.current?.(immediate?"cancel":"up");
     if (previous && target.current?.hasPointerCapture(previous.id)) target.current.releasePointerCapture(previous.id);
     setActive(false);
@@ -65,7 +63,6 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
     const limit = kind === "ptz" ? 40 * scale : manualThrow(kind,
       range.current?.getBoundingClientRect().width??0,handle.current?.getBoundingClientRect().width??0);
     if(limit<=6)return;
-    curve.current.reset();
     owner.current = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, offset, limit };
     e.currentTarget.setPointerCapture(e.pointerId);
     setOrigin(offset); setGrip(offset); setActive(true); setRing(true);
@@ -80,7 +77,7 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
     setGrip({ x: o.offset.x + dx / divisor, y: o.offset.y + dy / divisor });
     // The visual grip saturates independently; shape original displacement
     // before unit-disc normalization, then preserve the existing sign mapping.
-    const shaped=kind==="motion"?curve.current.sample(dx/o.limit,dy/o.limit,o.limit):
+    const shaped=kind==="motion"?shapeMotion(dx/o.limit,dy/o.limit,o.limit):
       slide?{x:shapeSlide(dx/o.limit,o.limit),y:0}:{x:dx/divisor/o.limit,y:dy/divisor/o.limit};
     latestInput.current?.("move",shaped.x,shaped.y);
   }

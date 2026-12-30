@@ -91,11 +91,11 @@ int main() {
     CHECK(protection.offer(i,a,c,t+151*ms));
     CHECK(!protection.take(a,c,t+152*ms) && protection.stop_required());
     // Pure pivot spans the sustainable wheel command range, independently
-    // of the profile ceiling. Mixed input and exact neutral remain unchanged.
+    // of the profile ceiling. Smooth near-pivot fade, normal mixed input and neutral.
     constexpr double rpm_to_yaw=3.14159265358979323846*0.1/(60*0.2);
     const auto near=[](double x,double y){return std::abs(x-y)<1e-10;};
     for (double cap:{237.,475.,712.,950.}) {
-        for (double yaw_cap:{yorik::motion::Mecanum::initial_yaw_radps,0.65,0.3}) {
+        for (double yaw_cap:{yorik::motion::Mecanum::initial_yaw_radps,0.65,0.3,MotionSpeed::turn_max_radps}) {
             MotionLane pivot("pivot"); c.limits={0.25,yaw_cap,cap};
             const auto time=t+170*ms;
             MotionGesture pg{"pivot",a.context,1,time,time+80*ms};
@@ -113,8 +113,15 @@ int main() {
                 const double wanted=yaw_cap<min?0.001*yaw_cap:min+0.001*(yaw_cap-min);
                 CHECK(near(sample(0,0,sign*0.001).yaw,sign*wanted));
                 CHECK(near(sample(0,0,sign).yaw,sign*yaw_cap));
-                CHECK(near(sample(0.01,0,sign*0.5).yaw,sign*0.5*yaw_cap));
-                CHECK(near(sample(0,0.01,sign*0.5).yaw,sign*0.5*yaw_cap));
+                const double pure=sample(0,0,sign*0.5).yaw;
+                const double linear=sign*0.5*yaw_cap;
+                const double working=15*MotionSpeed::rpm_to_translation;
+                for(double direction:{-1.,1.}) {
+                    CHECK(near(sample(direction*1e-12,0,sign*0.5).yaw,pure));
+                    CHECK(near(sample(direction*working/0.5,0,sign*0.5).yaw,(pure+linear)/2));
+                    CHECK(near(sample(0,direction*working/0.125,sign*0.5).yaw,linear));
+                    CHECK(near(sample(direction*0.5,0,sign*0.5).yaw,linear));
+                }
                 CHECK(sample(0.1,0,0).yaw==0);
             }
             MotionIntent neutral{a.context,1,++seq,time,time+80*ms,0,0,0};

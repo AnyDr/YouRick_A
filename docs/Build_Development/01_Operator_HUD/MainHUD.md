@@ -147,9 +147,9 @@ Developer Mode shows an interactive curve and live input/output point for tuning
 
 Apply independent dead zones to the original displacement and scale each remaining axis by its usable throw. Divide both values by the greater of 1 and their Euclidean length. Apply the individual Expo curves next. Visual grip saturation must not clip the input before dead-zone processing. Slide is separate. Motion Control retains responsibility for combined chassis and wheel limits.
 
-Use Automotive Steering. With forward Drive, right Turn steers the nose right. With reverse Drive, right Turn steers the rear right and the nose left. Mirror for left Turn. Allow pivot turns with neutral Drive. Configure Max Turn Rate in °/s independently of Max Speed in Developer Settings only. Determine its value on the assembled chassis.
+Use Direct Yaw: right Turn always steers the nose right, left Turn always left, regardless of Drive sign. Within ±10° of either horizontal axis, Drive is zero; outside, Drive enters continuously after subtracting the sector boundary. SCH links the Turn ceiling to Max Speed: 25/50/75/100% select 31/47/63/80 RPM equivalent pure pivot (46.5/70.5/94.5/120°/s nominal). The 15 RPM minimum and 120°/s maximum are commissioning candidates, not verified loaded performance. No independent live yaw setting.
 
-Approved in B.05.07: when held Turn would invert yaw across a Drive transition, zero and inhibit Turn until it re-enters its dead zone; see §07.
+Owner correction 30 December 2026 supersedes B.05.07: no reverse inversion or held-Turn interlock. Neutral, release, ownership and protections remain unchanged.
 
 ### 5 · Slide — approved
 
@@ -281,7 +281,7 @@ All values below are initial tuning candidates, not qualified hardware limits. F
 | Expo | Drive 40%, Turn 60% | 50% |
 | Lateral speed fraction | — | 50% of Max Speed |
 
-Independent geometry; preserve the minimum touch area from Design System. If the Automotive Steering mapping changes yaw sign while Turn is held (including reverse-to-pivot), zero Turn and inhibit it until the Turn axis returns to its dead zone; latch this inhibition through further Drive transitions. Drive and Slide remain independently permitted. Pivot remains available at neutral Drive. No HUD command smoothing. Motion Control owns ramps and SSM protections remain unchanged.
+Independent geometry; preserve the minimum touch area from Design System. Direct Yaw preserves Turn sign across Drive reversals; the horizontal pivot sector suppresses only Drive. Slide remains independent. SCH fades the pure-pivot minimum increment over one minimum wheel-equivalent translation speed; ordinary mixed input retains its linear mapping. No HUD time smoothing. Motion Control owns ramps and SSM protections remain unchanged.
 
 Terminal Profile owns UI geometry, dead zones and Expo; Wheel Profile owns Max Turn Rate and lateral speed fraction. Operator Settings owns Max Speed. Persist profiles between restarts; Developer changes only without active control gestures, validate against permitted limits, Reset to Defaults. No authority or commands restored.
 
@@ -302,7 +302,7 @@ Landscape 4:3, 16:10, 16:9. Use existing Hybrid Layout and Contain, anchored ele
 Reuse [G1–G3](Overview.md#a08--development-and-grouped-acceptance); no new standalone HUD campaign.
 
 - G1: persistence/defaults, profile selection and invalid profile rejection, Hardware Profile limits, recovery without replay or automatic motion.
-- G2 (physical dispatch disabled): straight tracking with thumb drift, both axis signs/thresholds/continuity/full throw, Automotive Steering interlock, Slide and wheel applicability, PTZ/HOME/limits/precision, simultaneous independent gestures, hold cancellation and one-shot dispatch, Lighting Control, navigation, Developer settings and role checks. Zero unintended commands in test cases, zero inside dead zones, full single-axis normalized input, no automatic yaw inversion, no conflicting active targets, at least 3 simultaneous contacts (target 5), no hold duplicate; bare hands and thin touchscreen gloves. Log input, processed output, unintended axis output and cancellation.
+- G2 (physical dispatch disabled): straight tracking with thumb drift, both axis signs/thresholds/continuity/full throw, direct yaw through Drive reversal, horizontal sector continuity and profile-linked turn ceiling, Slide and wheel applicability, PTZ/HOME/limits/precision, simultaneous independent gestures, hold cancellation and one-shot dispatch, Lighting Control, navigation, Developer settings and role checks. Zero unintended commands in test cases, zero inside dead zones, full single-axis normalized input, no automatic yaw inversion, no conflicting active targets, at least 3 simultaneous contacts (target 5), no hold duplicate; bare hands and thin touchscreen gloves. Log input, processed output, unintended axis output and cancellation.
 - G3: HUD 60 FPS; p95 frame interval ≤20 ms, feedback ≤50 ms, view transition ≤200 ms, local RTT ≤30 ms, ACK ≤100 ms; video ≥25 FPS, glass-to-glass latency ≤200 ms, using agreed A.07 measurement conditions. Concurrent video, telemetry, controls and Observer when available. No sustained memory growth, unbounded queues or lost critical events during test.
 - Protected integration: actual low-speed response, turn precision, Mecanum combination, stopping time/distance, link loss, PTZ positioning/precision, limits and independent protections. TEST data and UI evidence do not qualify physical behavior.
 

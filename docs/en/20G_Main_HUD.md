@@ -105,7 +105,7 @@ Each control is proportional, normalized range −100…+100%, neutral at center
 |---|---|
 | Pointer down | Motion Joystick starts at zero. The rest anchor is fixed. The first valid contact sets both ring centre and neutral for the entire gesture. |
 | Axis dead zones | Drive and Turn independently command zero up to and including their own thresholds. Scale remaining travel continuously from zero. See [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md) for tuning and diagnostics. |
-| Drive + Turn | Normalize the pair to the unit disc after independent dead zones and before Expo. Automotive Steering reverses yaw for the same steering input in reverse. Pivot turns available at neutral Drive. If a Drive transition would invert yaw with held Turn, zero and inhibit Turn until its axis returns to the dead zone. Independent Max Turn Rate in Developer Settings. |
+| Drive + Turn | Direct Yaw: Turn sign does not depend on Drive direction. In the ±10° horizontal sector Drive is zero; it enters continuously outside. Normalize the pair after dead zones and sector remapping, before Expo. SCH links the maximum Turn to selected Max Speed (see [HUD-02](../Build_Development/01_Operator_HUD/MainHUD.md)). Neutral, release and protections remain independent. |
 | Adjustable Expo | Independent linear/cubic blend for Drive, Turn and Slide after applicable dead zones. Max Speed scales Drive after shaping. No HUD time smoothing. |
 | Pointer move | Update normalized setpoint within permitted range |
 | Hold | Periodically transmit current setpoint only while gesture and lease are valid |
