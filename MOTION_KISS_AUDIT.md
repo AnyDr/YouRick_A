@@ -149,3 +149,258 @@ Proposed measurable gate: 30 consecutive normal neutral/re-engage cycles without
 - [ ] B7: polling optimisation, documentation and closeout.
 
 Not resolved by this audit: exact cause of every historical WSS loss; sustained CPU cost under inspection load; physical loaded maximum speed, stop distance and holding temperature; actual shutdown/reboot behaviour on current installed release; complete target interaction trace during the failed subsequent gesture; physical actuation qualification. No claimed fixes, runtime PASS or measured savings from this documentation-only change.
+
+## 8. B0 — Baseline evidence and target capture (2026-12-30)
+
+**Status: source/recorded evidence reviewed; target capture PENDING.** Do not mark B0 complete or change runtime code until the actual Pi report is reviewed. There is no live Pi shell in the audit workspace. No build, deployment, mode change, restart or CAN traffic injection has been performed. The collector below is an inspection procedure, not a new project subsystem.
+
+### 8.1 Findings from existing target evidence
+
+| Check | Evidence / decision |
+|---|---|
+| Source identity | Audit document was added in documentation-only commit `e3f9260768fc8a2c81ad0f41523d1513aa425006`. Runtime source remains at audited baseline `316e1012a2d82d611af7bf47ae1bd754b46ad7cf`. The latter is incident cutover tooling HEAD, not necessarily every installed binary's build HEAD. |
+| Release baseline | The owner supplied LOGGER_INCIDENTS_RELEASE_READY, CONTROL mode, motion_event=true and actuation_qualified=false. The actual build artifact identity must be checked against the applied incident and stabilization manifests, not against a freshly rebuilt binary. The incident release overlays a subset of stabilization artifacts; retained binaries and Web files need independent verification. |
+| Initiating observable driver fault | 00:55:27 local: Handler COMMAND_DEADLINE_EXPIRED; Motion fault=4 ADMISSION, tx_expired=1, tx_failures=0, rx_errors=0, rx_overflows=0. At 00:55:29 telemetry recovered but actuation fault remained latched. This is a concrete command expiry and resulting state transition, not evidence of motor failure. The captured records lack correlated per-input command/dispatch timestamps, so the specific expired command and reason it was not renewed are still unknown. No forced reproduction tonight. |
+| Log delivery | Motion producer critical lane accepted=1 and committed=1 at 00:55:45, with zero dropped/refused/uncertain in the supplied report. This demonstrates critical delivery, not the exact receipt identity or the correctness of HUD filtering. The normal lane advanced from 116 at 00:55:15 to 338 at 00:58:15 (222 records/180 s = 1.23/s in that interval); recent ledger pages were dominated by repeated MOTION_STOP_OBSERVED. Verify instance-level transitions rather than assuming every one of these records was a physical stop. |
+| Link fault | 00:59:40.879235 WEB ended with peer code 4101, heartbeat RX age 1502 ms / ACK age 1498 ms, native elapsed 2 ms and send elapsed 0 ms (reported integer milliseconds). 01:03:04–07 repeated WPA group rekeying; 01:03:08.455 disconnect reason 2; associated to 2.4 GHz at 01:03:08.698 and returned to 5 GHz at 01:03:53.442. WLAN disconnection follows WEB link-end by about 207.6 s. Neither a slow native heartbeat call nor WLAN association loss at the instant of the initial WSS close is established. Repeated rekey/steering is a separate observed failure mode; verify post-configuration stability, no new network changes now. |
+| CPU snapshot | Earlier 2-second top windows: 15.0%, 13.5%, 14.9%, 13.6% aggregate busy (mean 14.25%); SCH thread about 18% of one core (~4.5% total quad-core capacity). WEB, SDH and SPI IRQ are also visible. These windows were near startup and not a matched, settled baseline. Measure per-service cgroup CPU usage and aggregate/per-core CPU over five minutes, not lifetime process averages as if they were instantaneous measurements. |
+| Known-good limits | Keep accepted encoder mapping and 15/950 RPM settings. No need to repeat previous wheel tests, maximum-speed sweep or experiment with motor temperatures for B0. |
+
+### 8.2 Target procedure and evidence to retain
+
+Run on the actual Pi from the operator account, with the robot secured, joystick untouched, IDLE, normal HUD connected and normal DJI power state. Report whether preview was active, connected client count, DJI on/off and whether CPU load was affected by build/VS Code activity. Leave the conditions unchanged for five minutes. No active-drive baseline is required tonight: the current unresolved drive fault makes it unsuitable as a qualified movement comparison. Revisit active timing and camera-load baseline during B6. The collector only reads applied manifests, hashes and installed file trees, systemd/process/cgroup state, SDH via its installed read client, the existing logger read endpoint, CAN/WLAN counters and bounded journal records. It creates a private report in the operator home directory; no installed files or services are changed. A capture-end marker is not a PASS: review mismatches, status errors, changed PIDs, sampling gaps and environment first. Only the script syntax has been checked in the workspace; it has not been run on Pi hardware.
+
+CPU service figures are percentages of a single core, host CPU percentages are per-core or total as labelled. Cgroup memory includes more than RSS; process RSS is reported separately. Ten 30-second averages provide an idle reference, not fine-grained joystick timing or a reliable instantaneous p99. Nearest-rank p95 with ten windows is the maximum window. A service restart invalidates its before/after comparison. Retain the report on Pi and paste the summary/mismatches for review before B1. Future comparisons must use matching HUD/preview/DJI conditions; avoid setting numeric improvement targets without a valid baseline.
+
+<!-- B0-COLLECTOR-BEGIN -->
+```bash
+#!/bin/bash
+set -uo pipefail
+umask 077
+cd "$HOME/YouRick_A" || exit 1
+[ "$(uname -m)" = aarch64 ] || { echo "Expected Raspberry Pi aarch64"; exit 1; }
+sudo -v || exit 1
+REPORT="$HOME/yorik-b0-$(date +%Y%m%d-%H%M%S).log"
+exec > >(tee "$REPORT") 2>&1
+echo "=== B0 BASELINE: $REPORT ==="
+date --iso-8601=seconds
+git rev-parse HEAD
+git status --short --untracked-files=no
+uptime
+echo "=== CAN / WLAN INITIAL ==="
+ip -details -statistics link show can0
+iw dev wlan0 link
+sudo iw dev wlan0 get power_save
+ip -s link show wlan0
+echo "=== MEMORY / TEMPERATURE INITIAL ==="
+free -h
+vcgencmd measure_temp
+vcgencmd get_throttled
+echo "=== RELEASE / STATUS / CPU (300 s idle; no commands to Motion) ==="
+sudo /usr/bin/python3 -I -B - <<'PY'
+import hashlib, json, os, stat, statistics, subprocess, sys, time
+from pathlib import Path
+from datetime import datetime
+
+def emit(name, obj):
+    print(name, json.dumps(obj, sort_keys=True), flush=True)
+
+def sha(path):
+    with Path(path).open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+base = Path("/var/lib/yorik-motion-stabilization-release")
+inc = Path("/var/lib/yorik-logger-incidents-release")
+core = Path("/usr/local/libexec/yorik-core")
+sch = Path("/usr/local/libexec/yorik-sch")
+units = ("yorik-motion", "yorik-sch", "yorik-sdh", "yorik-ssm",
+         "yorik-robot-logic", "yorik-system-monitor", "yorik-web",
+         "yorik-vision", "yorik-storage", "yorik-logger", "yorik-can0")
+units = [u + ".service" for u in units]
+
+def manifest(folder):
+    for p in (folder, folder / "manifest.json"):
+        st = p.lstat()
+        if st.st_uid != 0 or st.st_gid != 0 or st.st_mode & 0o022 or stat.S_ISLNK(st.st_mode):
+            raise RuntimeError("untrusted manifest: " + str(p))
+    raw = json.loads((folder / "manifest.json").read_text())
+    token = hashlib.sha256(json.dumps({k:v for k,v in raw.items() if k not in ("phase","approval")},
+        sort_keys=True, separators=(",",":")).encode()).hexdigest()
+    if token != raw["approval"]:
+        raise RuntimeError("manifest approval digest differs: " + str(folder))
+    return raw
+
+def tree(folder):
+    result = {}
+    for p in [folder, *sorted(folder.rglob("*"))]:
+        st = p.lstat()
+        if st.st_uid != 0 or st.st_gid != 0 or st.st_mode & 0o022:
+            raise RuntimeError("untrusted installed or archived entry: " + str(p))
+        if stat.S_ISDIR(st.st_mode):
+            result[str(p.relative_to(folder))] = "directory"
+        elif stat.S_ISREG(st.st_mode):
+            result[str(p.relative_to(folder))] = sha(p)
+        else:
+            raise RuntimeError("unexpected tree entry: " + str(p))
+    return result
+
+try:
+    before = manifest(base)
+    latest = manifest(inc)
+    baseline = before["baseline"]
+    parent_matches = sha(base / "manifest.json") == latest["baseline"]["parent"]
+    expected = {**baseline["unit_files"], **baseline["preserved"],
+                **baseline["candidate"]["files"], **latest["baseline"]["common_bindings"],
+                **{p: row["new"] for p, row in latest["files"].items()}}
+    mismatches = []
+    for name, digest in sorted(expected.items()):
+        p = Path(name)
+        try:
+            st = p.lstat()
+            actual = sha(p) if stat.S_ISREG(st.st_mode) else "not_regular"
+            if st.st_uid != 0 or st.st_gid != 0 or st.st_mode & 0o022:
+                actual = "untrusted:" + actual
+        except FileNotFoundError:
+            actual = None
+        if actual != digest:
+            mismatches.append(name)
+    web_mismatches = {}
+    for name, relative in (("app", "backend/app"), ("dist", "frontend/dist")):
+        live = sch / "web" / relative
+        wanted = tree(base / "candidate/web" / name)
+        for path, row in latest["files"].items():
+            p = Path(path)
+            if live in p.parents:
+                key = str(p.relative_to(live))
+                if row["new"] is None:
+                    wanted.pop(key, None)
+                else:
+                    wanted[key] = row["new"]
+        observed = tree(live)
+        web_mismatches[name] = sorted(k for k in wanted.keys() | observed.keys()
+                                      if wanted.get(k) != observed.get(k))
+    emit("RELEASE", {"stabilization_head": before["head"], "stabilization_phase": before["phase"],
+         "incident_head": latest["head"], "incident_phase": latest["phase"],
+         "parent_manifest_matches": parent_matches, "checked_files": len(expected),
+         "file_mismatches": mismatches, "web_tree_mismatches": web_mismatches,
+         "maintenance_markers": [str(p) for p in Path("/etc/systemd/system").glob(".yorik-*-maintenance")],
+         "boot_permit_present": Path("/run/.yorik-registry11-release-permit").exists()})
+except Exception as error:
+    emit("RELEASE_CHECK_ERROR", str(error))
+
+groups = {}
+for unit in units:
+    raw = subprocess.check_output(["systemctl", "show", unit,
+          "-p", "User", "-p", "ActiveState", "-p", "SubState", "-p", "MainPID",
+          "-p", "ControlGroup", "-p", "NRestarts", "-p", "FragmentPath", "-p", "DropInPaths"], text=True)
+    props = dict(line.split("=", 1) for line in raw.splitlines() if "=" in line)
+    pid = int(props.get("MainPID", "0"))
+    if pid:
+        try:
+            proc = Path("/proc") / str(pid)
+            fields = dict(line.split(":", 1) for line in (proc/"status").read_text().splitlines() if ":" in line)
+            props["uid_gid"] = [fields["Uid"].strip(), fields["Gid"].strip()]
+            props["groups"] = fields["Groups"].strip()
+            props["exe"] = os.readlink(proc/"exe")
+            native = {"yorik-motion.service": core/"bin/yorik_motion",
+                      "yorik-sch.service": sch/"bin/yorik_sch",
+                      "yorik-sdh.service": core/"bin/yorik_sdh"}
+            if unit in native:
+                props["running_exe_sha256"] = sha(proc/"exe")
+                props["installed_exe_matches"] = props["running_exe_sha256"] == sha(native[unit])
+        except OSError as error:
+            props["process_check_error"] = str(error)
+    emit("UNIT", {"unit": unit, **props})
+    if props.get("ControlGroup"):
+        groups[unit] = Path("/sys/fs/cgroup") / props["ControlGroup"].lstrip("/")
+
+def motion_snapshot():
+    try:
+        # Use the installed read-only SDH client; no lifecycle actions or commands.
+        sys.path[:0] = [str(core), str(core/"generated")]
+        import core_runtime as runtime
+        from google.protobuf.json_format import MessageToDict
+        with runtime.Runtime(runtime.Identities.load()).snapshot_client() as client:
+            records = client.sync().records
+        wanted = ["motion.propulsion.status", "motion.odometry.encoder_pose",
+                  "power.battery.dji.soc", "robot.program.status", "system.safety.status"]
+        emit("SDH_STATUS", {r.id: MessageToDict(r, preserving_proto_field_name=True)
+                           for r in records if r.id in wanted})
+    except Exception as error:
+        emit("SDH_STATUS_ERROR", str(error))
+
+def snap():
+    host = {}
+    for line in Path("/proc/stat").read_text().splitlines():
+        bits = line.split()
+        if bits and (bits[0] == "cpu" or bits[0].startswith("cpu") and bits[0][3:].isdigit()):
+            # Linux guest fields are already included in user/nice.
+            v = list(map(int, bits[1:9]))
+            host[bits[0]] = (sum(v), v[3] + v[4])
+    usage, mem = {}, {}
+    for unit, c in groups.items():
+        try:
+            d = dict(line.split() for line in (c/"cpu.stat").read_text().splitlines())
+            usage[unit] = int(d["usage_usec"])
+            mem[unit] = int((c/"memory.current").read_text()) / 1048576
+        except (OSError, KeyError, ValueError):
+            continue
+    return time.monotonic(), host, usage, mem
+
+motion_snapshot()
+emit("IDLE_SAMPLE_START", datetime.now().astimezone().isoformat())
+samples = {}
+prev = snap()
+for i in range(10):
+    time.sleep(30)
+    current = snap()
+    dt = current[0] - prev[0]
+    row = {}
+    for name, a in current[1].items():
+        if name in prev[1]:
+            total, idle = a[0]-prev[1][name][0], a[1]-prev[1][name][1]
+            if total > 0:
+                row[name] = 100 * (total-idle) / total
+    for name, value in current[2].items():
+        if name in prev[2] and value >= prev[2][name]:
+            row[name] = (value-prev[2][name]) / (dt*10000) # percent of one core
+    for name, val in row.items():
+        samples.setdefault(name, []).append(val)
+    emit("CPU_WINDOW", {"n": i+1, "seconds": round(dt, 2),
+                       "percent": {k: round(v, 2) for k,v in row.items()}})
+    prev = current
+emit("CPU_SUMMARY", {k: {"median_pct": round(statistics.median(v), 2),
+                         "p95_nearest_rank_pct": round(sorted(v)[max(0, (95*len(v)+99)//100-1)], 2),
+                         "max_pct": round(max(v), 2), "windows": len(v)}
+                     for k,v in samples.items()})
+emit("CGROUP_MEMORY_MIB", {k: round(v, 1) for k,v in prev[3].items()})
+motion_snapshot()
+emit("UNIT_FINAL", {u: subprocess.check_output(
+    ["systemctl", "show", u, "-p", "MainPID", "-p", "ActiveState", "-p", "NRestarts"], text=True).splitlines()
+    for u in units})
+PY
+profile_status=$?
+echo "=== CPU PROFILE EXIT: $profile_status ==="
+echo "=== TOP PROCESS RSS (KiB) ==="
+ps -eo pid,user,comm,rss,nlwp --sort=-rss | head -21
+echo "=== CAN / WLAN FINAL ==="
+ip -details -statistics link show can0
+iw dev wlan0 link
+sudo iw dev wlan0 get power_save
+ip -s link show wlan0
+echo "=== MEMORY / TEMPERATURE FINAL ==="
+free -h
+vcgencmd measure_temp
+vcgencmd get_throttled
+echo "=== LOGGER CURRENT RECEIPTS ==="
+sudo /usr/bin/python3 -I -B /usr/local/libexec/yorik-logger/read_ledger.py
+echo "=== RECENT INCIDENTS (bounded; current boot) ==="
+sudo journalctl -b --since "2 hours ago" --no-pager -o short-iso-precise -n 120 \
+  -u yorik-motion -u yorik-sch -u yorik-web -u yorik-logger -u wpa_supplicant -u NetworkManager -u avahi-daemon \
+  -g 'MOTION_CONTROL_FAULT|COMMAND_DEADLINE_EXPIRED|MOTION_TELEMETRY_RECOVERED|MOTION_STOP_UNCONFIRMED|CONTROL_LINK_END|CTRL-EVENT-DISCONNECTED|CTRL-EVENT-CONNECTED|Group rekeying|POWER_MOTION_UNCONFIRMED|TX fault|Failed to send frame'
+date --iso-8601=seconds
+echo "B0_CAPTURE_END profile_exit=$profile_status; report=$REPORT; review required"
+```
+<!-- B0-COLLECTOR-END -->
+
+**B0 closeout required:** review release hashes and native process image identities; verify actual CAN state, SSM/Motion status and logger receipts; establish a comparable idle CPU reference and capture conditions. Where old event timing is missing, record it as unobservable rather than treating an inferred cause as proven. The next development session begins with target report review, then B1 contract review. No code change before that gate.
