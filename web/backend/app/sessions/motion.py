@@ -2,12 +2,15 @@
 Clock issue is in the Pi monotonic domain. Neither receipt nor queue wait
 extends a movement deadline. This adapter does not grant actuation authority.
 """
+import logging
 from dataclasses import dataclass, field
 from math import isfinite
 from time import monotonic_ns
 from uuid import uuid4
 
 from app.sessions.native_ownership import canonical
+
+LOG = logging.getLogger(__name__)
 
 TTL_NS = 100_000_000
 PERIOD_NS = 40_000_000
@@ -31,6 +34,9 @@ class Gesture:
     last_issued: int = 0
     dispatched: bool = False
     admitted: bool = False
+    # One last dispatch only; no per-sample history or log.
+    last_dispatch: tuple | None = None
+    last_reply_ns: int = 0
 
 
 @dataclass(frozen=True)
@@ -40,6 +46,7 @@ class Sample:
     issued: int
     deadline: int
     axes: tuple | None   # None is scoped RELEASE, never BEGIN
+    received: int = 0
 
 
 class MotionIngress:
@@ -116,6 +123,19 @@ class MotionIngress:
         g = self.gesture = Gesture(rid, context, now, now+TTL_NS, now)
         return self._clock(g, now)
 
+    def _incident(self, g, reason, now):
+        if g.last_dispatch is None:
+            return
+        seq, issued, deadline, received, sent = g.last_dispatch
+        pending = self.pending
+        LOG.warning("MOTION_WEB_INPUT_END reason=%s gesture=%d sample=%d "
+                    "issued_ns=%d deadline_ns=%d received_ns=%d dispatch_ns=%d "
+                    "reply_ns=%d observed_ns=%d authorized_until_ns=%d pending_sample=%d "
+                    "pending_deadline_ns=%d pending_received_ns=%d",
+                    reason, g.issued, seq, issued, deadline, received, sent,
+                    g.last_reply_ns, now, g.until, pending.sequence if pending else 0,
+                    pending.deadline if pending else 0, pending.received if pending else 0)
+
     def _retire(self):
         self.gesture = None
         self.pending = None
@@ -155,13 +175,14 @@ class MotionIngress:
                 return None
             return self.receipt(rid, seq, "RETIRED")  # no native admission attempted
         if now >= g.until:
+            self._incident(g, "INPUT_EXPIRED", now)
             self._retire()
             return self.receipt(rid, seq, "MOTION_TIME_FENCE")
         issued = g.credits.pop(token, None)
         if issued is None or now >= issued+TTL_NS or issued < g.last_issued:
             return None  # replay/old credit cannot renew or replace the latest vector
         g.sequence, g.last_issued = seq, issued
-        self.pending = Sample(g, seq, issued, issued+TTL_NS, axes)
+        self.pending = Sample(g, seq, issued, issued+TTL_NS, axes, now)
         return None
 
     def tick(self):
@@ -170,6 +191,7 @@ class MotionIngress:
             return None
         now = self.clock()
         if now >= g.until:
+            self._incident(g, "INPUT_EXPIRED", now)
             self._retire()
             return ("control.motion.receipt", self.receipt(g.request_id, g.sequence,"MOTION_TIME_FENCE"))
         if now >= g.next_clock:
@@ -197,6 +219,9 @@ class MotionIngress:
             if now >= item.deadline or now >= item.gesture.until:
                 return None
             item.gesture.dispatched = True
+            item.gesture.last_dispatch = (item.sequence, item.issued, item.deadline,
+                                          item.received, now)
+            item.gesture.last_reply_ns = 0
             self.next_dispatch = now+PERIOD_NS
             self.inflight = item
         return self.inflight
@@ -208,7 +233,8 @@ class MotionIngress:
         g = item.gesture
         if code != "ADMITTED" and code not in DENIED:
             code = "MOTION_UNCONFIRMED"
-        if now >= item.deadline:
+        expired = now >= item.deadline
+        if expired:
             code = "MOTION_UNCONFIRMED"
         if item.axes is None:
             if g.context == self.context:
@@ -216,7 +242,10 @@ class MotionIngress:
             return None
         if self.gesture is not g:
             return None  # late old receipt, including release while in flight
+        g.last_reply_ns = now
         if code != "ADMITTED" or now >= g.until:
+            self._incident(g, "REPLY_EXPIRED" if expired else
+                           "INPUT_EXPIRED" if code == "ADMITTED" else code, now)
             self._retire()
             return self.receipt(g.request_id,item.sequence,
                 code if code!="ADMITTED" else "MOTION_TIME_FENCE")

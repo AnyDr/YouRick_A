@@ -74,6 +74,8 @@ int main() {
     CHECK(arm && arm->deadline==t+120*ms);
     d=other.take(a,c,t+81*ms);
     CHECK(d && d->deadline==t+120*ms);
+    CHECK(d->input_sequence==1 && d->issued==t+80*ms &&
+          d->input_deadline==t+160*ms && d->admitted_at==t+80*ms);
     other.advance(a,c,t+120*ms); CHECK(other.stop_required());
     MotionLane protection("sch-3"); g.sch_generation="sch-3"; g.sequence=4;
     g.issued=t+130*ms; g.deadline=t+210*ms; c.evidence_until=t+500*ms;

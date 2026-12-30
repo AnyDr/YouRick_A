@@ -1,6 +1,7 @@
 #include "motion_bridge.hpp"
 #include <iostream>
 #include <cstdlib>
+#include <sstream>
 using namespace yorik::sch;
 using namespace std::chrono_literals;
 #define CHECK(...) do { if (!(__VA_ARGS__)) { std::cerr << "FAIL line " << __LINE__ << ": " << #__VA_ARGS__ << '\n'; std::exit(1); } } while(false)
@@ -128,6 +129,8 @@ int main() {
     // Replacement reaches the target before the old expiry, but its
     // admitted receipt crosses that old deadline. The new deadline remains
     // binding and expiry must still stop the gesture.
+    std::ostringstream timing;
+    auto* previous_log=std::clog.rdbuf(timing.rdbuf());
     Fake delayed;
     MotionBridge replacement("motion",[&]{return std::make_unique<Port>(delayed);});
     await([&]{return replacement.view().evidence.stop_observed;});
@@ -141,6 +144,8 @@ int main() {
     while(tick()+15000000ULL<first.deadline) std::this_thread::sleep_for(1ms);
     {std::lock_guard<std::mutex> l(delayed.mutex); delayed.hold=true;}
     auto second=command(2,1);
+    second.input_sequence=99; second.issued=second.deadline-MotionLane::ttl;
+    second.input_deadline=second.deadline; second.admitted_at=tick();
     CHECK(replacement.post_setpoint(second));
     await([&]{std::lock_guard<std::mutex> l(delayed.mutex);
         for(auto& c:delayed.calls) if(c.kind==BridgeKind::Setpoint && c.setpoint.sequence==2) return true;
@@ -151,6 +156,12 @@ int main() {
     CHECK(tick()>=second.deadline);
     await([&]{return !replacement.view().stop_required;});
     replacement.close();
+    std::clog.rdbuf(previous_log);
+    const auto report=timing.str();
+    CHECK(report.find("reason=CONFIRMED_DEADLINE")!=std::string::npos);
+    CHECK(report.find("selected_sample=99")!=std::string::npos);
+    CHECK(report.find("selected_deadline_ns="+std::to_string(second.deadline))!=std::string::npos);
+    CHECK(report.find("MOTION_SCH_BRIDGE_END",report.find("MOTION_SCH_BRIDGE_END")+1)==std::string::npos);
     // Release during an in-flight Setpoint, then cancel an unopened next
     // gesture. Preserve the first neutral barrier before the third gesture.
     Fake rapid;

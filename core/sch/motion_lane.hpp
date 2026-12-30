@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 
@@ -46,6 +48,9 @@ struct MotionDispatch {
     Ns deadline=0;
     motion::Twist target;
     motion::MotionLimits limits;
+    // Diagnostic correlation only; never used to renew authority.
+    std::uint64_t input_sequence=0;
+    Ns issued=0, input_deadline=0, admitted_at=0;
 };
 // Single owner SCH lane; independent of the discrete command ledger/FIFO.
 // No IPC, CAN, permission source, authority duplication or automatic resume.
@@ -68,7 +73,7 @@ public:
         target_instance_=c.instance;
         authorization_until_=std::min({g.deadline,a.expires,c.evidence_until});
         limits_=c.limits;
-        last_intent_=0; last_issued_=g.issued;
+        last_intent_=0; last_issued_=g.issued; last_input_deadline_=g.deadline; last_admitted_=now;
         active_=true; retained_=false;
         pending_arm_=MotionArmDispatch{target_instance_,g.sequence,authorization_until_,first_axes};
         return true;
@@ -117,7 +122,7 @@ public:
             revoke(now);
             return false;
         }
-        last_intent_=i.sequence; last_issued_=i.issued;
+        last_intent_=i.sequence; last_issued_=i.issued; last_input_deadline_=i.deadline; last_admitted_=now;
         // Releasing all axes ends this gesture; a queued zero must not be
         // overtaken by an old nonzero packet.
         if (i.drive==0 && i.slide==0 && i.turn==0) { revoke(now); return true; }
@@ -128,7 +133,7 @@ public:
         authorization_until_=deadline;
         pending_=MotionDispatch{target_instance_,++dispatch_sequence_,gesture_.sequence,deadline,
             {i.drive*limits_.translation_mps,i.slide*limits_.translation_mps*0.5,
-             i.turn*limits_.yaw_radps},limits_};
+             i.turn*limits_.yaw_radps},limits_,i.sequence,i.issued,i.deadline,now};
         return true;
     }
     std::optional<MotionArmDispatch> take_arm(const Authority& a,const MotionConditions& c,Ns now) {
@@ -150,6 +155,15 @@ public:
         return result;
     }
     void advance(const Authority& a,const MotionConditions& c,Ns now) {
+        if (active_ && now>=authorization_until_) {
+            std::ostringstream line;
+            line<<"MOTION_SCH_INPUT_EXPIRED gesture="<<gesture_.sequence
+                <<" sample="<<last_intent_<<" dispatch="<<dispatch_sequence_
+                <<" issued_ns="<<last_issued_<<" input_deadline_ns="<<last_input_deadline_
+                <<" admitted_ns="<<last_admitted_<<" effective_deadline_ns="<<authorization_until_
+                <<" observed_ns="<<now<<" pending="<<bool(pending_);
+            std::clog<<line.str()<<'\n';
+        }
         if ((active_ || retained_) && (!allowed(gesture_.context,a,c,now) ||
             c.instance!=target_instance_ || (active_ &&
             (now>=authorization_until_ || !same_limits(c.limits,limits_)))))
@@ -183,7 +197,7 @@ private:
     std::string target_instance_;
     motion::MotionLimits limits_{};
     std::uint64_t highest_gesture_=0,last_intent_=0,dispatch_sequence_=0;
-    Ns authorization_until_=0,revoke_at_=0,stop_fence_=0,last_issued_=0;
+    Ns authorization_until_=0,revoke_at_=0,stop_fence_=0,last_issued_=0,last_input_deadline_=0,last_admitted_=0;
     bool active_=false,retained_=false,stop_required_=false;
     std::optional<MotionArmDispatch> pending_arm_;
     std::optional<MotionDispatch> pending_;

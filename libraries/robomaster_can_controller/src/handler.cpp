@@ -9,6 +9,7 @@
 #include "robomaster_can_controller/definitions.h"
 
 #include <iostream>
+#include <sstream>
 #include <algorithm>
 #include <utility>
 
@@ -194,6 +195,8 @@ void Handler::runSenderThread()
     auto heartbeat = std::chrono::steady_clock::now();
     for (;;) {
         const char* fault = nullptr;
+        const char* expired_stage=nullptr;
+        std::chrono::steady_clock::time_point expired_deadline{}, expired_observed{};
         {
             // Serialize admission and dispatch: a protective request cannot be
             // overtaken by a previously queued drive packet. At most one packet
@@ -211,6 +214,9 @@ void Handler::runSenderThread()
                 { std::lock_guard<std::mutex> d(diagnostics_mutex_); ++diagnostics_.tx_expired; }
                 flag_stop_ = true;
                 fault = "COMMAND_DEADLINE_EXPIRED";
+                expired_stage=decision.expired_stage;
+                expired_deadline=decision.expired_deadline;
+                expired_observed=now;
             } else {
                 bool success;
                 if (decision.action == TxAction::Heartbeat) {
@@ -235,7 +241,16 @@ void Handler::runSenderThread()
         }
         if (fault) {
             notifyAll(); // Outside the sender mutex.
-            std::cerr << "[Handler] " << fault << "; transport stopped" << std::endl;
+            std::ostringstream line;
+            line<<"[Handler] "<<fault<<"; transport stopped";
+            if (expired_stage) {
+                const auto ns=[](auto t) {
+                    return std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
+                };
+                line<<" MOTION_CAN_DEADLINE stage="<<expired_stage
+                    <<" deadline_ns="<<ns(expired_deadline)<<" observed_ns="<<ns(expired_observed);
+            }
+            std::cerr<<line.str()<<std::endl;
             break;
         }
     }

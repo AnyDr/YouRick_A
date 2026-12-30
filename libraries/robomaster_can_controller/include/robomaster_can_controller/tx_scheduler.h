@@ -17,6 +17,9 @@ struct TxPacket {
 struct TxDecision {
     TxAction action = TxAction::Idle;
     std::optional<TxPacket> packet;
+    // Only populated on actual deadline transition, not generic inhibition.
+    std::chrono::steady_clock::time_point expired_deadline{};
+    const char* expired_stage=nullptr;
 };
 class TxScheduler {
 public:

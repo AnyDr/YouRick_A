@@ -820,3 +820,7 @@ Separate genuine fault reset from Arm. Reset requires fresh recovered disabled S
 ### 30 December 2026 — Reset Fault HUD and command integration
 
 Complete source route through existing WEB and SCH, with a discrete button in Motion. Admission does not clear displayed fault: existing LIVE Motion report remains authoritative. Local 44 Node and 38 Python tests PASS (isolated Web/fake native adapter); generated bindings, native probe, production frontend build and physical acceptance pending consolidated release. See [root audit](../../../MOTION_KISS_AUDIT.md), §23.
+
+### 30 December 2026 — Deadline incident correlation
+
+Motion fault journal includes absolute monotonic deadlines; vendor Handler reports the actual expired scheduler deadline and ACTIVE/QUEUED/ENABLE boundary in its existing incident line. Trace original WEB credit and SCH clipping/dispatch via the existing journal (no per-sample output). Unchanged expiry and recovery policy. Strict local native service and TX scheduler tests PASS; target cause still open. See [root audit](../../../MOTION_KISS_AUDIT.md), §24.

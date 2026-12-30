@@ -70,7 +70,14 @@ private:
     bool link_recovery_=false; // true only for ambiguous IPC, not a genuine target fault
     bool arm_sent_=false, stop_pending_=false, status_pending_=true, closing_=false;
     std::thread worker_;
-    void stop_locked(Ns);
+    // Latest selected vector only; mailbox timestamps survive until incident.
+    struct SelectionTiming {
+        std::uint64_t input_sequence=0, sequence=0;
+        Ns issued=0, input_deadline=0, admitted_at=0, deadline=0;
+    } last_selected_;
+    Ns selected_at_=0, reply_at_=0;
+    std::uint64_t selected_control_=0;
+    void stop_locked(Ns, const char* reason=nullptr, const MotionDispatch* attempted=nullptr);
     void run(Factory);
 };
 }

@@ -124,11 +124,16 @@ void MotionService::fail(MotionFault f,Clock::time_point now,Clock::time_point a
                 <<" stamp_delta="<<r->stamp_delta;
         } else line<<" last_reject=NONE";
         if (previous_deadline!=Clock::time_point{})
-            line<<" previous_deadline_remaining_us="<<
+            line<<" previous_deadline_ns="<<
+                std::chrono::duration_cast<std::chrono::nanoseconds>(previous_deadline.time_since_epoch()).count()
+                <<" previous_deadline_remaining_us="<<
                 std::chrono::duration_cast<std::chrono::microseconds>(previous_deadline-now).count();
         if (attempted_deadline!=Clock::time_point{})
-            line<<" attempted_deadline_remaining_us="<<
+            line<<" attempted_deadline_ns="<<
+                std::chrono::duration_cast<std::chrono::nanoseconds>(attempted_deadline.time_since_epoch()).count()
+                <<" attempted_deadline_remaining_us="<<
                 std::chrono::duration_cast<std::chrono::microseconds>(attempted_deadline-now).count();
+        line<<" observed_ns="<<std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
         std::clog<<line.str()<<'\n';
         if (v.running && phase_!=MotionPhase::Offline &&
             (phase_!=MotionPhase::WaitingFeedback || v.ready) && port_->requestStop()) {

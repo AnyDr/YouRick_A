@@ -49,6 +49,7 @@ bool MotionBridge::post_arm(MotionArmDispatch a) {
         !valid_deadline(a.deadline,t) ||
         (!stopped(view_.evidence,0,t) && !(view_.neutral_path && ready(view_.evidence,t)))) return false;
     gesture_=high_gesture_=a.gesture; permitted_until_=a.deadline;
+    last_selected_={}; selected_at_=reply_at_=0; selected_control_=0;
     arm_=std::move(a); arm_sent_=false; view_.active=true; view_.neutral_path=false;
     cv_.notify_one(); return true;
 }
@@ -59,7 +60,7 @@ bool MotionBridge::post_setpoint(MotionDispatch d) {
         d.target_instance!=instance_ || d.gesture!=gesture_ || !d.sequence ||
         d.sequence<=high_dispatch_) return false;
     if (!valid_deadline(d.deadline,t) || t>=permitted_until_) {
-        stop_locked(t); cv_.notify_one(); return false;
+        stop_locked(t,"POST_DEADLINE",&d); cv_.notify_one(); return false;
     }
     high_dispatch_=d.sequence; latest_=std::move(d); cv_.notify_one(); return true;
 }
@@ -77,7 +78,26 @@ bool MotionBridge::post_neutral(MotionNeutralDispatch d) {
     view_.active=false; view_.neutral_path=true;
     cv_.notify_one(); return true;
 }
-void MotionBridge::stop_locked(Ns t) {
+void MotionBridge::stop_locked(Ns t, const char* reason, const MotionDispatch* attempted) {
+    if (reason && view_.active) {
+        std::ostringstream line;
+        line<<"MOTION_SCH_BRIDGE_END reason="<<reason<<" gesture="<<gesture_
+            <<" observed_ns="<<t<<" confirmed_deadline_ns="<<permitted_until_
+            <<" selected_sample="<<last_selected_.input_sequence
+            <<" selected_dispatch="<<last_selected_.sequence<<" control="<<selected_control_
+            <<" issued_ns="<<last_selected_.issued
+            <<" input_deadline_ns="<<last_selected_.input_deadline
+            <<" admitted_ns="<<last_selected_.admitted_at
+            <<" selected_deadline_ns="<<last_selected_.deadline
+            <<" selected_ns="<<selected_at_<<" reply_ns="<<reply_at_;
+        const auto* pending=attempted?attempted:(latest_?&*latest_:nullptr);
+        if (pending) line<<" pending_sample="<<pending->input_sequence
+            <<" pending_dispatch="<<pending->sequence
+            <<" pending_deadline_ns="<<pending->deadline
+            <<" pending_input_deadline_ns="<<pending->input_deadline
+            <<" pending_admitted_ns="<<pending->admitted_at;
+        std::clog<<line.str()<<'\n';
+    }
     arm_.reset(); latest_.reset(); neutral_.reset(); gesture_=0; permitted_until_=0; arm_sent_=false;
     view_.active=false; view_.neutral_path=false;
     // Cancel a reset still in the mailbox. An in-flight reset cannot send
@@ -89,7 +109,7 @@ void MotionBridge::stop_locked(Ns t) {
 }
 void MotionBridge::post_stop() {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!closing_) { stop_locked(now()); cv_.notify_one(); }
+    if (!closing_) { stop_locked(now(),"OWNER_STOP"); cv_.notify_one(); }
 }
 void MotionBridge::request_status() {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -120,7 +140,7 @@ void MotionBridge::run(Factory factory) {
                 std::unique_lock<std::mutex> lock(mutex_);
                 for (;;) {
                     const auto t=now();
-                    if (view_.active && (!t || t>=permitted_until_)) stop_locked(t);
+                    if (view_.active && (!t || t>=permitted_until_)) stop_locked(t,"CONFIRMED_DEADLINE");
                     if (stop_pending_) {
                         call.kind=BridgeKind::Stop; stop_pending_=false; break;
                     }
@@ -144,7 +164,7 @@ void MotionBridge::run(Factory factory) {
                     }
                     if (arm_ && (!arm_->first_axes || latest_)) {
                         if (!ready(view_.evidence,t) || !valid_deadline(arm_->deadline,t)) {
-                            stop_locked(t); continue;
+                            stop_locked(t,"ARM_NOT_READY"); continue;
                         }
                         if (arm_->first_axes && view_.evidence.phase==BridgePhase::Idle &&
                             view_.evidence.enabled) {
@@ -154,7 +174,7 @@ void MotionBridge::run(Factory factory) {
                         } else {
                             if (!stopped(view_.evidence,0,t) &&
                                 !(view_.evidence.phase==BridgePhase::Idle && view_.evidence.enabled)) {
-                                stop_locked(t); continue;
+                                stop_locked(t,"ARM_STOP_EVIDENCE"); continue;
                             }
                             call.kind=BridgeKind::Arm; call.arm=std::move(*arm_);
                             arm_.reset(); break;
@@ -164,7 +184,7 @@ void MotionBridge::run(Factory factory) {
                         (view_.evidence.phase==BridgePhase::Armed ||
                          (view_.evidence.phase==BridgePhase::Idle && !remote_gesture_)) &&
                         view_.evidence.enabled && latest_) {
-                        if (!valid_deadline(latest_->deadline,t)) { stop_locked(t); continue; }
+                        if (!valid_deadline(latest_->deadline,t)) { stop_locked(t,"QUEUED_DEADLINE"); continue; }
                         call.kind=BridgeKind::Setpoint; call.setpoint=std::move(*latest_);
                         latest_.reset(); break;
                     }
@@ -179,6 +199,13 @@ void MotionBridge::run(Factory factory) {
                     call.control_sequence=++control_;
                     if (call.kind==BridgeKind::Arm || call.kind==BridgeKind::Setpoint)
                         last_motion_dispatch_=now();
+                    if (call.kind==BridgeKind::Setpoint) {
+                        const auto& d=call.setpoint;
+                        last_selected_={d.input_sequence,d.sequence,d.issued,d.input_deadline,
+                                        d.admitted_at,d.deadline};
+                        selected_at_=last_motion_dispatch_; reply_at_=0;
+                        selected_control_=call.control_sequence;
+                    }
                 }
             }
             // One in-flight exchange maximum. STOP can invalidate it while
@@ -186,6 +213,8 @@ void MotionBridge::run(Factory factory) {
             auto reply=port->exchange(call,20);
             std::lock_guard<std::mutex> lock(mutex_);
             const auto t=now();
+            if (call.kind==BridgeKind::Setpoint && selected_control_==call.control_sequence)
+                reply_at_=t;
             if (reply.evidence.instance!=instance_) throw std::runtime_error("motion instance mismatch");
             view_.evidence=std::move(reply.evidence);
             // A prolonged unresolved stop remains fenced, not an extra
@@ -221,7 +250,7 @@ void MotionBridge::run(Factory factory) {
                 // Do not permanently fault that ordinary input lifecycle.
                 if (call.kind==BridgeKind::Stop) throw std::runtime_error("STOP unconfirmed");
                 if (!e.healthy && !e.input_expired) {view_.fault=true; link_recovery_=false;}
-                stop_locked(t); continue;
+                stop_locked(t,"RPC_DENIED"); continue;
             }
             if (view_.stop_required) {
                 // STOP may already be in progress when the RPC arrives.
@@ -251,7 +280,7 @@ void MotionBridge::run(Factory factory) {
             }
             if (!e.healthy && (view_.active || view_.neutral_path)) {
                 if (!e.input_expired) view_.fault=true;
-                stop_locked(t); continue;
+                stop_locked(t,"TARGET_FAULT"); continue;
             }
             const bool current_call=call.kind==BridgeKind::Status ||
                 (call.kind==BridgeKind::Arm && call.arm.gesture==gesture_) ||
@@ -259,13 +288,13 @@ void MotionBridge::run(Factory factory) {
             if (view_.active && !arm_ && current_call) {
                 const auto confirmed_until=call.kind==BridgeKind::Setpoint
                     ? call.setpoint.deadline : permitted_until_;
-                if (t>=confirmed_until) { stop_locked(t); continue; }
+                if (t>=confirmed_until) { stop_locked(t,"REPLY_DEADLINE"); continue; }
                 if (!ready(e,t) ||
                     (e.phase!=BridgePhase::Enabling && e.phase!=BridgePhase::Armed)) {
                     // An independently expired input may already be stopped.
                     // Genuine target faults are still visible.
                     if (!e.healthy && !e.input_expired) {view_.fault=true; link_recovery_=false;}
-                    stop_locked(t); continue;
+                    stop_locked(t,"TARGET_NOT_READY"); continue;
                 }
                 if (call.kind==BridgeKind::Arm) arm_sent_=true;
                 if (call.kind==BridgeKind::Setpoint) permitted_until_=call.setpoint.deadline;
@@ -282,7 +311,7 @@ void MotionBridge::run(Factory factory) {
         if (!view_.fault || view_.reset_pending) link_recovery_=true;
         // Preserve in-flight reset ambiguity until STOP evidence arrives;
         // stop_locked cancels a not-yet-dispatched reset itself.
-        view_.fault=true; stop_locked(now()); stop_pending_=false;
+        view_.fault=true; stop_locked(now(),"RPC_UNCONFIRMED"); stop_pending_=false;
         if (cv_.wait_for(lock,500ms,[&]{return closing_;})) return;
         stop_pending_=true;
     }

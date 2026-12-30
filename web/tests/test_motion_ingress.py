@@ -177,3 +177,35 @@ class MotionIngressTests(unittest.TestCase):
             self.lane.complete(stop,"ADMITTED")
             self.assertIsNone(self.lane.delay())
             self.advance(PERIOD_NS)
+
+
+    def test_deadline_incident_has_original_clock_and_no_repeat(self):
+        a=self.open()
+        issued=self.now
+        self.advance(10_000_000)
+        self.lane.input(self.axes(a))
+        self.advance(5_000_000)
+        item=self.lane.take()
+        self.advance(5_000_000)
+        self.lane.complete(item,"ADMITTED")
+        self.advance(80_000_000)
+        with self.assertLogs("app.sessions.motion",level="WARNING") as logs:
+            self.assertEqual(self.lane.tick()[1]["code"],"MOTION_TIME_FENCE")
+            self.assertIsNone(self.lane.tick())
+        self.assertEqual(len(logs.output),1)
+        for part in ("reason=INPUT_EXPIRED",f"gesture={issued}","sample=1",
+                     f"deadline_ns={issued+TTL_NS}",f"received_ns={issued+10_000_000}",
+                     f"dispatch_ns={issued+15_000_000}",f"reply_ns={issued+20_000_000}"):
+            self.assertIn(part,logs.output[0])
+
+    def test_release_and_unused_credit_have_no_incident(self):
+        with self.assertNoLogs("app.sessions.motion",level="WARNING"):
+            a=self.open()
+            self.advance(TTL_NS)
+            self.lane.tick()
+            self.advance(1)
+            a=self.open()
+            self.lane.input(self.axes(a))
+            self.lane.complete(self.lane.take(),"ADMITTED")
+            self.release(a,2)
+            self.lane.complete(self.lane.take(),"ADMITTED")

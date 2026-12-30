@@ -322,6 +322,9 @@ int main() {
     CHECK(fault_log.str().find("esc_age_ms=30")!=std::string::npos);
     CHECK(fault_log.str().find("rejected_intervals=3 last_reject=INTERVAL reject_age_ms=10 wheel=-1 interval_us=26000")!=std::string::npos);
     CHECK(fault_log.str().find("previous_deadline_remaining_us=0")!=std::string::npos);
+    const auto expired_ns=std::chrono::duration_cast<std::chrono::nanoseconds>((t+400ms).time_since_epoch()).count();
+    CHECK(fault_log.str().find("previous_deadline_ns="+std::to_string(expired_ns))!=std::string::npos);
+    CHECK(fault_log.str().find("observed_ns="+std::to_string(expired_ns))!=std::string::npos);
     CHECK(ds.status().phase==MotionPhase::Fault && ds.status().fault==MotionFault::Deadline);
     CHECK(dp->closes==1);
     de.tick(t+2400ms); CHECK(dp->starts==2);

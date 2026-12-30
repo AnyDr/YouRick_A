@@ -84,7 +84,9 @@ int main() {
         z.submit(wheel(2,0),TxKind::Zero,t+50ms); dispatch(z,t+50ms,TxKind::Zero);
         check(z.next(t+300ms,true).action==TxAction::Heartbeat,"zero incorrectly expires");
         z.submit(wheel(3,15),TxKind::Nonzero,t+400ms);
-        check(z.next(t+500ms,false).action==TxAction::DeadlineFault,"expired unsent drive dispatched");
+        const auto queued=z.next(t+500ms,false);
+        check(queued.action==TxAction::DeadlineFault && queued.expired_stage &&
+              std::string(queued.expired_stage)=="QUEUED","expired unsent drive dispatched");
         TxScheduler e; e.submit(enable(),TxKind::Enable,t);
         check(e.next(t+100ms,false).action==TxAction::DeadlineFault,"expired enable dispatched");
         TxScheduler deadline;
@@ -93,12 +95,17 @@ int main() {
         check(deadline.submit(wheel(1,15),TxKind::Nonzero,t,t)==TxAdmission::Rejected,"expired source admitted");
         check(deadline.submit(wheel(2,15),TxKind::Nonzero,t,t+20ms)==TxAdmission::Accepted,"source deadline admission");
         check(dispatch(deadline,t+5ms,TxKind::Nonzero).deadline==t+20ms,"source deadline extended");
-        check(deadline.next(t+20ms,true).action==TxAction::DeadlineFault,"source deadline failed");
+        const auto active=deadline.next(t+20ms,true);
+        check(active.action==TxAction::DeadlineFault && active.expired_deadline==t+20ms &&
+              active.expired_stage && std::string(active.expired_stage)=="ACTIVE","source deadline failed");
+        check(!deadline.next(t+21ms,true).expired_stage,"duplicate deadline incident");
         check(!deadline.enableSent(),"enable gate after expired source");
         TxScheduler arm_deadline;
         check(arm_deadline.submit(enable(),TxKind::Enable,t,t)==TxAdmission::Rejected,"expired arm admitted");
         check(arm_deadline.submit(enable(),TxKind::Enable,t,t+20ms)==TxAdmission::Accepted,"arm deadline admission");
-        check(arm_deadline.next(t+20ms,false).action==TxAction::DeadlineFault,"expired arm dispatched");
+        const auto arm=arm_deadline.next(t+20ms,false);
+        check(arm.action==TxAction::DeadlineFault && arm.expired_deadline==t+20ms &&
+              arm.expired_stage && std::string(arm.expired_stage)=="ENABLE","expired arm dispatched");
         TxScheduler full;
         for (size_t i=0;i<TxScheduler::normal_limit;++i)
             check(full.submit(other(),TxKind::Other,t)==TxAdmission::Accepted,"normal capacity");

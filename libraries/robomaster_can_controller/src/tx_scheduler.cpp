@@ -89,9 +89,11 @@ TxDecision TxScheduler::next(Clock::time_point now, bool heartbeat_due) {
     if (disable_) return take(disable_);
     if ((active_deadline_ && now >= *active_deadline_) ||
         (drive_ && now >= drive_->deadline)) {
+        const bool active=active_deadline_ && now>=*active_deadline_;
+        const auto deadline=active ? *active_deadline_ : drive_->deadline;
         faulted_ = true;
         inhibit();
-        return {TxAction::DeadlineFault, {}};
+        return {TxAction::DeadlineFault, {}, deadline, active?"ACTIVE":"QUEUED"};
     }
     if (heartbeat_due) return {TxAction::Heartbeat, {}};
     if (!normal_.empty()) {
@@ -100,7 +102,7 @@ TxDecision TxScheduler::next(Clock::time_point now, bool heartbeat_due) {
         if (packet.kind == TxKind::Enable && now >= packet.deadline) {
             faulted_ = true;
             inhibit();
-            return {TxAction::DeadlineFault, {}};
+            return {TxAction::DeadlineFault, {}, packet.deadline, "ENABLE"};
         }
         return {TxAction::Packet, std::move(packet)};
     }
