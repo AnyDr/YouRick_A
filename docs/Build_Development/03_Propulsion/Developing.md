@@ -828,3 +828,5 @@ Motion fault journal includes absolute monotonic deadlines; vendor Handler repor
 ### 30 December 2026 — RP1 SPI/DMA warning
 
 Historical 4-versus-3 DMA source-burst warning matches an upstream Raspberry Pi Linux diagnostic defect (issue #7826, merged PR #7827). No evidence that this warning itself denotes lost CAN frames; verify local DMA channel/driver mapping and stationary counter deltas. Keep CAN boot configuration, DMA, SPI speed and kernel unchanged for consolidated Motion qualification. Source audit only; platform update deferred and actual high-cap fault cause open. See [root audit](../../../MOTION_KISS_AUDIT.md), §25.
+
+Owner stationary check confirms affected kernel, DMA channel and SPI0 ancestry; 27,036 RX and 5,948 TX packets during the 15-second interval, no counter increase in errors or drops despite two warnings. Specific warning attribution accepted; no kernel update/configuration change. Fresh coordinated build/isolated IPC qualification next, then fenced release over the applied KISS parent. Actual high-cap/floor acceptance remains open. See root audit §§25–26.
