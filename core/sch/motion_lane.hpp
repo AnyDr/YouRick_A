@@ -16,6 +16,7 @@ struct MotionConditions {
     Ns evidence_until=0; // scoped SSM observation deadline, not a lease/grant
     motion::MotionLimits limits{};
     bool standstill=false; // current target measurement, not logical IDLE
+    bool reengage=false; // healthy scoped neutral path, never physical stop proof
 };
 struct MotionGesture {
     std::string sch_generation;
@@ -33,6 +34,11 @@ struct MotionArmDispatch {
     std::string target_instance;
     std::uint64_t gesture=0;
     Ns deadline=0;
+    bool first_axes=false;
+};
+struct MotionNeutralDispatch {
+    std::string target_instance;
+    std::uint64_t sequence=0, gesture=0;
 };
 struct MotionDispatch {
     std::string target_instance;
@@ -49,7 +55,7 @@ public:
     explicit MotionLane(std::string generation):generation_(std::move(generation)) {
         if (generation_.empty()) throw std::invalid_argument("missing SCH generation");
     }
-    bool begin(const MotionGesture& g,const Authority& a,const MotionConditions& c,Ns now) {
+    bool begin(const MotionGesture& g,const Authority& a,const MotionConditions& c,Ns now,bool first_axes=false) {
         advance(a,c,now);
         if (g.sch_generation!=generation_ || g.sequence<=highest_gesture_ ||
             !valid_time(g.issued,g.deadline,now) || !authorized(g.context,a,now)) return false;
@@ -57,15 +63,50 @@ public:
         // A retry of that gesture must not become an arm after recovery.
         highest_gesture_=g.sequence;
         if (active_ || stop_required_ || g.issued<=revoke_at_ ||
-            !allowed(g.context,a,c,now) || !c.standstill) return false;
+            !allowed(g.context,a,c,now) || (!c.standstill && !c.reengage)) return false;
         gesture_=g;
         target_instance_=c.instance;
         authorization_until_=std::min({g.deadline,a.expires,c.evidence_until});
         limits_=c.limits;
         last_intent_=0; last_issued_=g.issued;
-        active_=true;
-        pending_arm_=MotionArmDispatch{target_instance_,g.sequence,authorization_until_};
+        active_=true; retained_=false;
+        pending_arm_=MotionArmDispatch{target_instance_,g.sequence,authorization_until_,first_axes};
         return true;
+    }
+    bool axes(const MotionIntent& i,const Authority& a,const MotionConditions& c,Ns now) {
+        advance(a,c,now);
+        if (!active_) {
+            if (!i.sequence || !axis(i.drive)||!axis(i.slide)||!axis(i.turn) ||
+                (i.drive==0 && i.slide==0 && i.turn==0) ||
+                i.gesture<=revoke_at_) return false;
+            if (!begin({generation_,i.context,i.gesture,i.issued,i.deadline},a,c,now,true))
+                return false;
+        }
+        // Zero in the AXES stream is still the legacy protective STOP until
+        // all peers use the separate scoped RELEASE operation.
+        return offer(i,a,c,now);
+    }
+    bool release(const Context& context,std::uint64_t gesture,std::uint64_t sequence,
+                 const Authority& a,const MotionConditions& c,Ns now) {
+        advance(a,c,now);
+        if (!gesture || !sequence || !authorized(context,a,now)) return false;
+        // A release may beat the first AXES; retire that unopened request.
+        // Never cancel a different active gesture or reopen retired input.
+        if (!active_ || gesture!=gesture_.sequence || !(context==gesture_.context)) {
+            highest_gesture_=std::max(highest_gesture_,gesture);
+            return true;
+        }
+        if (sequence<=last_intent_) return true;
+        if (dispatch_sequence_==std::numeric_limits<std::uint64_t>::max()) {
+            revoke(now); return false;
+        }
+        pending_neutral_=MotionNeutralDispatch{target_instance_,++dispatch_sequence_,gesture};
+        active_=false; retained_=true; authorization_until_=0;
+        pending_arm_.reset(); pending_.reset();
+        return true;
+    }
+    std::optional<MotionNeutralDispatch> take_neutral() {
+        auto result=std::move(pending_neutral_); pending_neutral_.reset(); return result;
     }
     bool offer(const MotionIntent& i,const Authority& a,const MotionConditions& c,Ns now) {
         advance(a,c,now);
@@ -109,27 +150,27 @@ public:
         return result;
     }
     void advance(const Authority& a,const MotionConditions& c,Ns now) {
-        if (active_ && (now>=authorization_until_ || !allowed(gesture_.context,a,c,now) ||
-                        c.instance!=target_instance_ || !same_limits(c.limits,limits_)))
+        if ((active_ || retained_) && (!allowed(gesture_.context,a,c,now) ||
+            c.instance!=target_instance_ || (active_ &&
+            (now>=authorization_until_ || !same_limits(c.limits,limits_)))))
             revoke(now);
     }
     void revoke(Ns now) {
         // Called by existing protective/maintenance/lease transition paths.
         // May be invoked even without a current gesture, fencing delayed Begin.
         revoke_at_=std::max(revoke_at_,now);
-        if (active_) { stop_required_=true; stop_fence_=now; }
-        active_=false; pending_arm_.reset(); pending_.reset(); authorization_until_=0;
+        if (active_ || retained_) { stop_required_=true; stop_fence_=now; }
+        active_=false; retained_=false; pending_arm_.reset(); pending_.reset(); pending_neutral_.reset(); authorization_until_=0;
     }
     bool stop_required() const { return stop_required_; }
     bool active() const { return active_; }
-    // Called only by future authenticated Motion evidence endpoint. A STOP
-    // admission/ACK or prior stationary sample is insufficient. New target
-    // instance after fault requires explicit supervisor reconciliation, not this.
+    // Only the bridge supplies verified post-motion STOP evidence. A STOP
+    // ACK is not sufficient. The measurement must be newer than the lane
+    // fence; stopping may have started before this redundant local fence.
     bool confirm_stop(const std::string& instance,bool post_stop_observed,
                       Ns stationary_since,Ns measured,Ns now) {
         if (!stop_required_ || !post_stop_observed || instance!=target_instance_ ||
-            !stationary_since || stationary_since<stop_fence_ ||
-            measured<stationary_since || measured>now || now-measured>=ttl) return false;
+            !stationary_since || measured<stop_fence_ || measured<stationary_since || measured>now || now-measured>=ttl) return false;
         stop_required_=false;
         return true;
     }
@@ -140,9 +181,10 @@ private:
     motion::MotionLimits limits_{};
     std::uint64_t highest_gesture_=0,last_intent_=0,dispatch_sequence_=0;
     Ns authorization_until_=0,revoke_at_=0,stop_fence_=0,last_issued_=0;
-    bool active_=false,stop_required_=false;
+    bool active_=false,retained_=false,stop_required_=false;
     std::optional<MotionArmDispatch> pending_arm_;
     std::optional<MotionDispatch> pending_;
+    std::optional<MotionNeutralDispatch> pending_neutral_;
     static bool valid_time(Ns issued,Ns expires,Ns now) {
         return issued && issued<=now && expires>now && expires-issued<=ttl;
     }

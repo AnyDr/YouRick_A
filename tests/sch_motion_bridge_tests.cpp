@@ -15,7 +15,8 @@ template<class F> void await(F f) {
 struct Fake {
     std::mutex mutex;
     std::vector<BridgeCall> calls;
-    bool hold=false, release=false, fail=false, confirm=true;
+    bool hold=false, release=false, fail=false, confirm=true, enabled=false;
+    bool expire_on_setpoint=false, earlier_stop=false, lose_drive_receipt=false, genuine_fault=false;
     BridgePhase phase=BridgePhase::Idle;
     Ns stop_stamp=tick();
 };
@@ -28,7 +29,7 @@ public:
         std::unique_lock<std::mutex> l(f_.mutex);
         f_.calls.push_back(c);
         if (f_.fail) throw std::runtime_error("transport lost");
-        if (c.kind==BridgeKind::Arm) f_.phase=BridgePhase::Enabling;
+        if (c.kind==BridgeKind::Arm) {f_.phase=BridgePhase::Enabling;f_.enabled=true;}
         if (c.kind==BridgeKind::Status && f_.phase==BridgePhase::Enabling) f_.phase=BridgePhase::Armed;
         if (c.kind==BridgeKind::Setpoint && f_.hold) {
             l.unlock();
@@ -39,10 +40,30 @@ public:
             }
             l.lock();
         }
-        if (c.kind==BridgeKind::Stop) {f_.phase=BridgePhase::Idle; f_.stop_stamp=tick();}
+        if (c.kind==BridgeKind::Setpoint) {
+            f_.phase=BridgePhase::Armed;
+            if (f_.lose_drive_receipt) {
+                f_.lose_drive_receipt=false;
+                throw std::runtime_error("executed setpoint; lost receipt");
+            }
+            if (f_.genuine_fault) {
+                f_.genuine_fault=false; f_.phase=BridgePhase::Fault; f_.enabled=false;
+                return {false,{"motion",f_.phase,false,true,false,false,false,false,0,0,0}};
+            }
+        }
+        if (c.kind==BridgeKind::Setpoint && f_.expire_on_setpoint) {
+            f_.expire_on_setpoint=false; f_.earlier_stop=true;
+            f_.phase=BridgePhase::Stopping; f_.enabled=false; f_.stop_stamp=tick();
+            return {false,{"motion",f_.phase,true,true,true,false,true,false,tick(),0,f_.stop_stamp}};
+        }
+        if (c.kind==BridgeKind::Neutral) f_.phase=BridgePhase::Idle;
+        if (c.kind==BridgeKind::Stop) {
+            f_.phase=BridgePhase::Idle; f_.enabled=false;
+            if (!f_.earlier_stop) f_.stop_stamp=tick();
+        }
         bool idle=f_.phase==BridgePhase::Idle;
-        return {true,{"motion",f_.phase,true,true,true,!idle && f_.phase==BridgePhase::Armed,
-            true,idle && f_.confirm,tick(),idle?f_.stop_stamp:0,idle?f_.stop_stamp:0}};
+        return {true,{"motion",f_.phase,true,true,true,f_.enabled && f_.phase!=BridgePhase::Enabling,
+            true,idle && !f_.enabled && f_.confirm,tick(),idle?f_.stop_stamp:0,idle?f_.stop_stamp:0}};
     }
 };
 MotionDispatch command(unsigned n,unsigned g) {
@@ -115,5 +136,92 @@ int main() {
     CHECK(tick()>=second.deadline);
     await([&]{return !replacement.view().stop_required;});
     replacement.close();
-    std::cout << "SCH motion bridge: latest slot, ordered arm, retained STOP, evidence fence, expiry, no retry PASS\n";
+    // Release during an in-flight Setpoint, then cancel an unopened next
+    // gesture. Preserve the first neutral barrier before the third gesture.
+    Fake rapid;
+    MotionBridge quick("motion",[&]{return std::make_unique<Port>(rapid);});
+    await([&]{return quick.view().evidence.stop_observed;});
+    CHECK(quick.post_arm({"motion",1,tick()+95000000ULL,true}));
+    CHECK(quick.post_setpoint(command(1,1)));
+    await([&]{return quick.view().evidence.phase==BridgePhase::Armed;});
+    {std::lock_guard<std::mutex> l(rapid.mutex);rapid.hold=true;}
+    CHECK(quick.post_setpoint(command(2,1)));
+    await([&]{std::lock_guard<std::mutex> l(rapid.mutex);
+        return rapid.calls.back().kind==BridgeKind::Setpoint && rapid.calls.back().setpoint.sequence==2;});
+    CHECK(quick.post_setpoint(command(3,1)));
+    CHECK(quick.post_neutral({"motion",4,1}));
+    CHECK(quick.post_arm({"motion",2,tick()+95000000ULL,true}));
+    CHECK(quick.post_setpoint(command(5,2)));
+    CHECK(quick.post_neutral({"motion",6,2}));
+    CHECK(quick.post_arm({"motion",3,tick()+95000000ULL,true}));
+    CHECK(quick.post_setpoint(command(7,3)));
+    CHECK(!quick.post_neutral({"motion",8,1})); // stale release not the current gesture
+    {std::lock_guard<std::mutex> l(rapid.mutex);rapid.release=true;}
+    await([&]{std::lock_guard<std::mutex> l(rapid.mutex);
+        for(auto& c:rapid.calls) if(c.kind==BridgeKind::Setpoint && c.setpoint.sequence==7) return true;
+        return false;});
+    {
+        std::lock_guard<std::mutex> l(rapid.mutex);
+        bool zero=false; unsigned arms=0;
+        for(auto& c:rapid.calls) {
+            if(c.kind==BridgeKind::Arm) ++arms;
+            if(c.kind==BridgeKind::Neutral) {CHECK(c.neutral.gesture==1);zero=true;}
+            if(c.kind==BridgeKind::Setpoint) {
+                CHECK(c.setpoint.sequence!=3 && c.setpoint.sequence!=5);
+                if(c.setpoint.sequence==7) CHECK(zero);
+            }
+        }
+        CHECK(arms==1 && zero);
+    }
+    quick.post_stop();
+    await([&]{return !quick.view().stop_required;});
+    {std::lock_guard<std::mutex> l(rapid.mutex);rapid.fail=true;}
+    quick.request_status();
+    await([&]{return quick.view().fault && quick.view().stop_required;});
+    CHECK(!quick.post_arm({"motion",4,tick()+95000000ULL,true}));
+    {std::lock_guard<std::mutex> l(rapid.mutex);rapid.fail=false;}
+    await([&]{return !quick.view().fault && !quick.view().stop_required;});
+    {std::lock_guard<std::mutex> l(rapid.mutex);
+     for(const auto& c:rapid.calls) if(c.kind==BridgeKind::Setpoint) CHECK(c.setpoint.sequence<=7);}
+    CHECK(!quick.post_arm({"motion",3,tick()+95000000ULL,true}));
+    quick.close();
+    // Native watchdog may start STOP before receipt of SCH's STOP.
+    // The existing fresh observed stop must not require a second physical stop.
+    Fake expired;
+    MotionBridge natural("motion",[&]{return std::make_unique<Port>(expired);});
+    await([&]{return natural.view().evidence.stop_observed;});
+    CHECK(natural.post_arm({"motion",1,tick()+95000000ULL,true}));
+    {std::lock_guard<std::mutex> l(expired.mutex);expired.expire_on_setpoint=true;}
+    CHECK(natural.post_setpoint(command(1,1)));
+    await([&]{return !natural.view().active && !natural.view().stop_required;});
+    CHECK(!natural.view().fault);
+    CHECK(natural.post_arm({"motion",2,tick()+95000000ULL,true}));
+    natural.post_stop();natural.close();
+    Fake ambiguous;
+    MotionBridge lost_receipt("motion",[&]{return std::make_unique<Port>(ambiguous);});
+    await([&]{return lost_receipt.view().evidence.stop_observed;});
+    {std::lock_guard<std::mutex> l(ambiguous.mutex);ambiguous.lose_drive_receipt=true;}
+    CHECK(lost_receipt.post_arm({"motion",1,tick()+95000000ULL,true}));
+    CHECK(lost_receipt.post_setpoint(command(1,1)));
+    await([&]{return lost_receipt.view().fault;});
+    await([&]{return !lost_receipt.view().fault && !lost_receipt.view().stop_required;});
+    {std::lock_guard<std::mutex> l(ambiguous.mutex);unsigned drives=0,stops=0;
+      for(const auto& c:ambiguous.calls) {
+        drives+=c.kind==BridgeKind::Setpoint;
+        stops+=c.kind==BridgeKind::Stop;
+      }
+      CHECK(drives==1 && stops==1);
+    }
+    CHECK(!lost_receipt.post_arm({"motion",1,tick()+95000000ULL,true}));
+    CHECK(lost_receipt.post_arm({"motion",2,tick()+95000000ULL,true}));
+    {std::lock_guard<std::mutex> l(ambiguous.mutex);ambiguous.genuine_fault=true;}
+    CHECK(lost_receipt.post_setpoint(command(2,2)));
+    await([&]{return lost_receipt.view().fault;});
+    await([&]{return !lost_receipt.view().stop_required;});
+    CHECK(lost_receipt.view().fault); // genuine fault is not an IPC rebind
+    CHECK(!lost_receipt.post_arm({"motion",3,tick()+95000000ULL,true}));
+    lost_receipt.close();
+    std::cout<<"SCH bridge lost admitted receipt: no replay, fresh STOP, actual fault remains distinct PASS\n";
+    std::cout<<"SCH bridge: in-flight Neutral priority, canceled gesture coalescence, bounded rebind, natural expiry without fault PASS\n";
+    std::cout << "SCH motion bridge: latest slot, ordered arm, retained STOP, evidence fence, expiry, no actuation replay PASS\n";
 }

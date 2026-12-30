@@ -47,7 +47,7 @@ int main() {
     CHECK(!lane.offer(i,a,c,t+23*ms));
     c.evidence_until=t+50*ms;
     lane.advance(a,c,t+50*ms); CHECK(!lane.active() && lane.stop_required());
-    CHECK(!lane.confirm_stop("motion-1",true,t,t+55*ms,t+55*ms));
+    CHECK(!lane.confirm_stop("motion-1",true,t,t+49*ms,t+55*ms)); // measurement predates local fence
     CHECK(!lane.confirm_stop("old",true,t+50*ms,t+55*ms,t+55*ms));
     CHECK(!lane.confirm_stop("motion-1",false,t+50*ms,t+55*ms,t+55*ms));
     CHECK(lane.confirm_stop("motion-1",true,t+50*ms,t+55*ms,t+55*ms));

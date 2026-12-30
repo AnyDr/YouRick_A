@@ -783,3 +783,7 @@ B0 capture reviewed; verified installed release identity and stationary FAULT-st
 ### 30 December 2026 — KISS B1 approval and B2a
 
 Owner accepted B0/B1 and 25/50/75/100% speed selection (25% after restart, 15 RPM nonzero threshold, 950 RPM absolute cap). B2a source separates scoped Neutral from global protective STOP, retains healthy enable between gestures, preserves sender TTL and fences stale input. Explicit reconciliation after genuine fault requires trusted new Arm and fresh stopped transport. See [root audit](../../../MOTION_KISS_AUDIT.md), §§10–11. B2b SCH lane/bridge, B3/B4 complete migration, generated IPC and target verification remain open; no intermediate deployment.
+
+### 30 December 2026 — KISS B2b source
+
+SCH forwards scoped release to Motion Neutral and retains the healthy enabled path across ordinary gestures; protective STOP still dominates. Local native lane/owner/bridge and actual Motion executor with fake port PASS (30 cycles, one Enable). Ambiguous IPC recovery stops without replay; genuine fault reconciliation B3 and coordinated WEB migration B4 pending. Generated IPC and physical qualification remain open. See [root audit](../../../MOTION_KISS_AUDIT.md), §12. No intermediate deployment.

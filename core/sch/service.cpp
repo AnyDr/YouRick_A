@@ -759,7 +759,7 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
             !ycl::valid_id(m.context().lease_id()) || !ycl::valid_id(m.context().epoch()) ||
             !ycl::valid_id(m.credential_epoch()) || !ycl::valid_id(m.state_stream_id()) ||
             !ycl::valid_id(m.control_stream_id()) ||
-            (!m.has_begin() && !m.has_axes()) ||
+            (!m.has_begin() && !m.has_axes() && !m.has_release()) ||
             (m.has_axes() && (!m.axes().has_drive() || !m.axes().has_slide() || !m.axes().has_turn())))
             return finish(ycl::v1::INVALID_REQUEST,"INVALID_MOTION_INPUT");
         if (!supervisor_ || !ownership_ || !motion_)
@@ -771,6 +771,10 @@ v1::Reply Service::respond(const v1::Request& req, Channel ch, Ns now) {
         if (m.has_axes()) {
             input.sequence=m.axes().sequence();
             input.drive=m.axes().drive(); input.slide=m.axes().slide(); input.turn=m.axes().turn();
+        }
+        if (m.has_release()) {
+            input.release=true;
+            input.sequence=m.release().sequence();
         }
         reply.mutable_motion_input_receipt()->set_code(
             admit_motion_input(*motion_,generation_,input,authority,motion_policy(now),current,now));

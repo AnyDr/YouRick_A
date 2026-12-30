@@ -49,6 +49,15 @@ public:
                 p->set_max_wheel_rpm(d.limits.wheel_rpm);
                 break;
             }
+            case sch::BridgeKind::Neutral: {
+                const auto& d=call.neutral;
+                if (d.target_instance!=motion_) throw ycl::Error("MOTION_BRIDGE_TARGET");
+                auto* n=request.mutable_neutral();
+                n->set_control_sequence(call.control_sequence);
+                n->set_gesture_sequence(d.gesture);
+                n->set_dispatch_sequence(d.sequence);
+                break;
+            }
             case sch::BridgeKind::Stop:request.mutable_stop()->set_control_sequence(call.control_sequence);break;
             case sch::BridgeKind::Status:request.mutable_status();break;
         }
@@ -58,7 +67,7 @@ public:
             {motion_,phase(s.phase()),s.fault()==v1::NO_FAULT,s.running(),s.ready(),
              s.enable_requested() && s.enable_sent(),s.esc_fresh(),s.stop_observed() &&
                  !s.enable_requested() && !s.enable_sent(),s.esc_measured_monotonic_ns(),
-             s.stationary_since_monotonic_ns(),s.stop_requested_monotonic_ns()}};
+             s.stationary_since_monotonic_ns(),s.stop_requested_monotonic_ns(),s.fault()==v1::DEADLINE}};
     }
 };
 }

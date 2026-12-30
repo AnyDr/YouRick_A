@@ -11,6 +11,7 @@ struct MotionInput {
     Ns issued=0, deadline=0;
     bool begin=false;
     double drive=0, slide=0, turn=0;
+    bool release=false;
 };
 inline const char* admit_motion_input(MotionOwner& owner,const std::string& generation,
                                      const MotionInput& input,const Authority& authority,
@@ -23,6 +24,12 @@ inline const char* admit_motion_input(MotionOwner& owner,const std::string& gene
         input.issued>now || input.deadline<=now ||
         input.deadline-input.issued>MotionLane::ttl)
         return "MOTION_TIME_FENCE";
+    if (input.release) {
+        if (input.begin || !input.sequence || input.sequence>=(1ULL<<53) || input.drive!=0 || input.slide!=0 || input.turn!=0)
+            return "INVALID_MOTION_RELEASE";
+        return owner.release(input.context,input.gesture,input.sequence,authority,policy,now)
+            ? "ADMITTED" : "MOTION_DENIED";
+    }
     if (input.begin) {
         if (input.gesture!=input.issued || input.sequence ||
             input.drive!=0 || input.slide!=0 || input.turn!=0)
@@ -30,8 +37,8 @@ inline const char* admit_motion_input(MotionOwner& owner,const std::string& gene
         return owner.begin({generation,input.context,input.gesture,input.issued,input.deadline},
                            authority,policy,now) ? "ADMITTED" : "MOTION_DENIED";
     }
-    if (!input.sequence) return "INVALID_MOTION_SEQUENCE";
-    return owner.offer({input.context,input.gesture,input.sequence,input.issued,input.deadline,
+    if (!input.sequence || input.sequence>=(1ULL<<53)) return "INVALID_MOTION_SEQUENCE";
+    return owner.axes({input.context,input.gesture,input.sequence,input.issued,input.deadline,
                        input.drive,input.slide,input.turn},authority,policy,now)
         ? "ADMITTED" : "MOTION_DENIED";
 }

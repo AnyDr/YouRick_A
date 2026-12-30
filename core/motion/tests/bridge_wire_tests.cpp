@@ -16,7 +16,7 @@ namespace ycl=yorik::ycl;
 using namespace std::chrono_literals;
 #define CHECK(...) do { if (!(__VA_ARGS__)) throw std::runtime_error("FAIL line "+std::to_string(__LINE__)+": "+#__VA_ARGS__); } while(false)
 
-struct Counters {std::atomic<unsigned> arm{0},drive{0},stop{0};};
+struct Counters {std::atomic<unsigned> arm{0},drive{0},stop{0},neutral{0};};
 // TEST port only: no DjiAdapter, CAN or actual hardware. Owner thread alone
 // changes simulated feedback; only counters are observed by the test thread.
 class Port final:public motion::MotionPort {
@@ -39,7 +39,7 @@ public:
         return v;
     }
     bool requestStop() override {++counts_.stop;enabled_=false;stopped_=motion::Clock::now();return true;}
-    bool requestNeutral() override {return enabled_;}
+    bool requestNeutral() override {if (!enabled_) return false; ++counts_.neutral; return true;}
     bool requestEnable(motion::Clock::time_point) override {++counts_.arm;enabled_=true;stopped_.reset();return true;}
     bool requestDisable() override {enabled_=false;return true;}
     bool commandWheels(const motion::CommandRpm&,motion::Clock::time_point) override {++counts_.drive;return true;}
@@ -66,7 +66,7 @@ int telemetry_server(char** argv) {
         std::cout<<"MOTION_TEST_ENDPOINT_READY\n"<<std::flush;
         while(serving) endpoint.step();
         endpoint.close();service.close();
-        CHECK(counts.arm==0 && counts.drive==0);
+        CHECK(counts.arm==0 && counts.drive==0 && counts.neutral==0);
         std::cout<<"MOTION_TEST_NO_ACTUATION PASS\n"<<std::flush;
         return 0;
     } catch (const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
@@ -116,7 +116,7 @@ int main(int argc,char** argv){
             wait([&]{return owner.settled(ycl::monotonic_ns());},step);
             auto t=ycl::monotonic_ns();
             CHECK(!owner.begin({sch_id,a.context,1,t,t+95000000ULL},a,p,t));
-            CHECK(counts.arm==0 && counts.drive==0);
+            CHECK(counts.arm==0 && counts.drive==0 && counts.neutral==0);
             p.evidence_until=ycl::monotonic_ns()+10000000000ULL; // synthetic TEST only
             t=ycl::monotonic_ns();
             CHECK(owner.begin({sch_id,a.context,2,t,t+95000000ULL},a,p,t));
@@ -124,9 +124,20 @@ int main(int argc,char** argv){
             CHECK(owner.offer({a.context,2,1,t,t+95000000ULL,0.5,0,0},a,p,t));
             wait([&]{return counts.drive==1;},step);
             CHECK(counts.arm==1);
-            a={};step();
+            CHECK(owner.release(a.context,2,2,a,p,ycl::monotonic_ns()));
+            wait([&]{return counts.neutral==1;},step);
+            for(unsigned n=2;n<=30;++n) {
+                t=ycl::monotonic_ns(); const auto gesture=t;
+                CHECK(owner.axes({a.context,gesture,1,t,t+95000000ULL,0.5,0,0},a,p,t));
+                wait([&]{return counts.drive==n;},step);
+                CHECK(owner.release(a.context,gesture,2,a,p,ycl::monotonic_ns()));
+                CHECK(!owner.axes({a.context,gesture,3,t,t+95000000ULL,0.5,0,0},a,p,ycl::monotonic_ns()));
+                wait([&]{return counts.neutral==n;},step);
+            }
+            CHECK(counts.arm==1 && counts.drive==30 && counts.stop==1);
+            a={};step(); // loss while enabled Neutral must disarm
             wait([&]{return owner.settled(ycl::monotonic_ns());},step);
-            CHECK(counts.stop>=2 && counts.drive==1);
+            CHECK(counts.stop>=2 && counts.drive==30);
             owner.close(ycl::monotonic_ns());
             result=0;
         } catch(const std::exception& e){std::cerr<<e.what()<<'\n';}

@@ -18,20 +18,21 @@ struct MotionLog {
 class FakeMotionPort final:public yorik::sch::MotionBridgePort {
     MotionLog& log_;
     const std::string instance_;
-    bool enabled_=false;
+    bool enabled_=false, active_=false;
     yorik::sch::Ns stopped_=yorik::ycl::monotonic_ns();
 public:
     FakeMotionPort(MotionLog& log,std::string instance):log_(log),instance_(std::move(instance)) {}
     yorik::sch::BridgeReply exchange(const yorik::sch::BridgeCall& call,int timeout) override {
         using namespace yorik::sch;
         if (timeout!=20) throw std::logic_error("fake port timeout contract");
-        if (call.kind==BridgeKind::Arm) { ++log_.arms; enabled_=true; }
+        if (call.kind==BridgeKind::Arm) { ++log_.arms; enabled_=true; active_=true; }
         if (call.kind==BridgeKind::Setpoint) {
             if (!enabled_ || log_.targets.size()>=256) throw std::logic_error("fake port setpoint fence");
-            log_.targets.push_back(call.setpoint.target);
+            log_.targets.push_back(call.setpoint.target); active_=true;
         }
-        if (call.kind==BridgeKind::Stop) { ++log_.stops; enabled_=false; stopped_=yorik::ycl::monotonic_ns(); }
-        return {true,{instance_,enabled_?BridgePhase::Armed:BridgePhase::Idle,
+        if (call.kind==BridgeKind::Neutral) { active_=false; }
+        if (call.kind==BridgeKind::Stop) { ++log_.stops; enabled_=false; active_=false; stopped_=yorik::ycl::monotonic_ns(); }
+        return {true,{instance_,active_?BridgePhase::Armed:BridgePhase::Idle,
             true,true,true,enabled_,true,!enabled_,yorik::ycl::monotonic_ns(),
             enabled_?0:stopped_,enabled_?0:stopped_}};
     }

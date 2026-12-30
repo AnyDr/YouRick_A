@@ -23,7 +23,7 @@ struct MotionPolicy {
     motion::MotionLimits limits{};
 };
 // One owner (SCH), not a new arbiter. The target generation and RPC worker
-// are fixed for this lifetime. Restart/replacement is explicit, never retry.
+// are fixed for this lifetime. Rebind of the transport never replays input.
 class MotionOwner {
 public:
     MotionOwner(std::string sch,std::string target,MotionBridge::Factory factory)
@@ -69,8 +69,21 @@ public:
         if (!lane_.offer(i,a,conditions(p,v,now),now)) {
             advance(a,p,now); return false;
         }
-        // Zero/release is a revoke, never a setpoint.
+        // Legacy all-zero AXES is a revoke; scoped RELEASE uses release().
         return dispatch(a,p,now);
+    }
+    bool axes(const MotionIntent& i,const Authority& a,const MotionPolicy& p,Ns now) {
+        advance(a,p,now);
+        const auto v=read(now);
+        const bool ok=lane_.axes(i,a,conditions(p,v,now),now);
+        return dispatch(a,p,now) && ok;
+    }
+    bool release(const Context& context,std::uint64_t gesture,std::uint64_t sequence,
+                 const Authority& a,const MotionPolicy& p,Ns now) {
+        advance(a,p,now);
+        const auto v=read(now);
+        const bool ok=lane_.release(context,gesture,sequence,a,conditions(p,v,now),now);
+        return dispatch(a,p,now) && ok;
     }
     void protect(Ns now) {
         lane_.revoke(now);
@@ -123,12 +136,16 @@ private:
         c.inhibited=p.inhibited || v.fault || v.stop_required;
         c.evidence_until=p.evidence_until; c.limits=p.limits;
         c.standstill=settled(v,now);
+        c.reengage=v.neutral_path && c.ready && !v.stop_required && !v.fault;
         return c;
     }
     bool dispatch(const Authority& a,const MotionPolicy& p,Ns now) {
         auto v=read(now); auto c=conditions(p,v,now);
         lane_.advance(a,c,now);
         bool accepted=true;
+        if (auto neutral=lane_.take_neutral()) {
+            if (!bridge_.post_neutral(std::move(*neutral))) {lane_.revoke(now); accepted=false;}
+        }
         if (auto arm=lane_.take_arm(a,c,now)) {
             if (!bridge_.post_arm(std::move(*arm))) {lane_.revoke(now); accepted=false;}
         }

@@ -11,7 +11,8 @@ struct FixtureState {
     BridgePhase phase=BridgePhase::Idle;
     bool confirm=true,fresh=true;
     Ns stopped=tick();
-    unsigned arm=0,drive=0,stop=0;
+    unsigned arm=0,drive=0,stop=0,neutral=0;
+    bool enabled=false;
 };
 class Port final:public MotionBridgePort {
     FixtureState& s_;
@@ -20,11 +21,12 @@ public:
     BridgeReply exchange(const BridgeCall& c,int timeout) override {
         CHECK(timeout==20);
         std::lock_guard<std::mutex> l(s_.mutex);
-        if(c.kind==BridgeKind::Arm){++s_.arm;s_.phase=BridgePhase::Armed;}
-        if(c.kind==BridgeKind::Setpoint)++s_.drive;
-        if(c.kind==BridgeKind::Stop){++s_.stop;s_.phase=BridgePhase::Idle;s_.stopped=tick();}
+        if(c.kind==BridgeKind::Arm){++s_.arm;s_.enabled=true;s_.phase=BridgePhase::Armed;}
+        if(c.kind==BridgeKind::Setpoint){CHECK(s_.enabled);++s_.drive;s_.phase=BridgePhase::Armed;}
+        if(c.kind==BridgeKind::Neutral){CHECK(s_.enabled);++s_.neutral;s_.phase=BridgePhase::Idle;}
+        if(c.kind==BridgeKind::Stop){++s_.stop;s_.enabled=false;s_.phase=BridgePhase::Idle;s_.stopped=tick();}
         const bool idle=s_.phase==BridgePhase::Idle;
-        return {true,{"target",s_.phase,true,true,true,!idle,s_.fresh,idle&&s_.confirm,
+        return {true,{"target",s_.phase,true,true,true,s_.enabled,s_.fresh,idle&&!s_.enabled&&s_.confirm,
             s_.fresh?tick():tick()-200000000ULL,idle?s_.stopped:0,idle?s_.stopped:0}};
     }
 };
@@ -164,6 +166,55 @@ int main(){
     CHECK(send(sample(g3.gesture,2,1,0,0),ref)=="MOTION_CONTEXT_FENCE");
     await_ingress([&]{return ingress.settled(tick());});
     ingress.close(tick());
+    // New contract: first nonzero AXES, separate scoped RELEASE. A lost
+    // release-before-AXES ordering is retired, not a delayed movement.
+    FixtureState repeat_state;
+    MotionOwner repeat("sch","target",[&]{return std::make_unique<Port>(repeat_state);});
+    MotionPolicy repeat_policy=policy;
+    repeat_policy.evidence_until=tick()+10000000000ULL;
+    auto repeat_authority=old;
+    auto repeat_wait=[&](auto predicate) {
+        auto end=std::chrono::steady_clock::now()+500ms;
+        while(!predicate()) {
+            CHECK(std::chrono::steady_clock::now()<end);
+            repeat.advance(repeat_authority,repeat_policy,tick());
+            std::this_thread::sleep_for(1ms);
+        }
+    };
+    repeat_wait([&]{return repeat.settled(tick());});
+    auto send_new=[&](std::uint64_t g,std::uint64_t sequence,bool release,bool current=true) {
+        const auto t=tick();
+        MotionInput request{old.context,g,sequence,t,t+95000000ULL,false,
+            release?0.0:0.5,release?0.0:-0.5,release?0.0:0.25,release};
+        return std::string(admit_motion_input(repeat,"sch",request,old,repeat_policy,current,t));
+    };
+    auto canceled=tick();
+    CHECK(send_new(canceled,2,true)=="ADMITTED");
+    CHECK(send_new(canceled,1,false)=="MOTION_DENIED");
+    std::uint64_t previous=0;
+    for (unsigned n=1;n<=30;++n) {
+        auto g=tick();
+        CHECK(send_new(g,1,false)=="ADMITTED");
+        if(previous) CHECK(send_new(previous,99,true)=="ADMITTED");
+        CHECK(send_new(g,2,true,false)=="MOTION_CONTEXT_FENCE");
+        repeat_wait([&]{std::lock_guard<std::mutex> l(repeat_state.mutex);return repeat_state.drive==n;});
+        CHECK(send_new(g,2,true)=="ADMITTED");
+        CHECK(send_new(g,3,false)=="MOTION_DENIED");
+        repeat_wait([&]{std::lock_guard<std::mutex> l(repeat_state.mutex);return repeat_state.neutral==n;});
+        CHECK(!repeat.settled(tick())); // zero admission is not disabled standstill
+        previous=g;
+    }
+    {
+        std::lock_guard<std::mutex> l(repeat_state.mutex);
+        CHECK(repeat_state.arm==1 && repeat_state.drive==30 && repeat_state.stop==0);
+    }
+    // Authority loss even after neutral must disarm the retained enabled path.
+    repeat_authority={};
+    repeat.advance(repeat_authority,repeat_policy,tick());
+    repeat_wait([&]{return repeat.settled(tick());});
+    {std::lock_guard<std::mutex> l(repeat_state.mutex);CHECK(repeat_state.stop==1 && !repeat_state.enabled);}
+    repeat.close(tick());
+    std::cout<<"SCH atomic first AXES / scoped RELEASE: 30 cycles, one Arm, no STOP between gestures; old release and release-before-AXES fenced PASS\n";
     std::cout<<"SCH Motion typed ingress: real Ownership + fake port, context, expiry, replay, release/loss PASS\n";
     std::cout<<"SCH MotionOwner: deny-only current evidence, dispatch, ownership/SSM loss, fresh maintenance guard, no replay, idle protection PASS\n";
 }

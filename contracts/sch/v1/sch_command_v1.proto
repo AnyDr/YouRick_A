@@ -204,6 +204,7 @@ message MotionAxes {
   optional double slide = 3;
   optional double turn = 4;
 }
+message MotionRelease { uint64 sequence = 1; }
 message MotionInput {
   Context context = 1;
   string credential_epoch = 2;
@@ -212,8 +213,10 @@ message MotionInput {
   uint64 gesture = 5;
   uint64 issued_monotonic_ns = 6;
   oneof input {
+    // Legacy BEGIN remains only for source compatibility until WEB B4.
     MotionGestureBegin begin = 7;
-    MotionAxes axes = 8; // explicit all-zero terminates the current gesture
+    MotionAxes axes = 8; // first nonzero vector can open the gesture
+    MotionRelease release = 9; // scoped, no renewed motion credit
   }
 }
 // Admission only, never execution, drive readiness or proof of stop.

@@ -6,19 +6,21 @@
 #include <thread>
 
 namespace yorik::sch {
-enum class BridgeKind { Arm, Setpoint, Stop, Status };
+enum class BridgeKind { Arm, Setpoint, Neutral, Stop, Status };
 enum class BridgePhase { Unknown, Offline, WaitingFeedback, Stopping, Idle, Enabling, Armed, Fault, Closed };
 struct BridgeCall {
     BridgeKind kind=BridgeKind::Status;
     std::uint64_t control_sequence=0;
     MotionArmDispatch arm;
     MotionDispatch setpoint;
+    MotionNeutralDispatch neutral;
 };
 struct BridgeEvidence {
     std::string instance;
     BridgePhase phase=BridgePhase::Unknown;
     bool healthy=false, running=false, ready=false, enabled=false, esc_fresh=false, stop_observed=false;
     Ns measured=0, stationary_since=0, stop_requested=0;
+    bool input_expired=false;
 };
 struct BridgeReply { bool admitted=false; BridgeEvidence evidence; };
 // Worker-only port. Implementation must bound every exchange, never retry,
@@ -32,10 +34,11 @@ struct BridgeView {
     BridgeEvidence evidence;
     bool active=false, stop_required=false, fault=false;
     Ns stop_fence=0;
+    bool neutral_path=false; // scoped release, no physical standstill claim
 };
 // Single SCH producer, one RPC owner; no network call under mailbox mutex.
-// No permission minting or automatic recovery; caller must revoke its lane
-// when fault/stop_required becomes true and reconcile physical evidence.
+// No permission minting or motion replay. A bounded transport rebind uses the
+// same pinned identity and must obtain fresh protective-stop evidence.
 class MotionBridge {
 public:
     using Factory=std::function<std::unique_ptr<MotionBridgePort>()>;
@@ -45,6 +48,7 @@ public:
     MotionBridge& operator=(const MotionBridge&)=delete;
     bool post_arm(MotionArmDispatch);
     bool post_setpoint(MotionDispatch);
+    bool post_neutral(MotionNeutralDispatch);
     void post_stop();
     void request_status();
     BridgeView view() const;
@@ -56,8 +60,10 @@ private:
     BridgeView view_;
     std::optional<MotionArmDispatch> arm_;
     std::optional<MotionDispatch> latest_;
-    std::uint64_t gesture_=0, high_gesture_=0, high_dispatch_=0, control_=0;
-    Ns permitted_until_=0, next_status_=0;
+    std::optional<MotionNeutralDispatch> neutral_;
+    std::uint64_t gesture_=0, remote_gesture_=0, high_gesture_=0, high_dispatch_=0, control_=0;
+    Ns permitted_until_=0, next_status_=0, last_motion_dispatch_=0;
+    bool link_recovery_=false; // true only for ambiguous IPC, not a genuine target fault
     bool arm_sent_=false, stop_pending_=false, status_pending_=true, closing_=false;
     std::thread worker_;
     void stop_locked(Ns);
