@@ -1,6 +1,7 @@
 #pragma once
 #include "dji_adapter.hpp"
 #include <memory>
+#include <array>
 
 namespace yorik::motion {
 // Internal, single-thread owner contract. SCH supplies permission and source
@@ -60,6 +61,10 @@ private:
     enum class Recovery { Backoff, AwaitFeedback, Monitoring };
     Recovery recovery_=Recovery::Backoff; // only used while control remains Fault
     Clock::time_point retry_at_{};
+    // Diagnostic-only cumulative failures during a recovery episode.
+    std::array<std::uint64_t,static_cast<std::size_t>(MotionFault::StopTimeout)+1> retry_failures_{};
+    std::uint64_t retry_total_=0;
+    Clock::time_point retry_report_at_{};
     Mecanum model_{original_mecanum};
     MotionPhase phase_=MotionPhase::Offline;
     MotionFault fault_=MotionFault::None;
@@ -71,6 +76,9 @@ private:
     void transition(MotionPhase,Clock::time_point);
     void fail(MotionFault,Clock::time_point);
     void retire_for_retry(Clock::time_point);
+    void note_retry_failure(Clock::time_point,MotionFault);
+    void report_retries(const char*) const;
+    void finish_retries(const char*);
     void recover_latched_telemetry(Clock::time_point);
     bool fault_rearm_ready(const AdapterView&) const noexcept;
 };

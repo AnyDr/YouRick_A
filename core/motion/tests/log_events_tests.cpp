@@ -68,6 +68,50 @@ int main() {
     observer.observe(s,3016);
     CHECK(passive.count==3 && passive.entries[1].code=="MOTION_TELEMETRY_FAULT");
     CHECK(passive.entries[1].severity==logger::Severity::Warning);
+    // Continuous passive outage: repeated attempts, including alternating
+    // causes, must not fill the normal outbox. The first occurrence of
+    // every distinct fault remains visible.
+    logger::Outbox passive_outbox;
+    motion::MotionEvents passive_events(&passive_outbox,false);
+    motion::MotionStatus outage;
+    outage.phase=motion::MotionPhase::Fault;
+    outage.fault=motion::MotionFault::Transport;
+    passive_events.observe(outage,1);
+    for(int i=0;i<1000;++i) {
+        outage.phase=motion::MotionPhase::WaitingFeedback;
+        passive_events.observe(outage,2+2*i);
+        outage.phase=motion::MotionPhase::Fault;
+        outage.fault=i%2 ? motion::MotionFault::Transport : motion::MotionFault::Feedback;
+        passive_events.observe(outage,3+2*i);
+    }
+    CHECK(passive_outbox.counts(false).accepted==4 &&
+          passive_outbox.counts(false).dropped==0);
+    // Actual fresh feedback and fault clearance are still separate events.
+    outage.phase=motion::MotionPhase::Stopping;
+    outage.adapter.running=outage.adapter.ready=true;
+    passive_events.observe(outage,2002);
+    outage.phase=motion::MotionPhase::Idle;
+    outage.fault=motion::MotionFault::None;
+    passive_events.observe(outage,2003);
+    CHECK(passive_outbox.counts(false).accepted==8);
+    outage.phase=motion::MotionPhase::Fault;
+    outage.adapter={};
+    outage.fault=motion::MotionFault::Transport;
+    passive_events.observe(outage,2004);
+    CHECK(passive_outbox.counts(false).accepted==11);
+    logger::Event pe;
+    unsigned transport_faults=0,feedback_faults=0,feedback_ready=0,cleared=0;
+    while(passive_outbox.take(false,pe)) {
+        if(pe.code.view()=="MOTION_TELEMETRY_FAULT") {
+            CHECK(pe.severity==logger::Severity::Warning);
+            if(pe.reason.view()=="TRANSPORT") ++transport_faults;
+            if(pe.reason.view()=="FEEDBACK") ++feedback_faults;
+        }
+        if(pe.code.view()=="MOTION_FEEDBACK" && pe.reason.view()=="READY_FAULT_RETAINED") ++feedback_ready;
+        if(pe.code.view()=="MOTION_FAULT_CLEARED") ++cleared;
+    }
+    CHECK(transport_faults==2 && feedback_faults==1 && feedback_ready==1 && cleared==1);
+    CHECK(passive_outbox.counts(true).accepted==0 && passive_outbox.counts(false).invalid==0);
     motion::MotionEvents disabled(nullptr,true);
     disabled.observe(s,3017);
     logger::Outbox outbox;

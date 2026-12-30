@@ -91,13 +91,15 @@ bool MotionService::start(Clock::time_point now) {
 void MotionService::fail(MotionFault f,Clock::time_point now) {
     target_.reset(); command_limits_.reset(); slew_at_={}; command_until_={};
     if (phase_==MotionPhase::Fault || phase_==MotionPhase::Closed) return;
+    const bool retry=fault_!=MotionFault::None;
     fault_=f;
     if (mode_==MotionMode::TelemetryOnly) {
         // This mode has never admitted Enable or nonzero drive. Retire
         // immediately from the control endpoint, then wait before a fresh passive transport attempt.
         port_->retire();
         retry_at_=now+2s;
-        std::clog<<"MOTION_TELEMETRY_TRANSPORT_LOST fault="<<static_cast<int>(f)<<"\n";
+        if (retry) note_retry_failure(now,f);
+        else std::clog<<"MOTION_TELEMETRY_TRANSPORT_LOST fault="<<static_cast<int>(f)<<"\n";
     } else {
         // Keep the actuation fault latched. Preserve an admitted protective
         // STOP on the original transport; closing immediately could cancel it.
@@ -118,28 +120,65 @@ void MotionService::retire_for_retry(Clock::time_point now) {
     recovery_=Recovery::Backoff;
     retry_at_=now+2s;
 }
+// Preserve actual retry cadence. Only diagnostic output is rate-limited:
+// first failed attempt, cumulative totals at most once per minute thereafter,
+// and a final summary at recovery or shutdown. No polling-based counts.
+void MotionService::report_retries(const char* outcome) const {
+    const auto count=[this](MotionFault f) { return retry_failures_[static_cast<std::size_t>(f)]; };
+    std::clog<<"MOTION_TELEMETRY_RETRIES outcome="<<outcome
+             <<" failures="<<retry_total_
+             <<" transport="<<count(MotionFault::Transport)
+             <<" feedback="<<count(MotionFault::Feedback)
+             <<" admission="<<count(MotionFault::Admission)
+             <<" stop_timeout="<<count(MotionFault::StopTimeout)
+             <<" deadline="<<count(MotionFault::Deadline)<<"\n";
+}
+void MotionService::note_retry_failure(Clock::time_point now,MotionFault reason) {
+    ++retry_failures_[static_cast<std::size_t>(reason)];
+    ++retry_total_;
+    if (retry_total_==1 || now>=retry_report_at_) {
+        report_retries("PENDING");
+        retry_report_at_=now+60s;
+    }
+}
+void MotionService::finish_retries(const char* outcome) {
+    if (retry_total_) report_retries(outcome);
+    retry_failures_={}; retry_total_=0; retry_report_at_={};
+}
 void MotionService::recover_latched_telemetry(Clock::time_point now) {
     // Fault remains visible while data recovers. Genuine faults need a new
     // explicit Arm plus fresh protective-stop evidence; a telemetry tick
     // never enables motion. Isolated input expiry may recover readiness.
     if (recovery_==Recovery::Backoff) {
         if (now<retry_at_) return;
-        if (!port_->start()) { retire_for_retry(now); return; }
+        if (!port_->start()) {
+            retire_for_retry(now); note_retry_failure(now,MotionFault::Transport); return;
+        }
         recovery_=Recovery::AwaitFeedback;
         retry_at_=now+5s;
         return;
     }
     const auto v=port_->view();
-    if (!v.running) { retire_for_retry(now); return; }
+    if (!v.running) {
+        const bool retry=recovery_==Recovery::AwaitFeedback;
+        retire_for_retry(now);
+        if (retry) note_retry_failure(now,MotionFault::Transport);
+        return;
+    }
     if (recovery_==Recovery::AwaitFeedback) {
         if (v.ready) {
             // New handler has no prior command state. Only STOP is permitted
             // upon fresh feedback; no subscription flush before peer traffic.
-            if (!port_->requestStop()) { retire_for_retry(now); return; }
+            if (!port_->requestStop()) {
+                retire_for_retry(now); note_retry_failure(now,MotionFault::Admission); return;
+            }
             recovery_=Recovery::Monitoring;
             retry_at_=now+2s;
+            finish_retries("FEEDBACK_RESTORED_FAULT_RETAINED");
             std::clog<<"MOTION_TELEMETRY_RECOVERED (actuation fault remains latched)\n";
-        } else if (now>=retry_at_) retire_for_retry(now);
+        } else if (now>=retry_at_) {
+            retire_for_retry(now); note_retry_failure(now,MotionFault::Feedback);
+        }
         return;
     }
     // A healthy original transport may continue publishing after a command
@@ -179,11 +218,10 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
         if (now<retry_at_) return;
         if (!port_->start()) {
             port_->retire(); retry_at_=now+2s;
-            std::clog<<"MOTION_TELEMETRY_RETRY_FAILED\n";
+            note_retry_failure(now,MotionFault::Transport);
             return;
         }
         transition(MotionPhase::WaitingFeedback,now);
-        std::clog<<"MOTION_TELEMETRY_RETRY_STARTED\n";
         return;
     }
     auto v=port_->view();
@@ -202,8 +240,10 @@ void MotionService::tick(Clock::time_point now,bool permitted) {
     if (!v.ready) { fail(MotionFault::Feedback,now); return; }
     if (phase_==MotionPhase::Stopping) {
         if (v.standstill_after_stop) {
-            if (mode_==MotionMode::TelemetryOnly && fault_!=MotionFault::None)
+            if (mode_==MotionMode::TelemetryOnly && fault_!=MotionFault::None) {
+                finish_retries("STOP_OBSERVED");
                 std::clog<<"MOTION_TELEMETRY_RECOVERED (not actuation ready)\n";
+            }
             fault_=MotionFault::None;
             transition(MotionPhase::Idle,now);
         }
@@ -316,6 +356,7 @@ void MotionService::close() {
     // port gives queued STOP/DISABLE a bounded dispatch drain; neither local
     // packet dispatch nor closure certifies mechanical stop.
     port_->close(); target_.reset(); command_limits_.reset(); slew_at_={}; phase_=MotionPhase::Closed;
+    finish_retries("CLOSED");
 }
 MotionStatus MotionService::status() const {
     auto v=port_->view();

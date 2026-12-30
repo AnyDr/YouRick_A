@@ -13,17 +13,31 @@ public:
         if (!sink_) return;
         using logger::Severity;
         const bool first = !seen_;
-        if (first || phase_ != s.phase) {
+        const bool ready = s.adapter.running && s.adapter.ready;
+        // A passive retry without fresh feedback is still the same outage.
+        // Do not publish the temporary WaitingFeedback as a recovery. Report
+        // each distinct failure reason once while feedback remains unavailable.
+        const bool passive_outage=!control_ && !ready && s.fault!=MotionFault::None;
+        const bool retrying=passive_outage && s.phase==MotionPhase::WaitingFeedback &&
+            phase_==MotionPhase::Fault;
+        if (first || (!retrying && phase_!=s.phase)) {
             emit(now, Severity::Notice, "MOTION_PHASE", phase_name(s.phase));
+            phase_=s.phase;
         }
-        if ((first || fault_ != s.fault) && s.fault != MotionFault::None) {
+        if (!passive_outage) passive_faults_seen_=0;
+        bool new_fault=first || fault_!=s.fault;
+        if (passive_outage) {
+            const auto bit=std::uint32_t{1}<<static_cast<unsigned>(s.fault);
+            new_fault=!(passive_faults_seen_ & bit);
+            passive_faults_seen_|=bit;
+        }
+        if (new_fault && s.fault != MotionFault::None) {
             emit(now, control_ ? Severity::Critical : Severity::Warning,
                  control_ ? "MOTION_CONTROL_FAULT" : "MOTION_TELEMETRY_FAULT",
                  fault_name(s.fault), logger::Phase::Failed);
         }
         if (!first && fault_ != MotionFault::None && s.fault == MotionFault::None)
             emit(now, Severity::Notice, "MOTION_FAULT_CLEARED", "OWNER_STATE");
-        const bool ready = s.adapter.running && s.adapter.ready;
         if (first || ready_ != ready) {
             emit(now, !first && !ready ? Severity::Warning : Severity::Notice,
                  "MOTION_FEEDBACK", ready ? (s.fault == MotionFault::None ?
@@ -37,12 +51,13 @@ public:
             emit(now, Severity::Notice, "MOTION_STOP_OBSERVED", "ENCODER_FEEDBACK");
             observed_stop_=stop;
         }
-        seen_=true; phase_=s.phase; fault_=s.fault; ready_=ready;
+        seen_=true; fault_=s.fault; ready_=ready;
     }
 private:
     logger::Sink* sink_;
     bool control_, seen_=false, ready_=false;
     std::optional<Clock::time_point> observed_stop_;
+    std::uint32_t passive_faults_seen_=0;
     MotionPhase phase_=MotionPhase::Offline;
     MotionFault fault_=MotionFault::None;
     void emit(std::uint64_t now, logger::Severity severity, std::string_view code,

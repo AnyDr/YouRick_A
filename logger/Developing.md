@@ -157,3 +157,7 @@ Baseline 440f0aa: only SCH, SSM, ROBOT_LOGIC have native ledger sources; Motion 
 ### 30 December 2026 — KISS B5 stop observation
 
 Motion's source-local observer now records each admitted STOP/Neutral timestamp once when encoder standstill is observed, not each Boolean reconfirmation. No changes to acquisition, protection, phase/fault/feedback events, existing receipt schema or permissions. Strict C++17 observer/outbox regression PASS: 1,000 repeated standstill evidence cycles, one normal stop record and preserved critical fault lane, no drops/invalid offers. Actual target ledger/HUD receipts and remaining retry diagnostics are pending; see [root audit](../MOTION_KISS_AUDIT.md), §17. No installed changes.
+
+### 30 December 2026 — KISS B5 retry diagnostics
+
+Passive unavailable Motion now offers each distinct fault reason once per continuous outage instead of repeated retry phase/reason records. Actual feedback loss/recovery, clearance, new incidents and CONTROL critical events are retained. The Motion owner counts real failed retries by native cause, prints first failure, cumulative minute summaries and final recovery/shutdown total to journal. Raw driver diagnostics, receipt/schema and permissions unchanged. Local observer/outbox, service, kinematics/feedback and telemetry PASS; target ledger/HUD and SCH efficiency pending. See [root audit](../MOTION_KISS_AUDIT.md), §18.

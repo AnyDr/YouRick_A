@@ -3,6 +3,7 @@
 #include "telemetry.hpp"
 #include <iostream>
 #include <cstdlib>
+#include <sstream>
 using namespace yorik::motion;
 using namespace std::chrono_literals;
 #define CHECK(...) do { if (!(__VA_ARGS__)) { std::cerr << "FAIL line " << __LINE__ << ": " << #__VA_ARGS__ << '\n'; std::exit(1); } } while(false)
@@ -22,7 +23,61 @@ public:
     bool requestDisable() override { v.enable_sent=v.enable_requested=false; return admission; }
     bool commandWheels(const CommandRpm& r,Clock::time_point d) override { ++drives; raw=r; deadline=d; return admission; }
 };
+// Execute actual owner retry paths without CAN; assert retry timing and
+// diagnostic totals independently. A real fault remains latched in CONTROL.
+static void retry_reporting(MotionMode mode) {
+    const auto t=Clock::time_point{}+1s;
+    std::ostringstream diagnostics;
+    auto* previous=std::clog.rdbuf(diagnostics.rdbuf());
+    auto p=std::make_unique<TestPort>(); auto* port=p.get();
+    MotionService service(std::move(p),mode);
+    port->start_ok=false;
+    CHECK(service.start(t));
+    for(int i=1;i<=31;++i) {
+        service.tick(t+2s*i-1ms,false);
+        CHECK(port->starts==static_cast<unsigned>(i));
+        service.tick(t+2s*i,false);
+        CHECK(port->starts==static_cast<unsigned>(i+1));
+    }
+    port->start_ok=true;
+    service.tick(t+64s,false);
+    service.tick(t+69s,false); // actual feedback timeout, not a tick count
+    CHECK(port->starts==33 && port->closes==33);
+    service.tick(t+71s,false);
+    port->v.ready=true;
+    service.tick(t+71020ms,false);
+    port->v.standstill_after_stop=true;
+    service.tick(t+71300ms,false);
+    CHECK(port->starts==34 && port->enables==0 && port->drives==0);
+    if(mode==MotionMode::Latched)
+        CHECK(service.status().phase==MotionPhase::Fault && service.status().fault==MotionFault::Transport);
+    else CHECK(service.status().phase==MotionPhase::Idle && service.status().fault==MotionFault::None);
+    // A second outage is independently counted, and shutdown flushes totals.
+    port->v.running=false;
+    service.tick(t+72s,false);
+    port->start_ok=false;
+    service.tick(t+74s,false);
+    CHECK(port->starts==35);
+    service.close();
+    std::clog.rdbuf(previous);
+    const auto log=diagnostics.str();
+    auto count=[&](const std::string& token) {
+        unsigned n=0;
+        for(auto pos=log.find(token);pos!=std::string::npos;pos=log.find(token,pos+token.size())) ++n;
+        return n;
+    };
+    CHECK(count("MOTION_TELEMETRY_RETRIES outcome=PENDING ")==3);
+    CHECK(count("outcome=PENDING failures=1 transport=1 feedback=0")==2);
+    CHECK(count("outcome=PENDING failures=31 transport=31 feedback=0")==1);
+    const std::string recovery=mode==MotionMode::Latched ? "FEEDBACK_RESTORED_FAULT_RETAINED" : "STOP_OBSERVED";
+    CHECK(count("outcome="+recovery+" failures=32 transport=31 feedback=1")==1);
+    CHECK(count("outcome=CLOSED failures=1 transport=1 feedback=0")==1);
+    CHECK(count("MOTION_TELEMETRY_RETRY_STARTED")==0 && count("MOTION_TELEMETRY_RETRY_FAILED")==0);
+}
 int main() {
+    retry_reporting(MotionMode::TelemetryOnly);
+    retry_reporting(MotionMode::Latched);
+    std::cout << "Motion retry cadence, bounded summaries, exact counts, recovery and shutdown: PASS\n";
     auto t=Clock::time_point{}+1s;
     auto p=std::make_unique<TestPort>(); auto* port=p.get();
     MotionService s(std::move(p));

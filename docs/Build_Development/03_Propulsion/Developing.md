@@ -803,3 +803,7 @@ Independent input clock and latest-only HUD/WEB/SCH path implemented; normal rel
 ### 30 December 2026 — KISS B5 stop-event source
 
 Use the existing adapter request timestamp to deduplicate observed standstill for the same admitted STOP/Neutral. Preserve fresh evidence and all native control behavior. Strict C++17 projection and outbox regression PASS; actual target durable receipts, remaining diagnostics and SCH resource analysis pending. See [root audit](../../../MOTION_KISS_AUDIT.md), §17. No CAN or installed changes.
+
+### 30 December 2026 — KISS B5 recovery reporting
+
+Passive retry phase chatter and repeated failure reasons coalesced at the existing logger observer; owner counts real failed attempts and reports bounded cumulative summaries and final outcomes in journal in both modes. Actual recovery cadence, fault latch, evidence, STOP and authority unchanged. Strict local native checks PASS (including 32 counted retry failures per mode and a distinct unresolved outage at shutdown). Raw driver messages remain unchanged. No installed/CAN or durable receipt qualification; SCH efficiency next. See [root audit](../../../MOTION_KISS_AUDIT.md), §18.
