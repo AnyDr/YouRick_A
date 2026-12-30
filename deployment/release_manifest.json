@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "motion-b6-correction",
+  "source_head": "5a7b774c969c0756dc3bdaf506dfb2c35c77697f",
+  "artifacts": [
+    "motion",
+    "sch",
+    "libraries/sch/client.py",
+    "binding/motion_command_v1",
+    "binding/sch_command_v1",
+    "web"
+  ],
+  "build_receipt": "54949a9a7a3dc56af569f39bd482f9e6587f8166ad4e34e8733d4c3a0f0c5157",
+  "qualification_log": "e27b831236b3dd88804c003d0a7043149ffca8b0ea416bfe7f6cb02f906edb07",
+  "qualification_marker": "=== B6 ISOLATED QUALIFICATION COMPLETE ===",
+  "probes": {
+    "motion/yorik_motion_log_tests": "b80e034577bd8c99c83159fd7f19cb986f4e3e87aef780041832636904626601",
+    "sch/sch_motion_ingress_probe": "d502c69cd84ae9212038f0438a85ac370284c9fb3f7848e3d5b72155c9936902",
+    "sch/sch_ownership_probe": "069c87df4f5b39b07e627fe9c0297c712a843e18e0ec739987fb67ebaf9bfdbe"
+  },
+  "artifact_hashes": null
+}

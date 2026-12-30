@@ -88,6 +88,8 @@ In AUTO, the operator retains access to the course view and equipment. Travel al
 
 ## 5. Documentation
 
+- [Unified deployment](DEPLOYMENT.md) — mandatory workflow for ordinary runtime component updates.
+
 - [Design Development](docs/Design_Development/README.md) — conceptual design and research candidates, not approved requirements.
 - [Build Development](docs/Build_Development/README.md) — detailed design, implementation progress and verification.
 - [Web Operator HUD](web/Developing.md) — Web subsystem development handover and current checkpoint.
