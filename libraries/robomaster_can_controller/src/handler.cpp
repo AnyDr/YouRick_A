@@ -220,7 +220,8 @@ void Handler::runSenderThread()
                 } else {
                     success = sendMessage(decision.packet->message);
                     if (success) queue_sender_.sent(*decision.packet);
-                    if (decision.packet->kind==TxKind::Stop || decision.packet->kind==TxKind::Disable)
+                    if (decision.packet->kind==TxKind::Neutral || decision.packet->kind==TxKind::Stop ||
+                        decision.packet->kind==TxKind::Disable)
                         cv_sender_.notify_all(); // wake bounded owner-close drain
                 }
                 std::lock_guard<std::mutex> d(diagnostics_mutex_);

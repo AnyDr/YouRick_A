@@ -43,6 +43,7 @@ private:
      * @brief The boot sequence to configure the RoboMasterState messages.
      */
     void bootSequence();
+    bool commandZero(TxKind kind);
 
     /**
      * @brief Decode the RoboMasterState message and trigger the callbackfunction.
@@ -108,6 +109,9 @@ public:
      * @brief Stop the RoboMaster with zero velocities.
      */
     bool commandStop();
+    // Priority zero without clearing the enable gate. Only a deliberate
+    // new upper gesture may admit another nonzero command.
+    bool commandNeutral();
 
     /**
      * @brief Set the Led off by the given mask.

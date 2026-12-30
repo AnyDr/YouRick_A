@@ -3,9 +3,9 @@
 #include <memory>
 
 namespace yorik::motion {
-// Internal, single-thread owner contract. Future SCH/SSM binding must provide
-// real permission and source identity. Neither this nor CAN success is a grant.
-// Latched mode can recover measurements after a fault, never actuation.
+// Internal, single-thread owner contract. SCH supplies permission and source
+// identity; neither local admission nor CAN success is a grant. Recovery
+// never enables motion automatically; a fresh explicit Arm is required.
 enum class MotionMode { Latched, TelemetryOnly };
 enum class MotionPhase { Offline, WaitingFeedback, Stopping, Idle, Enabling, Armed, Fault, Closed };
 enum class MotionFault { None, Transport, Feedback, Deadline, Admission, StopTimeout };
@@ -32,6 +32,7 @@ public:
     virtual void retire() { close(); }
     virtual AdapterView view() const=0;
     virtual bool requestStop()=0;
+    virtual bool requestNeutral()=0;
     virtual bool requestEnable(Clock::time_point deadline)=0;
     virtual bool requestDisable()=0;
     virtual bool commandWheels(const CommandRpm&,Clock::time_point)=0;
@@ -48,6 +49,7 @@ public:
     bool arm(Clock::time_point now,bool permitted,
              std::optional<Clock::time_point> deadline = {});
     bool submit(const MotionRequest&,Clock::time_point now,bool permitted);
+    bool neutral(uint64_t sequence,Clock::time_point now,bool permitted);
     void stop(Clock::time_point now);
     void close();
     MotionStatus status() const;

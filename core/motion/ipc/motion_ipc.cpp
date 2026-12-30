@@ -102,7 +102,7 @@ v1::Reply MotionWire::respond(const v1::Request& r) {
         return reply;
     }
     ExecutorResult d=ExecutorResult::Invalid;
-    if (mode_==EndpointMode::TelemetryOnly && (r.has_arm() || r.has_setpoint())) {
+    if (mode_==EndpointMode::TelemetryOnly && (r.has_arm() || r.has_setpoint() || r.has_neutral())) {
         d=ExecutorResult::Denied; // immutable runtime mode; STOP/Status remain available
     } else if (r.has_arm()) {
         auto a=deadline(r.arm().source_deadline_ns(),r.header().deadline_monotonic_ns(),ns,before);
@@ -117,6 +117,9 @@ v1::Reply MotionWire::respond(const v1::Request& r) {
             {p.vx_mps(),p.vy_mps(),p.yaw_radps()},
             {p.max_translation_mps(),p.max_yaw_radps(),p.max_wheel_rpm()}};
         d=executor_.setpoint(p.control_sequence(),p.gesture_sequence(),m,Clock::now());
+    } else if (r.has_neutral()) {
+        const auto& n=r.neutral();
+        d=executor_.neutral(n.control_sequence(),n.gesture_sequence(),n.dispatch_sequence(),Clock::now());
     } else if (r.has_stop()) {
         d=executor_.stop(r.stop().control_sequence(),Clock::now());
     } else if (r.has_status()) {

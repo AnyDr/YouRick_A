@@ -57,12 +57,13 @@ bool RoboMaster::commandDisable()
     return this->handler_.pushMessage(Message( DEVICE_ID_INTELLI_CONTROLLER, 0xc309, 0, { 0x40, 0x3f, 0x19, 0x00 }), TxKind::Disable);
 }
 
-bool RoboMaster::commandStop()
+bool RoboMaster::commandZero(TxKind kind)
 {
     const Message msg(DEVICE_ID_INTELLI_CONTROLLER, 0xc3c9, this->counter_drive_++, {0x40, 0x3F, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
-
-    return this->handler_.pushMessage(msg, TxKind::Stop);
+    return handler_.pushMessage(msg, kind);
 }
+bool RoboMaster::commandStop() { return commandZero(TxKind::Stop); }
+bool RoboMaster::commandNeutral() { return commandZero(TxKind::Neutral); }
 
 bool RoboMaster::commandWheelRPM(const int16_t fr, const int16_t fl, const int16_t rl, const int16_t rr,
                                  std::optional<TxScheduler::Clock::time_point> source_deadline)

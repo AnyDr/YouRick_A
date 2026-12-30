@@ -117,15 +117,28 @@ int main() {
         if (ok) {
             // No new motion command, owner ticks continue. Either owner watchdog
             // or lower-layer deadline may win. No permission withdrawal/replay.
-            ok=wait_phase(s,MotionPhase::Fault,true,500ms);
+            ok=false;
+            auto deadline=Clock::now()+500ms;
             auto v=s.status();
-            ok=ok && (v.fault==MotionFault::Deadline ||
-                      (v.fault==MotionFault::Transport && v.adapter.transport.tx_expired>0));
-            std::cout << "EXPIRY LATCH=" << (ok?"PASS":"FAIL") << std::endl;
+            while (!interrupted && Clock::now()<deadline) {
+                s.tick(Clock::now(),true);
+                v=s.status();
+                const bool fenced=!v.admitted_target &&
+                    (((v.phase==MotionPhase::Stopping || v.phase==MotionPhase::Idle) &&
+                      !v.adapter.enable_requested && !v.adapter.enable_sent) ||
+                     (v.phase==MotionPhase::Fault && v.fault==MotionFault::Deadline &&
+                      v.adapter.transport.tx_expired>0));
+                if (fenced) { ok=true; break; }
+                std::this_thread::sleep_for(20ms);
+            }
+            std::cout << "EXPIRY FENCE=" << (ok?"PASS":"FAIL") << std::endl;
             // Do not arm/test a nonzero replay on hardware. Observe available
             // encoder standstill after the watchdog, which may close RX.
             auto until=Clock::now()+1200ms;
-            while (!interrupted && Clock::now()<until) std::this_thread::sleep_for(20ms);
+            while (!interrupted && Clock::now()<until) {
+                s.tick(Clock::now(),true);
+                std::this_thread::sleep_for(20ms);
+            }
             v=s.status();
             std::cout << "POST EXPIRY STOP="
                       << (v.adapter.standstill_after_stop?"OBSERVED":

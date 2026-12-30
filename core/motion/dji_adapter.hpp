@@ -29,6 +29,7 @@ public:
     void close(bool drain_protection=false);
     AdapterView view() const;
     bool requestStop();
+    bool requestNeutral();
     bool requestDisable();
     bool requestEnable(std::optional<Clock::time_point> deadline = {});
     bool commandWheels(const CommandRpm& raw, Clock::time_point deadline);

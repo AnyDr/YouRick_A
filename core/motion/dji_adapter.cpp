@@ -54,6 +54,18 @@ bool DjiAdapter::requestStop() {
     stop_admitted_=admitted;
     return admitted;
 }
+bool DjiAdapter::requestNeutral() {
+    const auto v=view();
+    if (!v.ready || !v.enable_requested || !v.enable_sent) return false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        stop_admitted_=false; stop_at_=Clock::now();
+    }
+    const bool admitted=robot_.commandNeutral();
+    std::lock_guard<std::mutex> lock(mutex_);
+    stop_admitted_=admitted;
+    return admitted;
+}
 bool DjiAdapter::requestDisable() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -79,7 +91,12 @@ bool DjiAdapter::commandWheels(const CommandRpm& raw, Clock::time_point deadline
         valid &= magnitude<=Mecanum::max_command_rpm &&
             (magnitude==0 || magnitude>=Mecanum::min_working_rpm);
     }
-    if (valid && robot_.commandWheelRPM(raw[0],raw[1],raw[2],raw[3],deadline)) return true;
+    if (valid && robot_.commandWheelRPM(raw[0],raw[1],raw[2],raw[3],deadline)) {
+        // The last neutral observation must not certify a newly admitted drive.
+        std::lock_guard<std::mutex> lock(mutex_);
+        stop_admitted_=false; stop_at_.reset();
+        return true;
+    }
     if (v.enable_requested) requestStop();
     return false;
 }

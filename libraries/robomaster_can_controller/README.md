@@ -117,3 +117,11 @@ lock, then stops the transport. No controller ACK or physical standstill is
 inferred. Fault retirement and the default stop remain immediate. Distinguish
 `COMMAND_DEADLINE_EXPIRED`, `CAN_TX_FAILED` and queue overflow in the sender
 log; the existing counters and fail-closed deadline behavior are unchanged.
+
+KISS B2a — Added explicit Neutral admission using the existing priority STOP
+slot, without closing a healthy dispatched Enable gate. Neutral only accepts
+zero wheel RPM, clears older pending drive, and must dispatch before a newer
+drive. Protective STOP/Disable still supersede it and close the gate. A
+successfully sent neutral clears the prior active-drive deadline; mere enqueue
+does not extend it. No DJI packet format change. This is a coordinated peer
+migration, not an independently deployable driver update.

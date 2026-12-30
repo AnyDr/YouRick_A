@@ -39,6 +39,7 @@ public:
         return v;
     }
     bool requestStop() override {++counts_.stop;enabled_=false;stopped_=motion::Clock::now();return true;}
+    bool requestNeutral() override {return enabled_;}
     bool requestEnable(motion::Clock::time_point) override {++counts_.arm;enabled_=true;stopped_.reset();return true;}
     bool requestDisable() override {enabled_=false;return true;}
     bool commandWheels(const motion::CommandRpm&,motion::Clock::time_point) override {++counts_.drive;return true;}

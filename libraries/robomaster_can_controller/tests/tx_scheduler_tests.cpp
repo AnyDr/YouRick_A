@@ -59,6 +59,26 @@ int main() {
         check(q.next(t+224ms,true).action==TxAction::DeadlineFault,"heartbeat after expired active drive");
         check(q.submit(enable(),TxKind::Enable,t+225ms)==TxAdmission::Rejected,"fault revived");
 
+        TxScheduler release;
+        release.submit(enable(),TxKind::Enable,t); dispatch(release,t,TxKind::Enable);
+        release.submit(wheel(1,15),TxKind::Nonzero,t); dispatch(release,t,TxKind::Nonzero);
+        release.submit(wheel(2,30),TxKind::Nonzero,t+20ms);
+        check(release.submit(wheel(3,15),TxKind::Neutral,t+21ms)==TxAdmission::Rejected,"nonzero mislabeled neutral");
+        check(release.submit(wheel(3,0),TxKind::Neutral,t+21ms)==TxAdmission::Accepted,"neutral admission");
+        check(release.submit(wheel(4,-15),TxKind::Nonzero,t+22ms)==TxAdmission::Accepted,"new drive after neutral");
+        check(dispatch(release,t+22ms,TxKind::Neutral,true).message.getSequence()==3,"neutral did not precede new drive");
+        check(release.enableSent(),"neutral cleared enable gate");
+        check(dispatch(release,t+23ms,TxKind::Nonzero).message.getSequence()==4,"old drive replay");
+        release.submit(wheel(5,0),TxKind::Neutral,t+24ms);
+        release.submit(wheel(6,0),TxKind::Stop,t+25ms);
+        check(release.submit(wheel(7,15),TxKind::Nonzero,t+26ms)==TxAdmission::Rejected,"drive after protective STOP");
+        dispatch(release,t+26ms,TxKind::Stop,true);
+        check(!release.enableSent() && release.next(t+27ms,false).action==TxAction::Idle,"STOP failed to supersede neutral");
+        release.submit(enable(),TxKind::Enable,t+28ms); dispatch(release,t+28ms,TxKind::Enable);
+        release.submit(wheel(8,15),TxKind::Nonzero,t+29ms); dispatch(release,t+29ms,TxKind::Nonzero);
+        release.submit(wheel(9,0),TxKind::Neutral,t+30ms);
+        dispatch(release,t+150ms,TxKind::Neutral,true);
+        check(release.enableSent() && release.next(t+151ms,false).action==TxAction::Idle,"neutral zero expired as nonzero");
         TxScheduler z; z.submit(enable(),TxKind::Enable,t); dispatch(z,t,TxKind::Enable);
         z.submit(wheel(1,15),TxKind::Nonzero,t); dispatch(z,t,TxKind::Nonzero);
         z.submit(wheel(2,0),TxKind::Zero,t+50ms); dispatch(z,t+50ms,TxKind::Zero);

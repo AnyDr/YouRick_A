@@ -17,8 +17,7 @@ void MotionExecutor::revoke(Clock::time_point now) {
 }
 void MotionExecutor::tick(Clock::time_point now) {
     if (gesture_ && now>=permitted_until_) {
-        // Preserve the service/lower-layer latched source-deadline fault.
-        // Do not turn expiry into a successful voluntary STOP.
+        // The source is retired even if the driver already stopped independently.
         service_.tick(now,true);
         revoke(now);
     } else service_.tick(now,gesture_!=0);
@@ -41,12 +40,35 @@ ExecutorResult MotionExecutor::setpoint(uint64_t sequence,uint64_t gesture,
                                        const MotionRequest& request,Clock::time_point now) {
     tick(now);
     if (!consume(sequence)) return ExecutorResult::Stale;
+    if (!gesture_ && gesture>highest_gesture_) {
+        // Only a healthy enabled-idle (explicit prior neutral) may accept a
+        // first Setpoint atomically. Actual hardware enable still uses Arm.
+        const auto status=service_.status();
+        if (status.phase!=MotionPhase::Idle || !status.adapter.enable_sent ||
+            !status.adapter.enable_requested) return ExecutorResult::Denied;
+        highest_gesture_=gesture;
+        if (!current(request.deadline,now) || !request.sequence ||
+            (request.target.vx==0 && request.target.vy==0 && request.target.yaw==0))
+            return ExecutorResult::Invalid;
+        if (!service_.arm(now,true,request.deadline)) return ExecutorResult::Denied;
+        gesture_=gesture;
+    }
     if (!gesture_ || gesture!=gesture_) return ExecutorResult::Denied;
     if (!current(request.deadline,now)) { revoke(now); return ExecutorResult::Invalid; }
     if (!service_.submit(request,now,true)) { revoke(now); return ExecutorResult::Denied; }
     if (service_.status().phase!=MotionPhase::Armed) {
         gesture_=0; permitted_until_={}; // zero is a stop, never another arm
     } else permitted_until_=request.deadline;
+    return ExecutorResult::Accepted;
+}
+ExecutorResult MotionExecutor::neutral(uint64_t sequence,uint64_t gesture,uint64_t dispatch,
+                                       Clock::time_point now) {
+    tick(now);
+    if (!consume(sequence)) return ExecutorResult::Stale;
+    if (!gesture || !dispatch) return ExecutorResult::Invalid;
+    if (gesture!=gesture_) return ExecutorResult::Stale; // never cancel a newer gesture
+    if (!service_.neutral(dispatch,now,true)) { revoke(now); return ExecutorResult::Denied; }
+    gesture_=0; permitted_until_={};
     return ExecutorResult::Accepted;
 }
 ExecutorResult MotionExecutor::stop(uint64_t sequence,Clock::time_point now) {

@@ -779,3 +779,7 @@ After reboot of both Pi and DJI, first joystick gesture moves wheels; after rele
 ### 30 December 2026 — KISS B0 target report / B1 proposal
 
 B0 capture reviewed; verified installed release identity and stationary FAULT-state CPU reference. Actual FEEDBACK fault persisted in the ledger despite recovered data. Do not mark actuation or WLAN recovery qualified. See [root KISS audit](../../../MOTION_KISS_AUDIT.md), §§9–10, for evidence, remaining limits and proposed latest-value contract. Next action: owner acceptance of B0/B1, then B2 source implementation with coordinated B3/B4 cutover. No runtime changes; no new hardware tests required at this design gate.
+
+### 30 December 2026 — KISS B1 approval and B2a
+
+Owner accepted B0/B1 and 25/50/75/100% speed selection (25% after restart, 15 RPM nonzero threshold, 950 RPM absolute cap). B2a source separates scoped Neutral from global protective STOP, retains healthy enable between gestures, preserves sender TTL and fences stale input. Explicit reconciliation after genuine fault requires trusted new Arm and fresh stopped transport. See [root audit](../../../MOTION_KISS_AUDIT.md), §§10–11. B2b SCH lane/bridge, B3/B4 complete migration, generated IPC and target verification remain open; no intermediate deployment.

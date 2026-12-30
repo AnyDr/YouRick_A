@@ -6,7 +6,7 @@
 #include <optional>
 
 namespace robomaster_can_controller {
-enum class TxKind { Other, Enable, Nonzero, Zero, Stop, Disable };
+enum class TxKind { Other, Enable, Nonzero, Zero, Neutral, Stop, Disable };
 enum class TxAdmission { Accepted, Replaced, Rejected, Overflow };
 enum class TxAction { Idle, Heartbeat, Packet, DeadlineFault };
 struct TxPacket {

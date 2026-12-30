@@ -10,13 +10,14 @@ class TestPort : public MotionPort {
 public:
     AdapterView v;
     bool admission=true,start_ok=true;
-    unsigned stops=0,drives=0,enables=0,closes=0,starts=0;
+    unsigned stops=0,neutrals=0,drives=0,enables=0,closes=0,starts=0;
     Clock::time_point deadline{}, enable_deadline{};
     CommandRpm raw{};
     bool start() override { ++starts; v.running=start_ok; return start_ok; }
     void close() override { v=AdapterView{}; ++closes; }
     AdapterView view() const override { return v; }
     bool requestStop() override { ++stops; v.enable_sent=v.enable_requested=false; v.standstill_after_stop=false; return admission; }
+    bool requestNeutral() override { ++neutrals; raw={}; v.standstill_after_stop=false; return admission; }
     bool requestEnable(Clock::time_point d) override { enable_deadline=d; ++enables; v.enable_requested=true; return admission; }
     bool requestDisable() override { v.enable_sent=v.enable_requested=false; return admission; }
     bool commandWheels(const CommandRpm& r,Clock::time_point d) override { ++drives; raw=r; deadline=d; return admission; }
@@ -49,11 +50,14 @@ int main() {
     CHECK(s.arm(t+610ms,true)); port->v.enable_sent=true; s.tick(t+620ms,true);
     r.sequence=3; r.deadline=t+670ms;
     CHECK(s.submit(r,t+620ms,true));
-    s.tick(t+670ms,true); CHECK(s.status().phase==MotionPhase::Fault);
-    CHECK(s.status().fault==MotionFault::Deadline);
+    s.tick(t+670ms,true); CHECK(s.status().phase==MotionPhase::Stopping);
+    CHECK(s.status().fault==MotionFault::None);
     CHECK(!s.arm(t+680ms,true));
     r.sequence=4; r.deadline=t+710ms; CHECK(!s.submit(r,t+680ms,true));
     CHECK(port->drives==2);
+    port->v.standstill_after_stop=true; s.tick(t+950ms,false);
+    CHECK(s.status().phase==MotionPhase::Idle && !s.status().admitted_target);
+    CHECK(!s.submit(r,t+950ms,true)); // the old request remains spent
     auto p2=std::make_unique<TestPort>(); auto* port2=p2.get();
     MotionService s2(std::move(p2)); CHECK(s2.start(t));
     port2->v.ready=true; s2.tick(t+20ms,false);
@@ -117,12 +121,12 @@ int main() {
     port4->v.enable_sent=true; executor.tick(t+620ms);
     e.sequence=2; e.deadline=t+670ms;
     CHECK(executor.setpoint(9,3,e,t+620ms)==ExecutorResult::Accepted);
-    executor.tick(t+670ms);
+    port4->v.ready=false; executor.tick(t+660ms);
     CHECK(executor.status().phase==MotionPhase::Fault);
-    CHECK(executor.status().fault==MotionFault::Deadline);
+    CHECK(executor.status().fault==MotionFault::Feedback);
     CHECK(executor.arm(10,4,t+720ms,t+680ms)==ExecutorResult::Denied);
-    // A healthy transport is retained after a deadline fault and admitted STOP.
-    s4.tick(t+10s,false);
+    // A recovered feedback stream alone cannot revive the gesture.
+    port4->v.ready=true; s4.tick(t+10s,false);
     CHECK(port4->starts==1 && s4.status().phase==MotionPhase::Fault);
     // Loss after an actuation fault: retire stale measurements, preserve
     // the original fault reason and sequence fences even on fresh feedback.
@@ -145,12 +149,14 @@ int main() {
     const auto restored=project_telemetry(executor.status(),t+12140ms);
     CHECK(restored.battery && restored.battery->value.soc_percent==69);
     CHECK(executor.status().phase==MotionPhase::Fault &&
-          executor.status().fault==MotionFault::Deadline && !executor.status().admitted_target);
+          executor.status().fault==MotionFault::Feedback && !executor.status().admitted_target);
     CHECK(executor.arm(11,3,t+12220ms,t+12150ms)==ExecutorResult::Stale);
-    CHECK(executor.arm(12,5,t+12220ms,t+12150ms)==ExecutorResult::Denied);
     e.sequence=3; e.deadline=t+12220ms;
-    CHECK(executor.setpoint(13,3,e,t+12150ms)==ExecutorResult::Denied);
+    CHECK(executor.setpoint(12,3,e,t+12150ms)==ExecutorResult::Denied);
     CHECK(port4->enables==2 && port4->drives==2);
+    CHECK(executor.arm(13,5,t+12220ms,t+12150ms)==ExecutorResult::Accepted);
+    CHECK(port4->enables==3 && port4->drives==2 && s4.status().phase==MotionPhase::Enabling);
+    executor.stop(14,t+12151ms);
     // Cold start with DJI unpowered, followed by another missing-feedback
     // retry: the owner stays alive, publishes unavailable, cannot arm.
     auto pc=std::make_unique<TestPort>(); auto* cold=pc.get();
@@ -174,9 +180,82 @@ int main() {
     ce.tick(t+15040ms); CHECK(cold->starts==5);
     cold->v.ready=true; ce.tick(t+15060ms);
     CHECK(cold->stops==2 && cs.status().fault==MotionFault::Transport);
+    cold->v.standstill_after_stop=true; ce.tick(t+15350ms);
+    CHECK(cs.status().phase==MotionPhase::Fault && cold->enables==0);
+    CHECK(ce.arm(2,2,t+15400ms,t+15350ms)==ExecutorResult::Accepted);
+    CHECK(cold->enables==1 && cold->drives==0);
     cs.close(); ce.tick(t+20s);
     CHECK(cold->starts==5 && cs.status().phase==MotionPhase::Closed);
-    std::cout << "Control fault telemetry recovery, cold-start retry and persistent actuation latch: PASS\n";
+    std::cout << "Control fault telemetry recovery, cold-start retry and explicit-only fault reconciliation: PASS\n";
+    // 30 deliberate gestures, each ending in a priority Neutral. No fresh
+    // standstill indication and no new hardware enable between them.
+    auto pn=std::make_unique<TestPort>(); auto* n=pn.get();
+    MotionService ns(std::move(pn)); MotionExecutor ne(ns);
+    CHECK(ns.start(t)); n->v.ready=true; ne.tick(t+20ms);
+    n->v.standstill_after_stop=true; ne.tick(t+300ms);
+    auto now=t+310ms; uint64_t control=1,dispatch=0;
+    CHECK(ne.arm(control++,1,now+90ms,now)==ExecutorResult::Accepted);
+    n->v.enable_sent=true; now+=10ms; ne.tick(now);
+    for (uint64_t gesture=1;gesture<=30;++gesture) {
+        MotionRequest vector{++dispatch,now+90ms,{0.2,0,0},{1,1,950}};
+        CHECK(ne.setpoint(control++,gesture,vector,now)==ExecutorResult::Accepted);
+        now+=60ms;
+        vector.sequence=++dispatch; vector.deadline=now+90ms;
+        CHECK(ne.setpoint(control++,gesture,vector,now)==ExecutorResult::Accepted);
+        CHECK(n->raw!=CommandRpm{});
+        CHECK(ne.neutral(control++,gesture,++dispatch,now+1ms)==ExecutorResult::Accepted);
+        CHECK(ne.status().phase==MotionPhase::Idle && ne.status().fault==MotionFault::None &&
+              !ne.status().admitted_target && n->v.enable_sent && !n->v.standstill_after_stop &&
+              n->raw==CommandRpm{});
+        CHECK(ne.setpoint(control++,gesture,vector,now+2ms)==ExecutorResult::Denied);
+        CHECK(ne.neutral(control++,gesture,dispatch,now+2ms)==ExecutorResult::Stale);
+        now+=3ms;
+    }
+    CHECK(n->enables==1 && n->neutrals==30 && n->stops==1 && n->drives==60);
+    MotionRequest resumed{++dispatch,now+90ms,{0.4,0,0},{1,1,950}};
+    CHECK(ne.setpoint(control++,31,resumed,now)==ExecutorResult::Accepted);
+    // Even a subsequently numbered release of the older gesture is harmless.
+    CHECK(ne.neutral(control++,30,++dispatch,now+1ms)==ExecutorResult::Stale);
+    CHECK(ne.status().phase==MotionPhase::Armed && n->neutrals==30);
+    ne.disconnect(now+2ms);
+    CHECK(ne.status().phase==MotionPhase::Stopping && n->stops==2 && !n->v.enable_sent);
+    CHECK(ne.setpoint(control++,31,resumed,now+3ms)==ExecutorResult::Denied);
+    std::cout << "30 neutral/re-engage cycles, stale release, real disconnect STOP: PASS\n";
+    // A release while Enable is outstanding must cancel it, not leave a
+    // later pending Enable after the gesture has been retired.
+    auto pe=std::make_unique<TestPort>(); auto* ep=pe.get();
+    MotionService es(std::move(pe)); MotionExecutor ee(es);
+    CHECK(es.start(t)); ep->v.ready=true; ee.tick(t+20ms);
+    ep->v.standstill_after_stop=true; ee.tick(t+300ms);
+    CHECK(ee.arm(1,1,t+390ms,t+310ms)==ExecutorResult::Accepted);
+    CHECK(ee.neutral(2,1,1,t+311ms)==ExecutorResult::Accepted);
+    CHECK(es.status().phase==MotionPhase::Stopping && !ep->v.enable_requested && ep->neutrals==0);
+    CHECK(ee.arm(3,2,t+390ms,t+312ms)==ExecutorResult::Denied);
+    // The lower TX watchdog can win the race with the owner tick. No replay
+    // and no permanent ordinary-expiry latch; fresh stop proof before readiness.
+    auto pd=std::make_unique<TestPort>(); auto* dp=pd.get();
+    MotionService ds(std::move(pd)); MotionExecutor de(ds);
+    CHECK(ds.start(t)); dp->v.ready=true; de.tick(t+20ms);
+    dp->v.standstill_after_stop=true; de.tick(t+300ms);
+    CHECK(de.arm(1,1,t+390ms,t+310ms)==ExecutorResult::Accepted);
+    dp->v.enable_sent=true; de.tick(t+320ms);
+    MotionRequest dr{1,t+400ms,{0.3,0,0},{1,1,950}};
+    CHECK(de.setpoint(2,1,dr,t+320ms)==ExecutorResult::Accepted);
+    dp->v.running=false; dp->v.transport.tx_expired=1;
+    de.tick(t+400ms);
+    CHECK(ds.status().phase==MotionPhase::Fault && ds.status().fault==MotionFault::Deadline);
+    CHECK(dp->closes==1);
+    de.tick(t+2400ms); CHECK(dp->starts==2);
+    dp->v.ready=true; de.tick(t+2420ms);
+    CHECK(ds.status().phase==MotionPhase::Fault && dp->enables==1);
+    dp->v.standstill_after_stop=true; de.tick(t+2700ms);
+    CHECK(ds.status().phase==MotionPhase::Idle && ds.status().fault==MotionFault::None);
+    CHECK(dp->enables==1 && dp->drives==1);
+    dr.deadline=t+2790ms;
+    CHECK(de.setpoint(3,1,dr,t+2701ms)==ExecutorResult::Denied);
+    CHECK(de.arm(4,2,t+2790ms,t+2702ms)==ExecutorResult::Accepted);
+    CHECK(dp->enables==2 && dp->drives==1);
+    std::cout << "Independent TX expiry recovery without automatic motion: PASS\n";
     auto p5=std::make_unique<TestPort>(); auto* port5=p5.get();
     MotionService telemetry(std::move(p5),MotionMode::TelemetryOnly);
     MotionExecutor telemetry_executor(telemetry);
@@ -213,6 +292,6 @@ int main() {
     telemetry.close(); telemetry_executor.tick(t+20s);
     CHECK(port5->starts==5 && telemetry.status().phase==MotionPhase::Closed);
     std::cout << "Telemetry-only startup/loss retry, fresh STOP, immutable no-actuation and shutdown: PASS\n";
-    std::cout << "Executor sequence/gesture fences, original Enable and setpoint deadlines, STOP and latched expiry: PASS\n";
-    std::cout << "Motion service boot/enable, replay, permission loss, expiry, low-speed zero/continuation, stop timeout and latched fault: PASS\n";
+    std::cout << "Executor sequence/gesture fences, original Enable and setpoint deadlines, STOP and recoverable expiry: PASS\n";
+    std::cout << "Motion service boot/enable, replay, permission loss, expiry, low-speed zero/continuation, stop timeout and fault reconciliation: PASS\n";
 }

@@ -13,6 +13,8 @@ public:
                        Clock::time_point deadline,Clock::time_point now);
     ExecutorResult setpoint(uint64_t control_sequence,uint64_t gesture,
                             const MotionRequest&,Clock::time_point now);
+    ExecutorResult neutral(uint64_t control_sequence,uint64_t gesture,uint64_t dispatch_sequence,
+                           Clock::time_point now);
     ExecutorResult stop(uint64_t control_sequence,Clock::time_point now);
     void disconnect(Clock::time_point now) { revoke(now); }
     MotionStatus status() const { return service_.status(); }

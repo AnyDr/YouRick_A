@@ -24,13 +24,14 @@ bool matches(const Message& msg, TxKind kind) {
     for (size_t i = 3; i < p.size(); ++i)
         if (p[i] != 0 && !(body && ((i - 3) % 4 == 3) && p[i] == 0x80))
             zero = false;
-    if (kind == TxKind::Stop) return wheel && zero;
+    if (kind == TxKind::Stop || kind == TxKind::Neutral) return wheel && zero;
     return kind == (zero ? TxKind::Zero : TxKind::Nonzero);
 }
 }
 void TxScheduler::inhibit() {
     enable_sent_ = false;
     drive_.reset();
+    if (stop_ && stop_->kind==TxKind::Neutral) stop_.reset();
     normal_.clear();
     // active_deadline_ stays until a protective packet is actually sent.
 }
@@ -45,8 +46,19 @@ TxAdmission TxScheduler::submit(const Message& msg, TxKind kind, Clock::time_poi
         slot = std::move(packet);
         return replaced ? TxAdmission::Replaced : TxAdmission::Accepted;
     }
+    if (kind == TxKind::Neutral) {
+        // A release is a priority zero barrier, not a disarm. The old
+        // latest drive is discarded; newer drive may only follow the zero.
+        if (!enable_sent_ || (stop_ && stop_->kind==TxKind::Stop) || disable_)
+            return TxAdmission::Rejected;
+        drive_.reset();
+        const bool replaced=bool(stop_);
+        stop_=std::move(packet);
+        return replaced ? TxAdmission::Replaced : TxAdmission::Accepted;
+    }
     if (kind == TxKind::Nonzero || kind == TxKind::Zero) {
-        if (!enable_sent_ || stop_ || disable_ || (source_deadline && *source_deadline <= now))
+        if (!enable_sent_ || (stop_ && stop_->kind==TxKind::Stop) || disable_ ||
+            (source_deadline && *source_deadline <= now))
             return TxAdmission::Rejected;
         if (source_deadline) packet.deadline = std::min(packet.deadline, *source_deadline);
         const bool replaced = bool(drive_);
@@ -98,8 +110,8 @@ TxDecision TxScheduler::next(Clock::time_point now, bool heartbeat_due) {
 void TxScheduler::sent(const TxPacket& packet) {
     if (packet.kind == TxKind::Enable) enable_sent_ = true;
     if (packet.kind == TxKind::Nonzero) active_deadline_ = packet.deadline;
-    if (packet.kind == TxKind::Zero || packet.kind == TxKind::Stop ||
-        packet.kind == TxKind::Disable) active_deadline_.reset();
+    if (packet.kind == TxKind::Zero || packet.kind == TxKind::Neutral ||
+        packet.kind == TxKind::Stop || packet.kind == TxKind::Disable) active_deadline_.reset();
     if (packet.kind == TxKind::Stop || packet.kind == TxKind::Disable) enable_sent_ = false;
 }
 TxScheduler::Clock::time_point TxScheduler::wakeBy(Clock::time_point heartbeat) const {
