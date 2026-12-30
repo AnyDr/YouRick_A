@@ -327,7 +327,10 @@ def preserved(data):
         if data["logger"] and unit == incident.LOGGER:
             continue
         row = c.props(unit, *c.PROPERTIES)
-        require(row["ActiveState"] == "active" and int(row["MainPID"]) > 0
+        # Logger is a live daemon; the two preserved boot/isolation units
+        # are completed oneshots (RemainAfterExit), normally without a PID.
+        pid_ok = int(row["MainPID"]) > 0 if unit == incident.LOGGER else row["MainPID"] == "0"
+        require(row["ActiveState"] == "active" and pid_ok
                 and all(row[k] == data["baseline"]["units"][unit][k]
                         for k in ("FragmentPath", "DropInPaths", "UnitFileState")),
                 "Independent owner changed: " + unit)

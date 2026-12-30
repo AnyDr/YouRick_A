@@ -22,7 +22,9 @@ available as evidence, not as the normal update workflow.
 - The existing coordinated core owner cohort is stopped and started in its
   established order. Logger is included only when a selected artifact belongs to
   it; its ledger is retained. Outside owners, data, CAN and unit configuration
-  must not change.
+  must not change. The retained Logger must be active with a live PID; the
+  network boot and operator isolation oneshots must be active with PID 0 after
+  completion (`RemainAfterExit=yes`). Unit layout and retained bytes remain checked.
 
 The fixed artifact catalog in the installer is the single permitted mapping.
 Do not add arbitrary paths, command hooks or new deployment profiles. Add a

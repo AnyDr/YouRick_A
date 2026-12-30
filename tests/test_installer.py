@@ -106,6 +106,49 @@ class RequestTests(TestCase):
         self.assertEqual(d.units({"logger": True}), (*d.r.STOP_ORDER, d.incident.LOGGER))
 
 
+class PreservedUnitsTests(TestCase):
+    def setUp(self):
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        self.rows = {unit: {"ActiveState": "active",
+                           "MainPID": "120" if unit == d.incident.LOGGER else "0",
+                           "FragmentPath": "/etc/systemd/system/" + unit,
+                           "DropInPaths": "", "UnitFileState": "enabled"}
+                     for unit in d.c.PRESERVED}
+        self.data = {"logger": False, "baseline": {"units": deepcopy(self.rows),
+                     "preserved": {}}, "retained_exec": {}}
+        self.stack.enter_context(mock.patch.object(d.c, "props",
+            side_effect=lambda unit, *_: self.rows[unit]))
+        self.stack.enter_context(mock.patch.object(d, "check_known"))
+        self.stack.enter_context(mock.patch.object(d.r, "can_now", return_value={"same": True}))
+        self.stack.enter_context(mock.patch.object(d.r, "expected_can", return_value={"same": True}))
+
+    def test_completed_oneshots_are_preserved(self):
+        self.assertEqual(d.preserved(self.data), self.rows)
+
+    def test_inactive_oneshot_missing_logger_and_unit_drift_rejected(self):
+        for unit, key, bad in (
+            ("yorik-network-boot.service", "ActiveState", "inactive"),
+            ("yorik-operator-isolation.service", "ActiveState", "failed"),
+            ("yorik-network-boot.service", "MainPID", "123"),
+            (d.incident.LOGGER, "MainPID", "0"),
+            ("yorik-operator-isolation.service", "DropInPaths", "/unexpected.conf"),
+        ):
+            with self.subTest(unit=unit, key=key):
+                old = self.rows[unit][key]
+                self.rows[unit][key] = bad
+                try:
+                    with self.assertRaisesRegex(RuntimeError, "Independent owner changed"):
+                        d.preserved(self.data)
+                finally:
+                    self.rows[unit][key] = old
+
+    def test_logger_update_only_excludes_logger(self):
+        self.data["logger"] = True
+        self.rows[d.incident.LOGGER]["ActiveState"] = "inactive"
+        self.assertEqual(set(d.preserved(self.data)), set(d.c.PRESERVED) - {d.incident.LOGGER})
+
+
 class LifecycleTests(TestCase):
     def setUp(self):
         self.stack = ExitStack()
