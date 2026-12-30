@@ -143,6 +143,8 @@ All original AT01–AT20 survive in the mapped packages; this table provides the
 - Scope of future physical power, protective path, localization, light and camera profiles; use authoritative hardware datasheets/current approved design, not speculative implementation.
 - Existing old D.4 final rollback/cleanup evidence missing; retain as TD-09 only if relevant to live inventory. Prior legacy cleanup candidates and measured-optimization hypotheses remain traceable at [previous audit](https://github.com/AnyDr/YouRick_A/blob/2cc1be72660cfd9a00e70db31f46f9d29a1b2493/docs/Build_Development/EngineeringAudit.md#information-hygiene-and-optimization-candidates--retained-not-automatic-deletion-authority). No owner authorization to remove code/assets here.
 
+- Owner decision (30 December 2026): after completing and accepting the current Motion work, review the remaining project architecture for justified KISS simplification. Compare approved requirements with actual code, owners/interfaces, duplicated state/polling, dependencies, diagnostics, deployment and measured resource/maintenance cost; propose risk-ranked simplifications with non-regression criteria. Preserve protection, authority, modularity, observability and qualified behavior. This is a review backlog item, not permission to change architecture or code before separate scope approval.
+
 ## 7. Traceability index
 
 All 47 VIS and 46 AUD source IDs retained exactly once in the mapping below. Closed TDs point to accepted scope in §1; residuals in §4; TD-29 in §3. Historical evidence remains in the pinned previous audit, not a second active plan.

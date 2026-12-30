@@ -237,9 +237,17 @@ test("diagnostics represent observations only, never infer stop or fabricate abs
 });
 test("existing screens subscribe to LIVE groups and keep DJI local pose separate from fused state",()=>{
   const s=readFileSync(new URL("../frontend/src/screens/system_status/StatusPanels.tsx",import.meta.url),"utf8");
-  assert.match(s,/useLiveGroup\(DJI_POWER_IDS,battery==="dji"/);
-  assert.match(s,/useLiveGroup\(MOTION_FEEDBACK_IDS,sessionState.workAllowed/);
-  assert.match(s,/useLiveGroup\(DJI_NAVIGATION_IDS,sessionState.workAllowed/);
+  const panel=name=>s.split("function "+name+"(")[1].split(/\n(?:export )?function /)[0];
+  const overview=panel("OverviewPanel"), motion=panel("MotionPanel"), navigation=panel("NavigationPanel");
+  const gate=/const allowed=sessionState\.workAllowed&&\(sessionState\.role==="INSPECTOR"\|\|sessionState\.role==="DEVELOPER"\);/;
+  for(const view of [overview,motion]){
+    assert.match(view,gate);
+    assert.match(view,/useLiveGroup\(MOTION_FEEDBACK_IDS,allowed\)/);
+  }
+  assert.match(overview,/useLiveGroup\(DJI_NAVIGATION_IDS,allowed\)/);
+  assert.match(overview,/useLiveGroup\(DJI_BATTERY_IDS,allowed\)/);
+  assert.match(navigation,/useLiveGroup\(DJI_NAVIGATION_IDS,sessionState\.workAllowed&&\(sessionState\.role==="INSPECTOR"\|\|sessionState\.role==="DEVELOPER"\)\)/);
+  assert.match(panel("BatteryCard"),/useLiveGroup\(DJI_POWER_IDS,battery==="dji"&&sessionState\.workAllowed&&\(sessionState\.role==="INSPECTOR"\|\|sessionState\.role==="DEVELOPER"\)\)/);
   assert.match(s,/not fused orientation or absolute heading/);
   assert.match(s,/Local encoder odometry/);
   assert.doesNotMatch(s,/TestReadout id="motion\.dji|TestReadout id="power\.battery\.dji/);
