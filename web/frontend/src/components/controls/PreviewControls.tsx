@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 
 import type {MotionPhase} from "../../services/manualMotion";
-import {SteeringCurve,shapeSlide} from "../../services/motionInputProfile";
+import {SteeringCurve,shapeSlide,manualThrow} from "../../services/motionInputProfile";
 import { WorkInputBlocked } from "./WorkInputContext";
 
 type Point = { x: number; y: number };
@@ -30,6 +30,8 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
   const slide = kind === "slide";
   const owner = useRef<{ id: number; start: Point; offset: Point; limit: number } | null>(null);
   const target = useRef<HTMLDivElement>(null);
+  const range = useRef<HTMLDivElement>(null);
+  const handle = useRef<HTMLDivElement>(null);
   const curve = useRef(new SteeringCurve());
   const latestInput=useRef(onInput);latestInput.current=onInput;
   const dismiss = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -56,10 +58,15 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
     if (unavailable || owner.current || e.button !== 0) return;
     if (dismiss.current) clearTimeout(dismiss.current);
     const rect = e.currentTarget.getBoundingClientRect();
-    const offset = { x: e.clientX - rect.left - rect.width / 2, y: slide ? 0 : e.clientY - rect.top - rect.height / 2 };
+    // Slide stays centred in the existing track, even for an off-centre
+    // touch. All inputs still start at neutral relative to the finger.
+    const offset = slide ? zero : { x: e.clientX - rect.left - rect.width / 2, y: e.clientY - rect.top - rect.height / 2 };
     const scale = Math.max(1, Math.min(1.5, window.innerWidth / 800, window.innerHeight / 600));
+    const limit = kind === "ptz" ? 40 * scale : manualThrow(kind,
+      range.current?.getBoundingClientRect().width??0,handle.current?.getBoundingClientRect().width??0);
+    if(limit<=6)return;
     curve.current.reset();
-    owner.current = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, offset, limit: 40 * scale };
+    owner.current = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, offset, limit };
     e.currentTarget.setPointerCapture(e.pointerId);
     setOrigin(offset); setGrip(offset); setActive(true); setRing(true);
     latestInput.current?.("down");
@@ -73,16 +80,16 @@ export function GesturePad({ kind, disabled = false, onInput }: { kind: "motion"
     setGrip({ x: o.offset.x + dx / divisor, y: o.offset.y + dy / divisor });
     // The visual grip saturates independently; shape original displacement
     // before unit-disc normalization, then preserve the existing sign mapping.
-    const shaped=kind==="motion"?curve.current.sample(dx/o.limit,dy/o.limit):
-      slide?{x:shapeSlide(dx/o.limit),y:0}:{x:dx/divisor/o.limit,y:dy/divisor/o.limit};
+    const shaped=kind==="motion"?curve.current.sample(dx/o.limit,dy/o.limit,o.limit):
+      slide?{x:shapeSlide(dx/o.limit,o.limit),y:0}:{x:dx/divisor/o.limit,y:dy/divisor/o.limit};
     latestInput.current?.("move",shaped.x,shaped.y);
   }
   function up(e: PointerEvent<HTMLDivElement>) { if (owner.current?.id === e.pointerId) release(); }
   function interrupted(e: PointerEvent<HTMLDivElement>) { if (owner.current?.id === e.pointerId) release(true); }
   return <div className={"preview-pad " + kind + (active ? " active" : "") + (unavailable ? " pad-disabled" : "")}>
-    {slide && <div className="slide-track"><span>←</span><span>→</span></div>}
-    {!slide && <div className={"pad-ring"+(ring?" visible":"")} style={{transform:"translate(calc(-50% + "+origin.x+"px), calc(-50% + "+origin.y+"px))"}}/>}
-    <div className="pad-grip" style={{transform:"translate(calc(-50% + "+grip.x+"px), calc(-50% + "+grip.y+"px))"}}>
+    {slide && <div ref={range} className="slide-track"><span>←</span><span>→</span></div>}
+    {!slide && <div ref={range} className={"pad-ring"+(ring?" visible":"")} style={{transform:"translate(calc(-50% + "+origin.x+"px), calc(-50% + "+origin.y+"px))"}}/>}
+    <div ref={handle} className="pad-grip" style={{transform:"translate(calc(-50% + "+grip.x+"px), calc(-50% + "+grip.y+"px))"}}>
       {slide ? "SLIDE" : (["up","down","left","right"] as const).map(direction=>
         <svg key={direction} className={"pad-arrow arrow-"+direction} viewBox="0 0 26 26" aria-hidden="true">
           <path d="M13 24V2M6 9l7-7 7 7"/>

@@ -90,5 +90,37 @@ int main() {
     i.sequence=2; i.drive=i.slide=i.turn=0;
     CHECK(protection.offer(i,a,c,t+151*ms));
     CHECK(!protection.take(a,c,t+152*ms) && protection.stop_required());
-    std::cout << "SCH motion lane: live Ownership loss, deny-only fence, latest-value, no replay, expiry, post-STOP evidence PASS\n";
+    // Pure pivot spans the sustainable wheel command range, independently
+    // of the profile ceiling. Mixed input and exact neutral remain unchanged.
+    constexpr double rpm_to_yaw=3.14159265358979323846*0.1/(60*0.2);
+    const auto near=[](double x,double y){return std::abs(x-y)<1e-10;};
+    for (double cap:{237.,475.,712.,950.}) {
+        for (double yaw_cap:{yorik::motion::Mecanum::initial_yaw_radps,0.65,0.3}) {
+            MotionLane pivot("pivot"); c.limits={0.25,yaw_cap,cap};
+            const auto time=t+170*ms;
+            MotionGesture pg{"pivot",a.context,1,time,time+80*ms};
+            CHECK(pivot.begin(pg,a,c,time));
+            CHECK(pivot.take_arm(a,c,time));
+            std::uint64_t seq=0;
+            auto sample=[&](double drive,double slide,double turn) {
+                MotionIntent v{a.context,1,++seq,time,time+80*ms,drive,slide,turn};
+                CHECK(pivot.offer(v,a,c,time));
+                auto target=pivot.take(a,c,time); CHECK(target);
+                return target->target;
+            };
+            for (double sign:{-1.,1.}) {
+                const double min=15*rpm_to_yaw;
+                const double wanted=yaw_cap<min?0.001*yaw_cap:min+0.001*(yaw_cap-min);
+                CHECK(near(sample(0,0,sign*0.001).yaw,sign*wanted));
+                CHECK(near(sample(0,0,sign).yaw,sign*yaw_cap));
+                CHECK(near(sample(0.01,0,sign*0.5).yaw,sign*0.5*yaw_cap));
+                CHECK(near(sample(0,0.01,sign*0.5).yaw,sign*0.5*yaw_cap));
+                CHECK(sample(0.1,0,0).yaw==0);
+            }
+            MotionIntent neutral{a.context,1,++seq,time,time+80*ms,0,0,0};
+            CHECK(pivot.offer(neutral,a,c,time));
+            CHECK(!pivot.take(a,c,time) && pivot.stop_required());
+        }
+    }
+    std::cout << "SCH motion lane: live Ownership loss, deny-only fence, latest-value, no replay, expiry, post-STOP evidence, manual pivot range/sign/caps and mixed axes PASS\n";
 }

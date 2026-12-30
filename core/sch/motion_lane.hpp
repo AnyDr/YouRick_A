@@ -133,7 +133,7 @@ public:
         authorization_until_=deadline;
         pending_=MotionDispatch{target_instance_,++dispatch_sequence_,gesture_.sequence,deadline,
             {i.drive*limits_.translation_mps,i.slide*limits_.translation_mps*0.5,
-             i.turn*limits_.yaw_radps},limits_,i.sequence,i.issued,i.deadline,now};
+             manual_yaw(i,limits_)},limits_,i.sequence,i.issued,i.deadline,now};
         return true;
     }
     std::optional<MotionArmDispatch> take_arm(const Authority& a,const MotionConditions& c,Ns now) {
@@ -201,6 +201,20 @@ private:
     std::optional<MotionArmDispatch> pending_arm_;
     std::optional<MotionDispatch> pending_;
     std::optional<MotionNeutralDispatch> pending_neutral_;
+    // Manual pivot only: once the HUD leaves its neutral dead zone, use
+    // the sustainable wheel command range instead of wasting most of the
+    // turn throw below it. Mixed translation/turn keeps its existing mapping.
+    static double manual_yaw(const MotionIntent& i,const motion::MotionLimits& l) {
+        if (i.turn==0 || i.drive!=0 || i.slide!=0) return i.turn*l.yaw_radps;
+        constexpr auto p=motion::original_mecanum;
+        constexpr double rpm_to_yaw=3.14159265358979323846*p.diameter_m/
+            (60.0*((p.wheelbase_m+p.track_m)*0.5));
+        const double minimum=motion::Mecanum::min_working_rpm*rpm_to_yaw;
+        const double maximum=std::min(l.yaw_radps,l.wheel_rpm*rpm_to_yaw);
+        // Never raise an authoritative cap to manufacture a working range.
+        if (maximum<minimum) return i.turn*l.yaw_radps;
+        return std::copysign(minimum+std::abs(i.turn)*(maximum-minimum),i.turn);
+    }
     static bool valid_time(Ns issued,Ns expires,Ns now) {
         return issued && issued<=now && expires>now && expires-issued<=ttl;
     }

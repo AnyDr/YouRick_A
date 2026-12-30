@@ -73,6 +73,9 @@ test("Max Speed uses SCH readback; Start Offset remains a TEST draft",()=>{
   assert.doesNotMatch(draftHandler,/fetch\(|setMission\(|requestPower\(/);
   assert.match(app,/setModeRequest\(null\);setParameterDraft\(emptyParameterDraft\)/);
   assert.match(popup,/TEST · LOCAL ONLY/);
+  assert.doesNotMatch(popup,/wheel_ceiling_rpm/);
+  assert.doesNotMatch(main,/"Selected"/);
+  for(const label of ["Pending","Unconfirmed","Rejected"])assert.ok(main.includes('"'+label+'"'));
 });
 test("main layout presents status after actions and shares Vision palette without altering its values",()=>{
   const main=read("screens/main_hud/MainHUD.tsx"),css=read("styles/working-hud.css"),startup=read("styles/startup.css"),vision=read("styles/system-status.css");
@@ -169,4 +172,15 @@ test("Motion reset uses existing LIVE diagnosis and ownership; receipt is not cl
   assert.match(motion,/Current LIVE fault is authoritative/);
   assert.match(runtime,/resetMotionFault:\(\)=>sessionState.workAllowed&&!!controlStream/);
   assert.doesNotMatch(motion,/setInterval|fetch\(/);
+});
+
+test("manual geometry expands only the Motion and Slide pads without moving the HUD anchors",()=>{
+  const controls=read("components/controls/PreviewControls.tsx"),css=read("styles/working-hud.css");
+  assert.match(controls,/kind === "ptz" \? 40 \* scale : manualThrow/);
+  assert.match(controls,/const offset = slide \? zero/);
+  assert.match(controls,/curve.current.sample\(dx\/o.limit,dy\/o.limit,o.limit\)/);
+  assert.match(controls,/shapeSlide\(dx\/o.limit,o.limit\)/);
+  assert.match(css,/\.motion \.pad-hit\{width:clamp\(64px,8vw,100px\)/);
+  assert.match(css,/\.slide \.pad-hit\{width:min\(100%,clamp\(80px,10vw,112px\)\)/);
+  assert.match(css,/\.motion-anchor\{left:14.5%\}\.ptz-anchor\{left:85.5%\}/);
 });

@@ -24,7 +24,7 @@ export function ParameterPopup({parameter,value,speedProfile,onApply,onClose}: {
   return <div className="parameter-overlay" onClick={onClose}>
     <section className="parameter-popup" role="dialog" aria-label={speed?"Max Speed":"Start Offset test"} onClick={e=>e.stopPropagation()}>
       <header><h2>{speed?"MAX SPEED":"START OFFSET"}</h2><button type="button" onClick={onClose} aria-label="Cancel">×</button></header>
-      <small className="parameter-test">{speed?"100% = "+speedProfile?.wheel_ceiling_rpm+" RPM":"TEST · LOCAL ONLY"}</small>
+      {!speed&&<small className="parameter-test">TEST · LOCAL ONLY</small>}
       {speed?<div className="picker-frame">
         <div className="picker-focus" aria-hidden="true"/>
         <div className="speed-wheel" ref={wheel} onScroll={e=>setIndex(Math.max(0,Math.min(options.length-1,Math.round(e.currentTarget.scrollTop/rowHeight))))}>

@@ -685,7 +685,11 @@ def main():
                 out = finish(child)
             targets = [tuple(map(float, line.split()[1:])) for line in out.splitlines()
                        if line.startswith("MOTION_FAKE_TARGET ")]
-            expected = [(0.125,-0.0625,0.1625), (0,-0.0625,0), (0,0,-0.325), (-0.125,0,0)]
+            # Fake-port profile: 0.65 rad/s maximum, 15 RPM working pivot
+            # minimum at nominal 0.2 m lever arm and 0.1 m wheel diameter.
+            pivot_min = 15 * 3.141592653589793 * 0.1 / (60 * 0.2)
+            expected = [(0.125,-0.0625,0.1625), (0,-0.0625,0),
+                        (0,0,-(pivot_min+0.65)/2), (-0.125,0,0)]
             check(len(targets)==len(expected) and all(
                 all(abs(x-y)<1e-6 for x,y in zip(actual,wanted))
                 for actual,wanted in zip(targets,expected)), f"actual fake port vectors {targets}")
