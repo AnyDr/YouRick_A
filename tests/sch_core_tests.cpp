@@ -96,7 +96,9 @@ void speed_selection() {
         const auto zero=model.inverse({},limits);
         check(zero && zero->raw==yorik::motion::CommandRpm{},"neutral remains zero");
         const auto slide=model.inverse({0,limits.translation_mps*0.5,0},limits);
-        check(slide && slide->raw[0]>0 && slide->raw[1]>0 && slide->raw[2]<0 && slide->raw[3]<0,"lateral wheel signs retained");
+        check(slide && slide->raw[0]<0 && slide->raw[1]<0 && slide->raw[2]>0 && slide->raw[3]>0,"physical left wheel signs");
+        const auto right=model.inverse({0,-limits.translation_mps*0.5,0},limits);
+        check(right && right->raw[0]>0 && right->raw[1]>0 && right->raw[2]<0 && right->raw[3]<0,"physical right wheel signs");
     }
     check(MotionSpeed{}.selected_percent()==25,"restart restores default");
     std::cout << "MOTION_SPEED_PERCENT_SELECTION_CAS_AND_LIMITS PASS\n";

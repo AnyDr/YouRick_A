@@ -35,6 +35,8 @@ The open-source [robomaster_can_controller](https://github.com/iml130/robomaster
 
 Bench-verified ESC array and `commandWheelRPM` argument order: FR, FL, RL, RR; physical forward signs +, −, −, +. One wheel revolution corresponds to 32768 encoder counts. Structured callback measured approximately 50 Hz on the protected bench. Per-field timing and loaded calibration remain open; the owner measured original wheelbase and track at 200 mm each, nominal wheel diameter 100 mm. If an angle wrap/sample interval is ambiguous, do not integrate displacement.
 
+Physical mobility commissioning revealed reversed lateral motion. The corrected original DJI Mecanum transform preserves body +X forward, +Y left and +yaw CCW: pure +Y uses raw FR/FL/RL/RR signs −,−,+,+ and pure −Y the opposite. Apply the same lateral sign in inverse and forward kinematics so commanded direction, measured Y velocity and encoder pose use the same coordinate system. Original forward wheel signs and yaw are unchanged; actual corrected left/right movement remains to be verified on the target.
+
 Native `velocity` and `position` serve as diagnostic references; their correctness after fitting other wheels is not assumed. Individual drive data with the selected profile form the basis of custom odometry.
 
 ## 3. Replaceable wheels and mandatory control profile

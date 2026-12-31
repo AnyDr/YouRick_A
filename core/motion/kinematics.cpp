@@ -47,8 +47,11 @@ std::optional<WheelTarget> Mecanum::inverse(Twist b, MotionLimits l) const {
     }
     const double a = (profile_.wheelbase_m+profile_.track_m)*0.5*b.yaw;
     const double factor = 60/(pi*profile_.diameter_m);
-    WheelRpm wheel{(b.vx+b.vy+a)*factor,(b.vx-b.vy-a)*factor,
-                   (b.vx+b.vy-a)*factor,(b.vx-b.vy+a)*factor};
+    // Physical mobility commissioning revealed reversed lateral motion
+    // on the original DJI chassis. Body +Y must be physically left. Keep the matching
+    // inverse/forward transforms together; the HUD already maps right to -Y.
+    WheelRpm wheel{(b.vx-b.vy+a)*factor,(b.vx+b.vy-a)*factor,
+                   (b.vx-b.vy-a)*factor,(b.vx+b.vy+a)*factor};
     double peak = 0;
     for (double v:wheel) {
         if (!std::isfinite(v)) return {};
@@ -90,7 +93,7 @@ std::optional<Twist> Mecanum::forward(const WheelRpm& w) const {
     const double c=pi*profile_.diameter_m/60;
     const double k=(profile_.wheelbase_m+profile_.track_m)*0.5;
     Twist b{(w[0]+w[1]+w[2]+w[3])*c/4,
-            (w[0]-w[1]+w[2]-w[3])*c/4,
+            (-w[0]+w[1]-w[2]+w[3])*c/4,
             (w[0]-w[1]-w[2]+w[3])*c/(4*k)};
     if (!std::isfinite(b.vx)||!std::isfinite(b.vy)||!std::isfinite(b.yaw)) return {};
     return b;

@@ -15,12 +15,19 @@ int main() {
     auto f=k.inverse({0.1,0,0},l);
     CHECK(f && f->raw==CommandRpm{19,-19,-19,19});
     auto slide=k.inverse({0,0.1,0},l);
-    CHECK(slide && slide->raw==CommandRpm{19,19,-19,-19});
+    // Physical mobility observation: former +Y wheel pattern moved the chassis right.
+    // Pin both physical directions, independently of inverse/forward round-trip.
+    CHECK(slide && slide->raw==CommandRpm{-19,-19,19,19});
+    CHECK(k.inverse({0,-0.1,0},l)->raw==CommandRpm{19,19,-19,-19});
+    auto left=k.forward({-19,19,-19,19});
+    auto right=k.forward({19,-19,19,-19});
+    CHECK(left && left->vy>0 && std::abs(left->vx)<1e-10 && std::abs(left->yaw)<1e-10);
+    CHECK(right && right->vy<0 && std::abs(right->vx)<1e-10 && std::abs(right->yaw)<1e-10);
     auto yaw=k.inverse({0,0,0.5},l);
     CHECK(yaw && yaw->raw==CommandRpm{24,24,24,24});
     CHECK(k.inverse({-0.1,0,0},l)->raw==CommandRpm{-19,19,19,-19});
     auto diagonal=k.inverse({0.3,0.3,0},l);
-    CHECK(diagonal && diagonal->raw==CommandRpm{115,0,-115,0});
+    CHECK(diagonal && diagonal->raw==CommandRpm{0,-115,0,115});
     auto mixed=k.inverse({0.2,-0.13,0.4},l);
     CHECK(mixed);
     auto body=k.forward(mixed->ideal_normalized);
@@ -36,7 +43,7 @@ int main() {
     CHECK(low && low->below_working_minimum && low->raw==CommandRpm{});
     auto cancellation=k.inverse({0.2,0.19,0},l);
     CHECK(cancellation && cancellation->below_working_minimum &&
-          cancellation->raw==CommandRpm{74,0,-74,0});
+          cancellation->raw==CommandRpm{0,-74,0,74});
     Mecanum original(original_mecanum);
     const double vmax=950*3.14159265358979323846*original_mecanum.diameter_m/60;
     CHECK(original.inverse({vmax,0,0},{vmax,1,950})->raw==CommandRpm{950,-950,-950,950});
@@ -204,13 +211,15 @@ int main() {
     v=transient.view(still.received_at);
     CHECK(v.stationary && v.stationary_since && *v.stationary_since>measured &&
           !v.odometry_valid && v.esc_measured_at==still.received_at);
-    for (bool yaw_motion:{false,true}) {
+    for (int axis:{-1,1,0}) {
+        const bool yaw_motion=axis==0;
         FeedbackTracker tr;
         DjiState q=s; q.battery.percent=69; q.esc.state={0,0,0,0};
         q.esc.angle={16000,16000,16000,16000}; q.received_at=Clock::time_point{}+1s;
         tr.ingest(q);
         q.received_at+=20ms;
-        auto raw=yaw_motion?CommandRpm{164,164,164,164}:CommandRpm{164,164,-164,-164};
+        auto raw=yaw_motion?CommandRpm{164,164,164,164}:
+            CommandRpm{int16_t(-164*axis),int16_t(-164*axis),int16_t(164*axis),int16_t(164*axis)};
         for(size_t i=0;i<4;++i) { q.esc.angle[i]+=raw[i]; q.esc.time_stamp[i]+=12; }
         tr.ingest(q); auto result=tr.view(q.received_at);
         const double distance=164*3.14159265358979323846*0.1/32768;
@@ -220,7 +229,7 @@ int main() {
             CHECK(std::abs(result.encoder_pose->yaw-distance/0.2)<1e-10);
             CHECK(std::abs(result.encoder_pose->y)<1e-10);
         } else {
-            CHECK(std::abs(result.encoder_pose->y-distance)<1e-10);
+            CHECK(std::abs(result.encoder_pose->y-axis*distance)<1e-10);
             CHECK(std::abs(result.encoder_pose->yaw)<1e-10);
         }
     }
