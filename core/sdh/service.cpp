@@ -110,6 +110,20 @@ void check_size(const v1::Snapshot& snapshot) {
     if (snapshot.ByteSizeLong() > snapshot_limit) throw Error("SNAPSHOT_TOO_LARGE");
 }
 
+v1::Snapshot encode_snapshot(const Snapshot& state, Mode mode, ClockPoint now) {
+    v1::Snapshot out;
+    out.set_schema_version(1);
+    out.set_registry_revision(state.registry_revision);
+    out.set_generation(state.generation);
+    out.set_version(state.version);
+    out.set_publication_utc_ns(state.publication_utc_ns);
+    out.set_publication_monotonic_ns(now.monotonic_ns);
+    out.set_store_mode(mode == Mode::Live ? v1::LIVE : v1::TEST);
+    for (const auto& r : state.records) encode_record(r, out.add_records());
+    check_size(out);
+    return out;
+}
+
 // Before mutation, bound the *entire* potential snapshot, not each request
 // independently. Fixed-width age/time/sequence fields cannot grow as time
 // advances. Reserve presence for both ages and timestamps, including future
@@ -204,18 +218,7 @@ Service::Service(const std::filesystem::path& root, Mode mode, const std::vector
 
 v1::Snapshot Service::snapshot() {
     const auto now = clock_point();
-    auto state = store_.snapshot(now);
-    v1::Snapshot out;
-    out.set_schema_version(1);
-    out.set_registry_revision(state.registry_revision);
-    out.set_generation(state.generation);
-    out.set_version(state.version);
-    out.set_publication_utc_ns(state.publication_utc_ns);
-    out.set_publication_monotonic_ns(now.monotonic_ns);
-    out.set_store_mode(mode_ == Mode::Live ? v1::LIVE : v1::TEST);
-    for (const auto& r : state.records) encode_record(r, out.add_records());
-    check_size(out);
-    return out;
+    return encode_snapshot(store_.snapshot(now), mode_, now);
 }
 
 v1::LifecycleStatus Service::lifecycle(const v1::LifecycleRequest& request,
@@ -392,14 +395,16 @@ bool Service::handle(ycl::LocalRouter& router, Channel channel, const Principal*
 }
 
 void Service::publish_if_due() {
-    auto state = snapshot();
-    const auto now = ycl::monotonic_ns();
-    if (!published_version_ || *published_version_ != state.version() || now >= next_announcement_) {
-        publisher_->publish(bytes(state));
-        ++diagnostics_.publications;
-        published_version_ = state.version();
-        next_announcement_ = now + announcement_ns;
-    }
+    const auto now = clock_point();
+    // Freshness still advances on every tick; unchanged records need no
+    // deep copy or wire encoding until the independent announcement is due.
+    auto state = store_.snapshot_if_changed(
+        now, now.monotonic_ns >= next_announcement_ ? std::nullopt : published_version_);
+    if (!state) return;
+    publisher_->publish(bytes(encode_snapshot(*state, mode_, now)));
+    ++diagnostics_.publications;
+    published_version_ = state->version;
+    next_announcement_ = now.monotonic_ns + announcement_ns;
 }
 void Service::step() {
     // Trusted loss/activation takes precedence over pending writer messages.

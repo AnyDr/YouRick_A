@@ -148,6 +148,23 @@ def main():
                     raise AssertionError("duplicate publisher endpoint bind")
                 checks.append("INITIAL_SNAPSHOT_OWNERSHIP")
 
+                # No write or expiry can change this empty store. Two real
+                # repeated announcements must have one version and new
+                # publication times, not one publication per internal tick.
+                announcements = []
+                deadline = time.monotonic() + 4
+                while len(announcements) < 2 and time.monotonic() < deadline:
+                    payload = reader.subscriber.receive(100)
+                    if payload is None:
+                        continue
+                    announced = wire.Snapshot.FromString(payload)
+                    check(announced.version == 0 and announced.generation == generation
+                          and len(announced.records) == len(IDS), "idle announcement identity")
+                    announcements.append(announced.publication_monotonic_ns)
+                check(len(announcements) == 2 and announcements[1] - announcements[0] >= 900_000_000,
+                      "unchanged store did not retain independent one-second announcement")
+                checks.append("UNCHANGED_ANNOUNCEMENT_CADENCE")
+
                 req = batch(producer, generation, 1)
                 reject(root, req, "ENDPOINT_PAYLOAD_DENIED", endpoint="snapshot.sock")
                 req = batch(uuid(), generation, 1)

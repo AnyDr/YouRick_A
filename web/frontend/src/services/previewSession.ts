@@ -1,4 +1,4 @@
-// Existing Preview session API, one polling/action owner. No WSS authentication,
+// Existing Preview session API, one check/action owner. No WSS authentication,
 // lease, physical dispatch or screen ownership. The mounted WSS Runtime
 // uses this single session owner.
 import type { TimerDriver } from "./subscriptionManager";
@@ -47,6 +47,7 @@ export class PreviewSession {
   #lastAuth:"AUTHENTICATED"|"LOCAL_PREVIEW"|null=null;
   #logoutRequested=false;
   #returnCheck=false;
+  #reconfirmReady=false;
   #accessRejected=false;
   #allowReconfirm=false;
   #initialExhausted=false;
@@ -68,7 +69,7 @@ export class PreviewSession {
     const confirmedAccess=this.#confirmedAccess&&!this.#logoutRequested&&!this.#accessRejected;
     return Object.freeze({state:this.#state,role:this.#logoutRequested?null:this.#role,roleSynchronizing:this.#roleSynchronizing,pending,logoutRequested:this.#logoutRequested,confirmedAccess,
       canLogout:this.#running&&!pending&&(this.#logoutRequested||this.#lastAuth==="AUTHENTICATED"),
-      workAllowed:confirmedAccess&&authorized(this.#state)&&this.#runtime.status==="READY",
+      workAllowed:confirmedAccess&&!this.#reconfirmReady&&authorized(this.#state)&&this.#runtime.status==="READY",
       retryAvailable:this.#running&&!pending&&!this.#logoutRequested&&
         (this.#initialExhausted||(confirmedAccess&&this.#runtime.retryAvailable)||
           (this.#accessRejected&&!this.#allowReconfirm&&authorized(this.#state))),
@@ -98,7 +99,7 @@ export class PreviewSession {
   }
   stop():void {
     this.#running=false;this.#role=null;this.#roleSynchronizing=false;this.#storageAvailable=null;this.#cameraAvailability=null;this.#cancelRequest();this.#confirmedAccess=false;this.#logoutRequested=false;
-    this.#returnCheck=false;this.#lastAuth=null;this.#accessRejected=false;this.#allowReconfirm=false;this.#initialExhausted=false;
+    this.#returnCheck=false;this.#reconfirmReady=false;this.#lastAuth=null;this.#accessRejected=false;this.#allowReconfirm=false;this.#initialExhausted=false;
     this.#outageSince=null;this.#message="";this.#state="CHECKING";this.#runtime.stop();this.#emit();
   }
   // Runtime may report a confirmed Registry 401/403 before the periodic
@@ -107,10 +108,17 @@ export class PreviewSession {
   onRuntimeStatus(status:RuntimeStatus):void {
     if(!this.#running)return;
     if(status==="READY"||status==="AUTH_REQUIRED"||status==="RECOVERING"||status==="RETRY_REQUIRED")this.#roleSynchronizing=false;
+    // A replacement State stream can use a rotated cookie (another tab).
+    // Confirm the role once after recovery before re-enabling work; a check
+    // issued before READY is not sufficient.
+    if((status==="RECOVERING"||status==="RETRY_REQUIRED")&&this.#lastAuth==="AUTHENTICATED"&&!this.#logoutRequested)
+      this.#reconfirmReady=true;
     if(status==="AUTH_REQUIRED"&&!this.#logoutRequested){
       this.#confirmedAccess=false;this.#accessRejected=true;this.#allowReconfirm=false;
       this.#message="Data access denied. Retry connection or logout.";
     }
+    if(!this.#request&&(status==="READY"||this.#timer===null))
+      this.#scheduleCheck(false);
     this.#emit();
   }
   retry():boolean {
@@ -140,7 +148,7 @@ export class PreviewSession {
     if(!this.#running||this.snapshot.pending||
         (!this.#logoutRequested&&this.#lastAuth!=="AUTHENTICATED"&&this.#state!=="AUTHENTICATED"))return false;
     this.#cancelRequest();this.#storageAvailable=null;this.#cameraAvailability=null;this.#logoutRequested=true;this.#confirmedAccess=false;this.#roleSynchronizing=false;
-    this.#allowReconfirm=false;this.#initialExhausted=false;this.#message="";
+    this.#allowReconfirm=false;this.#reconfirmReady=false;this.#initialExhausted=false;this.#message="";
     this.#state="CHECKING";this.#runtime.stop();this.#requestOperation("/logout");return true;
   }
   /** Explicit Login/return navigation may request current session confirmation. */
@@ -161,6 +169,9 @@ export class PreviewSession {
   #check():void {
     if(!this.#running||this.#request||this.#initialExhausted)return;
     if(this.#remaining()<=0){this.#exhausted();return;}
+    if(this.#readyReconfirmation()){
+      this.#reconfirmReady=false;this.#state="CHECKING";
+    }
     this.#requestOperation("check");
   }
   #requestOperation(operation:Operation,pin?:string):void {
@@ -234,7 +245,7 @@ export class PreviewSession {
     if(state==="AUTH_REQUIRED"){
       if(this.#accessRejected||this.#logoutRequested)this.#message="";
       this.#role=null;this.#roleSynchronizing=false;this.#confirmedAccess=false;this.#lastAuth=null;this.#logoutRequested=false;this.#accessRejected=false;
-      this.#allowReconfirm=false;
+      this.#allowReconfirm=false;this.#reconfirmReady=false;
       if(this.#runtime.status!=="STOPPED")this.#runtime.stop();return;
     }
     if(!authorized(state)||this.#logoutRequested)return;
@@ -268,9 +279,22 @@ export class PreviewSession {
     }
     this.#emit();this.#scheduleCheck(operation==="check");
   }
+  #readyReconfirmation():boolean {
+    return this.#runtime.status==="READY"&&this.#reconfirmReady&&
+      this.#lastAuth==="AUTHENTICATED"&&this.#confirmedAccess&&!this.#accessRejected&&!this.#logoutRequested;
+  }
   #scheduleCheck(failed:boolean):void {
     if(!this.#running||this.#request||this.#initialExhausted)return;
     if(this.#remaining()<=0){this.#exhausted();return;}
+    if(this.#readyReconfirmation()){
+      this.#arm(0,()=>this.#check());return;
+    }
+    // The existing authenticated State WSS validates the session on its own
+    // heartbeat/receive/send path. No second HTTP timer while it is healthy.
+    if(this.#runtime.status==="READY"&&this.#state==="AUTHENTICATED"&&
+        this.#confirmedAccess&&!this.#accessRejected&&!this.#logoutRequested){
+      this.#cancelTimer();return;
+    }
     const elapsed=this.#outageSince===null?0:this.#now()-this.#outageSince;
     const delay=failed&&this.#finiteInitial()?(elapsed<10000?1000:3000):CHECK_INTERVAL_MS;
     this.#arm(Math.min(delay,this.#remaining()),()=>this.#check());

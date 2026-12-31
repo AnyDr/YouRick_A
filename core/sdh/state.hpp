@@ -106,6 +106,9 @@ public:
     // Called even with no incoming publications, e.g. by a future event loop timer.
     // Returned snapshots are deep copies; consumer changes cannot mutate the store.
     Snapshot snapshot(ClockPoint);
+    // Expire observations on every call, but copy records only for a new
+    // version or an unconditional read/heartbeat (no previous version).
+    std::optional<Snapshot> snapshot_if_changed(ClockPoint, std::optional<std::uint64_t> previous);
 private:
     struct Producer {
         Binding binding;

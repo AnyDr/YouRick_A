@@ -1,5 +1,9 @@
 # System Data Hub — R02.B.1 core
 
+## Current Computing checkpoint — 31 December 2026
+
+Registry 11 (70 IDs), pinned review base `5d5909e`. Owner-approved local optimization: preserve the 50 ms freshness tick, writer priority, unconditional query/admission snapshots, complete wire payload and one-second announcement; skip deep-copy/Protobuf construction only when the post-expiry version is unchanged and no announcement is due. No change to ownership, Registry, validity, sequence, payload size checks or transport. Owner baseline SDH 8.18% of one core (60 s, healthy stationary; no matched post-change measurement yet). Strict isolated SDH core 10/10 PASS; bypassing the version gate fails the new test. Real IPC unchanged-announcement/expiry/restart acceptance and Pi readiness remain pending. [Computing handover](../../docs/Build_Development/02_Computing/Developing.md).
+
 ## Current operational checkpoint — 28 December 2026
 
 SDH is the deployed sole LIVE state authority at reviewed source `2cc1be7`, Registry 10 / Command 7. R02.G discrete Safety/Program/Network delivery, source freshness and five-peer role projection accepted in scope; CAM01 and Storage status and persistent preset added in later qualified slices. Preserve generation/sequence, initial snapshot and ON_CHANGE plus independent freshness. Remaining State cadence and measured SDH/context cost TD-06/08/27; next project stage S01.A journal inventory, no SDH change planned. [Canonical plan](../../docs/Build_Development/EngineeringAudit.md).

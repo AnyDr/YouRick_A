@@ -220,6 +220,36 @@ void freshness_and_clocks() {
     check(read(s,3203).age_ms == max_safe_integer + 1, "exact internal age beyond JSON range");
 }
 
+void conditional_snapshot() {
+    StateStore s("s", Mode::Live, {computing()});
+    auto initial = s.snapshot_if_changed(at(0), std::nullopt);
+    check(initial && initial->version == 0, "initial publication");
+    check(!s.snapshot_if_changed(at(50), 0), "unchanged tick must not materialize");
+    s.publish("computing", "p1", 1, {valid(uptime, Value{12.0})}, at(100));
+    auto changed = s.snapshot_if_changed(at(100), 0);
+    check(changed && changed->version == 1, "changed version published");
+    check(!s.snapshot_if_changed(at(1099), 1), "unchanged valid tick");
+    auto heartbeat = s.snapshot_if_changed(at(1100), std::nullopt);
+    check(heartbeat && heartbeat->version == 1 &&
+          lookup(*heartbeat, uptime).received_age_ms == 1000, "heartbeat has current age");
+    check(!s.snapshot_if_changed(at(3099), 1), "not stale before threshold");
+    auto expiry = s.snapshot_if_changed(at(3100), 1);
+    check(expiry && expiry->version == 2 &&
+          lookup(*expiry, uptime).record.validity == Validity::Stale, "idle expiry changes version");
+    check(!s.snapshot_if_changed(at(3150), 2), "expiry emitted once");
+    rejects([&] { s.snapshot_if_changed(at(3149), 2); }, "CLOCK_REGRESSION");
+    s.signal_lost("computing","p1",at(3200));
+    auto lost = s.snapshot_if_changed(at(3200), 2);
+    check(lost && lost->version == 3 &&
+          lookup(*lost, uptime).record.validity == Validity::SignalLost, "explicit loss published");
+    s.restart_producer("computing","p1","p2",at(3250));
+    auto restarted = s.snapshot_if_changed(at(3250), 3);
+    check(restarted && restarted->version == 4 &&
+          lookup(*restarted, uptime).record.validity == Validity::Uninitialized, "restart published");
+    check(s.snapshot(at(3300)).version == 4, "unconditional read still available");
+    check(lookup(*changed, uptime).record.validity == Validity::Valid, "retained snapshot immutable");
+}
+
 void independent_groups() {
     Binding other{"system.computing", "other", "o1", Source::Live, {model}};
     StateStore s("s", Mode::Live, {computing(), other});
@@ -357,6 +387,7 @@ int main() {
         {"VALUE_VALIDATION_BOUNDS", value_validation},
         {"OWNERSHIP_ATOMICITY_SEQUENCE", ownership_and_atomicity},
         {"FRESHNESS_CLOCKS_SNAPSHOTS", freshness_and_clocks},
+        {"CONDITIONAL_SNAPSHOT", conditional_snapshot},
         {"INDEPENDENT_GROUP_FRESHNESS", independent_groups},
         {"LOSS_RESTART_GENERATION", lifecycle},
         {"ATOMIC_PRINCIPAL_LIFECYCLE", principal_lifecycle},
@@ -371,5 +402,5 @@ int main() {
         std::cerr << "SDH_CORE_FAILED: " << e.what() << '\n';
         return 1;
     }
-    std::cout << "SDH_CORE_PASS (9/9; isolated in-memory tests, no hardware)\n";
+    std::cout << "SDH_CORE_PASS (10/10; isolated in-memory tests, no hardware)\n";
 }

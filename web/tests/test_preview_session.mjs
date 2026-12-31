@@ -24,6 +24,7 @@ function setup(handler=()=>reply("AUTHENTICATED")){
   }});
   return {time,calls,states,runtime,state,session,async start(){session.start();await tick();},
     ready(){runtime.status="READY";session.onRuntimeStatus("READY");},
+    recover(){runtime.status="RECOVERING";session.onRuntimeStatus("RECOVERING");},
     reject(){runtime.status="AUTH_REQUIRED";session.onRuntimeStatus("AUTH_REQUIRED");},
     stop(){session.stop();}};
 }
@@ -38,21 +39,74 @@ test("initial HTTPS checks stop at 60 seconds; manual retry starts a fresh windo
   assert.equal(s.session.retry(),true);await tick();assert.equal(s.calls.length,count+1);
   assert.equal(s.session.snapshot.retryAvailable,false);s.stop();
 });
+test("healthy authenticated WSS has no HTTP session polling for all roles",async()=>{
+  for(const role of ["INSPECTOR","OBSERVER","DEVELOPER"]){
+    const s=setup(()=>reply("AUTHENTICATED",true,{role}));await s.start();s.ready();
+    const count=s.calls.length;
+    await s.time.advance(3600000);
+    assert.equal(s.calls.length,count);assert.equal(s.time.count(),0);
+    assert.equal(s.session.snapshot.role,role);assert.equal(s.session.snapshot.workAllowed,true);
+    assert.equal(s.session.checkNow(),true);await tick();
+    assert.equal(s.calls.length,count+1);assert.equal(s.time.count(),0);
+    s.stop();
+  }
+});
+
+test("fast reconnect requires one fresh HTTP role confirmation before work",async()=>{
+  const s=setup();await s.start();s.ready();
+  s.recover();s.ready();
+  assert.equal(s.session.snapshot.workAllowed,false);
+  let resolve;s.state.handler=()=>new Promise(r=>{resolve=r;});
+  await s.time.advance(0);
+  assert.equal(s.calls.length,2);
+  assert.equal(s.session.snapshot.workAllowed,false);
+  resolve(reply("AUTHENTICATED"));await tick();
+  assert.equal(s.session.snapshot.workAllowed,true);
+  await s.time.advance(60000);assert.equal(s.calls.length,2);s.stop();
+});
+
+test("a check begun before reconnect cannot authorize the replacement stream",async()=>{
+  const s=setup();await s.start();s.ready();
+  let resolve;s.state.handler=()=>new Promise(r=>{resolve=r;});s.recover();
+  await s.time.advance(2000);assert.equal(s.calls.length,2);
+  s.ready();assert.equal(s.session.snapshot.workAllowed,false);
+  s.state.handler=()=>reply("AUTHENTICATED",true,{role:"DEVELOPER"});
+  resolve(reply("AUTHENTICATED"));await tick();
+  assert.equal(s.session.snapshot.workAllowed,false);
+  await s.time.advance(0);
+  assert.equal(s.calls.length,3);assert.equal(s.session.snapshot.role,"DEVELOPER");
+  assert.equal(s.runtime.stops,1);assert.equal(s.runtime.starts,2);
+  assert.equal(s.session.snapshot.workAllowed,false);
+  s.ready();assert.equal(s.session.snapshot.workAllowed,true);
+  await s.time.advance(60000);assert.equal(s.calls.length,3);s.stop();
+});
+
+test("fast reconnect with revoked session cannot resume work",async()=>{
+  const s=setup();await s.start();s.ready();
+  s.state.handler=()=>reply("AUTH_REQUIRED");s.recover();s.ready();
+  assert.equal(s.session.snapshot.workAllowed,false);
+  await s.time.advance(0);
+  assert.equal(s.session.snapshot.state,"AUTH_REQUIRED");
+  assert.equal(s.session.snapshot.confirmedAccess,false);assert.equal(s.runtime.stops,1);s.stop();
+});
+
 test("confirmed access alone is not synchronized; operational failure preserves existing WSS context",async()=>{
   const s=setup();await s.start();assert.equal(s.session.snapshot.confirmedAccess,true);
   assert.equal(s.session.snapshot.workAllowed,false);assert.equal(s.runtime.starts,1);
   s.ready();assert.equal(s.session.snapshot.workAllowed,true);
-  s.state.handler=()=>{throw Error("offline");};await s.time.advance(65000);
+  s.state.handler=()=>{throw Error("offline");};s.recover();await s.time.advance(65000);
   assert.equal(s.session.snapshot.state,"UNAVAILABLE");assert.equal(s.session.snapshot.confirmedAccess,true);
   assert.equal(s.session.snapshot.workAllowed,false);assert.equal(s.runtime.stops,0);assert.equal(s.runtime.starts,1);
   assert.equal(s.session.snapshot.initialExhausted,false);
   s.state.handler=()=>reply("AUTHENTICATED");await s.time.advance(2000);
+  assert.equal(s.session.snapshot.workAllowed,false);
+  s.ready();await s.time.advance(0);
   assert.equal(s.session.snapshot.workAllowed,true);assert.equal(s.runtime.starts,1);s.stop();
 });
 test("confirmed AUTH_REQUIRED revokes data immediately; login uses existing API only",async()=>{
   const s=setup();await s.start();s.ready();
   s.state.handler=path=>path.endsWith("/login")?reply("AUTHENTICATED"):reply("AUTH_REQUIRED");
-  await s.time.advance(2000);assert.equal(s.session.snapshot.confirmedAccess,false);
+  s.recover();await s.time.advance(2000);assert.equal(s.session.snapshot.confirmedAccess,false);
   assert.equal(s.session.snapshot.state,"AUTH_REQUIRED");assert.equal(s.runtime.stops,1);
   assert.equal(s.session.login("test-pin"),true);await tick();
   const login=s.calls.at(-1);assert.equal(login.path,"/api/v1/development/session/login");
@@ -84,7 +138,7 @@ test("WSS retry does not start another HTTPS loop or another runtime",async()=>{
 });
 test("request deadline and explicit action fence delayed responses and old callbacks",async()=>{
   const s=setup();await s.start();s.ready();
-  let resolve;s.state.handler=()=>new Promise(r=>{resolve=r;});await s.time.advance(2000);
+  let resolve;s.state.handler=()=>new Promise(r=>{resolve=r;});s.recover();await s.time.advance(2000);
   const old=s.calls.at(-1),callback=s.time.callbacks()[0];
   s.state.handler=()=>reply("AUTH_REQUIRED");assert.equal(s.session.logout(),true);
   assert.equal(old.init.signal.aborted,true);resolve(reply("AUTHENTICATED"));await tick();

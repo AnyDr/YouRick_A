@@ -1,5 +1,9 @@
 # Operator HUD — development handover
 
+## Current Computing checkpoint — 31 December 2026
+
+Owner-approved removal of the redundant two-second HTTPS session check only during confirmed AUTHENTICATED + READY State WSS. Keep pre-auth status, explicit login/logout/elevation/return, failed/recovery checks and the existing server-side session validity/role fences (State checks at most one second apart at idle, and on sends/receives). After recovery require one fresh role confirmation for the replacement stream before work; a prior in-flight GET does not suffice. No new transport/authority or motion-control changes. Owner baseline Web 9.79% of one core; post-change savings not measured. Isolated session tests 24/24 PASS, one-hour simulated stable session has no background GET (old implementation fails with 1,801 calls including initial); selected non-backend Node checks PASS. Full Pi regression/build/authentication and actual recovery verification pending. [Computing handover](../docs/Build_Development/02_Computing/Developing.md).
+
 ## Current Motion checkpoint — 31 December 2026
 
 Registry 11, authorized LIVE MAN idle commissioning on original DJI Mecanum, actual velocity/wheels/IMU/battery/status; owner accepted Drive/Slide/Direct Yaw/pivot and last expiry correction at `c353035`. Current contract and residuals: [Propulsion](../docs/Build_Development/03_Propulsion/Developing.md). The earlier evidence below is historical; no reactivation of old TEST-only gating, feedback faults or ACK-derived input freshness. Further Web session outage is shared TD-07/24, not a confirmed Motion cause.

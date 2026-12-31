@@ -238,9 +238,15 @@ void StateStore::restart_producer(const std::string& id, const std::string& expe
 }
 
 Snapshot StateStore::snapshot(ClockPoint now) {
+    return *snapshot_if_changed(now, std::nullopt);
+}
+
+std::optional<Snapshot> StateStore::snapshot_if_changed(ClockPoint now,
+                                                       std::optional<std::uint64_t> previous) {
     check_clock(now);
     Records empty;
     commit(empty, now);
+    if (previous && *previous == version_) return std::nullopt;
     Snapshot out{registry_.revision(), generation_, version_, now.utc_ns, {}};
     out.records.reserve(records_.size());
     for (const auto& entry : records_) {
