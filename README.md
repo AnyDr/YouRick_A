@@ -1,6 +1,8 @@
 # InspektoCrawler “Yorik” — YORIK-A
 
 > **Implementation status (28 Dec 2026):** logical Core, single CAM01 diagnostic capture/TEST archive, shared persistent preset selection, bench Pi power and Network Admission accepted within their scopes. Reviewed source `2cc1be7` (Data Registry 10, Command Registry 7); local hostname `yorik-a.local` installed and owner-confirmed working. [Active audit and software-first development plan](docs/Build_Development/EngineeringAudit.md) · [Web handover](web/Developing.md). Mission, full M1/traction, multi-camera, production archive/export and remaining hardware are not qualified; Safari preview, intermittent multi-terminal outage and Windows hostname lookup remain open and owner-deferred; S01.A existing bounded system diagnostics verified; S01.B additional watchdog qualification deferred; S01.C LIVE Logger activation and native ownership lifecycle fix qualified in stated scope; Inspector Events visible (owner screenshots). UTC release target PASS; Safety/Computing tray accepted by owner on target; full Logger-only outage receipt qualification pending. [Logger handover](logger/Developing.md).
+>
+> **31 Dec 2026 update:** Registry 11 manual Motion functional commissioning and physical Slide correction accepted; Core KISS (SDH/Web) qualified, applied and scoped owner verification accepted. [Propulsion](docs/Build_Development/03_Propulsion/Developing.md) · [Computing](docs/Build_Development/02_Computing/Developing.md). Next: YAS hardware/OS verification, then Operator Interface. Full M1/actuation, actual CAM01 capture (currently DEVICE_NOT_FOUND) and shared qualification remain open.
 
 English · [Русский](README.ru.md)
 
