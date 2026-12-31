@@ -326,7 +326,7 @@ def motion_evidence(identity, wanted, *, control=False):
     return evidence
 
 
-def start(data, wanted, previous, *, control=False):
+def start(data, wanted, previous, *, control=False, allow_missing_camera=False):
     verify_blocked(data)
     c.absent()
     verify_files(data, wanted)
@@ -346,7 +346,7 @@ def start(data, wanted, previous, *, control=False):
                     and identity["sch"]["generation"] != prior["sch"]["generation"]
                     and all(identity[n]["epoch"] != prior[n]["epoch"] for n in ("ssm", "logic")),
                     "Old owner generation survived")
-    c.ready_peripherals(identity)
+    c.ready_peripherals(identity, allow_missing_camera=allow_missing_camera)
     evidence = motion_evidence(identity, wanted, **({"control": True} if control else {}))
     old = data["baseline"]["motion"]
     require(evidence["motion"] != old["motion"]

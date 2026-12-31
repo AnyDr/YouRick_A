@@ -25,6 +25,18 @@ available as evidence, not as the normal update workflow.
   must not change. The retained Logger must be active with a live PID; the
   network boot and operator isolation oneshots must be active with PID 0 after
   completion (`RemainAfterExit=yes`). Unit layout and retained bytes remain checked.
+- Peripheral readiness is relative to verified, frozen CAM01 evidence, not
+  forced physical presence of every implemented device. Storage retains the
+  existing strict READY/capacity checks. Active Vision with a fresh, valid
+  `UNAVAILABLE / DEVICE_NOT_FOUND` observation (device not owned, preview
+  stopped, capture not ready) is an admissible initial baseline. A READY
+  camera must remain READY; a baseline missing device may stay missing or
+  recover to READY after the exchange. Unknown/stale evidence, other faults,
+  inactive owners and generation mismatches still refuse readiness. Staging
+  reports `camera_before`; if that state changes before apply, cancel and
+  restage the existing qualified artifacts. Older archived releases retain
+  their implicit strict READY requirement. This is not capture qualification
+  or a new permission to use unavailable hardware.
 
 The fixed artifact catalog in the installer is the single permitted mapping.
 Do not add arbitrary paths, command hooks or new deployment profiles. Add a

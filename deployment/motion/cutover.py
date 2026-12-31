@@ -378,14 +378,33 @@ def provision():
                   str(UNITS / "yorik-sch.service"), str(UNITS / "yorik-sdh.service"))
 
 
-def ready_peripherals(identity):
-    # Reuse the established camera/Storage readiness contract without capture
-    # or archive writes. Compare the same SDH generation as other owners.
+def missing_camera(state):
+    # A valid diagnostic that explicitly reports absent hardware is not a
+    # missing/stale diagnostic. The inspector already verifies the live grant.
+    row = state["records"]["camera.cam01.status"]
+    value = row.get("value")
+    return (state["active"]["vision"] is True and row["validity"] == "VALID"
+            and row.get("producer") == "vision.camera.cam01" and bool(row.get("epoch"))
+            and type(row.get("sequence")) is int and row["sequence"] > 0
+            and isinstance(value, dict) and value.get("state") == "UNAVAILABLE"
+            and value.get("error_code") == "DEVICE_NOT_FOUND"
+            and value.get("owns_device") is False and value.get("capture_ready") is False
+            and value.get("preview_state") == "STOPPED" and "model" in value and value["model"] is None)
+
+
+def ready_peripherals(identity, *, allow_missing_camera=False):
+    # Historical commissioning callers still require a READY camera. Only
+    # the unified installer permits a known absent device in its frozen baseline.
     sys.path[:0] = [str(ROOT / "deployment/core"), str(ROOT / "deployment/sch")]
     from update_vision_hud import wait_state, storage_ready, camera_ready
-    snapshot = wait_state(lambda value: storage_ready(value) and camera_ready(value))
+    snapshot = wait_state(lambda value: storage_ready(value) and
+                          (camera_ready(value) or allow_missing_camera and missing_camera(value)))
     require(snapshot["generation"] == identity["monitor"]["generation"],
             "Peripheral generation mismatch")
+    if camera_ready(snapshot):
+        return "READY"
+    print("CAM01_DEVICE_NOT_FOUND (valid diagnostic; camera unavailable)", flush=True)
+    return "DEVICE_NOT_FOUND"
 
 
 def start(data, *, new):

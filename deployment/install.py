@@ -26,6 +26,7 @@ LOGGER = incident.s.INSTALL
 TERMINAL = {"APPLIED", "ROLLED_BACK", "CANCELLED"}
 PHASES = TERMINAL | {"STAGED", "MAINTENANCE", "ROLLING_BACK"}
 TOOL_PATHS = {"deployment/install.py", "deployment/release_manifest.json",
+              "deployment/motion/cutover.py", "deployment/motion/registry11_cutover.py",
               "tests/test_installer.py", "DEPLOYMENT.md", "README.md", "docs/AGENTS.md",
               "MOTION_KISS_AUDIT.md", "docs/ENGINEERING_HISTORY.md",
               "docs/Build_Development/03_Propulsion/Developing.md"}
@@ -341,6 +342,14 @@ def preserved(data):
     return result
 
 
+def camera_baseline(data):
+    # Older frozen release archives implicitly required READY. Their hashes
+    # and behavior remain intact; never rewrite a historical manifest.
+    camera = data["baseline"].get("camera", "READY")
+    require(camera in ("READY", "DEVICE_NOT_FOUND"), "Invalid CAM01 baseline")
+    return camera
+
+
 def inspect(build, request, receipt):
     head = checkout(request["source_head"])
     r.other_fences()
@@ -367,7 +376,7 @@ def inspect(build, request, receipt):
                   for name in (row["FragmentPath"], *row["DropInPaths"].split())}
     identity = c.owner_checks()[1]()
     old = r.motion_evidence(identity, "new", control=True)
-    c.ready_peripherals(identity)
+    camera = c.ready_peripherals(identity, allow_missing_camera=True)
     incident.verify_process_grants("new")
     can = r.can_now()
     require(can["restart_ms"] == 1000, "CAN restart policy differs")
@@ -379,7 +388,7 @@ def inspect(build, request, receipt):
             "archives": archives,
             "retained_exec": {p: h for p, (h, mode) in retained.items() if mode == 0o755},
             "baseline": {"units": before_units, "unit_files": unit_files, "identities": identity,
-                "motion": f.pair(old), "can0": baseline_can,
+                "motion": f.pair(old), "can0": baseline_can, "camera": camera,
                 "preserved": {p: h for p, (h, mode) in retained.items() if mode == 0o644},
                 "installed": {p: values[p][0] for p in archives}, "web": before_web,
                 "candidate": {"files": {str(p): h for p, (_, _, h) in items.items()}, "web": after_web}}}
@@ -404,6 +413,7 @@ def verify_bundle(folder, data):
             and stage.token({k: v for k, v in data.items() if k not in ("phase", "approval")})
                 == data["approval"], "Invalid release manifest")
     validate_request(data["request"])
+    camera_baseline(data)
     permitted = {str(dest): mode for key in data["request"]["artifacts"] if key != "web"
                  for dest, _, mode in catalog(Path("/unused"))[key]}
     require(set(data["archives"]) <= set(permitted) and all(
@@ -488,6 +498,7 @@ def prepare(build, request):
                                     "new": data["baseline"]["candidate"]["web"][name]}
                               for name in web_changes(data)},
                       "stopped_units": list(units(data)),
+                      "camera_before": camera_baseline(data),
                       "source": request["source_head"], "actuation_qualified": False}))
 
 
@@ -561,8 +572,10 @@ def exchange(folder, data, wanted):
 
 
 def start(data, previous):
+    allow_missing_camera = camera_baseline(data) == "DEVICE_NOT_FOUND"
     if not data["logger"]:
-        evidence = r.start(data, "new", previous, control=True)
+        evidence = r.start(data, "new", previous, control=True,
+                           allow_missing_camera=allow_missing_camera)
         generation = data["ledger"]["generation"]
     else:
         blocked(data)
@@ -589,7 +602,7 @@ def start(data, previous):
                         and identity["sch"]["generation"] != prior["sch"]["generation"]
                         and all(identity[n]["epoch"] != prior[n]["epoch"] for n in ("ssm", "logic")),
                         "Old owner generation survived")
-        c.ready_peripherals(identity)
+        c.ready_peripherals(identity, allow_missing_camera=allow_missing_camera)
         evidence = r.motion_evidence(identity, "new", control=True)
         old = data["baseline"]["motion"]
         require(evidence["motion"] != old["motion"]
@@ -625,7 +638,9 @@ def apply(folder, data, approved, wanted):
         old = r.motion_evidence(identity, "new", control=True)
         require(identity == data["baseline"]["identities"] and f.pair(old) == data["baseline"]["motion"],
                 "Owner generations changed")
-        c.ready_peripherals(identity)
+        camera = camera_baseline(data)
+        require(c.ready_peripherals(identity, allow_missing_camera=camera == "DEVICE_NOT_FOUND") == camera,
+                "CAM01 changed since staging; cancel and restage")
         incident.s.verify_receipts(data["ledger"])
         require(incident.s.ledger()["generation"] == data["ledger"]["generation"], "Logger generation changed")
     transition = "MAINTENANCE" if wanted == "new" else "ROLLING_BACK"

@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from copy import deepcopy
 import json
+import sys
 from pathlib import Path
 import tempfile
 from unittest import TestCase, main, mock
@@ -86,6 +87,18 @@ class RequestTests(TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Qualification log"):
                     d.candidate(root, req)
 
+    def test_qualified_source_survives_only_approved_installer_changes(self):
+        changed = ("deployment/install.py", "deployment/motion/cutover.py",
+                   "deployment/motion/registry11_cutover.py", "tests/test_installer.py",
+                   "DEPLOYMENT.md", "docs/ENGINEERING_HISTORY.md")
+        with mock.patch.object(d.stage, "checkout_head", return_value="b"*40), \
+             mock.patch.object(d, "git", side_effect=["", "\n".join(changed)]):
+            self.assertEqual(d.checkout("a"*40), "b"*40)
+        with mock.patch.object(d.stage, "checkout_head", return_value="b"*40), \
+             mock.patch.object(d, "git", side_effect=["", "\n".join((*changed, "core/sdh/state.cpp"))]):
+            with self.assertRaisesRegex(RuntimeError, "Runtime/test source changed"):
+                d.checkout("a"*40)
+
     def test_changed_wire_requires_native_consumers(self):
         build = Path("/candidate")
         key = "binding/motion_command_v1"
@@ -149,6 +162,126 @@ class PreservedUnitsTests(TestCase):
         self.assertEqual(set(d.preserved(self.data)), set(d.c.PRESERVED) - {d.incident.LOGGER})
 
 
+class PeripheralPolicyTests(TestCase):
+    def setUp(self):
+        sys.path[:0] = [str(d.ROOT / "deployment/core"), str(d.ROOT / "deployment/sch")]
+        import update_vision_hud as vision
+        self.vision = vision
+        self.identity = {"monitor": {"generation": "current"}}
+        self.state = {"generation": "current", "active": {"vision": True, "storage": True},
+                      "records": {
+                          "camera.cam01.status": {
+                              "validity": "VALID", "producer": "vision.camera.cam01",
+                              "epoch": "camera-epoch", "sequence": 12,
+                              "value": {"state": "UNAVAILABLE", "error_code": "DEVICE_NOT_FOUND",
+                                        "model": None, "owns_device": False,
+                                        "preview_state": "STOPPED", "capture_ready": False}},
+                          "storage.service.status": {"validity": "VALID",
+                              "value": {"state": "READY", "writer_ready": True, "writable": True}},
+                          "storage.service.capacity": {"validity": "VALID",
+                              "value": {"reserve_bytes": 64 * 1024**3, "admissible_bytes": 10}}}}
+
+    def check(self, state, allow=False):
+        # Real existing storage/camera predicates, one deterministic observation
+        # rather than waiting 15 seconds or accessing installed hardware.
+        def wait(predicate):
+            if not predicate(state):
+                raise RuntimeError("Peripheral evidence deadline")
+            return state
+        with mock.patch.object(self.vision, "wait_state", side_effect=wait):
+            return d.c.ready_peripherals(self.identity, allow_missing_camera=allow)
+
+    def test_strict_commissioning_and_ready_camera(self):
+        with self.assertRaisesRegex(RuntimeError, "Peripheral evidence deadline"):
+            self.check(self.state)
+        self.state["records"]["camera.cam01.status"]["value"].update(
+            state="READY", error_code=None, model="imx708", owns_device=True, preview_state="STREAMING")
+        self.assertEqual(self.check(self.state), "READY")
+        self.assertEqual(self.check(self.state, allow=True), "READY")
+
+    def test_only_confirmed_missing_device_is_accepted(self):
+        self.assertEqual(self.check(self.state, allow=True), "DEVICE_NOT_FOUND")
+        for field, value in (("validity", "STALE"), ("producer", "wrong"),
+                             ("epoch", None), ("sequence", 0), ("sequence", True)):
+            with self.subTest(field=field, value=value):
+                state = deepcopy(self.state)
+                state["records"]["camera.cam01.status"][field] = value
+                with self.assertRaisesRegex(RuntimeError, "Peripheral evidence deadline"):
+                    self.check(state, allow=True)
+        for field, value in (("state", "ERROR"), ("error_code", "IO_ERROR"),
+                             ("owns_device", True), ("capture_ready", True),
+                             ("preview_state", "STREAMING"), ("model", "imx708")):
+            with self.subTest(field=field, value=value):
+                state = deepcopy(self.state)
+                state["records"]["camera.cam01.status"]["value"][field] = value
+                with self.assertRaisesRegex(RuntimeError, "Peripheral evidence deadline"):
+                    self.check(state, allow=True)
+
+    def test_offline_owner_storage_or_generation_cannot_be_ignored(self):
+        for principal in ("vision", "storage"):
+            state = deepcopy(self.state)
+            state["active"][principal] = False
+            with self.assertRaisesRegex(RuntimeError, "Peripheral evidence deadline"):
+                self.check(state, allow=True)
+        for record in ("storage.service.status", "storage.service.capacity"):
+            state = deepcopy(self.state)
+            state["records"][record]["validity"] = "STALE"
+            with self.assertRaisesRegex(RuntimeError, "Peripheral evidence deadline"):
+                self.check(state, allow=True)
+        state = deepcopy(self.state)
+        state["records"]["storage.service.status"]["value"]["writable"] = False
+        with self.assertRaisesRegex(RuntimeError, "Peripheral evidence deadline"):
+            self.check(state, allow=True)
+        state = deepcopy(self.state)
+        state["generation"] = "other"
+        with self.assertRaisesRegex(RuntimeError, "Peripheral generation mismatch"):
+            self.check(state, allow=True)
+
+    def test_archive_compatibility_and_frozen_policy(self):
+        self.assertEqual(d.camera_baseline({"baseline": {}}), "READY")
+        self.assertEqual(d.camera_baseline({"baseline": {"camera": "DEVICE_NOT_FOUND"}}),
+                         "DEVICE_NOT_FOUND")
+        with self.assertRaisesRegex(RuntimeError, "Invalid CAM01 baseline"):
+            d.camera_baseline({"baseline": {"camera": "IGNORE_ALL_ERRORS"}})
+
+    def test_start_passes_frozen_camera_policy_to_shared_lifecycle(self):
+        for camera, allow in (("READY", False), ("DEVICE_NOT_FOUND", True)):
+            data = {"logger": False, "baseline": {"camera": camera},
+                    "ledger": {"generation": "log"}}
+            with mock.patch.object(d.r, "start", return_value={"motion": "new"}) as start, \
+                 mock.patch.object(d.incident, "verify_process_grants"), \
+                 mock.patch.object(d.incident, "wait_ledger"), \
+                 mock.patch.object(d.incident.s, "verify_receipts"), \
+                 mock.patch.object(d.incident.s, "ledger", return_value={"generation": "log"}), \
+                 mock.patch.object(d.r, "verify_files"):
+                self.assertEqual(d.start(data, None), {"motion": "new"})
+                start.assert_called_once_with(data, "new", None, control=True,
+                                              allow_missing_camera=allow)
+
+
+    def test_shared_nonlogger_start_checks_the_permitted_camera_state(self):
+        data = {"baseline": {"identities": None, "motion": {"motion": "old", "epochs": {}}},
+                "approval": "approved"}
+        identity = {"sch": {"generation": "new-sch"}, "monitor": {"generation": "new-sdh"}}
+        evidence = {"motion": "new", "epochs": {"motion": "new-epoch"}}
+        with ExitStack() as stack:
+            for obj, names in ((d.r, ("verify_blocked", "verify_files", "preserved")),
+                               (d.c, ("absent", "create_exact", "ctl"))):
+                for name in names:
+                    stack.enter_context(mock.patch.object(obj, name))
+            stack.enter_context(mock.patch.object(d.r, "can_now", return_value={}))
+            stack.enter_context(mock.patch.object(d.r, "expected_can", return_value={}))
+            stack.enter_context(mock.patch.object(d.c, "exists", return_value=False))
+            stack.enter_context(mock.patch.object(d.c, "props",
+                return_value={"ActiveState": "active", "MainPID": "1"}))
+            stack.enter_context(mock.patch.object(d.c, "owner_checks", return_value=(None, lambda: identity)))
+            ready = stack.enter_context(mock.patch.object(d.c, "ready_peripherals",
+                                                         return_value="DEVICE_NOT_FOUND"))
+            stack.enter_context(mock.patch.object(d.r, "motion_evidence", return_value=evidence))
+            self.assertEqual(d.r.start(data, "new", None, control=True, allow_missing_camera=True), evidence)
+            ready.assert_called_once_with(identity, allow_missing_camera=True)
+
+
 class LifecycleTests(TestCase):
     def setUp(self):
         self.stack = ExitStack()
@@ -178,6 +311,7 @@ class LifecycleTests(TestCase):
         d.preserved.side_effect = lambda *_: {"logger": "same"}
         d.c.exists.side_effect = lambda _: False
         d.c.owner_checks.side_effect = lambda: (None, lambda: {}, None)
+        d.c.ready_peripherals.side_effect = lambda *a, **kw: "READY"
         d.f.current_units.side_effect = lambda: {}
         d.f.pair.side_effect = lambda _: {}
         d.r.motion_evidence.side_effect = lambda *a, **kw: {}
@@ -207,6 +341,21 @@ class LifecycleTests(TestCase):
             d.apply(self.folder, self.data, "approved", "new")
         d.block.assert_not_called()
         d.exchange.assert_not_called()
+
+    def test_missing_camera_baseline_can_apply_unchanged(self):
+        self.data["baseline"]["camera"] = "DEVICE_NOT_FOUND"
+        d.c.ready_peripherals.side_effect = lambda *a, **kw: "DEVICE_NOT_FOUND"
+        d.apply(self.folder, self.data, "approved", "new")
+        d.c.ready_peripherals.assert_called_once_with({}, allow_missing_camera=True)
+        self.assertEqual(self.data["phase"], "APPLIED")
+
+    def test_camera_drift_after_staging_refuses_before_maintenance(self):
+        self.data["baseline"]["camera"] = "DEVICE_NOT_FOUND"
+        with self.assertRaisesRegex(RuntimeError, "CAM01 changed since staging"):
+            d.apply(self.folder, self.data, "approved", "new")
+        d.block.assert_not_called()
+        d.exchange.assert_not_called()
+        self.assertEqual(self.data["phase"], "STAGED")
 
     def test_retirement_failure_does_not_exchange(self):
         d.stop.side_effect = RuntimeError("retirement missing")
