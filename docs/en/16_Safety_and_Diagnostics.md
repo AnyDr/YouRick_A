@@ -23,6 +23,8 @@ A separate Safety Controller and independent traction inhibit are not part of th
 
 ## 3. Common data and command architecture
 
+**Manual commissioning policy (implemented):** distinguish expired operator input, degraded measured feedback and true executor/transport failure. Independent Motion TX deadline stops expired input with protective zero; retain healthy feedback/heartbeat, retire old gesture, require fresh authorized input. Actual transport/write failures stay latched; explicit Reset Fault requires command transport and protective zero transmission, not encoder immobility. Measured overspeed/encoder invalidity alone is diagnostic in manual commissioning. Independent protective restrictions, physical E-STOP/command-loss/loaded qualification, program/maintenance physical readiness and safe power lifecycle remain mandatory. A SocketCAN write is not physical stop evidence. See [Propulsion handover](../Build_Development/03_Propulsion/Developing.md).
+
 Each measurement or state has a single responsible data producer. System Data Hub (SDH, working name) provides access to the same information for all necessary consumers: SSM, Robot Logic, navigation, HMI, logging and YAS. Competing polling of one physical interface by different services or uncoordinated modification of shared state is not permitted.
 
 ```mermaid
@@ -169,6 +171,8 @@ flowchart TD
 ```
 
 Both interfaces must initiate the same sequence via SCH/systemd; without confirmation of stopping or recording, report an error, preserve protective prohibitions and do not claim successful completion. Verify native button and EEPROM behavior, shutdown of Pi Zero/Pi5. Long forced Pi power-off is not a routine operation and may lose data. After HALTED, AUX remains powered; physical power removal is manual only after verifiable completion. Network loss alone does not prove completion. Electrical protection is autonomous, DJI propulsion separate.
+
+**Current Pi-only Power behavior:** authorized admission revokes/fences Motion immediately. The existing SCH sequence waits up to 2 s for Motion STOP evidence; if absent, it records critical POWER_MOTION_UNCONFIRMED and only invokes ordinary OS shutdown/reboot after other existing IDLE/fresh Storage settlement checks. This is not a qualified robot-wide halt/stop, and does not switch DJI traction power. Physical protection and full shutdown acceptance remain open.
 
 ## 10. Diagnostics, HMI and logs
 

@@ -142,6 +142,8 @@ System filesystem capacity composition uses muted red for used, muted amber for 
 
 ### 20B.6. Motion
 
+**Implemented Motion view:** original DJI Mecanum only; four encoder-derived wheel RPM/directions, real supported ESC, velocity, IMU and Motion status from Registry 11, unavailable fields explicitly marked. Beneath the chassis diagram the live Reset Fault button is green No faults, red Reset, gray unavailable and animated pending; authorized request admission does not claim fault cleared. The current native fault and transport/STOP readiness determine button state. Alternative profile selection and per-motor current/temperature or physical distance are not qualified LIVE functions.
+
 [SVG · Motion](../assets/20B_HUD_assets/20B_04_Motion.svg)
 
 Top-view diagram with four wheels FL/FR/RL/RR; each wheel opens a motor card. Chassis heading and speed signs must match the actual coordinate system.

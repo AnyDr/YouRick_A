@@ -12,6 +12,8 @@
 
 ## Current visual reference
 
+**Actual Motion boundary:** only the SCH boot-local Max Speed selection in Main HUD is LIVE (25/50/75/100%, default 25%). Developer controls for geometry, Expo, yaw ceiling, persistence/defaults and alternate wheels below are design/TEST until separately bound; current Drive/Turn/Slide tuning is part of the checked source, not a live adjustable setting. No separate live yaw setting.
+
 > **Implemented visual reference · 0.1.11-dev · 21 December 2026.** Owner-provided iPad screenshots. TEST fixtures are not real robot measurements or operational permission. OS values, where marked LIVE · OS, were observed at capture time. Screenshots do not qualify hardware, control, transport, persistence or safety. Earlier SVG drawings below are historical design references, not current screenshots.
 
 ![Operation](../assets/HUD/Screenshots/IMG_2283.png)

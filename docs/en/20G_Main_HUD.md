@@ -9,7 +9,7 @@
 
 ![Main HUD](../assets/HUD/Screenshots/IMG_2261.webp)
 
-**Implementation boundary:** Local TEST holds, gestures, speed/offset and transitions only. Explicit first START station even at zero, persistent OPEN/CLOSED Mission, full FINISH review, actual CAM05/AF/PTZ, applied wheel profile, motion/lease/protection and measured speed/distance remain pending.
+**Implementation boundary (31 December 2026):** authorized manual joystick commissioning in logical program IDLE is LIVE for the original DJI Mecanum profile, including Max Speed, Direct Yaw, Slide and measured speed; owner accepted the raised-bench control path. Start Offset and unbound Mission/CAM05/AF/PTZ functions remain TEST/design where not implemented. Applied alternative wheel profiles, actual traveled distance, Mission START/FINISH and loaded/physical M1 protection qualification remain open. See [Propulsion development](../Build_Development/03_Propulsion/Developing.md).
 
 Detailed approved design and outstanding contracts: [MainHUD](../Build_Development/01_Operator_HUD/MainHUD.md).
 
@@ -131,11 +131,11 @@ Expanded elements must not obscure PAUSE/FINISH of an active program or cause ac
 |---|---|
 | Distance | One widget in metres. Large Blade Station shows estimated distance from the root. Small Start Offset shows the initial reference. Travelled Distance is optional if space permits. |
 | Start Offset | Tap Distance to expand the editor like Max Speed. At confirmed standstill before START set the initial reference, including 0 m. Apply confirms. Tap outside or Cancel to collapse without changing it. |
-| Max Speed | Current applied user limit in m/s; press opens translucent picker |
-| Actual Speed | Actual instantaneous speed in m/s from current telemetry/motion estimate. If no valid measurement, unavailable; do not substitute target value |
-| Speed picker | Numeric scrolling wheel, step 0.25 m/s; APPLY submits request, ×/Cancel closes without change |
+| Max Speed | Applied SCH user command profile 25/50/75/100% (default 25% after SCH restart); picker shows percentages without redundant RPM or Selected captions |
+| ACTUAL X | Valid measured longitudinal velocity estimate in m/s; if missing/stale show unavailable, not target or zero |
+| Speed picker | Four percentage options (25/50/75/100); APPLY submits revision-fenced SCH request, ×/Cancel closes without change |
 
-Normalized Drive command `u ∈ [−1, +1]`. Nominal longitudinal setpoint: `v_x_target = u × V_max`. For example, at 100% and Max Speed 0.50 m/s the target speed is +0.50 m/s; at −100%, −0.50 m/s; at 50%, +0.25 m/s. This does not guarantee actual speed: load, slip, traction limits, resultant vector, navigation and SSM can reduce the achievable value. Actual Speed displays actual estimate, not slider position. Motion direction and speed magnitude are distinct; selected source of actual estimate and accuracy are refined during integration.
+Normalized Drive input requests a fraction of the selected profile: nominal wheel caps 237/475/712/950 RPM (not measured speed thresholds), 50% Slide fraction, profile-linked Direct Yaw; combined wheel saturation and slew are applied in Motion. ACTUAL X is the valid measured encoder-derived longitudinal body estimate, not the slider position, with compact unavailable indication. No measured overspeed alone causes a manual command fault. Loaded effective velocity and traction remain unqualified.
 
 Numeric range of interface mockup: 0.25…15.00 m/s in 0.25 m/s steps (60 positions). **15.00 m/s is solely the preliminary mockup upper limit, not a permitted chassis speed**; it corresponds to 54 km/h. The actual picker receives the safe range from the active profile/SCH. Do not permit an unproven limit before measurements; UI cannot increase a hardware or protective limit. If the validated permitted range requires a step smaller than 0.25 m/s, this is a separate decision during hardware platform tuning. Detailed Inspection, angular motion and PTZ speed limits are refined separately. Before APPLY the limit remains unchanged; after APPLY display applied value from feedback, not merely local selection. Changing the limit does not resume previously terminated motion.
 

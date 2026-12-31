@@ -43,6 +43,8 @@ The diagram shows functional connections, not electrical pin assignments.
 
 ## 2. CAN — traction system
 
+**Implemented CAN0 (31 December 2026):** classical CAN, SPI0.0 MCP2518FD (driver mcp251xfd), 40 MHz, 1 Mbit/s, sample point 0.750, SJW 5, queue 128, restart-ms 1000. One root one-shot provisioning step verifies identity and never resets an already-UP mismatched link; CAN1 reserve. Motion exclusively owns DJI traffic. See [Propulsion handover](../Build_Development/03_Propulsion/Developing.md) for target evidence and remaining physical/electrical qualification.
+
 **Plan A:** Waveshare 2-CH CAN FD HAT (MCP2518FD, two isolated CAN channels).
 
 **Plan B:** a more compact galvanically isolated CAN interface if the layout requires reduced dimensions. The specific Plan B model has not been selected.

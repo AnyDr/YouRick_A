@@ -2,7 +2,7 @@
 
 > V05.A supersedes earlier export rules. Archive cleanup requires current server verification under [§03](03_Storage.md) and explicit approval. HDD is transport only. Working sources follow the separate §03 policy.
 
-> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification. SCH/SSM, physical stop, dispatch and complete robot halt are not implemented. Isolated Pi power is a temporary exception.
+> **Implementation status (31 Dec 2026, Motion reconciliation):** existing code and [current handovers](../Build_Development/EngineeringAudit.md) are authoritative for implementation. SCH/SSM and operational manual Motion dispatch are installed; owner accepted raised-bench control, not full physical STOP/E-STOP, Mission/AUTO or robot-wide shutdown qualification. Remaining design clauses describe intended behavior, not proof of implementation.
 
 [Русский](../ru/19_Software_Architecture.md) · English
 
@@ -336,6 +336,8 @@ Inspection Snapshot is tied to actual image acquisition, not completion of writi
 | CPU/RAM/thermal | 1 Hz |
 | Storage health | 0.1–0.2 Hz |
 
+**Actual Motion Registry 11:** wheel/velocity/IMU/encoder-pose groups publish at 10 Hz (300 ms freshness); DJI battery and diagnostic status at 1 Hz (3 s freshness). The preceding table is design guidance, not the current Motion cadence. The status diagnostic sample provides fresh SSM observations; review discrete on-change projection separately under TD-06/27 without weakening input or protection deadlines.
+
 Acquisition, internal monitoring, SDH publication and HUD refresh may have different rates. Critical changes are published immediately and logged separately; the emergency protective path does not depend on the normal periodic queue. Numbers are not confirmed by sensors or testing.
 
 Snapshot Request + ZeroMQ PUB/SUB: subscribe → request full snapshot → snapshot with version/generation → apply newer updates → detect gap/generation change/expiry → resync. Protocol must account for messages arriving during synchronization; do not assume instant subscription. A slow subscriber does not block SDH; bounded queues, latest-state policy, drop logging. Separate controlled delivery/recording for critical events; ACK and persistence policy OPEN.
@@ -389,6 +391,8 @@ A source does not arbitrarily choose its own priority; identification and permis
 P0/P1 do not wait for the normal FIFO or depend on its fullness. Within P2, mode/lease permissions, resource conflicts and sequence determine arbitration; no fixed priority per source. STOP must not be cleared by the next old command. Protection has priority even during overload. Exact classes/source permissions, preemption, deadlines and reactions OPEN; P3 does not mean that completion of critical photo writes may be abandoned.
 
 ### G.3. Command types and processing
+
+**Implemented manual Motion contract (31 December 2026):** the existing Control WSS and trusted Web adapter carry one normalized latest vector to typed SCH CMD and one Motion executor. 40 ms nominal input period; each validated Pi monotonic credit has an immutable 100 ms lifetime. Fresh input, native admission, output transmission and measured result are separate; no acknowledgement extends freshness and no retired gesture is replayed. SCH owns the boot-local revisioned user speed selection; Motion owns kinematics and direct local expiry/STOP; SSM is deny-only and supplies independent observation freshness, not the device's readiness. Distinct outcomes: ordinary expiry (protective zero, retain healthy transport, new gesture), degraded measured feedback (diagnostic/validity for MAN), actual transport/control failure (latched, explicit authorized reset with protective write evidence). Maintenance/program/physical protection retain independent evidence gates. See [current handover](../Build_Development/03_Propulsion/Developing.md).
 
 | Type | Policy |
 |---|---|

@@ -123,13 +123,13 @@ After displacement, MAN reports whether a panorama station was missed. The opera
 
 ### 1 · Motion Joystick geometry — approved
 
-Tune all geometry in Developer Mode per terminal profile. At 800 × 600 use a fixed rest centre (116, 420), a 26 px ball and a 10 px radial acquisition margin. The nominal 46 px start diameter is subject to the 48 CSS px touch minimum after scaling. Keep the 184 px visual ring and 40 px radial throw independently adjustable.
+Current Motion geometry: radial working throw is computed from the available ring/grip dimensions, up to 85 CSS px. Preserve Design System touch minimum and independent PTZ geometry. Former 40 px is a historical reference, not the current setting. Developer terminal-profile tuning remains design scope.
 
 A fresh touch inside the acquisition area centres the ring and neutral at that contact, e.g. (132, 410). Both stay fixed throughout the gesture. Clamp displayed grip travel and the normalized command to the configured radial limit. A valid captured pointer may travel beyond the ring without shifting neutral or transferring control. On release or cancellation, zero both axes immediately. Return the grip to its rest anchor. Verify centre and edge starts, overshoot, return to neutral and cancellation in grouped checks.
 
 ### 2 · Independent axis dead zones — approved
 
-Measure each axis from the fixed gesture origin, symmetrically in both directions. Initial values for a 40 px throw are ±4 px for Drive and ±6 px for Turn. Tune independently per terminal profile. Each threshold must remain below full throw.
+Measure signed displacement relative to the fixed gesture origin. Current dead zones are ±4 CSS px Drive and ±6 CSS px Turn, not scaled upward with working throw. Each threshold remains smaller than full throw.
 
 Within or exactly on its threshold, an axis commands zero immediately without cancelling the other axis. Beyond the threshold, map the remaining travel continuously from zero to full scale, preserving direction. Re-entry and reversal require no new touch. A single-axis full throw retains 100% input. Combined motion remains subject to radial and chassis limits.
 
@@ -141,7 +141,7 @@ Apply the response to each signed input x in [−1, 1] after its applicable dead
 
 Max Speed scales the resulting Drive request without changing the curve. Do not add temporal smoothing to HUD commands. Motion Control owns acceleration, braking and actuator limits. SSM enforces protective limits.
 
-Developer Mode shows an interactive curve and live input/output point for tuning. Hide the graph during normal operation. Verify zero, symmetry, monotonicity and full throw in G2. Tune initial coefficients on the terminal and check physical low-speed response separately.
+Planned Developer tuning: Developer Mode shows an interactive curve and live input/output point for tuning. Hide the graph during normal operation. Verify zero, symmetry, monotonicity and full throw in G2. Tune initial coefficients on the terminal and check physical low-speed response separately.
 
 ### 4 · Combined Drive and Turn — approved
 
@@ -155,9 +155,9 @@ Owner correction 30 December 2026 supersedes B.05.07: no reverse inversion or he
 
 Show the bottom-right horizontal slider for DJI Mecanum and goBILDA GripForce Mecanum only. Hide it for Gecko and All-Terrain. SCH and the executor independently prohibit lateral motion with incompatible profiles.
 
-Developer tuning defaults at 800 × 600: 200 × 50 px track, central 68 × 50 px acquisition area, ±40 px travel, ±5 px dead zone and 50% Expo. The first central contact sets zero. Edge arrows do not activate Slide. Ignore vertical drift. Expand and brighten the translucent slider, highlight direction and track horizontal displacement within the travel limit. Release zeros Slide immediately while the grip returns to centre. No extra lateral speed readout.
+Current Slide: enlarged acquisition area, geometry-derived throw up to ±90 CSS px, fixed ±5 px dead zone, Expo 50%. First grip contact establishes neutral; edge arrows do not activate Slide. Ignore vertical drift. Release zeros Slide immediately; return animation does not delay the command. No extra lateral speed readout.
 
-Left and right follow the chassis regardless of reversing or PTZ orientation. Allow simultaneous Drive, Turn and Slide. Configure the lateral speed fraction independently per compatible wheel profile in Developer Settings, initially 50% of Max Speed. Apply the vector limit in §21. Verify both signs, combined movement, independent release and incompatible profiles in grouped checks.
+Left and right follow the chassis regardless of reversing or PTZ. Drive, Turn and Slide combine; Motion applies the vector limit per §21. Current Slide fraction is 50% of Max Speed; Developer adjustment and alternate profiles remain planned until qualified.
 
 ### 6 · Multi-Touch — approved
 
@@ -173,7 +173,7 @@ Require at least three simultaneous contacts and target five. No extra HUD-wide 
 
 On release, pointer cancellation or capture loss, immediately zero the affected axes, publish the zero without waiting for a periodic tick and release ownership. A widget failure also disables that widget. Other valid gestures remain independent unless safety requires broader cancellation. Initial visual timing: return to centre 120 ms, ring dismissal delay 300 ms from release, fade 150 ms. A fresh touch interrupts the animation and starts at zero.
 
-Cancel all manual gestures on focus loss, rotation, navigation or reload. Controller background, terminal lock, loss of control link or lease and closing the application trigger the existing robot-side protective response; active programs go to PAUSE per Application Shell. Invalidate previous commands and never restore them from a held pointer. Retain the bench candidates of 20 Hz active updates, 250 ms manual command timeout, 500 ms heartbeat, 1 s link warning and 2 s link loss. Execution-side expiry is independent of session detection and animation. Verify latency and stopping distance before physical operation.
+Cancel gestures on focus loss, rotation, navigation, reload, loss of control link/lease; never restore a held pointer. Current MAN Motion: 40 ms (25 Hz) nominal period, immutable 100 ms command TTL; 500 ms Control Heartbeat, 1 s link warning, 2 s link loss remain separate from movement input. Local executor stops expired input independently of GUI; see CommandControl. Terminal lock/background and application close trigger the existing protective response; active programs go to PAUSE per Application Shell (program qualification separate). Verify actual response and braking distance before physical operation.
 
 At the first confirmed FROZEN or LOST event of a video outage, cancel current chassis gestures once. Do not lock manual controls solely because of CAM05 loss. A fresh gesture permits direct-sight return subject to existing mode, lease and safety permissions. Do not cancel repeatedly within the same continuous outage. AUTO pauses; Observer loss has no effect on Operator commands.
 
@@ -271,19 +271,19 @@ All values below are initial tuning candidates, not qualified hardware limits. F
 
 ### 1 · Motion Joystick & Slide
 
-| Parameter (800 × 600 reference) | Motion | Slide |
+| Current Motion parameters (31 Dec 2026) | Motion | Slide |
 |---|---:|---:|
-| Grip diameter / track | 26 px | 200 × 50 px |
-| Acquisition | +10 px radial | 68 × 50 px central |
-| Visual ring | 184 px | — |
-| Usable throw | 40 px | ±40 px |
-| Dead zone | Drive 10%, Turn 15% | 12.5% |
+| Grip / track | Available geometry | Available geometry |
+| Acquisition | Enlarged area, Design System minimum | Enlarged central area |
+| Visual ring | Independent Motion region | — |
+| Usable throw | Up to 85 CSS px | Up to ±90 CSS px |
+| Dead zone | Drive 4 px, Turn 6 px | 5 px |
 | Expo | Drive 40%, Turn 60% | 50% |
 | Lateral speed fraction | — | 50% of Max Speed |
 
 Independent geometry; preserve the minimum touch area from Design System. Direct Yaw preserves Turn sign across Drive reversals; the horizontal pivot sector suppresses only Drive. Slide remains independent. SCH fades the pure-pivot minimum increment over one minimum wheel-equivalent translation speed; ordinary mixed input retains its linear mapping. No HUD time smoothing. Motion Control owns ramps and SSM protections remain unchanged.
 
-Terminal Profile owns UI geometry, dead zones and Expo; Wheel Profile owns Max Turn Rate and lateral speed fraction. Operator Settings owns Max Speed. Persist profiles between restarts; Developer changes only without active control gestures, validate against permitted limits, Reset to Defaults. No authority or commands restored.
+Current geometry, dead zones and Expo are defined in Web source; Slide ratio and yaw ceiling in Motion/SCH. SCH owns Max Speed boot-local selection (25% default after SCH restart). Terminal/Wheel Profile persistence and Developer editing remain design scope, not active configuration. Never restore prior authority or commands.
 
 ### 2 · PTZ Joystick
 
@@ -315,3 +315,5 @@ Tune in order: geometry, throw, dead zones, Expo, motion/rates, timings, combine
 Current mockups: [RUN](HUD-02_Main.svg) · [Touch](HUD02_Touch.svg) · [IDLE](HUD-02_IDLE.svg) · [PAUSE](HUD-02_PAUSE.svg) · [FINISH](HUD-02_Finish.svg).
 
 Owner visual refinement, 27 December 2026: compact Mission Control Bar with read-only transparent program state at the right, dark Login, slightly lower Motion/PTZ anchors where clearance permits, centered HOME under PTZ readings, responsive Inspection Identity dialog. Preserve control target minimums, gesture geometry, command admission and protective behavior. Restore the former Start Offset and Max Speed editors as explicitly marked session-local TEST drafts in the uncommissioned Mission UI. They reset with the work context/new inspection and never alter Robot Logic, odometry, actual speed or physical limits; actual ownership remains a Mission/Configuration integration requirement. Start Offset draft editable only in confirmed IDLE; both editors require current control authority and synchronized access.
+
+**31 December update:** the former TEST Max Speed is superseded by LIVE boot-local SCH selection 25/50/75/100%. Start Offset remains TEST; see [Propulsion handover](../03_Propulsion/Developing.md).

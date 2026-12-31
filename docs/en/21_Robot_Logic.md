@@ -2,7 +2,7 @@
 
 > V05.A supersedes earlier export rules. Archive cleanup requires current server verification under [§03](03_Storage.md) and explicit approval. HDD is transport only. Working sources follow the separate §03 policy.
 
-> **Implementation status (24 Dec 2026):** existing code is authoritative for Preview behavior. [Current checkpoint](../../web/Developing.md). The remaining design describes the intended complete system, not evidence of implementation or qualification. SCH/SSM, physical stop, dispatch and complete robot halt are not implemented. Isolated Pi power is a temporary exception.
+> **Implementation status (31 Dec 2026, Motion reconciliation):** existing code and [current handovers](../Build_Development/EngineeringAudit.md) are authoritative for implementation. SCH/SSM and operational manual Motion dispatch are installed; owner accepted raised-bench control, not full physical STOP/E-STOP, Mission/AUTO or robot-wide shutdown qualification. Remaining design clauses describe intended behavior, not proof of implementation.
 
 [Русский](../ru/21_Robot_Logic.md) · English
 

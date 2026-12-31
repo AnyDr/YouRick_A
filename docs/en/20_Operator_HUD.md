@@ -120,7 +120,7 @@ On communication loss or stale values, do not leave a green icon and present las
 |---|---|---|
 | Wi-Fi / Battery / CAM / Computing / Audio | Compact summary; navigate to corresponding System Status section | ×, return; do not retain stale data as current |
 | LIGHT | HUD-09 Lighting Control screen | Back/Home; light retains confirmed state |
-| Max Speed | Numeric picker | APPLY on confirmation; ×/Cancel without applying |
+| Max Speed | Percentage picker 25/50/75/100 | APPLY submits revision-fenced SCH request; ×/Cancel without applying |
 | Distance | Start Offset editor | Apply / Cancel, tap outside to collapse |
 | PTZ Ball | Nonmodal XY overlay | Release → zero PTZ command, retain angle, then hide ring |
 | INSPECT | HUD-03 | Return to Main HUD and course mode according to HUD-03 rules |

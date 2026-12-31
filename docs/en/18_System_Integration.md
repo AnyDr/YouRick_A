@@ -63,6 +63,8 @@ Software development, documentation preparation and independent bench tests of l
 
 ## 4. End-to-end integration and checkpoints
 
+**31 December 2026 checkpoint:** SubS01 functional MAN commissioning on the secured raised chassis accepted; current code and scoped tests recorded in [Propulsion handover](../Build_Development/03_Propulsion/Developing.md). Remaining physical SubS01/M1 loss/STOP, loaded and E-STOP gates are open. Proceed with SubS07 Central Computing + YAS review, then SubS06, without claiming physical M1 completion. The approved sequence and independent software development allowance are unchanged.
+
 ```mermaid
 flowchart LR
     HMI["Operator / Web HMI"] --> CMD["Robot Logic / Command Arbiter"]

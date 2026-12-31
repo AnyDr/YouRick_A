@@ -1,5 +1,9 @@
 # System Command Hub — development handover
 
+## Current Motion checkpoint — 31 December 2026
+
+SCH now operationally owns the existing authorized Motion lane and revisioned boot-local speed profiles (25/50/75/100%), Direct Yaw and typed fault reset. Registry 11 diagnostic observation / Command Registry 7; independent SSM observation deadline, Motion transport readiness, role/generation/lease, STOP fence remain. Owner accepts functional raised-bench control through `c353035`; no M1/physical loss qualification. [Current Propulsion handover](../../docs/Build_Development/03_Propulsion/Developing.md). Below is earlier evidence, not current steps.
+
 ## Current operational checkpoint — 27 December 2026
 
 28 December 2026 — C.2.1–2.2 optional Logger Sink at SCH ledger admission/rejection/outcome and ownership view, service Network admission/uncertainty/rejection; no deployment. Existing launchers pass null. Local and target SCH Core and Ownership regressions PASS; target service build and isolated Logger IPC PASS at `cfc921f`. No operational binding. See [Logger handover](../../logger/Developing.md).

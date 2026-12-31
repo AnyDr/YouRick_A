@@ -18,6 +18,8 @@ No separate IMU, external encoders, visual localization or additional odometry c
 
 ## 2. Original DJI Motion Controller data
 
+**Current implementation:** Motion publishes distinct measured wheel RPM/velocity, ESC, DJI IMU/attitude and encoder pose in Registry 11. Invalid, stale or discontinuous encoder intervals never fabricate odometry; the old origin remains unavailable after continuity loss. Feedback quality limits the use of measurements, not authorization of otherwise valid manual transport. Navigation/fused pose and effective loaded geometry are not qualified; the protected-bench encoder displacement is not actual traveled distance. See [Propulsion handover](../Build_Development/03_Propulsion/Developing.md).
+
 The open-source [robomaster_can_controller](https://github.com/iml130/robomaster_can_controller) library described in [Chassis](01_Chassis.md) is used.
 
 | Telemetry field | Purpose and format according to library documentation |

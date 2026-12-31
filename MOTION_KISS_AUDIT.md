@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-30 (Europe/Berlin)  
 **Audited source baseline:** `AnyDr/YouRick_A`, `main`, `316e1012a2d82d611af7bf47ae1bd754b46ad7cf`.  
-**Status:** B0 accepted; B1 approved with speed-profile amendment; B2a/B2b/B3/B4a/B4b source implemented; B5 source implemented; B6 coordinated release applied; normal secured-bench movement accepted by owner, high-cap fault recovery and remaining live checks open.  
-**Lifecycle:** Temporary working document at repository root. Update the checklist with evidence as work proceeds. After acceptance, integrate durable decisions and results into the canonical documentation and remove this file with owner approval. Do not retain a parallel architecture specification.
+**Status — 31 December 2026:** historical correction record, B6/feedback/joystick/Direct Yaw/input-expiry functional commissioning accepted by owner on the secured development bench. Current residual qualification and architecture are in the [Propulsion handover](docs/Build_Development/03_Propulsion/Developing.md); physical SubS01/M1 remain open.  
+**Lifecycle:** Superseded as an active plan; retained as historical evidence pending explicit owner approval for removal. §§1–28 include earlier requirements, proposed actions, deadlines and assumptions superseded by later entries; do not execute their deployment/checklists or reintroduce old encoder/steering/ACK gates. §§29–30 and the current handover define the final disposition. The [immutable pre-reconciliation record](https://github.com/AnyDr/YouRick_A/blob/68b8922f8d14fb939d3b1742844b795c75e76c43/MOTION_KISS_AUDIT.md) retains the full audit. No second architecture specification.
 
 ## 1. Purpose and boundaries
 

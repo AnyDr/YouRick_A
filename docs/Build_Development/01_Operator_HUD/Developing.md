@@ -1,5 +1,7 @@
 # Operator HUD — development index
 
+**Motion update — 31 December 2026:** functional live MAN IDLE, measured speed and Direct Yaw/Slide, Reset below wheels, cleaned percentage picker and corrected freshness accepted by owner on raised chassis. Physical M1 qualification remains open; see [Propulsion](../03_Propulsion/Developing.md). Mission and other unbound features remain open.
+
 **Current handover — 28 December 2026:** [Web operational checkpoint](../../../web/Developing.md). Logical Core, Vision diagnostics/CAM01 real receipt, bench power, network admission and hostname release accepted in documented scope. Inspector Events History connected to LIVE Logger; UTC correction target PASS, Active Only limited to actual SSM; separate Safety/Computing tray accepted by owner on target. Mission, current-Mission Observer media, actual export and further device integration remain open; Safari preview owner-deferred. [Single active audit](../EngineeringAudit.md).
 
 - [Chapter 20 — screen specifications](../../en/20_Operator_HUD.md) · [RU](../../ru/20_Operator_HUD.md)
